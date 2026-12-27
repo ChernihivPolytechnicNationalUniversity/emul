@@ -162,7 +162,7 @@ describe("Olimex STM32-H405 circuits beyond the headers' own pins", () => {
     doc.parts[partKey(u.id, "USB")] = { on: true }
   })
 
-  it("runs from a debugger's 3.3 V on JTAG pins 1–2 with USB unplugged (UM §5.3): the rail, PWR lit, nothing back into VIN", () => {
+  it("runs from a debugger's 3.3 V on JTAG pins 1–2 with USB unplugged (UM §5.3): the rail, PWR lit, nothing back into VIN", { tags: ["slow"] }, () => {
     doc.parts[partKey(u.id, "USB")] = { on: false }
     const supply = place("dc-source", 80, 0, { value: "3.3 V" })
     const gnd = place("ground", 80, 10)
@@ -270,7 +270,7 @@ describe("Olimex STM32-H405 circuits beyond the headers' own pins", () => {
   const secondsOf = (tr: number) => bcd((tr >>> 16) & 0x3f) * 3600 + bcd((tr >>> 8) & 0x7f) * 60 + bcd(tr & 0x7f)
 
   for (const [cell, kept] of [[true, true], [false, false]] as const) {
-    it(`${kept ? "keeps" : "loses"} the backup domain through ${OUTAGE_S} s of USB unplugged ${cell ? "with a CR2032 on VBAT (bridge open)" : "with nothing on VBAT (the control)"}: BKP0R's sentinel and the LSE-clocked RTC ${kept ? "kept, the clock counted on through the outage" : "reset"}`, () => {
+    it(`${kept ? "keeps" : "loses"} the backup domain through ${OUTAGE_S} s of USB unplugged ${cell ? "with a CR2032 on VBAT (bridge open)" : "with nothing on VBAT (the control)"}: BKP0R's sentinel and the LSE-clocked RTC ${kept ? "kept, the clock counted on through the outage" : "reset"}`, { tags: ["slow"] }, () => {
       const b = builder(GRID)
       const board = b.place("olimex-stm32-h405", 0, 0, { vbat: "open" })
       board.props = { ...board.props, firmwareData: readFileSync(join(FIRMWARE, "prebuilt", "h405-blink.U1.elf")).toString("base64") }
@@ -344,7 +344,7 @@ describe("Olimex STM32-H405 circuits beyond the headers' own pins", () => {
     })
   }
 
-  it("and kept there, the cell vents once 3 % of its capacity has been forced in (the battery model's primary-cell limit); the board survives", () => {
+  it("and kept there, the cell vents once 3 % of its capacity has been forced in (the battery model's primary-cell limit); the board survives", { tags: ["slow"] }, () => {
     const b = builder(GRID)
     const board = b.place("olimex-stm32-h405", 0, 0, { vbat: "closed" })
     b.doc.parts[partKey(board.id, "USB")] = { on: true }
@@ -491,7 +491,7 @@ describe("VR, the LM1117-ADJ, against TI SNOS412Q (§7.4 thermal, §7.5 electric
     expect.soft(Math.abs(t.vr().current), "at least the divider's").toBeGreaterThan(5e-3)
   })
 
-  it("shuts down from 15 V into 5 Ω (≈ 7.6 W, far past 61.6 °C/W's reach) within a second, and cycles back on", () => {
+  it("shuts down from 15 V into 5 Ω (≈ 7.6 W, far past 61.6 °C/W's reach) within a second, and cycles back on", { tags: ["slow"] }, () => {
     const t = vrBench(15, 5)
     const out: number[] = []
     for (let k = 0; k < 400; k++) {
@@ -683,7 +683,7 @@ describe("the power path against its parts: onsemi's 1N5819 curves, the Rev. C c
     }
   })
 
-  it("keeps C2, the 16 V tantalum, at 18 V on VIN for the 30 s εmul assumes (an assumed damage model: KEMET qualifies 1.32 × rated surges, it gives no time to failure) and shorts it after; the LM1117, inside its 20 V, and the rest of the board go on", () => {
+  it("keeps C2, the 16 V tantalum, at 18 V on VIN for the 30 s εmul assumes (an assumed damage model: KEMET qualifies 1.32 × rated surges, it gives no time to failure) and shorts it after; the LM1117, inside its 20 V, and the rest of the board go on", { tags: ["slow"] }, () => {
     const t = bench(false, supply(18, "EXT2-26"))
     const failedBy = (seconds: number) => {
       for (let k = 0; k < Math.round(seconds / DT) && !t.engine.failures.length; k++) t.step()
@@ -695,7 +695,7 @@ describe("the power path against its parts: onsemi's 1N5819 curves, the Rev. C c
     expect.soft(damage?.fatal, "not fatal to the board").toBe(false)
   })
 
-  it("lets C2 take a brief reverse voltage up to 15 % of its rating (KEMET T491, 25 °C), shorts it past that at once, and after the assumed 30 s any reverse voltage held, 0.1 V included (KEMET: never continuously reversed)", () => {
+  it("lets C2 take a brief reverse voltage up to 15 % of its rating (KEMET T491, 25 °C), shorts it past that at once, and after the assumed 30 s any reverse voltage held, 0.1 V included (KEMET: never continuously reversed)", { tags: ["slow"] }, () => {
     const instant = bench(false, supply(-3, "EXT2-26"))
     instant.run(1e-3)
     expect.soft(instant.engine.failures[0]?.damage.reason, "3 V the wrong way").toMatch(/^reverse voltage [23]\.\d+ V exceeds the 2\.40 V rating$/)
@@ -809,7 +809,7 @@ describe("the F405's own load on the board, with the starting project running", 
     run(2200)
   }
 
-  it("draws its table current at a 2.4 V rail too: the supply resistance carries what the inspector reports", () => {
+  it("draws its table current at a 2.4 V rail too: the supply resistance carries what the inspector reports", { tags: ["slow"] }, () => {
     const t = running((b, board) => {
       const src = b.place("dc-source", 90, 0, { value: "2.4 V", rint: "1 mΩ" })
       const gnd = b.place("ground", 90, 20)
@@ -825,7 +825,7 @@ describe("the F405's own load on the board, with the starting project running", 
     expect.soft(drawn, "through the F405's supply element at 2.4 V").toBeNearRel(snap.mcus[t.board.id]!.power.current, 0.01)
   })
 
-  it("loads a cell on VBAT from the first instant VDD is absent, a cold board included: Table 25's reset-state 0.1 µA", () => {
+  it("loads a cell on VBAT from the first instant VDD is absent, a cold board included: Table 25's reset-state 0.1 µA", { tags: ["slow"] }, () => {
     let lead: { id: string } | undefined
     const t = running((b, board) => {
       const cell = b.place("battery", 80, 0, { chem: "li-mno2", capacity: "0.22 Ah" })
@@ -840,7 +840,7 @@ describe("the F405's own load on the board, with the starting project running", 
     expect.soft(Math.abs(t.sim.snapshot()!.wireCurrent[lead!.id] ?? 0), "never powered").toBeNearRel(0.1e-6, 0.02)
   })
 
-  it("takes nothing from a cell on VBAT while VDD is up, RESET held or not (RM0090 §5.1.2: the backup domain runs from VDD)", () => {
+  it("takes nothing from a cell on VBAT while VDD is up, RESET held or not (RM0090 §5.1.2: the backup domain runs from VDD)", { tags: ["slow"] }, () => {
     let lead: { id: string } | undefined
     const t = running((b, board) => {
       const cell = b.place("battery", 80, 0, { chem: "li-mno2", capacity: "0.22 Ah" })
@@ -857,7 +857,7 @@ describe("the F405's own load on the board, with the starting project running", 
     expect.soft(Math.abs(t.sim.snapshot()!.wireCurrent[lead!.id] ?? 0), "RESET held").toBeLessThan(1e-9)
   })
 
-  it("follows the cell's voltage through one outage: Table 25 at 3.3 V, then at 1.9 V, without the circuit being rebuilt", () => {
+  it("follows the cell's voltage through one outage: Table 25 at 3.3 V, then at 1.9 V, without the circuit being rebuilt", { tags: ["slow"] }, () => {
     let feed: { id: string } | undefined
     let sw: PlacedObject | undefined
     const t = running((b, board) => {
@@ -897,7 +897,7 @@ describe("the F405's own load on the board, with the starting project running", 
     expect.soft(Math.abs(atLow.wireCurrent[feed!.id] ?? 0), `at ${vLow.toFixed(2)} V`).toBeNearRel(table25(vLow), 0.02)
   })
 
-  it("loads the cell again, at the reset state's 0.1 µA, when VBAT drops out and returns within one outage: the backup domain lost, the load not", () => {
+  it("loads the cell again, at the reset state's 0.1 µA, when VBAT drops out and returns within one outage: the backup domain lost, the load not", { tags: ["slow"] }, () => {
     let feed: { id: string } | undefined
     let sw: PlacedObject | undefined
     const t = running((b, board) => {

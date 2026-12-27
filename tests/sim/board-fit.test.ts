@@ -3,25 +3,30 @@ import { fitAssembly } from "@/schematic/boards/fit"
 import { partBoxes } from "@/schematic/boards/focus"
 import { boardLayoutOf } from "@/schematic/boards/board-def"
 import { boardSources, moduleSources } from "@/schematic/boards/model"
+import { GRID } from "@/schematic/grid"
+import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { rotatedSize } from "@/schematic/part-label"
 
-const [W, H] = [900, 560]
+const screens = [[900, 560], [320, 240], [1600, 800], [600, 900]]
 const turns = [0, 90, 180, 270] as const
 
 describe("the first view of an assembly holds all of it", () => {
   it.each([...boardSources, ...moduleSources].map((source) => [source.id, source] as const))("%s, at every turn", (_, source) => {
     const layout = boardLayoutOf(source)!
-    for (const turn of turns) {
-      const view = fitAssembly(layout, source, W, H, turn)
-      const [cos, sin] = [Math.round(Math.cos((turn * Math.PI) / 180)), Math.round(Math.sin((turn * Math.PI) / 180))]
+    const origin = layout.frame ?? { x: 0, y: 0 }
+    for (const [w, h] of screens) for (const turn of turns) {
+      const view = fitAssembly(layout, source, w, h, turn)
+      expect(view.scale).toBeGreaterThan(0)
       const outside = layout.parts.flatMap((part) => partBoxes(part, source).flatMap((box) => {
         const { width, height } = rotatedSize(box.width, box.height, box.angle)
         return [-1, 1].flatMap((i) => [-1, 1].map((j) => {
-          const [dx, dy] = [box.x + (i * width) / 2 - layout.width / 2, box.y + (j * height) / 2 - layout.height / 2]
-          return { ref: part.ref, x: view.x + (layout.width / 2 + dx * cos - dy * sin) * view.scale, y: view.y + (layout.height / 2 + dx * sin + dy * cos) * view.scale }
+          const x = (box.x + i * width / 2 - origin.x) / MM_PER_CELL
+          const y = (box.y + j * height / 2 - origin.y) / MM_PER_CELL
+          const [u, v] = turn === 0 ? [x, y] : turn === 90 ? [source.height - y, x] : turn === 180 ? [source.width - x, source.height - y] : [y, source.width - x]
+          return { ref: part.ref, x: view.x + u * GRID * view.scale, y: view.y + v * GRID * view.scale }
         }))
-      })).filter(({ x, y }) => x < 0 || y < 0 || x > W || y > H)
-      expect.soft([...new Set(outside.map(({ ref }) => ref))], `${turn} degrees`).toEqual([])
+      })).filter(({ x, y }) => !(x >= 0 && y >= 0 && x <= w && y <= h))
+      expect.soft([...new Set(outside.map(({ ref }) => ref))], `${turn} degrees at ${w} × ${h}`).toEqual([])
     }
   })
 })

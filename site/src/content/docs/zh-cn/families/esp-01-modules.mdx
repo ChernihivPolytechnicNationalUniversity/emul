@@ -1,0 +1,11 @@
+---
+title: "ESP-01 模块"
+description: "εmul 中的 ESP-01 模块：ESP-01S, ESP-01。比较各型号的引脚与参数，选择合适的型号。"
+family: esp-01-modules
+---
+
+import Family from "~/components/Family.astro"
+
+ESP-01 系列模块把 ESP8266EX Wi-Fi 单片机装在一块小电路板上，只引出八个引脚，其中可自由使用的 GPIO 只有两个。两种型号的引脚排列相同，都用 3.3 V 供电。ESP-01S 的 EN 和 IO0 在模块上已有上拉电阻，蓝色 LED 接在 IO2 上。ESP-01 的 EN 需要外接上拉电阻，蓝色 LED 与串口输出 TXD 共用一个引脚。请选择与手头实物一致的型号，因为同样的闪灯程序在两种模块上要用不同的引脚。
+
+<Family id="esp-01-modules" />

@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * The "Nucleo servo SG90" example co-simulated: unmodified HAL firmware drives TIM1 CH1 on D6
  * at 50 Hz, the SG90 model measures each pulse at its edges' own times and turns the horn at
@@ -43,14 +44,26 @@ function bench() {
   return { loop, run, word, snap, samples, press, servo }
 }
 
+function recordSweep() {
+  const b = bench()
+  b.run(4.2)
+  const first = { errors: b.word("errors"), step: b.word("step"), period: b.snap().period, samples: b.samples.slice() }
+  b.run(3.8)
+  const v5 = b.loop.snapshot()!.pinVoltage[pinKey(b.servo.id, "VCC")]
+  const vcc = b.snap().vcc
+  b.loop.dispose()
+  return { first, samples: b.samples, v5, vcc }
+}
+
 describe("Nucleo servo SG90", () => {
+  let trace: ReturnType<typeof recordSweep> | undefined
+  const sweep = () => structuredClone(trace ??= recordSweep())
+
   it("measures the pulse widths the firmware sets, at 50 Hz", () => {
-    const b = bench()
-    b.run(4.2)
-    expect(b.word("errors"), "no HAL errors").toBe(0)
-    expect(b.word("step"), "sweep steps taken").toBeGreaterThanOrEqual(7)
-    const s = b.snap()
-    expect(s.period, "pulse period").toBeCloseTo(SG90.period, 5)
+    const b = sweep().first
+    expect(b.errors, "no HAL errors").toBe(0)
+    expect(b.step, "sweep steps taken").toBeGreaterThanOrEqual(7)
+    expect(b.period, "pulse period").toBeCloseTo(SG90.period, 5)
     // The servo's last measured pulse is the compare value now, or the one before when a step
     // landed inside the last 20 ms; compare only samples well past a step.
     const settled = b.samples.filter((x, i) => i > 8 && b.samples[i - 8].step === x.step && x.s.pulse !== null)
@@ -63,8 +76,7 @@ describe("Nucleo servo SG90", () => {
   })
 
   it("follows the target within the 0.1 s/60° speed limit and draws its currents from +5V", () => {
-    const b = bench()
-    b.run(8)
+    const b = sweep()
     // 1000 µs and 2000 µs are the sheet's ±90°, inside the stops: the servo never stalls.
     const stalled = b.samples.filter((x) => x.s.state === "stalled").map((x) => `${x.t}s ${(x.s.pulse! * 1e6).toFixed(9)} µs → ${x.s.target}°, vcc ${x.s.vcc.toFixed(2)} V`)
     expect.soft(stalled, "no stall at the ±90° ends").toEqual([])
@@ -92,9 +104,8 @@ describe("Nucleo servo SG90", () => {
     const angles = settled.map((x) => x.s.angle)
     expect(Math.min(...angles), "reaches −90°").toBeLessThan(-89.9)
     expect(Math.max(...angles), "reaches +90°").toBeGreaterThan(89.4)
-    const v5 = b.loop.snapshot()!.pinVoltage[pinKey(b.servo.id, "VCC")]
-    expect(v5, "5V rail under the servo").toBeGreaterThan(4.7)
-    expect(b.snap().vcc).toBeGreaterThan(SG90.minVolts)
+    expect(b.v5, "5V rail under the servo").toBeGreaterThan(4.7)
+    expect(b.vcc).toBeGreaterThan(SG90.minVolts)
   })
 
   it("parks at 0° while B1 is held and carries on after release", () => {

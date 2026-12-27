@@ -51,6 +51,5 @@ export function headerPreset(example: keyof typeof examples) {
     rowNamesAt: header.rowNamesAt ?? "End",
     rowNames: header.rowNames?.join(", ") ?? "",
     shroud: header.shroud ?? "None" as const,
-    mounting: header.mounting ?? "Straight" as const,
   }
 }

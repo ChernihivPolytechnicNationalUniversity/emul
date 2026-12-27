@@ -11,7 +11,7 @@ export default readLayout({
   parts: [
     { ref: "T", kind: "UltrasonicTransducer", x: 9, y: 9.35, package: "Ø 16" },
     { ref: "R", kind: "UltrasonicTransducer", x: 36, y: 9.35, package: "Ø 16" },
-    { ref: "J1", kind: "PinHeader", x: 22.5, y: 17.7, side: "Right", showName: false, mounting: "Right angle" },
+    { ref: "J1", kind: "PinHeader", x: 22.5, y: 17.7, side: "Right", showName: false },
   ],
   soon: [],
 } satisfies BoardLayout)

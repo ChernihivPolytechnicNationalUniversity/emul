@@ -1,0 +1,13 @@
+{
+ "parts": [
+  "capacitor-polarized",
+  "esp-12e",
+  "ground",
+  "led",
+  "pushbutton",
+  "resistor",
+  "serial-terminal",
+  "supply",
+  "switch"
+ ]
+}

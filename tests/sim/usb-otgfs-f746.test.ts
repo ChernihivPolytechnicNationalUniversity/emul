@@ -1,3 +1,4 @@
+/** @module-tag needs-stm32 */
 /**
  * USB OTG FS on the F746 in device mode: firmware/stm32/usb-cdc-f746, the CubeMX CDC device for
  * the Open746I-C's Core746I (8 MHz HSE, 200 MHz SYSCLK) with ST's USB device library v2.11.6 on

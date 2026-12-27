@@ -6,6 +6,7 @@ import { GRID } from "@/schematic/grid"
 import { partLayout } from "@/schematic/part-label"
 import preview from "../../../.storybook/preview"
 import { AddressableLed } from "./AddressableLed"
+import { ledHaloRadius, ledUnit } from "./smd-led-detail"
 import { detailControl, externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, quarterDegrees, type LabelControls } from "./label-controls"
 import { PartStage, PartStrip } from "./part-stage"
 
@@ -26,11 +27,13 @@ function Preview(args: Controls) {
   const { body, span } = addressableLeds[name]
   const rgb = [args.red, args.green, args.blue].reduce((word, share) => word * 256 + Math.round(share * 2.55), 0)
   const bounds = partLayout(span, body, angle, label)
-  const reach = tier === "full" ? body * 24 / 41 : 0
+  const unit = ledUnit(body)
+  const haloRadius = ledHaloRadius(GRID * zoom / 100, unit)
+  const reach = unit * haloRadius
   const around = { left: Math.min(bounds.left, -reach), right: Math.max(bounds.right, reach), top: Math.min(bounds.top, -reach), bottom: Math.max(bounds.bottom, reach) }
   const title = [label?.text || "Addressable LED", name, "#" + rgb.toString(16).padStart(6, "0")].join(", ")
   return <PartStage zoom={zoom} bounds={around}>
-    <AddressableLed {...{ name: title, package: name, rgb, angle, mirror, showCorner, tier, label }} />
+    <AddressableLed {...{ name: title, package: name, rgb, angle, mirror, showCorner, tier, label, haloRadius }} />
   </PartStage>
 }
 

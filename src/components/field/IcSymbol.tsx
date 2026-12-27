@@ -6,7 +6,6 @@ import { autoNetColor, wireColorVar } from "@/schematic/wire-colors"
 import { SimStore } from "@/sim/sim-store"
 import { ComponentView } from "./ComponentView"
 import { fieldDetail } from "./detail"
-import { PinLayer } from "./PinLayer"
 import { WIRE_PX } from "./wire-style"
 
 const idle = new SimStore()
@@ -54,13 +53,12 @@ export function IcSymbol({ definition, props, numbers, wires = "none", rotation 
       }}
     >
       <ComponentView definition={definition} object={object} grid={grid} detail={detail} selected={false} sheeted={false} parts={{}} sim={sim}
-        onBodyPointerDown={noop} onBodyPointerMove={noop} onBodyPointerUp={noop} onBodyContextMenu={noop} onPartChange={noop} />
-      <svg className="absolute inset-0 size-full" aria-hidden="true">
-        {routes.map(({ id, pts: [a, b] }) => <line key={id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={colors.get(id)} strokeWidth={WIRE_PX} />)}
-      </svg>
-      <PinLayer definition={definition} objects={[object]} grid={grid} detail={detail} routes={routes} showPinNumbers={numbers}
-        selected={new Set()} contacts={new Map()} connected={key => colors.has(key)} netColor={key => colors.get(key)}
-        onPinPointerDown={noop} onPinPointerMove={noop} onPinPointerUp={noop} />
+        onBodyPointerDown={noop} onBodyPointerMove={noop} onBodyPointerUp={noop} onBodyContextMenu={noop} onPartChange={noop}
+        terminals={{ routes, showPinNumbers: numbers, connected: key => colors.has(key), netColor: key => colors.get(key) }}>
+        <svg className="absolute inset-0 size-full" aria-hidden="true">
+          {routes.map(({ id, pts: [a, b] }) => <line key={id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={colors.get(id)} strokeWidth={WIRE_PX} />)}
+        </svg>
+      </ComponentView>
     </div>
   )
 }

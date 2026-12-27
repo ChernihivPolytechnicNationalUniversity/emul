@@ -21,7 +21,7 @@ type Seen = { text: string; centre: Point; cell?: string; withSecond?: (text: st
 
 function drawnContactNames(def: ComponentDef, { rotation, mirror }: Orientation): Seen[] {
   const layout = boardLayoutOf(def)!
-  const face = renderToStaticMarkup(createElement(BoardFace, { layout, source: def, rotation: rotation as HeaderRotation, mirror, focus: false, px: 40, states: {}, contacts: false }))
+  const face = renderToStaticMarkup(createElement(BoardFace, { layout, source: def, rotation: rotation as HeaderRotation, mirror, focus: false, px: 40, states: {} }))
   const offset = faceOffset(layout, mirror)
   const middle = framePoint(def, { rotation, mirror }, { x: def.width / 2, y: def.height / 2 })
   const place = transformOf(`translate(${middle.x} ${middle.y}) rotate(${rotation}) translate(${-def.width / 2} ${-def.height / 2}) scale(${1 / MM_PER_CELL}) translate(${offset.x} ${offset.y})`)

@@ -5,6 +5,8 @@ import { catalogue } from './catalogue'
 import { choose, openPage, visit } from './library'
 import { openingKinds } from '@/schematic/pcb'
 import { sampleShapes } from '@/schematic/boards/pcb-examples'
+import { boardHeader } from '@/schematic/boards/headers'
+import { open746ic } from '@/schematic/components/open746i-c'
 
 let browser: Browser
 let page: Page
@@ -52,9 +54,11 @@ describe('Field/Boards/PCB', () => {
     const layouts = await example('field-boards-pcb--boards')
     const assembly = layouts.locator('[data-assembly="open746i-c"]')
     await assembly.locator('[data-daughter=Core746I]').waitFor()
-    expect(await assembly.locator('[data-ribbon] [data-pin]').count()).toBe(40)
+    expect(await assembly.locator('[data-object][data-pin^="P15-"]').count()).toBe(40)
     expect(await assembly.locator('[data-pcb]').count()).toBe(2)
-    expect(await layouts.locator('[data-def], .parts').count()).toBe(0)
+    expect(await assembly.locator('[data-body] [data-def="open746i-c"]').count()).toBe(1)
+    expect(await layouts.locator('[data-def]').count()).toBe(1)
+    expect(await layouts.locator('.parts').count()).toBe(0)
     const bounds = await layouts.getByRole('region', { name: 'PCB preview' }).boundingBox()
     const tips = await assembly.locator('[data-usb],[data-dc]').evaluateAll(parts => parts.map(part => part.getBoundingClientRect().top))
     expect(tips.length).toBeGreaterThan(0)
@@ -565,16 +569,16 @@ describe('Field/Contacts/PinHeader', () => {
 
   it('links the Open746I-C board to each of its 25 mapped headers', async () => {
     const board = await example('field-contacts-pinheader--open-board')
-    const targets = board.locator('[data-part=PinHeader]')
+    const targets = board.locator('[data-slot=pins]')
     await targets.first().waitFor()
-    expect(await targets.locator('[data-pin]').count()).toBe(358)
+    expect(await targets.locator('[data-object][data-pin][role=button][tabindex="0"]').count()).toBe(358)
     expect(await board.locator('[data-assembly="open746i-c"] [data-daughter]').count()).toBe(1)
     const detail = board.locator('[data-header-detail] [data-header]')
     expect(await detail.getAttribute('data-header')).toBe('POWER')
-    await board.locator('[data-ref="base:P4"] [data-pin]').first().click()
+    await targets.locator('[data-pin^="P4-"]').first().click()
     await expect.poll(() => detail.getAttribute('data-header')).toBe('I2C')
     expect(await detail.locator('[data-row-name]').allTextContents()).toEqual(['I2C1', 'I2C4'])
-    await board.locator('[data-ref="base:CN5"] [data-pin]').first().press('Enter')
+    await targets.locator('[data-pin^="CN5-"]').first().press('Enter')
     await expect.poll(() => detail.getAttribute('data-header')).toBe('ICSP')
     expect(await detail.locator('[data-pin]').count()).toBe(6)
     const select = board.getByRole('combobox')
@@ -586,7 +590,9 @@ describe('Field/Contacts/PinHeader', () => {
       await expect.poll(() => current.locator('xpath=self::*[@aria-pressed="true"]').count()).toBe(1)
       const ids = await current.evaluateAll(pins => pins.map(p => p.getAttribute('data-pin')))
       expect(ids.length).toBeGreaterThan(0)
-      expect(await detail.locator('[data-pin]').evaluateAll(pins => pins.map(p => p.getAttribute('data-pin'))), ref).toEqual(ids)
+      const expected = boardHeader(open746ic,ref)!.rows.flat().map(pin => pin.id)
+      expect(ids.sort(), ref).toEqual(expected.toSorted())
+      expect(await detail.locator('[data-pin]').evaluateAll(pins => pins.map(p => p.getAttribute('data-pin'))), ref).toEqual(expected)
       expect.soft(await detail.locator('[data-bracket]').count(), ref).toBe(['CN2', 'CN3'].includes(ref) ? 1 : 0)
       const untitled = ['P18','P19','P20','P21','CN1','CN4'].includes(ref)
       expect.soft(await detail.locator('[data-header-name]').count(), ref).toBe(untitled ? 0 : 1)
@@ -598,7 +604,7 @@ describe('Field/Contacts/PinHeader', () => {
   it('keeps SDMMC on the right and its nine printed signals below P6 in both board views', async () => {
     const board = await example('field-contacts-pinheader--open-board')
     const catalogue = await visit(second, 'field-contacts-pinheader--boards')
-    await board.locator('[data-ref="base:P6"] [data-marker]').first().click()
+    await board.locator('[data-object][data-pin^="P6-"] [data-marker]').first().click()
     await catalogue.getByRole('combobox', { name: 'Source' }).selectOption('Open746I-C')
     await catalogue.getByRole('combobox', { name: 'Connector' }).selectOption('P6')
     for (const view of [board.locator('[data-header-detail]'), catalogue]) {

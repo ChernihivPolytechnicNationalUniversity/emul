@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { useProjects, type Projects } from "@/hooks/use-projects"
 import { downloadBlob } from "@/lib/download"
 import { isUp, whileUpdating } from "@/lib/while-updating"
+import { changed, DEFAULT_NETWORK } from "@/net/doc"
 import { parseProject } from "@/project/project-store"
 import * as storage from "@/project/storage"
 import type * as Migrate from "@/schematic/migrate"
@@ -462,6 +463,18 @@ it("an edit made while a new project is being stored stays in the project it was
   await pause(AUTOSAVE_MS)
   expect(await storedText(idOf(one))).toContain("33k")
   expect(await storedText(page.projects.current!.id)).toBe(currentText("2k"))
+})
+
+it("moving only a router starts autosave in a new empty project", async () => {
+  const one = savedProject("One", currentText())
+  await releasedStorage([one], idOf(one))
+  const page = await visitPage()
+  await page.projects.create("Network")
+  await vi.waitFor(() => expect(nameOf(page)).toBe("Network"))
+  const id = page.projects.current!.id
+  const network = changed(DEFAULT_NETWORK, "router", { x: 345 })
+  page.projects.onChange({ ...page.doc!, network })
+  await vi.waitFor(async () => expect(JSON.parse((await storedText(id)) ?? "null")).toMatchObject({ network }), 3000)
 })
 
 it("a drawing of wires alone, or of a library alone, is opened and stored", async () => {

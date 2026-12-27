@@ -27,6 +27,7 @@ export default mergeConfig(
   defineConfig({
     test: {
       maxWorkers: 2,
+      api: { allowWrite: true },
       attachmentsDir: '.vitest/attachments',
       projects: THEMES.map((theme) => ({
         extends: true,
@@ -38,7 +39,6 @@ export default mergeConfig(
           browser: {
             enabled: true,
             headless: true,
-            api: { allowWrite: true },
             provider: playwright(wsEndpoint ? { connectOptions: { wsEndpoint, exposeNetwork: '<loopback>' } } : {}),
             instances: [{ browser: 'chromium' as const }],
             expect: {

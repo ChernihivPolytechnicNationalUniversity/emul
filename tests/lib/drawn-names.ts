@@ -4,6 +4,7 @@ import { Jumper } from "@/components/field/Jumper"
 import { Pin } from "@/components/field/Pin"
 import { PinHeader } from "@/components/field/PinHeader"
 import { boardLayoutOf } from "@/schematic/boards/board-def"
+import { inFrame } from "@/schematic/boards/layout"
 import { assemblyHeader } from "@/schematic/boards/headers"
 import { PRINTED_ADVANCE_EM } from "@/schematic/printed-text"
 import { getDef } from "@/schematic/registry"
@@ -30,7 +31,7 @@ export function namesOf(id: string): ReadonlyMap<string, readonly DrawnName[]> {
   if (known) return known
   const def = getDef(id)!
   const names = new Map<string, DrawnName[]>()
-  for (const p of boardLayoutOf(def)!.parts) {
+  for (const p of inFrame(boardLayoutOf(def)!)) {
     if (p.kind === "Jumper" && p.postLabels) {
       const markup = renderToStaticMarkup(createElement(Jumper, { pattern: p.pattern, value: [], tier: "full", postLabels: p.postLabels, postLabelSize: p.postLabelSize }))
       for (const [, attributes, text] of markup.matchAll(/<text\b([^>]*data-post-label[^>]*)>([^<]*)<\/text>/g)) {

@@ -350,7 +350,7 @@ describe("what the graph may keep across a document handed to it again (findings
 })
 
 describe("random edit sequences against the brute-force reference (junctions.md principle 5)", () => {
-  it("after every edit: N1–N4 hold, local equals global, a fixed point, the circuit of the raw drawing, the graph rebuilt or updated agrees, and nothing outside the edit moved", () => {
+  it("after every edit: N1–N4 hold, local equals global, a fixed point, the circuit of the raw drawing, the graph rebuilt or updated agrees, and nothing outside the edit moved", { tags: ["slow"] }, () => {
     const SEQUENCES = 120
     const STEPS = 40
     let checked = 0
@@ -402,7 +402,7 @@ describe("random edit sequences against the brute-force reference (junctions.md 
 })
 
 describe("today's examples and files, every wire frozen into segments", () => {
-  it("are in normal form and give exactly the circuit phase 0 froze, with no register of exceptions", async () => {
+  it("are in normal form and give exactly the circuit phase 0 froze, with no register of exceptions", { tags: ["slow"] }, async () => {
     for (const { name, doc, stood } of await partitionDocuments()) {
       const fixture = readFixture(name)
       if (!fixture) continue

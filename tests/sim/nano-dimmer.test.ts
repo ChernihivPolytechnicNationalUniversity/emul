@@ -1,3 +1,4 @@
+/** @module-tag needs-arduino */
 /**
  * The "Arduino Nano dimmer" example as the palette builds it, running its own sketch
  * (firmware/arduino/examples/dimmer, built by `pnpm firmware-arduino` with the build service's

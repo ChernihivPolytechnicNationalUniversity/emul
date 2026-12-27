@@ -1,4 +1,7 @@
+import { espChipById } from "@/mcu/esp8266/chip"
 import type { Circuit } from "@/schematic/circuit"
+import { damageText } from "@/schematic/damage"
+import { getDef } from "@/schematic/registry"
 import type { PartState } from "@/schematic/types"
 import { AMP_FLOOR, CurveRecorder, VOLT_FLOOR, type CurvePoints, type CurveReader, type CurveSpec } from "./graph-curve"
 import { SimLoop, type Probe } from "./loop"
@@ -42,6 +45,8 @@ export const MAX_POINTS = 2_000_000
 export class TransientRun {
   /** Curves whose pin or wire is not in the circuit. */
   readonly missing: string[]
+  /** Boards with Wi-Fi. The networks of the bench are the page's, which no run waits for: they find none. */
+  readonly offline: string[]
   private readonly end: number
   private readonly loop = new SimLoop()
   private readonly ids: string[] = []
@@ -55,8 +60,16 @@ export class TransientRun {
     this.end = end
     this.maxPoints = maxPoints
     const loop = this.loop
+    const defs = new Map(circuit.objects.map((o) => [o.id, getDef(o.def)]))
+    this.offline = circuit.objects.filter((o) => espChipById(defs.get(o.id)?.chip ?? "")).map((o) => o.props?.ref || defs.get(o.id)!.name)
     loop.partsBreak = false
-    loop.onFailure = (f) => this.warnings.push({ object: f.object, ref: f.ref, reason: f.damage.reason, time: loop.now.time })
+    loop.onFailure = (f) => this.warnings.push({ object: f.object, ref: f.ref, reason: damageText(defs.get(f.object), f.damage), time: loop.now.time })
+    loop.onInstant = (time, jumped, strike) => {
+      this.recorder.point(time, jumped, strike)
+      if (loop.now.converged) return
+      if (this.unsettled) this.unsettled.steps++
+      else this.unsettled = { steps: 1, first: time }
+    }
     loop.setTiming({ mode: "adaptive", precision: PRECISION })
     loop.setDoc(circuit)
     loop.setParts(parts)
@@ -73,13 +86,7 @@ export class TransientRun {
         read.push({ read: reader, floor: of.kind === "voltage" ? VOLT_FLOOR : AMP_FLOOR })
       }
     }
-    const recorder = (this.recorder = new CurveRecorder(read))
-    loop.onInstant = (time, jumped, strike) => {
-      recorder.point(time, jumped, strike)
-      if (loop.now.converged) return
-      if (this.unsettled) this.unsettled.steps++
-      else this.unsettled = { steps: 1, first: time }
-    }
+    this.recorder = new CurveRecorder(read)
     loop.setRunning(true)
   }
 

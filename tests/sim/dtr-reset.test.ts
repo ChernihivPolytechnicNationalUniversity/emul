@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * The PC's DTR and the Arduino auto-reset: on an Uno the 16U2's DTR goes through C5 (100 nF, while
  * the RESET-EN pads are joined) to RESET, on a Nano the FT232RL's DTR# through C4. A terminal app

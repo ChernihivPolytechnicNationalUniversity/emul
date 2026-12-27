@@ -1,3 +1,4 @@
+import { checkedNetwork, type NetCable, type NetDevice } from "@/net/doc"
 import type { SavedSchematic } from "@/schematic/migrate"
 import type { HdlModule, PartState, PlacedObject, SavedBus } from "@/schematic/types"
 import type { WireSegment } from "@/schematic/wires/segment"
@@ -18,6 +19,8 @@ const readableAs: Record<string, (value: Record<string, unknown>, id: string) =>
   w: (v, id) => v.id === id && ((isPoint(v.a) && isPoint(v.b)) || (!!v.from && !!v.to)),
   m: (v, id) => v.id === id,
   b: (v, id) => v.id === id,
+  n: (v, id) => v.id === id && isPoint(v),
+  l: (v, id) => v.id === id && typeof v.a === "string" && typeof v.b === "string",
   s: () => true,
   p: () => true,
   d: () => true,
@@ -42,6 +45,8 @@ export function joinElements(elements: Entries): SavedSchematic {
   const wires: Ordered<WireSegment>[] = []
   const library: Ordered<HdlModule>[] = []
   const buses: Ordered<SavedBus>[] = []
+  const devices: Ordered<NetDevice>[] = []
+  const cables: Ordered<NetCable>[] = []
   const parts: Record<string, PartState> = {}
   const more = (id: string) => extra.get(id) ?? extra.set(id, {}).get(id)!
   for (const [key, raw] of elements) {
@@ -56,6 +61,8 @@ export function joinElements(elements: Entries): SavedSchematic {
     else if (kind === "w") wires.push(value as Ordered<WireSegment>)
     else if (kind === "s") parts[id] = value as PartState
     else if (kind === "m") library.push(value as Ordered<HdlModule>)
+    else if (kind === "n") devices.push(value as Ordered<NetDevice>)
+    else if (kind === "l") cables.push(value as Ordered<NetCable>)
     else if (kind === "b") buses.push(value as Ordered<SavedBus>)
   }
   return {
@@ -67,6 +74,7 @@ export function joinElements(elements: Entries): SavedSchematic {
     wires: wires.sort(byZThenId).map(unz),
     parts,
     ...(library.length && { library: library.sort(byZThenId).map(unz) }),
+    ...(devices.length && { network: checkedNetwork({ devices: devices.sort(byZThenId).map(unz), cables: cables.sort(byZThenId).map(unz) }) }),
     ...(buses.length && { buses: buses.sort(byZThenId).map(unz) }),
   } as unknown as SavedSchematic
 }

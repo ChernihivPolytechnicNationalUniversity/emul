@@ -82,7 +82,7 @@ function open(store: GraphStore, end: () => void): Worker {
   w.onmessage = (e: MessageEvent<FromTransient>) => {
     const msg = e.data
     if (msg.t === "news") store.take(msg.news, msg.state)
-    else if (msg.t === "begun") store.missing = msg.missing
+    else if (msg.t === "begun") store.begun(msg)
     else failed(msg.message)
   }
   return w

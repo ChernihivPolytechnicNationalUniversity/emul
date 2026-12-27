@@ -9,6 +9,11 @@ export interface Ours { ours: string }
 export type Source = Photo | OwnBoard | Cited | Ours
 
 const photographs = {
+  "nodemcu-devkit": { photo: "NodeMCU DevKit 1.0 Amica, front", url: "https://einstronic.com/wp-content/uploads/2020/05/NodeMCU-ESP8266-WiFi-Development-Board-Amica-3-1.jpg" },
+  "nodemcu-v3": { photo: "LoLin NodeMCU V3, front", url: "https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Wemos_LoLin_NodeMCU_V3-2874.jpg&width=1600" },
+  "d1-mini": { photo: "LOLIN D1 mini v3.1.0, front", url: "https://www.wemos.cc/en/latest/_static/boards/d1_mini_v3.1.0_1_16x16.jpg" },
+  "d1-r1": { photo: "WeMos D1 R1, Ortech, front", url: "https://gh.lnwfile.com/_/gh/_raw/0s/bj/gc.jpg" },
+  "d1-r2": { photo: "WeMos D1 R2, KitsGuru, front", url: "https://kitsguru.com/cdn/shop/products/new-wemos-d1-wifi-uno-based-esp8266-nodemcu-compatible-ide-4_2048x.jpg?v=1647927048" },
   "arduino-uno": { photo: "Arduino Uno R3, top, shop photo A000066", url: "https://store.arduino.cc/cdn/shop/files/A000066_03.front.jpg" },
   "arduino-nano": { photo: "Arduino Nano, top, shop photo A000005", url: "https://store.arduino.cc/cdn/shop/files/A000005_03.front.jpg" },
   "weact-blackpill": { photo: "WeAct Black Pill STM32F411CEU6, top", url: "https://cdn.bodanius.com/media/1/b2d165110_stm32f411-inch-blackpill-inch-development_x.jpg" },

@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "ground",
+  "led",
+  "nodemcu-devkit",
+  "resistor"
+ ]
+}

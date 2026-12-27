@@ -1,3 +1,4 @@
+/** @module-tag needs-hal */
 /**
  * SPI master: firmware/hal/Src/spi.c on the F429 model; the SCK/MOSI edges SPI1 puts on PA5/PA7
  * (with the bit-banged chip select on PD14) are decoded and answered on MISO like a slave would,

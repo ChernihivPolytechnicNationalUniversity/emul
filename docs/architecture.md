@@ -180,6 +180,12 @@ a project with its own `stm32f7xx_hal_conf.h` (or `f4`, `l4`) gets the HAL compi
 are the limits. `targets/<chip>/target.json` names the chip, CPU flags, defines and linker script; adding a chip of a family that is there is
 adding a folder, and a new family is also its two repositories in `toolchain/stage-st.sh`, each pinned to a tag and the commit it names.
 
+`worker/src/esp8266.ts` builds ESP8266 sketches (`esp8266ex`) with the ESP8266 Arduino core 3.1.2 and its own GCC 10.3, with the switches
+of the core's `platform.txt` for `nodemcuv2`. `toolchain/stage-esp8266.sh` fetches the pinned core, compiler and libraries;
+`scripts/prepare-esp8266.ts` compiles the core and every library once. A build finds its libraries by asking the preprocessor which
+header is missing, compiles the project's files and links; debug sections are stripped. The core carries Espressif's
+closed-source SDK; an image built with `--build-arg ESP8266=0` leaves the core out, and the build answers that it is not installed.
+
 ## HDL components
 
 A component can be described in VHDL or Verilog: File › New VHDL/Verilog component, or Import VHDL / Verilog… for existing files.
@@ -764,11 +770,13 @@ time, calculated rather than watched: at the solver's own pace, every point it t
 - **A bench of its own.** `TransientRun` (`src/sim/transient.ts`) gives the circuit to a second
   `SimLoop`, firmware and digital parts included, and runs it from power-on (`SimLoop.runTo`) under
   adaptive timing at Fine, whatever the bench on the field is set to. That one is not touched, and may
-  run on meanwhile. The switches stand where they stood when Run was pressed, and stay there.
-- **In a worker of its own** (`transient-worker.ts`), one a run; Stop ends the worker. It reports ten
-  times a second by the wall clock, but where it pauses moves no step: a window is limited in
-  simulated time and in steps (`RUN_WINDOW`, `RUN_WINDOW_STEPS`), so one drawing has one set of curves
-  on any machine.
+  run on meanwhile. The switches stand where they stood when Run was pressed, and stay there. An
+  ESP8266 is told that its edges are looked at, as under the scope (`SimLoop.observed`), and finds no
+  Wi-Fi: its networks are the page's, which no run waits for. The tab says so (`TransientRun.offline`).
+- **In a worker of its own** (`transient-worker.ts`), one a run; Stop ends the worker. It loads part
+  files and the ESP8266's core as the bench's worker does. It reports ten times a second by the wall
+  clock, but where it pauses moves no step: a window is limited in simulated time and in steps
+  (`RUN_WINDOW`, `RUN_WINDOW_STEPS`), so one drawing has one set of curves on any machine.
 - **Nothing breaks** (`SimLoop.partsBreak` off). An element past a rating is named once, with the time
   the bench would have burnt it at, and works on without its ratings (`Engine.spare`). A voltage past
   one counts however short it was (`Engine.peaksCount`): on the bench it must last 20 µs.

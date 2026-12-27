@@ -1,8 +1,11 @@
-import { useState } from "react"
+import { createContext, useState } from "react"
 import type { PartStates } from "@/schematic/boards/controls"
 import { partKey, type PartState } from "@/schematic/types"
 import type { ObjectSim, SimStore } from "@/sim/sim-store"
 import type { LiveFeed, LiveObject } from "@/components/field/live-feed"
+import type { Terminals } from "../PinLayer"
+
+export const BoardPinPlane = createContext<{ target: HTMLElement | null; terminals: Terminals } | undefined>(undefined)
 
 function liveObject({ live, display, screen, pixels, parts }: ObjectSim, objectId: string): LiveObject {
   return { live, display, screen, pixels, levelOf: (id) => parts[partKey(objectId, id)]?.level ?? 0 }

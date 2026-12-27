@@ -1,3 +1,4 @@
+/** @module-tag needs-hal */
 /**
  * DMA: firmware/hal/Src/dma.c on the F429 model — a memory-to-memory copy, USART3 transmit and
  * receive through DMA1 with the HAL's interrupt chain, and a TIM3-paced circular stream toggling

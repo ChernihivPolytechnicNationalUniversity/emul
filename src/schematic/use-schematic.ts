@@ -1,5 +1,5 @@
 export type { FollowedDoc, SinceThen } from "./history"
-import { edited, followed, redone, startingWith, undone, type FollowedDoc, type History, throughout } from "./history"
+import { edited, moduleEdit, partEdit, projectEdit, unrecorded, type Edit, followed, redone, startingWith, undone, type FollowedDoc, type History, throughout } from "./history"
 import * as React from "react"
 import { isOptLevel, type SourceFile } from "emul-shared/source"
 import { isNetlist } from "emul-shared/hdl"
@@ -36,6 +36,7 @@ import type { SpatialIndex } from "./spatial"
 import { WireGraph } from "./wires/graph"
 import { reroutedRuns, type RerouteRefusal } from "./wires/router"
 import type { WireSegment } from "./wires/segment"
+import { checkedNetwork, DEFAULT_NETWORK, type NetDoc } from "@/net/doc"
 import { documentPins, editedObjects } from "./pin-index"
 import { bodyRefusal } from "./body-crossing"
 import { pasteCoverRefusal, type EditRefusal } from "./covered-posts"
@@ -109,10 +110,11 @@ export function checkedBuses(buses: unknown): SavedBus[] | undefined {
 
 /** A document as a file or a peer brings it: the boards, the HDL library and the watched buses re-checked. */
 export function checkedDoc(next: Schematic): Schematic {
-  const { library, buses, ...rest } = next
+  const { library, buses, network, ...rest } = next
   const modules = checkedLibrary(library)
   const watched = checkedBuses(buses)
-  return { ...rest, objects: next.objects.map(checked), ...(modules && { library: modules }), ...(watched && { buses: watched }) }
+  const net = checkedNetwork(network)
+  return { ...rest, objects: next.objects.map(checked), ...(modules && { library: modules }), ...(watched && { buses: watched }), ...(net && { network: net }) }
 }
 
 /** Next free designator with this prefix among `objects`. */
@@ -244,17 +246,13 @@ export function useSchematic(grid: number) {
   const edits = history.edits
   const turning = React.useRef<(TurnPresses & { run: TurnRun }) | null>(null)
 
-  const setDoc = React.useCallback(
-    (fn: (d: Schematic) => Schematic, opts: { silent?: boolean } = {}) => {
-      setHistory((h) => {
-        const present = fn(h.present)
-        if (present === h.present) return h
-        if (opts.silent) return { ...h, present }
-        return edited(h, present)
-      })
-    },
-    [],
-  )
+  const setDoc = React.useCallback((fn: (d: Schematic) => Schematic, edit?: Edit | null | ((d: Schematic) => Edit | null)) => {
+    setHistory((h) => {
+      const step = typeof edit === "function" ? edit(h.present) : edit
+      const present = fn(h.present)
+      return step === null ? unrecorded(h, present) : edited(h, present, step)
+    })
+  }, [])
 
   const commitFrom = React.useCallback((base: Schematic, next: Schematic) => setDoc((d) => (d === base ? next : d)), [setDoc])
 
@@ -264,26 +262,20 @@ export function useSchematic(grid: number) {
     setSelectedObjects((s) => new Set([...s].filter((id) => objects.has(id))))
   }, [])
 
-  // Part state and firmware projects are live rather than edits: they are not undone, so
-  // stepping through history keeps whatever the switches are set to and the code as typed.
-  const undo = React.useCallback(() => {
+  const stepTo = React.useCallback((step: (h: History) => History) => {
     setHistory((h) => {
-      const next = undone(h)
+      const next = step(h)
       if (next !== h) pruneSelection(next.present)
       return next
     })
   }, [pruneSelection])
-
-  const redo = React.useCallback(() => {
-    setHistory((h) => {
-      const next = redone(h)
-      if (next !== h) pruneSelection(next.present)
-      return next
-    })
-  }, [pruneSelection])
+  const undo = React.useCallback(() => stepTo(undone), [stepTo])
+  const redo = React.useCallback(() => stepTo(redone), [stepTo])
 
   const canUndo = history.past.length > 0
   const canRedo = history.future.length > 0
+  const undoes = history.past.at(-1)?.slice ?? null
+  const redoes = history.future[0]?.slice ?? null
 
   /** Place a component centered at a world point, snapped to the grid. */
   const add = React.useCallback(
@@ -319,7 +311,7 @@ export function useSchematic(grid: number) {
   )
 
   const clear = React.useCallback(() => {
-    setDoc(emptySchematic)
+    setDoc(emptySchematic, { slice: "all" })
     setSelectedObjects(new Set())
     setSelectedWires(new Set())
   }, [setDoc])
@@ -445,49 +437,58 @@ export function useSchematic(grid: number) {
 
   const wiredPinsOf = React.useCallback((id: string) => wiredPins(doc, wiring, id), [doc, wiring])
 
-  /** Replace a board's firmware sources; typing is not an undo step (see `undo`). */
   const setProject = React.useCallback((id: string, files: SourceFile[], expected?: SourceFile[]) => {
-    const replace = (o: PlacedObject) => o.id === id && (expected === undefined || o.project === expected)
-    setDoc((d) => ({ ...d, objects: d.objects.map((o) => (replace(o) ? { ...o, project: files } : o)) }), { silent: true })
-  }, [setDoc])
-
-  /** A board's build options; not an undo step. */
-  const setBuild = React.useCallback((id: string, build: NonNullable<PlacedObject["build"]>) => {
-    setDoc((d) => ({ ...d, objects: d.objects.map((o) => (o.id === id ? { ...o, build } : o)) }), { silent: true })
-  }, [setDoc])
-
-  /** A board's debugger settings (breakpoints, added sources, watches); not an undo step. */
-  const setDebug = React.useCallback((id: string, fn: (d: BoardDebug) => BoardDebug) => {
-    setDoc((d) => ({ ...d, objects: d.objects.map((o) => (o.id === id ? { ...o, debug: fn(o.debug ?? {}) } : o)) }), { silent: true })
-  }, [setDoc])
-
-  /** The watched buses (the Bus tab's setup): saved with the schematic, not an undo step (B1). */
-  const setBuses = React.useCallback((fn: (buses: SavedBus[]) => SavedBus[]) => {
+    const at = Date.now()
+    const editOf = (d: Schematic) => {
+      const board = d.objects.find((o) => o.id === id && (expected === undefined || o.project === expected))
+      return board ? projectEdit(board, files, at) : "same"
+    }
     setDoc(
+      (d) => (editOf(d) === "same" ? d : { ...d, objects: d.objects.map((o) => (o.id === id ? { ...o, project: files } : o)) }),
       (d) => {
-        const buses = fn(d.buses ?? [])
-        if (buses === d.buses) return d
-        const { buses: _old, ...rest } = d
-        return buses.length ? { ...rest, buses } : rest
+        const edit = editOf(d)
+        return edit === "same" ? null : edit
       },
-      { silent: true },
     )
+  }, [setDoc])
+
+  const setBuild = React.useCallback((id: string, build: NonNullable<PlacedObject["build"]>) => {
+    setDoc((d) => ({ ...d, objects: d.objects.map((o) => (o.id === id ? { ...o, build } : o)) }), { slice: "build", key: id })
+  }, [setDoc])
+
+  const setDebug = React.useCallback((id: string, fn: (d: BoardDebug) => BoardDebug, byItself = false) => {
+    setDoc((d) => ({ ...d, objects: d.objects.map((o) => (o.id === id ? { ...o, debug: fn(o.debug ?? {}) } : o)) }), byItself ? null : { slice: "debug", key: id })
+  }, [setDoc])
+
+  const setNetwork = React.useCallback((fn: (network: NetDoc) => NetDoc, merge?: string) => {
+    setDoc((d) => {
+      const before = d.network ?? DEFAULT_NETWORK
+      const network = fn(before)
+      return network === before ? d : { ...d, network }
+    }, { slice: "network", merge, at: Date.now() })
+  }, [setDoc])
+
+  const setBuses = React.useCallback((fn: (buses: SavedBus[]) => SavedBus[]) => {
+    setDoc((d) => {
+      const buses = fn(d.buses ?? [])
+      if (buses === d.buses) return d
+      const { buses: _old, ...rest } = d
+      return buses.length ? { ...rest, buses } : rest
+    }, { slice: "buses" })
   }, [setDoc])
 
   const setModule = React.useCallback((module: HdlModule) => {
-    setDoc((d) => withModule(d, module), { silent: true })
+    const at = Date.now()
+    setDoc((d) => withModule(d, module), (d) => moduleEdit(d.library?.find((m) => m.id === module.id), module, at))
   }, [setDoc])
 
   const removeModule = React.useCallback((id: string) => {
-    setDoc(
-      (d) => {
-        if (d.objects.some((o) => o.def === id)) return d
-        const library = (d.library ?? []).filter((m) => m.id !== id)
-        const { library: _old, ...rest } = d
-        return library.length ? { ...rest, library } : rest
-      },
-      { silent: true },
-    )
+    setDoc((d) => {
+      if (d.objects.some((o) => o.def === id)) return d
+      const library = (d.library ?? []).filter((m) => m.id !== id)
+      const { library: _old, ...rest } = d
+      return library.length ? { ...rest, library } : rest
+    }, { slice: "library" })
   }, [setDoc])
 
   const rotate = React.useCallback(
@@ -580,15 +581,19 @@ export function useSchematic(grid: number) {
   const setPart = React.useCallback(
     (object: string, part: string, patch: PartState) => {
       const key = partKey(object, part)
-      setDoc((d) => {
+      const at = Date.now()
+      setHistory((h) => {
+        const d = h.present
         const placed = d.objects.find((o) => o.id === object)
-        if (!placed) return d
+        if (!placed) return h
         const setting = settingOf(getDef(placed.def), part, patch)
-        if (setting) return { ...d, objects: d.objects.map((o) => (o.id === object ? { ...o, props: { ...o.props, ...setting } } : o)) }
-        return { ...d, parts: { ...d.parts, [key]: { ...d.parts[key], ...patch } } }
-      }, { silent: true })
+        if (setting) return unrecorded(h, { ...d, objects: d.objects.map((o) => (o.id === object ? { ...o, props: { ...o.props, ...setting } } : o)) })
+        const next = { ...d, parts: { ...d.parts, [key]: { ...d.parts[key], ...patch } } }
+        const edit = partEdit(key, patch, at)
+        return edit ? edited(h, next, edit) : unrecorded(h, next)
+      })
     },
-    [setDoc],
+    [],
   )
 
   // --- clipboard ------------------------------------------------------------
@@ -616,6 +621,7 @@ export function useSchematic(grid: number) {
 
   return {
     doc,
+    bench: history.bench,
     origin: history.origin,
     wiring,
     edits,
@@ -649,6 +655,7 @@ export function useSchematic(grid: number) {
     setBuild,
     setDebug,
     setBuses,
+    setNetwork,
     setModule,
     removeModule,
     setWireColors,
@@ -659,6 +666,8 @@ export function useSchematic(grid: number) {
     redo,
     canUndo,
     canRedo,
+    undoes,
+    redoes,
     copySelected,
     paste,
   }

@@ -6,7 +6,6 @@ import { BoardFace } from "@/components/field/board/BoardFace"
 import { boardDef, boardLayoutOf, horizontal, vertical, type BoardPart, type BoardPin, type BoardSpec } from "@/schematic/boards/board-def"
 import { readControl, turnControl } from "@/schematic/boards/controls"
 import { readLayout, type BoardLayout, type Placement } from "@/schematic/boards/layout"
-import { faceOffset } from "@/schematic/boards/mirror"
 import { assemblyHeader } from "@/schematic/boards/headers"
 import { isCarrier, partBoxes } from "@/schematic/boards/focus"
 import { workingProfile } from "@/schematic/boards/profile"
@@ -22,6 +21,7 @@ import { PRINTED_ADVANCE_EM } from "@/schematic/printed-text"
 import { getDef } from "@/schematic/registry"
 import type { ComponentDef } from "@/schematic/types"
 import contacts from "../data/module-contacts.json"
+import { expectBoardPositions } from "./board-markup"
 import { at, walk } from "./markup-frame"
 
 const cell = 2.54
@@ -127,12 +127,13 @@ const padRing = .4
 
 function headerNames(id: string, layout: BoardLayout) {
   const source = sourceFor(id)
-  const markup = renderToStaticMarkup(createElement(BoardFace,{ layout,source,rotation: 0,px: 12,focus: false,contacts: true,states: {} }))
+  const markup = renderToStaticMarkup(createElement(BoardFace,{ layout,source,rotation: 0,px: 12,focus: false,states: {} }))
   const printed = new Map(layout.parts.flatMap(p => p.kind === "PinHeader" ? assemblyHeader(source,p).rows.flat().map(contact => [contact.id,contact.label] as const) : []))
+  const single = new Map(layout.parts.flatMap(p => p.kind === "Pin" ? [[p.ref,p.bind] as const] : []))
   const names: { pin: string; box: OrientedBox }[] = []
   let owner = ""
   walk(markup,(tag,attributes,matrix) => {
-    if (attributes["data-part"]) owner = ""
+    if (attributes["data-part"]) owner = single.get(attributes["data-ref"]) ?? ""
     if (attributes["data-pin"]) owner = attributes["data-pin"]
     if (tag !== "text" || !owner) return
     const size = +attributes["font-size"], length = (attributes["data-branch"] ?? printed.get(owner) ?? (source.pins.find(p => p.id === owner)!.label || owner)).length*PRINTED_ADVANCE_EM*size
@@ -218,20 +219,7 @@ describe.each(modules)("%s", (id,key,layout) => {
   })
 
   it.each([0,90,180,270].flatMap(rotation => [false,true].map(mirror => ({ rotation: rotation as 0 | 90 | 180 | 270,mirror }))))("draws every contact on its pin, $rotation° mirror $mirror", ({ rotation,mirror }) => {
-    const markup = renderToStaticMarkup(createElement(BoardFace,{ layout,source: sourceFor(id),rotation,mirror,px: 12,focus: false,contacts: true,states: {} }))
-    const shift = faceOffset(layout,mirror)
-    const drawn = new Map<string,{ x: number; y: number }>()
-    let name = ""
-    walk(markup,(_,attributes,matrix) => {
-      if (attributes["data-pin"]) name = attributes["data-pin"]
-      if ("data-marker" in attributes) drawn.set(name,at(matrix,+attributes.cx,+attributes.cy))
-    })
-    expect(drawn.size).toBeGreaterThan(2)
-    for (const [pinId,p] of drawn) {
-      const own = def.pins.find(item => item.id === pinId)!
-      expect.soft((p.x+shift.x)/cell,pinId+" x").toBeCloseTo(mirror ? def.width-own.x : own.x,3)
-      expect.soft((p.y+shift.y)/cell,pinId+" y").toBeCloseTo(own.y,3)
-    }
+    expectBoardPositions(def,{ rotation,mirror })
   })
 
   it("prints every header name clear of the parts and the edge", () => {

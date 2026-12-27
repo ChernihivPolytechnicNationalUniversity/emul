@@ -1,3 +1,6 @@
+/** @module-tag slow */
+/** @module-tag needs-arduino */
+/** @module-tag needs-stm32 */
 /**
  * A DS18B20 on the bench with real firmware, end to end through the loop, the wiring and the
  * analog solver:
@@ -101,43 +104,6 @@ describe("DS18B20 on an Arduino Nano: DallasTemperature Simple.ino", () => {
   }, 120_000)
 })
 
-/**
- * The board reset in the middle of 1-Wire traffic (its RESET button; the PC's DTR does the same):
- * the sensor may be holding DQ low in a read slot just then. Two loop bugs showed here, both on the
- * Computer tab as "Could not read temperature data" for ever after: the button's contact rebuilt the
- * digital nets and the sensor's planned release landed on the old net object, leaving DQ low; and a
- * core leaving reset kept the input latch it had, not the line's level.
- */
-describe("DS18B20 on the Nano example, the board reset mid-transfer", () => {
-  it.each(["000000000001", "00FFFFFFFFFF", "00123456789A", "0000000000FF", "00C2C2F14B9F"])("serial %s: the sketch starts over and reads the sensor again", (serial) => {
-    const doc = nanoDs18b20.build(GRID)
-    const u = doc.objects.find((o) => o.def === "arduino-nano")!
-    u.props = { ...u.props, firmwareData: elf(join(FIRMWARE, "prebuilt", "nano-ds18b20.U1.elf"), "pnpm example-firmware-avr nano-ds18b20") }
-    const ds = doc.objects.find((o) => o.def === "ds18b20")!
-    ds.props = { ...ds.props, serial }
-    const term = doc.objects.find((o) => o.def === "serial-terminal")!
-    const loop = new SimLoop()
-    loop.setDoc(doc)
-    loop.setParts(doc.parts)
-    loop.setRunning(true)
-    let ms = 0
-    const to = (end: number) => {
-      for (; ms <= end; ms += 10) loop.advance(ms)
-    }
-    // 0.3 s: the first conversion is being polled, read slot after read slot.
-    to(300)
-    loop.setParts({ ...doc.parts, [partKey(u.id, "RESET")]: { pressed: true } })
-    to(320)
-    loop.setParts({ ...doc.parts, [partKey(u.id, "RESET")]: { pressed: false } })
-    to(3000)
-    const text = loop.snapshot()!.terminals[term.id].text
-    const restarted = text.slice(text.lastIndexOf("Library Demo"))
-    expect(restarted).toContain("Temperature for the device 1 (index 0) is: 22.00")
-    expect(restarted).not.toContain("Could not read")
-  }, 120_000)
-})
-
-/** Black Pill header: P1-2 G, P1-3 3V3; P2-6 A9 (PA9, USART1_TX). */
 /**
  * The board reset in the middle of 1-Wire traffic (its RESET button; the PC's DTR does the same):
  * the sensor may be holding DQ low in a read slot just then. Two loop bugs showed here, both on the

@@ -31,8 +31,10 @@ The 8-LED stick, the three rings and the 8 × 8 matrix place this component thro
 
 | Pixels per cell | Drawing |
 |---|---|
-| 12 and above | Body, contacts, cut corner, lens, halo and caption |
-| 5 to below 12 | Body and lens |
-| Below 5 | Body in the live colour |
+| 5 and above | Body, contacts, cut corner, lens and caption |
+| 3 to below 5 | Body and lens |
+| Below 3 | Body in the live colour |
+
+A lit LED keeps its [halo](board-assembly.md#zoom-and-lettering) at all three sizes.
 
 Angle and Mirror move the cut corner and the contacts together. The [tests](../tests/sim/addressable-led.test.ts) check the sizes, the light, live writes and the three levels.

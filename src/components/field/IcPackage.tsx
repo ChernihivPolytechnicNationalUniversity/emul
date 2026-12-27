@@ -1,8 +1,9 @@
 import { CENTRED } from "./text-baseline"
 import { type Tier } from "@/schematic/detail"
-import { icBanks, icIndex, icPackagePitch, icPackagePrint, icPackageSize, type IcPackageSpec } from "@/schematic/ic-package"
+import { boardLogos } from "@/schematic/boards/board-logos"
+import { icBanks, icIndex, icPackagePitch, icPackagePrint, icPackageSize, type IcPackageSpec, type IcPrint } from "@/schematic/ic-package"
 import { leadShare, leadStarts, rowSpan } from "@/schematic/lead-rows"
-import { partLayout, type CasePrint, type PartLabelSpec } from "@/schematic/part-label"
+import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
 
 const metal = "color-mix(in oklch, var(--foreground) 10%, var(--secondary))"
@@ -22,7 +23,7 @@ type IcPackageProps = {
   angle?: number
   mirror?: boolean
   label?: PartLabelSpec
-  print?: CasePrint
+  print?: IcPrint
 }
 
 function Housing({ part, tier }: Pick<IcPackageProps, "part" | "tier">) {
@@ -93,13 +94,16 @@ export function IcPackage({ name, part, tier, angle = 0, mirror = false, print: 
   const { print } = partLayout(width, height, angle, tier === "full" ? label : undefined)
   const stamp = tier === "full" && mark ? icPackagePrint(part, mark, mirror) : null
   const inverse = !part.color || part.color === "Ink"
+  const ink = inverse ? "var(--background)" : "var(--foreground)"
+  const logo = stamp?.logo && boardLogos[stamp.logo.name]
   return <>
     <g data-ic-package={part.layout} data-tier={tier} data-pins={part.pins} role="img" aria-label={name} transform={`rotate(${angle})`}>
       <g transform={`scale(${mirror ? -1 : 1} 1)`}><Housing part={part} tier={tier} /></g>
       {stamp && <g transform={`translate(${stamp.x} ${stamp.y}) rotate(${stamp.angle})`}>
-        {stamp.lines.map((line, i) => <text key={i} data-feature="print" y={(i-(stamp.lines.length-1)/2)*stamp.size*1.14}
+        {stamp.logo && logo && <path data-feature="print-logo" d={logo.path} transform={`translate(0 ${stamp.logo.y}) scale(${stamp.logo.height / logo.height})`} fill={ink} />}
+        {stamp.lines.map((line, i) => <text key={i} data-feature="print" y={stamp.lineY[i]}
           className={inverse ? "font-mono mono inverse" : "font-mono mono"} fontSize={stamp.size} textAnchor="middle" dy={CENTRED}
-          fill={inverse ? "var(--background)" : "var(--foreground)"}>{line}</text>)}
+          fill={ink}>{line}</text>)}
       </g>}
     </g>
     <PartLabel print={print} />

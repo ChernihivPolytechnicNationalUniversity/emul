@@ -1,0 +1,13 @@
+{
+ "parts": [
+  "capacitor",
+  "capacitor-polarized",
+  "dc-source",
+  "esp-01",
+  "ground",
+  "ncp1117",
+  "oled-ssd1306-i2c",
+  "pushbutton",
+  "resistor"
+ ]
+}

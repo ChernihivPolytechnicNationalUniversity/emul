@@ -1,3 +1,5 @@
+/** @module-tag slow */
+/** @module-tag needs-stm32 */
 /**
  * USB OTG FS under libopencm3's own stack (lib/usb/usb_f107.c, polled from the main loop, no
  * interrupt): firmware/stm32/libopencm3-cdc on a Black Pill F411 (`pnpm firmware-stm32`).

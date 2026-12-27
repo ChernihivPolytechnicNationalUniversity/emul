@@ -7,7 +7,7 @@ import { facesIn, overBoards } from "./board-face"
 import type { HeaderSide } from "./headers"
 import { alongOut } from "./headers"
 import { alongOutline, wiresTouching, type Context } from "./router"
-import { contains, HALF_CELL, isDiagonal, passesAlongItsRow, samePoint, segmentsMeet } from "./segment"
+import { contains, entersBox, HALF_CELL, isDiagonal, passesAlongItsRow, samePoint, segmentsMeet } from "./segment"
 
 const BEND = 40
 const CROSSING = 60
@@ -40,6 +40,7 @@ class Track {
   private readonly nodes = new Map<number, Node>()
   private readonly edges = new Map<number, boolean>()
   private readonly bodies: readonly Body[]
+  private readonly fields: readonly Rect[]
   readonly columns: number
   readonly rows: number
   readonly context: Context
@@ -56,7 +57,9 @@ class Track {
     this.y = y
     this.columns = Math.round((x1 - x) / HALF_CELL) + 1
     this.rows = Math.round((y1 - y) / HALF_CELL) + 1
-    this.bodies = bodiesOf(this.wiring.index.spatial.query({ x, y, w: x1 - x, h: y1 - y })).filter(crossable)
+    const box = { x, y, w: x1 - x, h: y1 - y }
+    this.bodies = bodiesOf(this.wiring.index.spatial.query(box)).filter(crossable)
+    this.fields = context.ignoreFields ? [] : this.wiring.index.fieldsWithin(box)
   }
 
   cellOf(p: Point): number {
@@ -100,6 +103,7 @@ class Track {
   }
 
   private isClear(from: Point, to: Point): boolean {
+    if (this.fields.some((box) => entersBox({ a: from, b: to }, box))) return false
     const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
     if (this.wiring.sheet.alongSegment({ a: from, b: to }).some((s) => !this.context.ignore.has(s.id) && !isDiagonal(s) && contains(s, middle))) return false
     if (this.context.extra.some((s) => contains(s, middle))) return false

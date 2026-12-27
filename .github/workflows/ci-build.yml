@@ -96,8 +96,9 @@ jobs:
           pnpm firmware-stm32 &
           pnpm firmware-stm32duino &
           for job in $(jobs -p); do wait "$job"; done
+          pnpm firmware-esp8266
       - if: steps.firmware.outputs.cache-hit != 'true' && steps.images.outputs.cache-hit != 'true'
-        run: mkdir -p "$RUNNER_TEMP/images" && docker save emul-avr emul-arduino emul-pic emul-stm32 emul-stm32duino -o "$RUNNER_TEMP/images/images.tar"
+        run: mkdir -p "$RUNNER_TEMP/images" && docker save emul-avr emul-arduino emul-pic emul-stm32 emul-stm32duino emul-esp8266 -o "$RUNNER_TEMP/images/images.tar"
 
   toolchains:
     name: Types and toolchain tests
@@ -160,6 +161,11 @@ jobs:
             firmware/*/build
           key: firmware-${{ hashFiles('firmware/**', 'backend/worker/**', 'backend/shared/**', '.github/workflows/ci-build.yml') }}
           fail-on-cache-miss: true
+      - run: |
+          for sketch in firmware/esp8266/examples/*/; do
+            image="firmware/esp8266/build/$(basename "$sketch").ino"
+            test -s "$image.elf" && test -s "$image.bin" || { echo "Missing ESP8266 fixtures for $sketch"; exit 1; }
+          done
       - run: corepack enable && pnpm install --frozen-lockfile
       - run: pnpm exec vitest run --project sim --project firmware --shard=${{ matrix.shard }}/$SHARDS --exclude tests/firmware/cubemx.test.ts --exclude tests/firmware/cubeide.test.ts --exclude tests/firmware/pic-build.test.ts
 
@@ -168,7 +174,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    container:
+    container: &browser_container
       image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
       options: --user 1001
     strategy:
@@ -179,10 +185,6 @@ jobs:
           - { name: field, run: "pnpm test:field && pnpm test:app" }
           - { name: stories light, run: "pnpm exec vitest run --project storybook" }
           - { name: stories dark, run: "pnpm exec vitest run -c vitest.dark.config.ts" }
-          - { name: story pages 1, run: "pnpm build-storybook && pnpm exec vitest run --project storybook-docs --shard=1/4" }
-          - { name: story pages 2, run: "pnpm build-storybook && pnpm exec vitest run --project storybook-docs --shard=2/4" }
-          - { name: story pages 3, run: "pnpm build-storybook && pnpm exec vitest run --project storybook-docs --shard=3/4" }
-          - { name: story pages 4, run: "pnpm build-storybook && pnpm exec vitest run --project storybook-docs --shard=4/4" }
           - { name: pictures, run: "pnpm test:visual" }
     permissions:
       contents: read
@@ -204,6 +206,57 @@ jobs:
             .vitest/visual
           include-hidden-files: true
           if-no-files-found: ignore
+
+  storybook_build:
+    name: Build Storybook
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    container: *browser_container
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: "24.x"
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm build-storybook
+        env:
+          EMUL_VISUAL_IN_CONTAINER: "1"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: storybook-static
+          path: storybook-static/
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+
+  storybook_pages:
+    name: Browser (story pages ${{ matrix.shard }})
+    needs: [changes, storybook_build]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    container: *browser_container
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: "24.x"
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: storybook-static
+          path: storybook-static
+      - run: pnpm exec vitest run --project storybook-docs --shard=${{ matrix.shard }}/4
+        env:
+          EMUL_VISUAL_IN_CONTAINER: "1"
 
   evidence:
     name: Component evidence
@@ -253,7 +306,7 @@ jobs:
 
   tests:
     name: Tests
-    needs: [changes, evidence, firmware, toolchains, shard, storybook, docs]
+    needs: [changes, evidence, firmware, toolchains, shard, storybook, storybook_build, storybook_pages, docs]
     if: always()
     runs-on: ubuntu-latest
     steps:

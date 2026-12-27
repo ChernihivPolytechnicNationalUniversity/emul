@@ -15,7 +15,9 @@ import { isContinuation, seqLen } from "./hex-cells"
  */
 
 /** A line event, or "run": the bench restarted here (its time starts over), a separator. */
-export type TextRow = { t: number; kind: "rx" | "tx" | "event"; text: string; event?: Exclude<SerialKind, "rx" | "tx"> | "run"; count?: number }
+export type TextRow = { t: number; kind: "rx" | "tx" | "event"; text: string; event?: Exclude<SerialKind, "rx" | "tx"> | "run" | "garbled"; count?: number; garbled?: Garbled }
+/** What came in while the sender was at another rate: one row, whatever the receiver made of it. */
+export type Garbled = { baud: number; bytes: number; errors: number; sample: string }
 /**
  * "run": a restart's separator; "mark": a note (the PC opened the port, the board reset), so the
  * bytes either side are read apart. `t` is the row's first byte; `wrap` a row that goes on from the
@@ -26,6 +28,7 @@ export type HexRow = { t: number; kind: "rx" | "tx" | "run" | "mark"; bytes: num
 /** Rows kept per source: the oldest go first. A terminal app keeps about this much (Arduino's monitor: ~1 M characters). */
 export const MAX_ROWS = 20_000
 const HEX_WIDTH = 16
+const SAMPLE = 16
 /**
  * A pause that ends a hex row: 3.5 character times (Modbus RTU's inter-frame gap, the shortest any
  * protocol calls a break), never under the 1 ms the loop folds a burst's bytes into one chunk by.
@@ -57,6 +60,10 @@ export class SourceLog {
   version = 0
   /** Whether the last text row is a received line still open (no line feed yet). */
   private open = false
+  private garbled: TextRow | null = null
+  private rate = 115200
+  /** Line faults explained by the sender's other rate: not counted with the line's own. */
+  unreadable = 0
   private line: string | undefined
   private decoder: TextDecoder
   private charset: string
@@ -85,6 +92,7 @@ export class SourceLog {
     }
     this.line = line
     this.charS = charSeconds(baud, frame)
+    this.rate = baud
   }
 
   setCharset(charset: string) {
@@ -95,6 +103,8 @@ export class SourceLog {
 
   push(chunk: SerialChunk) {
     this.version++
+    if (chunk.note !== undefined && (chunk.kind === "rx" || chunk.kind === "framing" || chunk.kind === "parity")) return this.pushGarbled(chunk)
+    this.garbled = null
     switch (chunk.kind) {
       case "rx":
         this.rxBytes += chunk.bytes.length
@@ -126,6 +136,32 @@ export class SourceLog {
     }
     trim(this.text)
     trim(this.hex)
+  }
+
+  private pushGarbled(chunk: SerialChunk) {
+    const baud = Number(chunk.note)
+    let row = this.garbled
+    if (!row || row.garbled!.baud !== baud) {
+      row = { t: chunk.t, kind: "event", event: "garbled", text: "", garbled: { baud, bytes: 0, errors: 0, sample: "" } }
+      this.garbled = row
+      this.open = false
+      this.text.push(row)
+      this.rxRows++
+      trim(this.text)
+    }
+    const g = row.garbled!
+    if (chunk.kind === "rx") {
+      this.rxBytes += chunk.bytes.length
+      this.lastRx = chunk.t
+      g.bytes += chunk.bytes.length
+      if (g.sample.length < SAMPLE) g.sample = (g.sample + decodeOnce(chunk.bytes, this.charset).replace(/[^\x20-\x7e]/g, "·")).slice(0, SAMPLE)
+      this.addHex(chunk.t, "rx", chunk.bytes)
+      trim(this.hex)
+    } else {
+      g.errors++
+      this.unreadable++
+    }
+    row.text = `sent at ${baud} baud, read at ${this.rate}: ${g.bytes} ${g.bytes === 1 ? "byte" : "bytes"} unreadable${g.sample ? ` (${g.sample}${g.bytes > SAMPLE ? "…" : ""})` : ""}`
   }
 
   private addText(t: number, s: string) {
@@ -185,6 +221,8 @@ export class SourceLog {
     this.parity = 0
     this.breaks = 0
     this.lastRx = null
+    this.unreadable = 0
+    this.garbled = null
     this.hexNeed = 0
     this.hexEnd = -Infinity
     this.hexBreak = false

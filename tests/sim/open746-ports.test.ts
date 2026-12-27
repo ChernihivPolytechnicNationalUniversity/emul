@@ -215,7 +215,7 @@ describe("Open746I-C strips expose every GPIO with one driver", () => {
 })
 
 describe("Open746I-C strip voltages follow lab 1", () => {
-  it("shares the USER LED signals with their peripheral headers as the staircase advances", () => {
+  it("shares the USER LED signals with their peripheral headers as the staircase advances", { tags: ["slow"] }, () => {
     const { doc, u } = lab1Document()
     const { run } = simulate(doc)
     const boot = run(0.05)
@@ -359,7 +359,7 @@ function portsBench(extend: (u: PlacedObject, doc: Schematic) => void = () => {}
 }
 
 describe("every strip pin is the MCU pad it names, driven by the firmware", () => {
-  it("one pad at a time high: only its own strip pin rises, all 139 others stay low", async () => {
+  it("one pad at a time high: only its own strip pin rises, all 139 others stay low", { tags: ["slow"] }, async () => {
     const bench = portsBench()
     bench.loop.setProbes(stripGpios.map((p) => ({ id: p.id, a: pinKey(bench.u.id, p.id), b: null })))
     bench.loop.setParts(bench.boardParts())
@@ -415,12 +415,12 @@ describe("every strip pin reaches the MCU pad it names, read by the firmware", (
     return wrong
   }
 
-  it("pulled down inside, one strip pin at a time switched to 3.3 V: only its own pad reads 1", async () => {
+  it("pulled down inside, one strip pin at a time switched to 3.3 V: only its own pad reads 1", { tags: ["slow"] }, async () => {
     const wrong = await walk("down")
     expect(wrong.slice(0, 20), `${wrong.length} wrong readings`).toEqual([])
   })
 
-  it("pulled up inside, one strip pin at a time switched to ground: only its own pad reads 0", async () => {
+  it("pulled up inside, one strip pin at a time switched to ground: only its own pad reads 0", { tags: ["slow"] }, async () => {
     const wrong = await walk("up")
     expect(wrong.slice(0, 20), `${wrong.length} wrong readings`).toEqual([])
   })

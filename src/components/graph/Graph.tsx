@@ -231,7 +231,7 @@ function EndField({ store, onRun }: { store: GraphStore; onRun: () => void }) {
 
 /** What there is to know about the run besides its curves. */
 function Notes({ store, channels, stale }: { store: GraphStore; channels: readonly GraphChannel[]; stale: boolean }) {
-  const { state, end, time, warnings, unsettled, missing, error } = store
+  const { state, end, time, warnings, unsettled, missing, offline, error } = store
   const when = (t: number) => timeWriter(0, end, 1000)(t)
   const out: React.ReactNode[] = []
   const note = (key: string, icon: "info" | "warning" | "error", body: React.ReactNode) =>
@@ -247,6 +247,7 @@ function Notes({ store, channels, stale }: { store: GraphStore; channels: readon
   if (state === "stuck") note("stuck", "error", `Stopped at ${when(time)}: the solver gets no further.`)
   if (unsettled) note("unsettled", "warning", `The solver did not settle ${unsettled.steps === 1 ? "once" : `${unsettled.steps} times`}, first at ${when(unsettled.first)}: the curves may be wrong there.`)
   if (warnings.length) note("ratings", "warning", <Ratings warnings={warnings} when={when} />)
+  if (offline.length) note("offline", "info", `A run has no Wi-Fi: ${offline.join(", ")} ${offline.length === 1 ? "finds" : "find"} no network.`)
   const curveless = state === "none" ? [] : channels.filter((c) => !store.curve(c.curve)?.size)
   const outside = curveless.filter((c) => missing.includes(c.curve))
   const fresh = curveless.length - outside.length

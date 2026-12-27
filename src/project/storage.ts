@@ -218,6 +218,14 @@ export type Write = { over: number | null; original?: "kept" | "given up" }
 
 export type Written = { meta: ProjectMeta; wasDeleted: boolean }
 
+let asked = false
+
+function keepStorage() {
+  if (asked) return
+  asked = true
+  void navigator.storage?.persist?.().catch(() => false)
+}
+
 export async function writeProject(meta: ProjectMeta, text: string, { over, original = "kept" }: Write): Promise<Written> {
   const tx = (await database()).transaction([META, DOCS, ORIGINALS], "readwrite")
   const finished = done(tx)
@@ -260,6 +268,7 @@ export async function writeProject(meta: ProjectMeta, text: string, { over, orig
     throw keeping && isOutOfRoom(e) ? new NoRoomForOriginal(keeping) : e
   }
   beneath.set(meta.id, "current")
+  keepStorage()
   return { meta: written, wasDeleted }
 }
 
@@ -272,6 +281,7 @@ export async function addProject({ meta, text, originals }: StoredWithOriginals)
     tx.objectStore(ORIGINALS).put(own, keyOfStored(own))
   }
   await done(tx)
+  keepStorage()
   beneath.delete(meta.id)
 }
 

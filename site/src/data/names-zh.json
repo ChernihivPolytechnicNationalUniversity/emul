@@ -199,5 +199,13 @@
   "grove-mq-3": ["Grove MQ-3 气体传感器模块", "酒精蒸气传感器模块"],
   "grove-mq-5": ["Grove MQ-5 气体传感器模块", "丙烷和甲烷传感器模块"],
   "grove-mq-9b": ["Grove MQ-9B 气体传感器模块", "一氧化碳和甲烷传感器模块"],
-  "ks0040": ["KS0040 气体传感器模块", "可燃气体和烟雾传感器模块"]
+  "ks0040": ["KS0040 气体传感器模块", "可燃气体和烟雾传感器模块"],
+ "nodemcu-devkit": ["NodeMCU 开发板", "NodeMCU DevKit 1.0 开发板，ESP8266"],
+ "nodemcu-v3": ["NodeMCU V3 开发板", "LoLin NodeMCU V3 开发板，ESP8266"],
+ "d1-mini": ["D1 mini 开发板", "LOLIN D1 mini 开发板，ESP8266"],
+ "d1-r1": ["WeMos D1 R1 开发板", "Uno 外形的 ESP8266 开发板，R1 版"],
+ "d1-r2": ["WeMos D1 R2 开发板", "Uno 外形的 ESP8266 开发板，R2 版"],
+ "esp-12e": ["ESP-12E 模块", "Wi-Fi 模块，ESP8266EX，4 MB 闪存"],
+ "esp-01": ["ESP-01 模块", "ESP8266EX Wi-Fi 模块，两个 LED"],
+ "esp-01s": ["ESP-01S 模块", "Wi-Fi 模块，ESP8266EX，1 MB 闪存"]
 }

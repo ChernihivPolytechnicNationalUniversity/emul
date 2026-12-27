@@ -2,16 +2,21 @@
  * The graph's runs (`src/sim/transient.ts`): a bench of its own from power-on, its curves against
  * exact ones, what the firmware and the logic chips on it do, and what it says of ratings.
  */
-import { describe, expect, it } from "vitest"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { describe, expect, it, vi } from "vitest"
+import { EXACT_PROP } from "@/net/air-props"
 import { builder } from "@/schematic/builder"
 import { circuitOf } from "@/schematic/circuit"
 import { nucleoSquare, type Example } from "@/schematic/examples"
+import { espKnob } from "@/schematic/examples/esp8266"
 import { ttlCounter } from "@/schematic/examples/ttl"
 import { GRID } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
 import { partKey, type PlacedObject } from "@/schematic/types"
+import { Esp8266Core } from "@/sim/esp8266-core"
 import { amps, graphRun, jumpsOf, valueAt, volts, type Curve } from "../lib/graph-run"
-import { exampleBase64 } from "../lib/firmware"
+import { exampleBase64, FIRMWARE } from "../lib/firmware"
 
 /** The largest difference between a curve and `exact`, between its points as well as at them. */
 function worst(curve: Curve, exact: (t: number) => number, end: number) {
@@ -170,10 +175,10 @@ describe("what breaks on the bench works on here", () => {
 
 describe("the bench a run gets", () => {
   /** An example with firmware on U1. */
-  const programmed = (example: Example, firmware: string) => {
+  const programmed = (example: Example, firmware: string, firmwareData = exampleBase64(firmware)) => {
     const doc = example.build(GRID)
     const board = doc.objects.find((o) => o.props?.ref === "U1")!
-    board.props = { ...board.props, firmware, firmwareData: exampleBase64(firmware) }
+    board.props = { ...board.props, firmware, firmwareData }
     return { doc, board }
   }
 
@@ -189,6 +194,34 @@ describe("the bench a run gets", () => {
       expect.soft(rises[0].to, "a driven pin's high level").toBeGreaterThan(2.9)
       expect.soft(rises.length).toBeGreaterThan(4)
       expect.soft((rises.length - 1) / (rises[rises.length - 1].t - rises[0].t)).toBeNearRel(hertz, 0.01)
+    }
+  })
+
+  it("names the pin of a board that is past its rating, 5 V on a NodeMCU's D6", () => {
+    const { doc, place, wire } = builder(GRID)
+    const board = place("nodemcu-devkit", 0, 0)
+    wire(board, "J1-15", board, "J2-9")
+    const run = graphRun(doc, { d6: volts(board, "J2-9") }, 20e-3, { parts: { [partKey(board.id, "USB")]: { on: true } } })
+    expect(run.warnings.map((w) => w.object)).toEqual([board.id])
+    expect(run.warnings[0].reason).toMatch(/^Pin D6: voltage .* exceeds the .* rating$/)
+    expect(valueAt(run.curves.d6, 20e-3), "and the board works on").toBeGreaterThan(4.5)
+  })
+
+  it("runs an ESP8266 with every edge at its time, as under the scope, and tells that it finds no Wi-Fi", () => {
+    const told = vi.spyOn(Esp8266Core.prototype, "configure")
+    const { doc } = programmed(espKnob, "esp-knob.elf", readFileSync(join(FIRMWARE, "prebuilt", "esp-knob.U1.elf")).toString("base64"))
+    const servo = doc.objects.find((o) => o.def === "servo-sg90")!
+    const run = graphRun(doc, { sig: volts(servo, "SIG") }, 0.4)
+    expect(told.mock.lastCall![0]).toHaveProperty(EXACT_PROP)
+    told.mockRestore()
+    expect(run.offline).toEqual(["U1"])
+    // The knob stands in the middle: 1.5 ms every 20 ms, from when the sketch attaches the servo.
+    const jumps = jumpsOf(run.curves.sig).filter((j) => Math.abs(j.to - j.from) > 2)
+    const rises = jumps.filter((j) => j.to > j.from).map((j) => j.t)
+    expect(rises.length).toBeGreaterThan(5)
+    for (let i = 1; i < rises.length; i++) {
+      expect.soft(rises[i] - rises[i - 1]).toBeNear(20e-3, 10e-6)
+      expect.soft(jumps.find((j) => j.t > rises[i - 1])!.t - rises[i - 1]).toBeNear(1.5e-3, 20e-6)
     }
   })
 

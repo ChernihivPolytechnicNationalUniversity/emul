@@ -32,6 +32,15 @@ describe("Arduino sketch to C++", () => {
     expect(defs).toEqual(["static unsigned long elapsed(unsigned long since);", "void setup();"])
   })
 
+  it("leaves a web page in a raw string alone", () => {
+    const page = 'const char PAGE[] PROGMEM = R"html(<p class="a">it\'s</p>\n<script>\nfunction show() { go(")"); }\n#top {\n</script>)html";\n'
+    const cpp = sketchToCpp([{ path: "Page.ino", content: `${page}const char *s = u8R"(void fake() {)";\nvoid setup() {\n  help();\n}\nvoid loop() {}\nvoid help() {}\n` }])
+    expect(cpp).toContain(page)
+    expect(cpp).not.toContain("show();")
+    expect(cpp).not.toContain("fake();")
+    expect(cpp).toMatch(/\n+void setup\(\);\nvoid loop\(\);\nvoid help\(\);\n#line 7 "Page\.ino"\nvoid setup\(\) \{/)
+  })
+
   it("joins the tabs with the one holding setup() first, the others by name", () => {
     const cpp = sketchToCpp([
       { path: "b_more.ino", content: "void more() {}\n" },

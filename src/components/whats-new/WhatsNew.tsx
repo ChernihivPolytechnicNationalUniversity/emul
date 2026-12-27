@@ -20,7 +20,7 @@ function Media({ media }: { media: NonNullable<Feature["media"]> }) {
   const video = media.kind === "video" || /\.(webm|mp4)$/i.test(media.src)
   const still = reducedMotion()
   return (
-    <div className="flex aspect-[16/10] items-center justify-center overflow-hidden border-b bg-white">
+    <div className="flex aspect-[16/10] min-h-0 items-center justify-center overflow-hidden border-b bg-white">
       {video ? (
         <video src={media.src} aria-label={media.alt} className="size-full object-contain" autoPlay={!still} controls={still} muted loop playsInline />
       ) : (
@@ -58,11 +58,11 @@ export function WhatsNew({ features, onClose, onAction }: WhatsNewProps) {
 
   return (
     <Dialog open={count > 0} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent data-slot="whats-new" className="gap-0 overflow-hidden p-0 sm:max-w-xl" onKeyDown={onKeyDown} initialFocus={primary}>
+      <DialogContent data-slot="whats-new" className="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-xl" onKeyDown={onKeyDown} initialFocus={primary}>
         {feature && (
           <>
             {feature.media && <Media key={feature.id} media={feature.media} />}
-            <div className="space-y-2 p-5" aria-live="polite">
+            <div className="shrink-0 space-y-2 p-5" aria-live="polite">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Badge className="gap-1">
                   <Sparkles data-icon="inline-start" />
@@ -96,7 +96,7 @@ export function WhatsNew({ features, onClose, onAction }: WhatsNewProps) {
                 </div>
               )}
             </div>
-            <div className="flex items-center gap-2 border-t bg-muted/40 px-5 py-3">
+            <div className="flex shrink-0 items-center gap-2 border-t bg-muted/40 px-5 py-3">
               {count > 1 && (
                 <div className="flex gap-1.5" role="tablist" aria-label="Features">
                   {features.map((f, i) => (

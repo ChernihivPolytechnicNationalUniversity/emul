@@ -32,6 +32,8 @@ export function PeripheralsView({ debug, boardId, chip, view }: { debug: DebugCo
     void debug.modelledBlocks(boardId).then((b) => setModelled(b.map((x) => ({ name: x.name, base: x.base, group: x.name.replace(/\d+$/, ""), registers: x.registers.map((r) => ({ ...r, size: 4 })) }))))
   }, [map, modelled, view.regs, debug, boardId])
 
+  React.useEffect(() => debug.requestMissing(boardId))
+
   const blocks: Block[] = map && map !== "none" ? map.peripherals.map((p) => ({ name: p.name, base: p.base, group: p.group, registers: map.types[p.type]?.registers ?? [] })) : (modelled ?? [])
   const shown = filter ? blocks.filter((b) => b.name.toLowerCase().includes(filter.toLowerCase()) || b.registers.some((r) => `${b.name}->${r.name}`.toLowerCase().includes(filter.toLowerCase()))) : blocks
   const toggle = (key: string) =>
@@ -51,7 +53,7 @@ export function PeripheralsView({ debug, boardId, chip, view }: { debug: DebugCo
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           onKeyDown={stopUnlessAppCommand}
-          placeholder="Filter: GPIOB, TIM7, ODR…"
+          placeholder={/^esp8266/i.test(chip) ? "Filter: GPIO, UART0, conf…" : "Filter: GPIOB, TIM7, ODR…"}
           aria-label="Filter peripherals"
         />
         <span className="font-sans text-muted-foreground">{map === "none" ? "Registers the emulator models (no device map on this site)" : map ? `${map.peripherals.length} blocks from ${map.source}` : "loading…"}</span>

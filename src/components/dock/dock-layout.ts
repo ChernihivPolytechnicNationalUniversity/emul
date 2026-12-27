@@ -7,9 +7,21 @@
  * tool windows. Closed, the dock is a strip of tabs that still carries their badges.
  */
 
-export const DOCK_TABS = ["computer", "logic", "bus", "scope", "graph"] as const
+export const DOCK_TABS = ["computer", "logic", "bus", "scope", "graph", "browser", "mqtt", "network"] as const
 export type DockTab = (typeof DOCK_TABS)[number]
-export const TAB_LABELS: Record<DockTab, string> = { computer: "Computer", logic: "Logic", bus: "Bus", scope: "Scope", graph: "Graph" }
+export const TAB_LABELS: Record<DockTab, string> = { computer: "Computer", logic: "Logic", bus: "Bus", scope: "Scope", graph: "Graph", browser: "Browser", mqtt: "MQTT", network: "Network" }
+export const BETA_TABS: ReadonlySet<DockTab> = new Set(["browser", "mqtt", "network"])
+export function stripBlocks(tabs: readonly DockTab[]): { beta: boolean; tabs: DockTab[] }[] {
+  const blocks: { beta: boolean; tabs: DockTab[] }[] = []
+  for (const tab of tabs) {
+    const beta = BETA_TABS.has(tab)
+    const last = blocks.at(-1)
+    if (last?.beta === beta) last.tabs.push(tab)
+    else blocks.push({ beta, tabs: [tab] })
+  }
+  return blocks
+}
+export const BETA_NOTE = "The network simulation is still being worked on and may differ from real hardware."
 export type SplitDirection = "right" | "down"
 export type Pane = 0 | 1
 
@@ -188,8 +200,13 @@ export function parseLayout(raw: string | null): DockLayout {
   const first = list(panesRaw[0]).filter((t) => !second.includes(t))
   let panes: [DockTab[], DockTab[]] = [first, [...new Set(second)]]
   if (panes[0].length === 0) panes = [ordered(panes[1]), []]
-  // A tab a later version brought joins the first pane's strip, at its end: a split stays as it was.
-  for (const t of DOCK_TABS) if (!panes[0].includes(t) && !panes[1].includes(t)) panes[0].push(t)
+  // A tab a later version brought joins the first pane's strip, at its end: a split stays as it was. One
+  // that is not beta stands ahead of the beta tabs there, whose caption would otherwise seem to cover it.
+  for (const t of DOCK_TABS) {
+    if (panes[0].includes(t) || panes[1].includes(t)) continue
+    const end = BETA_TABS.has(t) ? panes[0].length : panes[0].findLastIndex((x) => !BETA_TABS.has(x)) + 1
+    panes[0].splice(end, 0, t)
+  }
   const activeRaw = Array.isArray(o.active) ? o.active : []
   const a0 = isTab(activeRaw[0]) && panes[0].includes(activeRaw[0]) ? activeRaw[0] : panes[0][0]!
   const a1 = panes[1].length ? (isTab(activeRaw[1]) && panes[1].includes(activeRaw[1]) ? activeRaw[1] : panes[1][0]!) : null

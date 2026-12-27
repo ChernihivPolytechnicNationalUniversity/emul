@@ -1,5 +1,5 @@
 import { chromium, type Browser, type Locator, type Page } from "playwright"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest"
 import { slideCases, slideOffset } from "@/schematic/slide-switch"
 import { openPage, visit } from "./library"
 
@@ -16,6 +16,11 @@ afterAll(async () => browser?.close())
 
 const story = (args: string, zoom = 300) => visit(page, `field-controls-slideswitch--playground&args=zoom:${zoom};${args}`)
 const travelMs = 300
+
+function reduceMotionForPositions() {
+  onTestFinished(() => page.emulateMedia({ reducedMotion: null }))
+  return page.emulateMedia({ reducedMotion: "reduce" })
+}
 
 const settled = (part: Locator) => part.evaluate(node => Promise.allSettled(node.getAnimations({ subtree: true }).map(a => a.finished)).then(() => undefined))
 
@@ -76,6 +81,7 @@ for (const angle of [0, 90, 180, -90]) for (const mirror of [false, true]) {
   describe(`${angle}°${mirror ? " mirrored" : ""}`, () => {
     for (const [name, offsets] of [["DPDT", [-twoWay, twoWay]], ["DP3T", [-threeWay, 0, threeWay]]] as const) {
       it(`${name} reaches every position by mouse, touch and keyboard, with the grip where it was sent`, async () => {
+        await reduceMotionForPositions()
         const root = await story(`package:${name};position:A;angle:${angle};mirror:!${mirror}`)
         const part = root.locator("[data-slide-switch]")
         const position = () => part.getAttribute("data-position")
@@ -123,6 +129,7 @@ for (const angle of [0, 90, 180, -90]) for (const mirror of [false, true]) {
 
 for (const angle of [0, 90, 180, -90]) for (const mirror of [false, true]) for (const zoom of [300, 10]) {
   it(`drags and clicks from every position to every other at ${angle}°${mirror ? " mirrored" : ""}, zoom ${zoom}%`, async () => {
+    await reduceMotionForPositions()
     for (const [name, offsets] of [["DPDT", [-twoWay, twoWay]], ["DP3T", [-threeWay, 0, threeWay]]] as const) {
       const part = (await story(`package:${name};position:A;angle:${angle};mirror:!${mirror}`, zoom)).locator("[data-slide-switch]")
       const keys = async (i: number) => {
@@ -300,7 +307,8 @@ describe("a held grip", () => {
     const root = await visit(page, "field-assemblies-boardassembly--open-746-i-c")
     const part = root.locator('[data-ref="core:SW1"] [data-slide-switch]')
     await part.waitFor()
-    const board = async () => [await root.locator("[data-board-view]").getAttribute("transform"), await root.locator("[data-pcb]").first().getAttribute("data-selected")]
+    const board = () => root.locator("[data-board-view]").evaluate(node =>
+      [getComputedStyle(node).transform,node.querySelector("[data-def]")!.getAttribute("data-selected")])
     const before = await board()
     for (const hand of [mouse, await finger()]) for (const [from, to] of [[1, 0], [0, -1], [-1, 1]]) {
       await drag(part, hand, from * threeWay, to * threeWay)

@@ -14,17 +14,16 @@ import { assemblyHeader, placementLabel, readBoard, sourceFor, type BoardLayout,
 import { isSymbolPart } from "@/schematic/symbol-parts"
 import { ledBody } from "@/schematic/smd-led"
 import { penetration } from "@/schematic/oriented-box"
-import { headerFootprint, headerMountings } from "@/schematic/pin-header"
+import { headerFootprint } from "@/schematic/pin-header"
 import { encoderDetents, encoderShafts } from "@/schematic/push-encoder"
 import { allDefs } from "@/schematic/registry"
-import { partOnField } from "../lib/on-field"
+import { onField, partOnField } from "../lib/on-field"
 
 vi.mock("@/sim/sim-store", async original => ({ ...await original<typeof import("@/sim/sim-store")>(),useObjectDamage: () => undefined,useObjectLive: () => false }))
 
-const noop = () => {}
 const rotations = [0,90,180,270] as const
 function draw(layout: BoardLayout, px: number, focus = true, rotation: typeof rotations[number] = 0, states = {}) {
-  return renderToStaticMarkup(createElement(BoardFace,{ layout,source: sourceFor(layout.models[0]),rotation,px,focus,selected: false,pick: noop,select: noop,states }))
+  return renderToStaticMarkup(createElement(BoardFace,{ layout,source: sourceFor(layout.models[0]),rotation,px,focus,states }))
 }
 
 const everything = Object.entries({ ...layouts,...moduleLayouts })
@@ -125,6 +124,10 @@ it("nothing drawn as a symbol holds a part that only a board can draw", () => {
   expect(allDefs().filter(def => !boardLayoutOf(def)).flatMap(def => def.parts.filter(p => !isSymbolPart(p)).map(p => def.id+" "+p.id))).toEqual([])
 })
 
+it.each([["esp-01",["PWR","LED"]],["esp-01s",["LED"]],["esp-12e",["LED"]]] as const)("%s shows its LEDs with the power off", (id,leds) => {
+  for (const led of leds) expect(onField({ object: { id: "U1",def: id,x: 0,y: 0 },scale: 1 }),led).toContain(`data-led="${led}"`)
+})
+
 it("a header side or table that would change nothing is refused", () => {
   const patch = (ref: string, change: object) => () => readBoard({ ...uno,parts: uno.parts.map(p => p.ref === ref ? { ...p,...change } as Placement : p) })
   expect(patch("AD",{ side: "Left" })).not.toThrow()
@@ -139,15 +142,16 @@ it("a header side or table that would change nothing is refused", () => {
 const other = <T,>(options: readonly T[], now: T) => options.find(option => option !== now)
 const nested: Record<string,Record<string,(now: never) => unknown>> = {
   label: { text: () => "Q7",side: now => other(["top","bottom"],now),angle: now => (now+90)%360,size: now => now*1.3,gap: now => now+.7,offset: now => now+.7 },
-  print: { first: now => other(["8","7"],now),second: now => other(["8","7"],now),scale: now => now*.7,x: now => -now,y: now => -now },
+  print: { angle: now => now === 0 ? 90 : 0,first: now => other(["8","7"],now),second: now => other(["8","7"],now),scale: now => now*.7,x: now => -now,y: now => -now,logo: () => undefined },
 }
 const changed: Record<string,(now: never) => unknown> = {
+  model: now => other(["NodeMCU V3","D1 R2"],now),trace: now => other(["D1 mini","ESP-12E"],now),
   angle: now => (now+90)%360,mirror: now => !now,width: now => now*1.2,height: now => now*1.2,length: now => now*1.2,value: now => !now,
   pins: now => ({ 3: 6,4: 8,5: 6,6: 3,8: 4 } as Record<number,number>)[now] ?? now+4,color: now => other(["Ivory","Silver"],now),
   capColor: now => other(["Ink","Ivory"],now),pads: now => now === 2 ? 3 : 2,side: now => other(["Left","Right"],now),labelSide: now => other(["Left","Right"],now),
-  showName: now => !now,caption: () => "Q7",placement: now => other(["End","Bracket"],now),table: () => undefined,postLabels: now => (now as string[]).map(() => "Q7"),
+  showName: now => !now,parallelNames: now => !now,caption: () => "Q7",placement: now => other(["End","Bracket"],now),table: () => undefined,postLabels: now => (now as string[]).map(() => "Q7"),
   cable: now => now*1.2,socket: () => undefined,legend: () => "Q",channels: now => (now as string[][]).map(row => row.map(() => "Q7")),
-  shaft: now => other(encoderShafts,now),detents: now => other(encoderDetents,now),mounting: now => other(headerMountings,now),
+  shaft: now => other(encoderShafts,now),detents: now => other(encoderDetents,now),
   core: now => other(["Round","None"],now),postLabelSize: now => now*.7,nameSize: now => now*.8,
   plastic: now => other(Object.keys(gasSensorPlastics),now),
 }

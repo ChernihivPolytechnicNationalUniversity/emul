@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest"
+import { flushSync } from "react-dom"
 import { LiveView } from "@/components/field/live-view"
 import { padsOpacity } from "@/components/field/board/board-scale"
 import { boardLayoutOf } from "@/schematic/boards/board-def"
@@ -12,6 +13,59 @@ afterEach(unmountAll)
 
 const SIZE = { width: 1200, height: 800 }
 const cells = Array.from({ length: 90 }, (_, i) => 2 * 1.04 ** i)
+
+it.each([["arduino-uno", "[data-led=L]"], ["led-ring-12", "[data-addressable-led]"]])("%s paints the halo between detail changes and restores its original size", (id, selector) => {
+  const live = new LiveView({ x: 0, y: 0, scale: 1 })
+  const board = showBoard(id, GRID, { live })
+  board.report({ levels: { L: 1 }, digital: { colors: [0xff0000] } })
+  const at = (cellPx: number, tier: string) => {
+    flushSync(() => live.show({ x: 0, y: 0, scale: cellPx / GRID }, SIZE, true))
+    const led = board.host.querySelector(selector)!
+    expect(led.getAttribute("data-tier")).toBe(tier)
+    const halo = led.querySelector<SVGCircleElement>(".led-halo")!
+    if (cellPx < GRID) expect(halo.r.baseVal.value).toBeGreaterThan(24)
+    expect(Number(getComputedStyle(halo).opacity)).toBeCloseTo(.26)
+    return halo
+  }
+  expect(at(24, "full").getAttribute("r")).toBe("24")
+  const full = at(7.2, "full")
+  const before = full.r.baseVal.value
+  expect(at(7.5, "full")).toBe(full)
+  expect(full.r.baseVal.value).toBeLessThan(before)
+  at(5, "full")
+  at(4.99, "simple")
+  at(3, "simple")
+  at(2.4, "silhouette")
+  at(4.99, "simple")
+  at(5, "full")
+  expect(at(24, "full").getAttribute("r")).toBe("24")
+  expect(at(48, "full").getAttribute("r")).toBe("24")
+})
+
+it("leaves a stopped halo alone during zoom and sizes it when the lamp feed starts", () => {
+  const live = new LiveView({ x: 0, y: 0, scale: 1 })
+  const board = showBoard("arduino-uno", GRID, { live })
+  const halo = () => board.host.querySelector<SVGCircleElement>("[data-led=L] .led-halo")!
+  const initial = halo().r.baseVal.value
+  flushSync(() => live.show({ x: 0, y: 0, scale: .3 }, SIZE, true))
+  expect(halo().r.baseVal.value).toBe(initial)
+  board.report({ levels: { L: 1 } })
+  expect(halo().r.baseVal.value).toBeGreaterThan(initial)
+  expect(Number(getComputedStyle(halo()).opacity)).toBeCloseTo(.26)
+})
+
+it.each([["stm32f4-discovery", "LD3", "LD5"], ["led-stick-8", "D2", "D1"]])("%s keeps the glow clear of its dark neighbour at 10%%", (id, lit, dark) => {
+  const board = showBoard(id, GRID / 10)
+  board.report({ levels: { LD3: 1 }, digital: { colors: [0, 0xff0000] } })
+  const halo = (ref: string) => board.host.querySelector<SVGCircleElement>(`[data-ref="${ref}"] .led-halo`)!
+  const a = halo(lit), b = halo(dark)
+  expect(Number(getComputedStyle(a).opacity)).toBeCloseTo(.26)
+  expect(getComputedStyle(b).opacity).toBe("0")
+  const start = a.getScreenCTM()!, end = b.getScreenCTM()!
+  const radius = a.getBoundingClientRect().width / 2
+  expect(radius).toBeGreaterThan(2)
+  expect(radius).toBeLessThan(Math.hypot(start.e - end.e, start.f - end.f))
+})
 
 function zoomable(id: string) {
   const live = new LiveView({ x: 0, y: 0, scale: cells[0] / GRID })

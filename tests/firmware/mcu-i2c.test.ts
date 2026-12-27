@@ -1,3 +1,4 @@
+/** @module-tag needs-hal */
 /**
  * I²C master: firmware/hal/Src/i2c.c on the F429 model with a 24C02 model (src/sim/digital.ts)
  * on PB8/PB9 through a two-line wired-AND bus; the HAL's memory writes, acknowledge polling and

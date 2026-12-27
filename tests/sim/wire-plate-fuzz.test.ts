@@ -1,3 +1,4 @@
+/** @module-tag slow */
 import { describe, expect, it } from "vitest"
 import { wirePlates, type WirePlate } from "@/components/field/wire-plate"
 import { wireCornerRadius } from "@/components/field/wire-style"

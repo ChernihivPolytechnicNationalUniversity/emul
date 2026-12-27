@@ -1,3 +1,4 @@
+/** @module-tag needs-avr */
 /**
  * The AVR core alone on every firmware/avr/build/*.elf: the result array the test leaves in SRAM
  * must match what the same C code produced on the host. Build with `pnpm firmware-avr`.

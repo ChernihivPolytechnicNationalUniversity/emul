@@ -1,3 +1,4 @@
+/** @module-tag needs-hal */
 /**
  * Watchdog and RTC: firmware/hal/Src/wdg.c on the F429 model through its three lives — an IWDG
  * timeout reset, a WWDG window-violation reset, then the RTC calendar, alarm and wake-up timer

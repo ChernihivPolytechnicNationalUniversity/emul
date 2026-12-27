@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * ATmega328P watchdog, EEPROM, self-programming and supply supervision against DS40002061B:
  * WDT modes and time-outs (Tables 11-1, 11-2), its timed sequence and WDRF/WDTON (§11.9.2);

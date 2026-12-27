@@ -1,3 +1,7 @@
+import { nodemcu } from "@/schematic/components/nodemcu"
+import { nodemcuV3 } from "@/schematic/components/nodemcu-v3"
+import { d1Mini } from "@/schematic/components/d1-mini"
+import { d1R1, d1R2 } from "@/schematic/components/wemos-d1"
 import { arduinoNano } from "@/schematic/components/arduino-nano"
 import { arduinoUno } from "@/schematic/components/arduino-uno"
 import { CH341A } from "@/schematic/components/ch341a"
@@ -17,7 +21,7 @@ import { boardHeader, headerOf, legends, powerRails, type HeaderExample } from "
 
 export type { HeaderExample }
 
-const boards = [arduinoUno, arduinoNano, weactBlackpillF411, stm32f4Discovery, nucleoF429zi, nucleoL476rg, olimexStm32H405, netduinoPlus2, open746ic]
+const boards = [arduinoUno, arduinoNano, weactBlackpillF411, stm32f4Discovery, nucleoF429zi, nucleoL476rg, olimexStm32H405, netduinoPlus2, open746ic, nodemcu, nodemcuV3, d1Mini, d1R1, d1R2]
 
 export const headerExample = (board: ComponentDef, ref: string) => boardHeader(board,ref)!
 

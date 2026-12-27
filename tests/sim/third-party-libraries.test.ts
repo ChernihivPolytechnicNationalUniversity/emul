@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * Other people's libraries, unmodified, on the tier-0 displays: afiskon/stm32-ssd1306 and u8g2
  * on the I²C OLED, 4ilo/HD44780-Stm32HAL on the parallel 1602 (sources and commits in

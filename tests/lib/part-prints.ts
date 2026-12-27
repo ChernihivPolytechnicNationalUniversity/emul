@@ -5,6 +5,25 @@ import { markingWords, printOf, wordsBesideTheMarking } from "./print-evidence"
 type PartPrints = Readonly<Record<string,Readonly<Record<string,string>>>>
 
 export const partPrints: PartPrints = {
+  "nodemcu-devkit": {
+    U2: "CP2102", U4: "AMS1117 | 3.3 H915NK",
+  },
+  "nodemcu-v3": {
+    U1: "AMS1117 | 3.3", U3: "CH340G", X1: "12.000 MHZ", C101: "107J", Q101: "J3Y", Q102: "J3Y", D101: "SL",
+    R1: "224", R2: "01D", RN101: "103", RN102: "471", RN103: "103",
+  },
+  "d1-mini": {
+    U4: "ESP8266EX | 442017", Y2: "26.000", D2: "SL",
+  },
+  "d1-r1": {
+    U101: "CH340G", X1: "12.000", R101: "0", IC1: "LM358", D1: "SS24", D2: "SS24",
+    L101: "4R7", C5: "100 | 16V", C7: "47 | 35V", U3: "AMS1117 | 3.3", C103: "100 | 16V", C104: "100 | 16V", R102: "471",
+    R103: "471", R104: "103", R105: "103", R106: "103", R107: "103", R18: "103", R10: "103",
+    R113: "103", R114: "103", R115: "103", R116: "103", R117: "103", R118: "224", R119: "104",
+  },
+  "d1-r2": {
+    L101: "4R7", C5: "100 | 10V", C7: "47 | 35V",
+  },
   "arduino-uno": {
     ICSP: "ICSP", D1: "M7", F1: "8", PC1: "47 | 25V", PC2: "47 | 25V", RESET: "RESET", "RESET-EN": "RST EN", RN1: "103", RN2: "102", RN3: "220",
     RN4: "102", ZU4: "ATMEGA328P U", L: "L", ON: "ON", RX: "RX", TX: "TX",

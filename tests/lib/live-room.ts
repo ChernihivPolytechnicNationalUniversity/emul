@@ -3,7 +3,7 @@ import { ROOM_FORMAT, shelfName, split, type Entries } from "@/collab/elements"
 import { cellsIn, headOf, look, roomOf, write, type Room, type Seen } from "@/collab/room"
 import { RoomSession, type Bench } from "@/collab/session"
 import type { PlacedObject, Schematic } from "@/schematic/types"
-import { edited, followed, redone, startingWith, undone, type FollowedDoc, type History } from "@/schematic/history"
+import { edited, followed, redone, startingWith, undone, type Edit, type FollowedDoc, type History } from "@/schematic/history"
 import type { SchematicCode } from "./released/code"
 import type { Random } from "./released/random"
 
@@ -131,8 +131,8 @@ export class NewTab {
     return [...this.left, ...(await Promise.all([...this.apart.values()].map((copy) => copy())))]
   }
 
-  edit(change: (doc: Schematic) => Schematic) {
-    this.show(edited(this.history, change(this.history.present)))
+  edit(change: (doc: Schematic) => Schematic, edit?: Edit) {
+    this.show(edited(this.history, change(this.history.present), edit))
   }
 
   undo() {

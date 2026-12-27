@@ -74,9 +74,14 @@ it("every library part has a page to check", () => {
 })
 
 describe.each(parts.map(e => [e.title.split("/").at(-1)!, e.id.replace(/--docs$/, "--playground")]))("%s", (name, id) => {
-  it("follows the shared parameter vocabulary and exposes every field a board may set", async () => {
+  let initial: Settings
+  beforeAll(async () => {
     await visit(page, id)
-    const settings = await readStory(page)
+    initial = await readStory(page)
+  })
+
+  it("follows the shared parameter vocabulary and exposes every field a board may set", () => {
+    const settings = structuredClone(initial)
     expect.soft(parameterFaults(settings)).toEqual([])
     expect.soft(listingFaults(guides[name].controls ?? {}, settings.types)).toEqual([])
     const fields = placementFields(name)
@@ -85,8 +90,7 @@ describe.each(parts.map(e => [e.title.split("/").at(-1)!, e.id.replace(/--docs$/
   })
 
   it("keeps a setting in place when its value changes", async () => {
-    await visit(page, id)
-    const { types, args } = await readStory(page)
+    const { types, args } = structuredClone(initial)
     const names = Object.values(guides[name].controls ?? {}).flat()
     const listed = Object.fromEntries(Object.entries(types).filter(([, type]) => names.includes(type.name!)))
     await visit(page, id.replace(/--playground$/, "--docs"))

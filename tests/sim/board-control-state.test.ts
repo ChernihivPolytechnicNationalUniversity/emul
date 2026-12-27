@@ -7,10 +7,11 @@ import { layouts } from "@/schematic/boards/layouts"
 import { sourceFor, type BoardLayout, type Placement } from "@/schematic/boards/model"
 import { jumperPatterns, seatedCaps } from "@/schematic/jumper"
 import { slideCases } from "@/schematic/slide-switch"
+import { boardMarkup } from "./board-markup"
 
 const applied = (states: PartStates, patches: Patch[]) => patches.reduce<PartStates>((all,[id,state]) => ({ ...all,[id]: { ...all[id],...state } }),states)
-const draw = (layout: BoardLayout, states: PartStates, contacts = true) => renderToStaticMarkup(createElement(BoardFace,{
-  layout,source: sourceFor(layout.models[0]),rotation: 0,px: 9.45,focus: false,selected: false,pick: () => {},select: () => {},states,contacts,change: () => {},
+const draw = (layout: BoardLayout, states: PartStates, full = false) => renderToStaticMarkup(createElement(BoardFace,{
+  layout,source: sourceFor(layout.models[0]),rotation: 0,px: 9.45,focus: false,full,states,change: () => {},
 }))
 const inputs = ["PushButton","SolderBridge","ZeroOhmLink","ZeroOhmSelector","SmdLed","UsbConnector","DcConnector"]
 
@@ -48,11 +49,11 @@ describe.each(Object.entries(layouts))("%s", (_,layout) => {
   })
 
   it("leaves the contacts to the pin layer without losing a printed name", () => {
-    const alone = draw(layout,{}), beneath = draw(layout,{},false)
+    const { face,pins } = boardMarkup(source)
     const names = (image: string) => [...image.matchAll(/<text[^>]*>(.*?)<\/text>/gs)].map(m => m[1].replace(/<[^>]+>/g,"")).sort()
-    expect(alone).toContain("data-marker")
-    expect(beneath).not.toMatch(/data-marker|data-nc|data-switch-contact/)
-    expect(names(beneath)).toEqual(names(alone))
+    expect(pins).toContain("data-marker")
+    expect(names(face).length).toBeGreaterThan(0)
+    expect(names(face)).toEqual(names(draw(layout,{},true)))
   })
 })
 

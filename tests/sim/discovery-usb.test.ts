@@ -1,3 +1,5 @@
+/** @module-tag slow */
+/** @module-tag needs-stm32 */
 /**
  * The STM32F4-Discovery's own USB on CN5, the OTG FS micro-AB (MB997 schematic G-01 sheet 6; UM1472
  * §7.8), running firmware/stm32/usb-cdc-disco (CubeMX CDC with VBUS sensing on PA9, `pnpm

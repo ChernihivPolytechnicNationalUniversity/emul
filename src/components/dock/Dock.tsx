@@ -1,7 +1,10 @@
 import * as React from "react"
-import { ChevronDownIcon, ChevronUpIcon, Maximize2Icon, Minimize2Icon } from "lucide-react"
+import { ChevronDownIcon, ChevronsRightIcon, ChevronUpIcon, Maximize2Icon, Minimize2Icon } from "lucide-react"
+import { CLEAR_OF_PANEL } from "@/hooks/use-mobile"
+import { reportBugUrl } from "@/lib/issues"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Splitter } from "@/components/ui/splitter"
 import { ErrorBoundary } from "@/components/ui/error-boundary"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -18,7 +21,11 @@ import {
   unsplit,
   DEFAULT_HEIGHT,
   DEFAULT_LAYOUT,
+  DOCK_TABS,
   MIN_HEIGHT,
+  BETA_NOTE,
+  BETA_TABS,
+  stripBlocks,
   TAB_LABELS,
   type DockLayout,
   type DockTab,
@@ -39,6 +46,7 @@ type Props = Omit<React.ComponentProps<"div">, "children"> & {
   badges?: Partial<Record<DockTab, DockBadge>>
   /** What a tab shows; only the tabs on screen are rendered (a hidden instrument keeps collecting, it just does not draw). */
   render: (tab: DockTab) => React.ReactNode
+  cornerFree?: boolean
 }
 
 /**
@@ -46,8 +54,8 @@ type Props = Omit<React.ComponentProps<"div">, "children"> & {
  * dragged well below the minimum it folds into the strip of tabs, which stays on screen with the
  * tabs' badges. A double click on a strip's empty part maximises it.
  */
-export function Dock({ layout, onLayout, badges, render, className, style, ...props }: Props) {
-  const maxHeight = () => Math.max(MIN_HEIGHT, Math.min(900, window.innerHeight * 0.8))
+export function Dock({ layout, onLayout, badges, render, cornerFree = false, className, style, ...props }: Props) {
+  const maxHeight = () => Math.max(MIN_HEIGHT, Math.min(900, window.innerHeight * (window.innerHeight < 480 ? 0.5 : 0.8)))
   const [dragged, setDragged] = React.useState<number | null>(null)
   const height = Math.min(dragged ?? layout.height, maxHeight())
   const set = (l: DockLayout) => onLayout(l)
@@ -112,7 +120,7 @@ export function Dock({ layout, onLayout, badges, render, className, style, ...pr
       ref={root}
       data-slot="dock"
       {...props}
-      className={cn("relative flex flex-col border-t bg-card text-card-foreground", layout.maximized ? "min-h-0 flex-1" : "shrink-0", className)}
+      className={cn("relative flex flex-col border-t bg-card text-card-foreground", CLEAR_OF_PANEL, layout.maximized ? "min-h-0 flex-1" : "shrink-0", className)}
       style={{ ...style, height: layout.open && !layout.maximized ? height : undefined }}
       // The dock has menus of its own; the bench's menu stays on the bench.
       onContextMenu={(e) => e.stopPropagation()}
@@ -121,7 +129,7 @@ export function Dock({ layout, onLayout, badges, render, className, style, ...pr
         <Splitter orientation="horizontal" label="Resize dock" className="absolute inset-x-0 -top-1 z-10 h-2 after:inset-x-0 after:top-1/2 after:h-0.5 after:-translate-y-1/2 max-md:h-3" {...top} />
       )}
       {!layout.open ? (
-        <TabStrip layout={layout} pane="all" badges={badges} onLayout={set} onReset={reset} actions={actions} />
+        <TabStrip layout={layout} pane="all" badges={badges} onLayout={set} onReset={reset} actions={actions} cornerFree={cornerFree} />
       ) : (
         <div ref={body} className={cn("flex min-h-0 flex-1", across ? "flex-row" : "flex-col")}>
           {panes.map((p) => (
@@ -130,6 +138,7 @@ export function Dock({ layout, onLayout, badges, render, className, style, ...pr
               <PaneView
                 layout={layout}
                 pane={p}
+                cornerFree={cornerFree}
                 badges={badges}
                 onLayout={set}
                 onReset={reset}
@@ -185,8 +194,9 @@ function RatioSplitter({ layout, onLayout, container }: { layout: DockLayout; on
   )
 }
 
-function PaneView({ layout, pane, badges, onLayout, onReset, actions, style, children }: { layout: DockLayout; pane: Pane; badges?: Props["badges"]; onLayout: (l: DockLayout) => void; onReset: () => void; actions: React.ReactNode; style?: React.CSSProperties; children: React.ReactNode }) {
+function PaneView({ layout, pane, badges, onLayout, onReset, actions, cornerFree, style, children }: { cornerFree: boolean; layout: DockLayout; pane: Pane; badges?: Props["badges"]; onLayout: (l: DockLayout) => void; onReset: () => void; actions: React.ReactNode; style?: React.CSSProperties; children: React.ReactNode }) {
   const [drop, setDrop] = React.useState<"center" | SplitDirection | null>(null)
+  const shown = layout.active[pane]
   const zone = (e: React.DragEvent<HTMLDivElement>): "center" | SplitDirection => {
     const r = e.currentTarget.getBoundingClientRect()
     const fx = (e.clientX - r.left) / r.width
@@ -200,7 +210,7 @@ function PaneView({ layout, pane, badges, onLayout, onReset, actions, style, chi
   }
   return (
     <div data-slot="dock-pane" className="flex min-h-0 min-w-0 flex-1 flex-col" style={style}>
-      <TabStrip layout={layout} pane={pane} badges={badges} onLayout={onLayout} onReset={onReset} actions={actions} />
+      <TabStrip layout={layout} pane={pane} badges={badges} onLayout={onLayout} onReset={onReset} actions={actions} cornerFree={cornerFree} />
       <div
         role="tabpanel"
         id={`dock-panel-${pane}`}
@@ -223,6 +233,7 @@ function PaneView({ layout, pane, badges, onLayout, onReset, actions, style, chi
           } else onLayout(splitWith(layout, tab, z))
         }}
       >
+        {shown && BETA_TABS.has(shown) && <BetaNotice />}
         {children}
         {drop && (
           <div
@@ -244,11 +255,64 @@ function layoutWithTabIn(l: DockLayout, tab: DockTab, pane: Pane): DockLayout {
   return (pane === 1) === inSecond ? l : moveToOther(l, tab)
 }
 
-function TabStrip({ layout, pane, badges, onLayout, onReset, actions }: { layout: DockLayout; pane: Pane | "all"; badges?: Props["badges"]; onLayout: (l: DockLayout) => void; onReset: () => void; actions: React.ReactNode }) {
+const BETA_LOOK = "border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200"
+
+const UP_TO_SIDEBAR_EDGE = "min-w-[calc(var(--spacing)*55-1px)]"
+
+function PlainTabs({ alignedToSidebar, children }: { alignedToSidebar: boolean; children: React.ReactNode }) {
+  return (
+    <div role="presentation" className={cn("flex shrink-0 items-center gap-0.5 pr-0.5", alignedToSidebar && UP_TO_SIDEBAR_EDGE)}>
+      {children}
+    </div>
+  )
+}
+
+function BetaTabs({ children }: { children: React.ReactNode }) {
+  return (
+    <div role="presentation" data-slot="beta-tabs" className="flex shrink-0 items-center gap-0.5 self-stretch border-l pl-2.5">
+      <span aria-hidden title={BETA_NOTE} className="mr-1 cursor-default text-[0.625rem] font-bold tracking-widest text-amber-700 uppercase select-none dark:text-amber-400">
+        Beta
+      </span>
+      {children}
+    </div>
+  )
+}
+
+function BetaNotice() {
+  return (
+    <p role="note" data-slot="beta-notice" className={cn("flex min-h-7 shrink-0 flex-wrap items-center gap-x-1.5 border-b px-3 py-1 text-xs", BETA_LOOK)}>
+      <strong className="font-semibold">Beta.</strong>
+      <span>{BETA_NOTE}</span>
+      <a href={reportBugUrl("Network")} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2 hover:no-underline">
+        Report a problem
+      </a>
+    </p>
+  )
+}
+
+function TabStrip({ layout, pane, badges, onLayout, onReset, actions, cornerFree }: { cornerFree: boolean; layout: DockLayout; pane: Pane | "all"; badges?: Props["badges"]; onLayout: (l: DockLayout) => void; onReset: () => void; actions: React.ReactNode }) {
   const tabs = pane === "all" ? [...layout.panes[0], ...layout.panes[1]] : layout.panes[pane]
   const activeTab = pane === "all" ? null : layout.active[pane]
   const refs = React.useRef(new Map<DockTab, HTMLButtonElement>())
+  React.useEffect(() => {
+    if (activeTab) refs.current.get(activeTab)?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }, [activeTab])
   const choose = (tab: DockTab) => onLayout(show(layout, tab))
+  const strip = React.useRef<HTMLDivElement>(null)
+  const [cut, setCut] = React.useState(false)
+  const names = tabs.join()
+  React.useLayoutEffect(() => {
+    const el = strip.current
+    if (!el) return
+    const measure = () => {
+      setCut(el.scrollWidth > el.clientWidth + 1)
+      el.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" })
+    }
+    measure()
+    const seen = new ResizeObserver(measure)
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [names])
   const onKeyDown = (e: React.KeyboardEvent, i: number) => {
     const next = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : null
     if (next === null) return
@@ -257,62 +321,91 @@ function TabStrip({ layout, pane, badges, onLayout, onReset, actions }: { layout
     refs.current.get(tab)?.focus()
     if (layout.open) choose(tab)
   }
+  const tabButton = (tab: DockTab) => {
+    const i = tabs.indexOf(tab)
+    const selected = tab === activeTab
+    const badge = !selected ? badges?.[tab] : undefined
+    return (
+      <ContextMenu key={tab}>
+        <ContextMenuTrigger
+          render={
+            <button
+              ref={(el) => {
+                if (el) refs.current.set(tab, el)
+                else refs.current.delete(tab)
+              }}
+              type="button"
+              role="tab"
+              aria-description={BETA_TABS.has(tab) ? BETA_NOTE : undefined}
+              aria-selected={selected}
+              aria-controls={pane === "all" ? undefined : `dock-panel-${pane}`}
+              tabIndex={selected || (activeTab === null && i === 0) ? 0 : -1}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData(DRAG_TYPE, tab)
+                e.dataTransfer.effectAllowed = "move"
+              }}
+              onClick={() => choose(tab)}
+              onKeyDown={(e) => onKeyDown(e, i)}
+              className={cn(
+                "flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                selected ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+              )}
+            />
+          }
+        >
+          {TAB_LABELS[tab]}
+          {badge && badge.count > 0 && (
+            <span
+              title={badge.title}
+              className={cn("min-w-4 rounded-full px-1 text-center text-[0.625rem] leading-4 font-semibold tabular-nums text-white", badge.error ? "bg-destructive" : "bg-primary")}
+            >
+              {badge.count > 99 ? "99+" : badge.count}
+            </span>
+          )}
+        </ContextMenuTrigger>
+        <TabMenu layout={layout} tab={tab} onLayout={onLayout} onReset={onReset} />
+      </ContextMenu>
+    )
+  }
   // Maximised, the dock reaches the top-left corner where the palette's toggle floats: keep clear of it.
-  const clear = layout.maximized && pane !== 1
+  const clear = layout.maximized && pane !== 1 && !cornerFree
   return (
     <div
-      className={cn("flex h-8 shrink-0 items-center gap-0.5 border-b px-1", clear && "pl-12")}
+      className={cn("flex h-8 shrink-0 items-center gap-0.5 border-b px-1", clear && "pl-9")}
       onDoubleClick={(e) => {
         if (e.target === e.currentTarget) onLayout(toggleMaximized(layout))
       }}
     >
-      <div role="tablist" aria-label={pane === 1 ? "Dock, second pane" : "Dock"} className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
-        {tabs.map((tab, i) => {
-          const selected = tab === activeTab
-          const badge = !selected ? badges?.[tab] : undefined
+      <div ref={strip} role="tablist" aria-label={pane === 1 ? "Dock, second pane" : "Dock"} className="flex min-w-0 items-center self-stretch overflow-x-auto [scrollbar-width:none]">
+        {stripBlocks(tabs).map((block) => {
+          const buttons = block.tabs.map(tabButton)
+          const key = block.tabs.join()
+          if (block.beta) return <BetaTabs key={key}>{buttons}</BetaTabs>
           return (
-            <ContextMenu key={tab}>
-              <ContextMenuTrigger
-                render={
-                  <button
-                    ref={(el) => {
-                      if (el) refs.current.set(tab, el)
-                      else refs.current.delete(tab)
-                    }}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    aria-controls={pane === "all" ? undefined : `dock-panel-${pane}`}
-                    tabIndex={selected || (activeTab === null && i === 0) ? 0 : -1}
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData(DRAG_TYPE, tab)
-                      e.dataTransfer.effectAllowed = "move"
-                    }}
-                    onClick={() => choose(tab)}
-                    onKeyDown={(e) => onKeyDown(e, i)}
-                    className={cn(
-                      "flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                      selected ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                    )}
-                  />
-                }
-              >
-                {TAB_LABELS[tab]}
-                {badge && badge.count > 0 && (
-                  <span
-                    title={badge.title}
-                    className={cn("min-w-4 rounded-full px-1 text-center text-[0.625rem] leading-4 font-semibold tabular-nums text-white", badge.error ? "bg-destructive" : "bg-primary")}
-                  >
-                    {badge.count > 99 ? "99+" : badge.count}
-                  </span>
-                )}
-              </ContextMenuTrigger>
-              <TabMenu layout={layout} tab={tab} onLayout={onLayout} onReset={onReset} />
-            </ContextMenu>
+            <PlainTabs key={key} alignedToSidebar={block.tabs.length === DOCK_TABS.length - BETA_TABS.size}>
+              {buttons}
+            </PlainTabs>
           )
         })}
       </div>
+      {cut && (
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" className="shrink-0" aria-label="All tabs" title="All tabs" />}>
+            <ChevronsRightIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuRadioGroup value={activeTab ?? ""} onValueChange={(tab) => choose(tab as DockTab)}>
+              {tabs.map((tab) => (
+                <DropdownMenuRadioItem key={tab} value={tab}>
+                  {TAB_LABELS[tab]}
+                  {BETA_TABS.has(tab) && <span className="ml-auto pl-4 text-[0.625rem] text-muted-foreground">Beta</span>}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       <div className="min-w-2 flex-1 self-stretch" onDoubleClick={() => onLayout(toggleMaximized(layout))} />
       {actions && <div className="flex shrink-0 items-center gap-0.5">{actions}</div>}
     </div>

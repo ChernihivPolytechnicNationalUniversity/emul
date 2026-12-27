@@ -1,8 +1,10 @@
+/** @module-tag slow */
 import { beforeAll, describe, expect, it, vi } from "vitest"
 import * as Y from "yjs"
 import { join, ROOM_FORMAT, shelfName, split } from "@/collab/elements"
 import { cellsIn, editedByOlder, headOf, look, lookAt, pushTo, UnreadableRoomError, whatChanges } from "@/collab/room"
 import { GRID, pinPoint } from "@/schematic/geometry"
+import { moduleEdit } from "@/schematic/history"
 import { NewerSchematicError, SCHEMATIC_VERSION, upgradedFrom, type SavedSchematic } from "@/schematic/migrate"
 import { PartDrag } from "@/schematic/rubber-band"
 import { netsIn } from "@/schematic/topology"
@@ -853,6 +855,21 @@ describe("tabs of this version edit together", () => {
     expect(host.field.doc.wires, "the host still sees both wires meet the pin").toHaveLength(2)
     expect(ids(host.field.doc)).toEqual(["C1", "X", "Y"])
     expect(ids(guest.field.doc)).toEqual(["C1", "X", "Y"])
+  })
+
+  it("undo of a module edit keeps a peer's new module in both tabs and the room", async () => {
+    const first = { id: "hdl:M1", name: "first", files: code("x", "first.v") }
+    const changed = { ...first, files: code("y", "first.v") }
+    const second = { id: "hdl:M2", name: "second", files: code("z", "second.v") }
+    const { network, a, b } = await pair({ ...nothing, library: [first] })
+    a.edit((doc) => ({ ...doc, library: [changed] }), moduleEdit(first, changed, 1)!)
+    settle(network, [a, b])
+    b.edit((doc) => ({ ...doc, library: [...doc.library!, second] }), moduleEdit(undefined, second, 2)!)
+    settle(network, [a, b])
+    expect(a.field.doc.library).toEqual([changed, second])
+    a.undo()
+    settle(network, [a, b])
+    for (const doc of [a.field.doc, b.field.doc, b.shelf]) expect(doc.library).toEqual([first, second])
   })
 
   it("undo takes back one's own change and leaves what others did since (second review, 3)", async () => {

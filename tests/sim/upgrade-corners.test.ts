@@ -1,3 +1,4 @@
+/** @module-tag slow */
 import { expect, it } from "vitest"
 import type { Point, Schematic } from "@/schematic/types"
 import { currentCode, releasedCode, type SchematicCode } from "../lib/released/code"

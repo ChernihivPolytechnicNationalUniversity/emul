@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * The "Nucleo I²C EEPROM" example co-simulated: the open-drain bus resolved on the field (pull-ups
  * from the rail, the MCU and the EEPROM both pulling low), the EEPROM model answering at the edges'

@@ -8,7 +8,7 @@ afterEach(unmountAll)
 const lampsOf = (source: (typeof boardSources)[number]) => boardLayoutOf(source)!.parts.flatMap((part) => (part.kind === "SmdLed" ? [part.bind] : []))
 const withLamps = [...boardSources, ...moduleSources].filter((source) => lampsOf(source).length)
 
-describe.each([["silhouette", 2], ["simple", 8], ["full", 60]] as const)("%s tier", (_, cellPx) => {
+describe.each([["silhouette", 2], ["simple", 4], ["full", 60]] as const)("%s tier", (tier, cellPx) => {
   it.each(withLamps.map((source) => [source.id, lampsOf(source)] as const))("%s: a stopped board keeps every LED dark and out of reach of a click", (id, lamps) => {
     const turned: string[] = []
     let grabbed = 0
@@ -27,6 +27,8 @@ describe.each([["silhouette", 2], ["simple", 8], ["full", 60]] as const)("%s tie
     expect(look(), "a state an earlier click saved lights nothing").toEqual(dark)
 
     for (const lamp of lamps) {
+      expect.soft(drawn(lamp).getAttribute("data-tier")).toBe(tier)
+      expect.soft(getComputedStyle(drawn(lamp).querySelector(".led-halo")!).opacity).toBe("0")
       expect.soft(drawn(lamp).closest("[role=button]"), `${lamp} is not a button`).toBeNull()
       const target = drawn(lamp).querySelector("rect") ?? drawn(lamp)
       target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))

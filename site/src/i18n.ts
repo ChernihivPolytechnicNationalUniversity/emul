@@ -13,6 +13,7 @@ export const CATEGORY_ZH: Record<string, string> = {
 }
 
 export const FAMILY_ZH: Record<string, string> = {
+  "esp-01-modules": "ESP-01 模块",
   ultrasonic: "超声波传感器",
   "gas-sensor": "气体传感器 (MQ)",
   "fc-22": "FC-22 气体传感器模块",

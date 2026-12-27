@@ -15,6 +15,32 @@ const gravityGasPrint = readFrom(photo("gravity-sen0132"),"Gas Sensor V2","MAX",
 const waveshareGasPrint = readFrom(photo("waveshare-mq-2"),"Gas Sensor","DAT","PWR","logo wave","logo registered","logo waveCloud")
 
 export const printEvidence: Evidence = {
+  "nodemcu-devkit": {
+    ...readFrom(photo("nodemcu-devkit"),"RST"),
+    ...readFrom(photo("nodemcu-devkit"),"FLASH","CP2102","AMS1117","3.3 H915NK"),
+    ...readFrom(socket,"port Micro-USB"),
+  },
+  "nodemcu-v3": {
+    ...readFrom(photo("nodemcu-v3"),"RST"),
+    ...readFrom(photo("nodemcu-v3"),"Ver 0.1","LoLin","FLASH","+","AMS1117","3.3","CH340G","12.000 MHZ"),
+    ...readFrom(photo("nodemcu-v3"),"107J","J3Y","SL","224","01D","103","471"),
+    ...readFrom(socket,"port Micro-USB"),
+  },
+  "d1-mini": {
+    ...readFrom(photo("d1-mini"),"D1 mini","4MB","RESET","USB","ESP8266EX","442017","26.000","SL","logo resetArrow","logo usbArrow","logo flashArrow"),
+    ...readFrom(socket,"port Micro-USB"),
+  },
+  "d1-r1": {
+    ...readFrom(photo("d1-r1"),"RESET","ON","SCK","D1","WiFi","CH340G","12.000","0","LM358","SS24","4R7"),
+    ...readFrom(photo("d1-r1"),"100","16V","47","35V","AMS1117","3.3","471","103","224","104"),
+    ...readFrom(socket,"port Micro-USB"),
+  },
+  "d1-r2": {
+    ...readFrom(photo("d1-r2"),"GND","TX","RX"),
+    ...readFrom(photo("d1-r2"),"3V3","SDA","SCL","RESET","ON","SCK","logo wemosD1","Powered by","WeMos.cc","4R7","100"),
+    ...readFrom(photo("d1-r2"),"10V","47","35V"),
+    ...readFrom(socket,"port Micro-USB"),
+  },
   "arduino-uno": {
     ...readFrom(photo("arduino-uno"),"R3","ARDUINO.CC","DIGITAL - PWM~","POWER","ANALOG IN","GND"),
     ...readFrom(photo("arduino-uno"),"logo arduino","logo unoR3","ICSP","8","47","25V","RESET","RST EN","103","102","220","ATMEGA328P U","L","ON","RX","TX"),

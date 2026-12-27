@@ -5,7 +5,7 @@ import type { CurveSource, CurveSpec } from "@/sim/graph-curve"
 import { TransientRun, type RatingWarning, type TransientState } from "@/sim/transient"
 
 export type Curve = { t: number[]; v: number[] }
-export type GraphRun = { state: TransientState; time: number; curves: Record<string, Curve>; missing: string[]; warnings: RatingWarning[]; unsettled: { steps: number; first: number } | null }
+export type GraphRun = { state: TransientState; time: number; curves: Record<string, Curve>; missing: string[]; offline: string[]; warnings: RatingWarning[]; unsettled: { steps: number; first: number } | null }
 
 export const volts = (part: PlacedObject, pin: string, over?: [PlacedObject, string]): CurveSource => ({ kind: "voltage", a: pinKey(part.id, pin), b: over ? pinKey(over[0].id, over[1]) : null })
 export const amps = (part: PlacedObject, pin: string): CurveSource => ({ kind: "pin", pin: pinKey(part.id, pin) })
@@ -14,7 +14,7 @@ export const amps = (part: PlacedObject, pin: string): CurveSource => ({ kind: "
 export function graphRun(doc: Schematic, curves: Record<string, CurveSource>, end: number, { parts = doc.parts, slice = 50, maxPoints }: { parts?: Record<string, PartState>; slice?: number; maxPoints?: number } = {}): GraphRun {
   const specs: CurveSpec[] = Object.entries(curves).map(([id, of]) => ({ id, of }))
   const run = new TransientRun({ circuit: circuitOf(doc), parts, curves: specs, end }, maxPoints)
-  const out: GraphRun = { state: "running", time: 0, curves: {}, missing: run.missing, warnings: [], unsettled: null }
+  const out: GraphRun = { state: "running", time: 0, curves: {}, missing: run.missing, offline: run.offline, warnings: [], unsettled: null }
   for (const id in curves) if (!run.missing.includes(id)) out.curves[id] = { t: [], v: [] }
   try {
     while (out.state === "running") {

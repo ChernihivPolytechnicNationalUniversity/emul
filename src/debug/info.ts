@@ -4,7 +4,7 @@
  * variables in them, globals, types and (with -g3) macros. Built once per image on the UI
  * side; the core only needs the line table (`lines.ts`).
  */
-import { EM_ARM, EM_AVR, elfAllocRanges, elfSections, parseElf, type Firmware, type MappingSymbol, type Symbol } from "@/mcu/elf"
+import { EM_ARM, EM_AVR, EM_XTENSA, elfAllocRanges, elfSections, parseElf, type Firmware, type MappingSymbol, type Symbol } from "@/mcu/elf"
 import { archOf, type DebugArch } from "./arch"
 import { DW_AT, DW_INL, DW_TAG } from "./dwarf/consts"
 import { DW_AT_GNU_MACROS, DW_AT_MACROS, dwarfSections, indexDies, numOf, parseUnits, refOf, secOf, strOf, type Die, type Sections, type Unit } from "./dwarf/info"
@@ -87,7 +87,7 @@ export class DebugInfo {
   constructor(image: Uint8Array) {
     const t0 = performance.now()
     const buf = image.buffer.slice(image.byteOffset, image.byteOffset + image.byteLength) as ArrayBuffer
-    this.firmware = parseElf(buf, [EM_ARM, EM_AVR])
+    this.firmware = parseElf(buf, [EM_ARM, EM_AVR, EM_XTENSA])
     this.arch = archOf(this.firmware.machine)
     const bytes = this.firmware.image ?? new Uint8Array(buf)
     this.sections = dwarfSections(elfSections(bytes))

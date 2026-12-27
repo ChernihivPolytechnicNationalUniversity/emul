@@ -78,6 +78,7 @@ export function diagnosePort(d: DiagnosisInput): PortDiagnosis | null {
       if (!st) return { tone: "error", text: `${ref} has no firmware: nothing drives the port's line.` }
       if (!st.powered) return { tone: "error", text: `${ref} has no power.` }
       if (st.halted) return { tone: "error", text: `${ref} stopped: ${st.halted}.` }
+      if (st.debug) return { tone: "note", text: `${ref} is stopped in the debugger.` }
       return { tone: "note", text: `${ref} is held in reset.` }
     }
     const found = explain(d, object, ref, st.uarts ?? [], listen.filter((p) => p.mcu === object).map((p) => p.pad), silent, faulty)
@@ -132,8 +133,8 @@ function explain(d: DiagnosisInput, object: string, ref: string, uarts: readonly
 }
 
 /** A pad's name as the board prints it, else the MCU's. */
-export const padLabel = (labelOf: (pad: string) => string | undefined) => (_object: string, pad: PadRef) => {
-  const name = padName(pad)
+export const padLabel = (labelOf: (pad: string) => string | undefined, family?: string) => (_object: string, pad: PadRef) => {
+  const name = padName(pad, family)
   const label = labelOf(name)
   return label && label !== name ? `${label} (${name})` : name
 }

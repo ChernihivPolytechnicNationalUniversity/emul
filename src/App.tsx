@@ -29,6 +29,7 @@ import { dropEntries, filesEntries, isProjectDrop, isZip, pickFolder } from "@/p
 import { downloadBlob } from "@/lib/download"
 import { dispatch } from "@/lib/keys"
 import { KEYMAP } from "@/lib/keymap"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { ProjectsSheet } from "@/components/projects/ProjectsSheet"
 import { UnreadableRoomError } from "@/collab/room"
@@ -58,6 +59,8 @@ const emptyState: FieldState = {
   textScale: DEFAULT_TEXT_SCALE,
   showPinNumbers: DEFAULT_PIN_NUMBERS,
   probing: false,
+  benchHidden: false,
+  dockMaximized: false,
   scope: false,
   logic: false,
   bus: false,
@@ -66,11 +69,14 @@ const emptyState: FieldState = {
   code: false,
 }
 
+const ROOM_FOR_DOCK = "(min-width: 840px) and (min-height: 700px)"
+
 export default function App() {
   const field = React.useRef<DotFieldHandle>(null)
   const [state, setState] = React.useState<FieldState>(emptyState)
   const sizeClass = useSizeClass()
   const paletteMode = paletteModeOf(sizeClass)
+  const paletteToggle = paletteMode !== "bottom-sheet" && paletteMode !== "rail"
   /** Docked: unfolded rather than folded to its icon column; a sheet: shown. */
   const [dockOpen, setDockOpen] = React.useState(() => !savedFolded())
   const [sheetOpen, setSheetOpen] = React.useState(false)
@@ -91,7 +97,7 @@ export default function App() {
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
-      if (e.key !== "/" || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !t || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable || t.closest('[data-slot="code-panel"]')) return
+      if (e.key !== "/" || state.benchHidden || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !t || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable || t.closest('[data-slot="code-panel"]')) return
       e.preventDefault()
       if (paletteMode === "rail") return void window.dispatchEvent(new Event(PALETTE_SEARCH_EVENT))
       setPaletteOpen(true)
@@ -99,10 +105,11 @@ export default function App() {
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [paletteMode, setPaletteOpen])
+  }, [paletteMode, setPaletteOpen, state.benchHidden])
   const fileInput = React.useRef<HTMLInputElement>(null)
   /** Set while an example that came programmed is on its way to the field: it starts once loaded. */
   const autorun = React.useRef(false)
+  const opens = React.useRef<Example["opens"]>(undefined)
   /** The example on its way to the field; anything else is a saved, shared or new project (a demo kept from an earlier visit too). */
   const comingExample = React.useRef<string | null>(null)
   const onLoad = React.useCallback((doc: Schematic) => {
@@ -112,6 +119,8 @@ export default function App() {
     if (!autorun.current) return
     autorun.current = false
     field.current?.restart({ auto: true })
+    if (!opens.current || !matchMedia(ROOM_FOR_DOCK).matches) return
+    field.current?.openTab(opens.current)
   }, [])
   /**
    * An example as a project: its bench, its boards' sources, and the images prebuilt from them
@@ -126,6 +135,7 @@ export default function App() {
     }
     const programmed = await timed("firmware", example.id, () => programExample(example.id, boards))
     autorun.current = programmed
+    opens.current = example.opens
     comingExample.current = example.id
     return { name: example.name, doc, programmed, code: example.projects?.[0]?.ref }
   }, [])
@@ -477,7 +487,7 @@ export default function App() {
           state={state}
           sidebarOpen={paletteOpen}
           onSidebarToggle={() => setPaletteOpen(!paletteOpen)}
-          fieldInset={paletteMode === "dock" ? (paletteOpen ? `${clampWidth(paletteWidth, sizeClass.width)}px` : `${RAIL_PX}px`) : paletteMode === "rail" ? `${RAIL_PX}px` : "0px"}
+          fieldInset={state.benchHidden ? "0px" : paletteMode === "dock" ? (paletteOpen ? `${clampWidth(paletteWidth, sizeClass.width)}px` : `${RAIL_PX}px`) : paletteMode === "rail" ? `${RAIL_PX}px` : "0px"}
           project={projects.current?.name ?? null}
           recent={projects.list.filter((p) => p.id !== projects.current?.id).slice(0, 8)}
           onNew={newProject}
@@ -499,35 +509,37 @@ export default function App() {
           style={{ height: isMobile ? MENU_H_TOUCH : MENU_H }}
         />
         <SidebarProvider open style={{ minHeight: 0, flex: 1 } as React.CSSProperties}>
-          <PaletteHost
-            mode={paletteMode}
-            widthClass={sizeClass.width}
-            open={paletteOpen}
-            onOpenChange={setPaletteOpen}
-            width={paletteWidth}
-            onWidthChange={setPaletteWidth}
-            field={{ slot: setFieldSlot, count: problemCount, peek: fieldPeek }}
-            toolSlot={setToolSlot}
-            sidebar={{
-              onPick: (item) => {
-                setArmed(null)
-                field.current?.addAtCenter(item.id)
-              },
-              armed,
-              onArm: (item) => setArmed((a) => (a === item.id ? null : item.id)),
-              onHdlNew: (language) => field.current?.newHdl(language),
-              onHdlImport: () => importHdl(),
-              onHdlOpen: (id) => field.current?.openHdl(id),
-            }}
-          />
+          <div className={state.benchHidden ? "hidden" : "contents"}>
+            <PaletteHost
+              mode={paletteMode}
+              widthClass={sizeClass.width}
+              open={paletteOpen}
+              onOpenChange={setPaletteOpen}
+              width={paletteWidth}
+              onWidthChange={setPaletteWidth}
+              field={{ slot: setFieldSlot, count: problemCount, peek: fieldPeek }}
+              toolSlot={setToolSlot}
+              sidebar={{
+                onPick: (item) => {
+                  setArmed(null)
+                  field.current?.addAtCenter(item.id)
+                },
+                armed,
+                onArm: (item) => setArmed((a) => (a === item.id ? null : item.id)),
+                onHdlNew: (language) => field.current?.newHdl(language),
+                onHdlImport: () => importHdl(),
+                onHdlOpen: (id) => field.current?.openHdl(id),
+              }}
+            />
+          </div>
           <SidebarInset className="relative min-h-0 flex-1 overflow-hidden">
-            {paletteMode !== "bottom-sheet" && paletteMode !== "rail" && (
-              <Button variant="ghost" size="icon-sm" className="absolute top-3 left-3 z-10" onClick={() => setPaletteOpen(!paletteOpen)} aria-label={paletteOpen ? "Hide the parts" : "Show the parts"} aria-expanded={paletteOpen}>
+            {paletteToggle && !state.benchHidden && (
+              <Button variant="ghost" size={state.dockMaximized ? "icon-xs" : "icon-sm"} className={cn("absolute z-10", state.dockMaximized ? "top-1 left-1.5" : "top-3 left-3")} onClick={() => setPaletteOpen(!paletteOpen)} aria-label={paletteOpen ? "Hide the parts" : "Show the parts"} aria-expanded={paletteOpen}>
                 <PanelLeftIcon />
               </Button>
             )}
             {projects.shared && (
-              <div className="absolute top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 py-1 pr-1 pl-3 text-xs shadow-sm backdrop-blur-sm">
+              <div className={cn("absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 py-1 pr-1 pl-3 text-xs shadow-sm backdrop-blur-sm", state.dockMaximized ? "bottom-3" : "top-3")}>
                 <span className="text-muted-foreground">
                   {live.room ? "Live session: your edits reach everyone. Keep your own copy too?" : "Opened from a link: changes are not kept until you save it."}
                 </span>
@@ -553,6 +565,7 @@ export default function App() {
               projectId={projects.current?.id}
               live={!!live.room}
               belowBanner={!!projects.shared}
+              paletteToggle={paletteToggle}
               toolSlot={toolSlot}
             >
               <LiveCursors peers={live.peers} />

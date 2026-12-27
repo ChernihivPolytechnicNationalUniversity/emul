@@ -43,8 +43,8 @@ function arrive() {
   for (const go of download.waiting.splice(0)) go()
 }
 
-async function visit(path = "/", restMs = 500, hosting?: string) {
-  const mine = await visitPage(path, hosting)
+async function visit(path = "/", restMs = 500, hosting?: string, storage: "current" | "released" = "current") {
+  const mine = await visitPage(path, hosting, storage)
   await pause(restMs)
   download.asked = []
   download.held = true
@@ -181,14 +181,14 @@ async function expectAnEditToReachTheRoomAtOnce() {
 
 it("the page takes input again as soon as a host's older room is up to date", async () => {
   openRoom()
-  await visit("/", 0, "SlowRoom01")
+  await visit("/", 0, "SlowRoom01", "released")
   await expectAnEditToReachTheRoomAtOnce()
 })
 
 it("and as soon as the user has agreed to update a session", async () => {
   openRoom()
   verdict.wiringChanges = true
-  await visit("/r/SlowRoom01")
+  await visit("/r/SlowRoom01", 500, undefined, "released")
   const agree = await see<HTMLButtonElement>("[data-sonner-toast] button", "Update the session")
   expect(inTheRoom()).toBe("")
   await pause(1200)

@@ -1,10 +1,15 @@
 import { createRef } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { page } from "vitest/browser"
 import { DotField, type DotFieldHandle } from "@/components/field/DotField"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { DEFAULT_NETWORK } from "@/net/doc"
+import { Network } from "@/net/network"
+import { emptySchematic } from "@/schematic/types"
 import type * as Parts from "@/schematic/parts"
 import type { Schematic } from "@/schematic/types"
+import { NoSimulation } from "./app-page"
 import "@/index.css"
 
 const download = vi.hoisted(() => ({ waiting: new Map<string, () => void>() }))
@@ -29,6 +34,7 @@ let host: HTMLElement
 let unmount = () => {}
 
 beforeEach(async () => {
+  vi.stubGlobal("Worker", NoSimulation)
   host = document.body.appendChild(document.createElement("div"))
   host.style.cssText = "position:fixed;inset:0;display:flex"
   const root = createRoot(host)
@@ -41,7 +47,41 @@ beforeEach(async () => {
   await vi.waitFor(() => expect(ref.current).toBeTruthy())
   field = ref.current!
 })
-afterEach(() => unmount())
+afterEach(() => {
+  unmount()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it.each(["project", "room"])("a new %s with the same device IDs starts without the previous page, uploads or retained topics", async (where) => {
+  const applied = vi.spyOn(Network.prototype, "apply")
+  vi.spyOn(Network.prototype, "browse").mockResolvedValue({ status: 200, reason: "OK", headers: { "content-type": "text/html" }, body: new TextEncoder().encode("<title>Old page</title><a href='/status'>Status</a>") })
+  const open = async (destination: string) => {
+    const calls = applied.mock.calls.length
+    const doc = { ...emptySchematic(), network: structuredClone(DEFAULT_NETWORK) }
+    if (destination === "project") field.load(doc)
+    else field.follow(() => ({ doc, origin: {}, startsOver: destination === "room" }))
+    await field.settled()
+    await vi.waitFor(() => expect(applied.mock.calls.slice(calls).some(([doc]) => doc.devices.length)).toBe(true))
+    return applied.mock.contexts.at(-1) as Network
+  }
+  const first = await open("project")
+  const bytes = Uint8Array.of(1)
+  first.shelfOf("computer-1")!.put("FTP", "old.txt", bytes)
+  first.brokerOf("router")!.publish("lamp", bytes, true, "board")
+  await page.getByRole("tab", { name: "Browser" }).click()
+  await page.getByLabelText("Address", { exact: true }).fill("lamp.local")
+  await page.getByRole("button", { name: "Go", exact: true }).click()
+  await vi.waitFor(() => expect(host.querySelector('iframe[title="Old page"]')).toBeTruthy())
+  expect(await open("edit")).toBe(first)
+  expect(first.brokerOf("router")!.topics).toHaveLength(1)
+  expect(host.querySelector('iframe[title="Old page"]')).toBeTruthy()
+  const second = await open(where)
+  expect.soft(second.shelfOf("computer-1")!.find("old.txt")).toBeNull()
+  expect.soft(second.brokerOf("router")!.topics).toEqual([])
+  expect.soft(host.querySelector("iframe")).toBeNull()
+  await expect.element(page.getByLabelText("Address", { exact: true })).toHaveValue("")
+})
 
 function waitingFor(drawn: string[]) {
   return field.settled().then(() => void drawn.push(host.querySelector("[data-slot=component]")?.getAttribute("data-def") ?? "nothing"))

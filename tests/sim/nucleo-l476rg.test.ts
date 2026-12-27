@@ -53,16 +53,23 @@ function running(doc: Schematic, board: PlacedObject) {
 
 type Bench = { props?: Record<string, string>; states?: States; firmware?: Buffer; ms?: number }
 
-function onBench<T>({ props = {}, states = {}, firmware, ms = 60 }: Bench, wiring: (c: Circuit, board: Board) => T) {
-  const { doc, parts } = bench("nucleo-l476rg bench", (c) => {
+function drawBench<T>(states: States, wiring: (c: Circuit, board: Board) => T) {
+  return bench("nucleo-l476rg bench", (c) => {
     const board = c.part("nucleo-l476rg", { ref: "U1", at: [0, 0], states })
     return { board, wired: wiring(c, board) }
   }, GRID)
+}
+
+function startBench<T>({ doc, parts }: ReturnType<typeof drawBench<T>>, { props = {}, firmware, ms = 60 }: Bench) {
   const { board, wired } = parts as { board: PlacedObject; wired: { [K in keyof T]: PlacedObject } }
   Object.assign(board.props!, props, firmware && { firmware: "bench.elf", firmwareData: firmware.toString("base64") })
   const started = running(doc, board)
   started.run(ms)
   return { ...started, wired }
+}
+
+function onBench<T>(settings: Bench, wiring: (c: Circuit, board: Board) => T) {
+  return startBench(drawBench(settings.states ?? {}, wiring), settings)
 }
 
 const RCC_AHB2ENR = 0x4002104c
@@ -83,18 +90,25 @@ function outputs(isHigh: (pin: string) => boolean, inputs: readonly string[]): B
 
 const wirable = nucleoL476rg.pins.filter(({ kind }) => kind !== "nc").map(({ id }) => id as BoardPin)
 
+function drawProbes() {
+  return drawBench({}, (c, board) => {
+    const ground = c.ground(60, 90)
+    wirable.forEach((id, i) => {
+      const probe = c.part("resistor", { ref: `R${i + 1}`, at: [60 + 6 * (i % 10), 4 * Math.floor(i / 10)], props: { value: "1M" } })
+      c.wire(board.pin(id), probe.pin("1"))
+      c.wire(probe.pin("2"), ground)
+    })
+    return {}
+  })
+}
+
+let probes: ReturnType<typeof drawProbes> | undefined
+
 function pinsReachedBy(props: Record<string, string> = {}, inputs: readonly string[] = ["PA3"]): Map<string, string> {
   const codes = new Map<string, number>()
   for (let bit = 0; bit < 6; bit++) {
-    const { volts, failures } = onBench({ props, firmware: outputs((pin) => !!((IO_PINS.indexOf(pin) + 1) >> bit & 1), inputs) }, (c, board) => {
-      const ground = c.ground(60, 90)
-      wirable.forEach((id, i) => {
-        const probe = c.part("resistor", { ref: `R${i + 1}`, at: [60 + 6 * (i % 10), 4 * Math.floor(i / 10)], props: { value: "1M" } })
-        c.wire(board.pin(id), probe.pin("1"))
-        c.wire(probe.pin("2"), ground)
-      })
-      return {}
-    })
+    const firmware = outputs((pin) => !!((IO_PINS.indexOf(pin) + 1) >> bit & 1), inputs)
+    const { volts, failures } = startBench(structuredClone(probes ??= drawProbes()), { props, firmware })
     expect(failures, `bit ${bit}`).toEqual([])
     for (const id of wirable) codes.set(id, (codes.get(id) ?? 0) | (volts(id) > 1.65 ? 1 << bit : 0))
   }
@@ -114,19 +128,19 @@ const OPEN_AS_SHIPPED = ["CN7-25", "CN7-27", "CN10-35", "CN10-37", "CN9-1", "CN9
 const isIoPin = (name: string) => IO_PINS.includes(name)
 
 describe("the headers of the Nucleo-L476RG carry the pins of UM1724 Rev 17, Table 23 (pp. 53–54) and Table 32 (p. 62)", () => {
-  it("as shipped each header pin follows its STM32 pin, but PC14, PC15, PA2 and PA3 stay behind the open SB49, SB48, SB63 and SB62 (Table 10, pp. 27–28)", () => {
+  it("as shipped each header pin follows its STM32 pin, but PC14, PC15, PA2 and PA3 stay behind the open SB49, SB48, SB63 and SB62 (Table 10, pp. 27–28)", { tags: ["slow"] }, () => {
     const reached = pinsReachedBy()
     for (const [pin, name] of listed) expect.soft(reached.get(pin), `${pin} ${name}`).toBe(isIoPin(name) && !OPEN_AS_SHIPPED.includes(pin) ? name : undefined)
     expect.soft(reached.get("VCP-TX"), "the ST-LINK listens to PA2 through SB13").toBe("PA2")
   })
 
-  it("SB62 and SB63 closed with SB13 and SB14 open give PA3 and PA2 to D0 and D1 and free the ST-LINK (Table 10, p. 28)", () => {
+  it("SB62 and SB63 closed with SB13 and SB14 open give PA3 and PA2 to D0 and D1 and free the ST-LINK (Table 10, p. 28)", { tags: ["slow"] }, () => {
     const reached = pinsReachedBy({ sb13: "open", sb62: "closed" }, [])
     expect.soft(["CN9-1", "CN9-2", "CN10-35", "CN10-37"].map((pin) => reached.get(pin))).toEqual(["PA3", "PA2", "PA2", "PA3"])
     expect.soft(["VCP-TX", "VCP-RX"].map((pin) => reached.get(pin))).toEqual([undefined, undefined])
   })
 
-  it("SB46 and SB52 closed with SB56 and SB51 open give PB9 and PB8 to A4 and A5 (Table 10, p. 27)", () => {
+  it("SB46 and SB52 closed with SB56 and SB51 open give PB9 and PB8 to A4 and A5 (Table 10, p. 27)", { tags: ["slow"] }, () => {
     const reached = pinsReachedBy({ a4a5: "i2c" })
     expect.soft(["CN8-5", "CN7-36", "CN8-6", "CN7-38"].map((pin) => reached.get(pin))).toEqual(["PB9", "PB9", "PB8", "PB8"])
   })
@@ -315,7 +329,7 @@ describe("the six Rust labs on the Nucleo-L476RG (stm32l4xx-hal 0.7.1; the figur
     if (name === "d6") expect.soft(b.outsideLed(), "LED1 off").toBe(false)
   })
 
-  it("button runs at 80 MHz from HSI16 and the PLL and lights LD2 while B1 is held", async () => {
+  it("button runs at 80 MHz from HSI16 and the PLL and lights LD2 while B1 is held", { tags: ["slow"] }, async () => {
     const b = await lab("button")
     expect.soft(b.mcu()).toMatchObject({ sysclk: 80e6, clock: { source: "PLL", pllSource: "HSI" } })
     for (const pressed of [false, true, false]) {
@@ -325,7 +339,7 @@ describe("the six Rust labs on the Nucleo-L476RG (stm32l4xx-hal 0.7.1; the figur
     }
   })
 
-  it("analog: ADC1 converts A0 and VREFINT, DAC1 repeats A0 on A2 and TIM2 dims D6", async () => {
+  it("analog: ADC1 converts A0 and VREFINT, DAC1 repeats A0 on A2 and TIM2 dims D6", { tags: ["slow"] }, async () => {
     const b = await lab("analog")
     const report = () => /A0=(\d+) {2}VREFINT=(\d+) {2}D6=(\d+)%\r?\n?$/.exec(b.terminal().text.trimEnd())!.slice(1).map(Number)
     const volts = (code: number) => code / 4095 * b.volts("CN5-8")

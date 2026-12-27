@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type RefObject } from "react"
 import type { Rect } from "@/schematic/geometry"
-import { contactLabelsNear, contactLabelsShown, indicatorLabelShown, scaleStep } from "@/schematic/detail"
+import { addressableLeds } from "@/schematic/addressable-led"
+import { contactLabelsNear, contactLabelsShown, indicatorLabelShown, indicatorTier, scaleStep } from "@/schematic/detail"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { ledRoom, focusOpacities } from "@/schematic/boards/focus"
 import type { BoardLayout } from "@/schematic/boards/layout"
@@ -9,6 +10,7 @@ import { mirrorLayout, mirrorSource } from "@/schematic/boards/mirror"
 import { beaconLength } from "@/schematic/focus"
 import type { ComponentDef } from "@/schematic/types"
 import type { LiveView } from "@/components/field/live-view"
+import { ledHaloRadius, ledUnit } from "../smd-led-detail"
 
 type LiveScale = { now: () => number; subscribe: (listener: () => void) => () => void }
 type BoardScale = number | LiveScale
@@ -36,7 +38,10 @@ export function useOutOfSight(node: RefObject<Element | null>, live: LiveView | 
   }, [node, live, x, y, w, h])
 }
 
-const band = (px: number) => `${scaleStep(px)}|${contactLabelsShown(cellPixels(px))}|${indicatorLabelShown(cellPixels(px))}`
+function band(px: number) {
+  const cell = cellPixels(px)
+  return `${scaleStep(px)}|${contactLabelsShown(cell)}|${indicatorLabelShown(cell)}|${indicatorTier(cell)}`
+}
 
 const still = () => () => {}
 
@@ -95,21 +100,30 @@ export function useNamesReady(scale: BoardScale): NamesReady {
   return { drawn: useInTurn(near), reachable: useInTurn(shown, shown) }
 }
 
-export function useLivePaint(root: RefObject<SVGGElement | null>, scale: BoardScale, board: BoardLayout, definition: ComponentDef, mirror: boolean) {
+export function useLivePaint(root: RefObject<SVGGElement | null>, scale: BoardScale, board: BoardLayout, definition: ComponentDef, mirror: boolean, focus: boolean, hasLampFeed: boolean) {
   const marks = useMemo(() => {
     const layout = mirror ? mirrorLayout(board, MODULE_MM.w) : board
     const source = mirror ? mirrorSource(definition) : definition
-    const leds = layout.parts.filter((p) => p.kind === "SmdLed")
+    const leds = layout.parts.filter((p) => p.kind === "SmdLed" || p.kind === "AddressableLed")
     const room = ledRoom(layout)
     return {
       opacity: (px: number) => focusOpacities(layout, source, px),
-      growth: (px: number) => leds.map((p) => [p.ref, beaconLength(p.length, px, room.get(p.ref)!) / p.length] as const),
+      leds: leds.map(p => ({
+        ref: p.ref,
+        unit: ledUnit(p.kind === "SmdLed" ? p.length : addressableLeds[p.package].body),
+        growth: p.kind === "SmdLed" ? (px: number) => beaconLength(p.length, px, room.get(p.ref)!) / p.length : undefined,
+      })),
     }
   }, [board, definition, mirror])
   useLayoutEffect(() => {
-    if (typeof scale === "number" || !root.current) return
+    if (!root.current || (typeof scale === "number" && !hasLampFeed)) return
     const parts = new Map([...root.current.querySelectorAll("[data-ref]")].map((node) => [node.getAttribute("data-ref")!, node]))
-    const lenses = new Map([...parts].flatMap(([ref, node]) => { const lens = node.querySelector("[data-grow]"); return lens ? [[ref, lens] as const] : [] }))
+    const lights = marks.leds.map(({ ref, unit, growth }) => {
+      const node = parts.get(ref)
+      const lens = focus && growth ? node?.querySelector("[data-grow]") : undefined
+      const halo = hasLampFeed ? node?.querySelector(".led-halo") : undefined
+      return { unit, growth, lens, halo }
+    })
     const pads = root.current.querySelector("[data-mating]")
     const written = new Map<Element, string>()
     const write = (node: Element | null | undefined, name: string, value: string) => {
@@ -117,10 +131,19 @@ export function useLivePaint(root: RefObject<SVGGElement | null>, scale: BoardSc
       written.set(node, value)
       node.setAttribute(name, value)
     }
+    const paintLights = (px: number) => {
+      const cell = cellPixels(px)
+      for (const { unit, growth, lens, halo } of lights) {
+        const factor = focus && growth ? growth(px) : 1
+        if (lens) write(lens, "transform", `scale(${factor})`)
+        if (halo) write(halo, "r", String(ledHaloRadius(cell * factor, unit)))
+      }
+    }
+    if (typeof scale === "number") return paintLights(scale)
     const paint = () => {
       const px = scale.now()
-      for (const [ref, opacity] of marks.opacity(px)) write(parts.get(ref), "opacity", String(opacity))
-      for (const [ref, growth] of marks.growth(px)) write(lenses.get(ref), "transform", `scale(${growth})`)
+      paintLights(px)
+      if (focus) for (const [ref, opacity] of marks.opacity(px)) write(parts.get(ref), "opacity", String(opacity))
       write(pads, "opacity", String(padsOpacity(px)))
     }
     paint()

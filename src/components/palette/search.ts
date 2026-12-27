@@ -282,10 +282,3 @@ export function hdlCreateMatch(query: string): boolean {
   const q = normalize(query).trim()
   return q.length >= 3 && HDL_WORDS.some((w) => w.startsWith(q) || q.startsWith(w))
 }
-
-/** A GitHub issue asking for a part the palette lacks, its title filled in with what was searched for. */
-export function requestPartUrl(query: string): string {
-  const title = `Part request: ${query.trim()}`
-  const body = `**Part:** ${query.trim()}\n**Datasheet link:** \n**What it is for (lab, project):** \n`
-  return `https://github.com/ChernihivPolytechnicNationalUniversity/emul/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`
-}

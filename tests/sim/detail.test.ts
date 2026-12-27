@@ -65,7 +65,7 @@ describe.each(Object.entries(layouts))("%s", (_,layout) => {
     const source = sourceFor(layout.models[0])
     let before = new Map<string,number>()
     for (const px of steps) {
-      const image = renderToStaticMarkup(createElement(BoardFace,{ layout,source,rotation: 0,px,focus,selected: false,pick: () => {},select: () => {},states: {} }))
+      const image = renderToStaticMarkup(createElement(BoardFace,{ layout,source,rotation: 0,px,focus,states: {} }))
       const now = new Map<string,number>()
       for (const [,ref,body] of image.matchAll(/data-ref="([^"]+)"(.*?)(?=data-ref="|data-reserved="|$)/gs)) {
         const tier = body.match(/data-tier="(\w+)"/)?.[1] as Tier | undefined

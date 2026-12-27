@@ -73,7 +73,7 @@ export function DebugPanel(p: Props) {
               type="button"
               role="tab"
               aria-selected={tab === t.id}
-              className={cn("shrink-0 border-b-2 px-1.5 text-[0.6875rem] font-medium text-muted-foreground uppercase hover:text-foreground", tab === t.id ? "border-primary text-foreground" : "border-transparent")}
+              className={cn("shrink-0 border-b-2 px-1.5 text-[0.6875rem] whitespace-nowrap font-medium text-muted-foreground uppercase hover:text-foreground", tab === t.id ? "border-primary text-foreground" : "border-transparent")}
               onClick={() => onTab(t.id)}
             >
               {t.label}
@@ -347,7 +347,7 @@ function RegistersView({ debug, boardId, view }: { debug: DebugController; board
   const commit = async (name: string, text: string) => {
     if (!text.trim()) return setEditing(null)
     setEditing({ name, text, busy: true })
-    const error = await debug.setRegister(boardId, name, text, (all.arch === "avr" ? /^(r\d+|sp)$/i.test(name) : CORE.includes(name)) ? view.frame : 0)
+    const error = await debug.setRegister(boardId, name, text, (all.arch === "avr" ? /^(r\d+|sp)$/i.test(name) : all.arch === "xtensa" ? /^a\d+$/.test(name) : CORE.includes(name)) ? view.frame : 0)
     if (error) {
       toast.error(`Cannot set ${name}`, { description: error })
       setEditing({ name, text })
@@ -409,6 +409,20 @@ function RegistersView({ debug, boardId, view }: { debug: DebugController; board
         {cell("Y", pair(28), prevPair(28), "r29:r28", { settable: false, width: 4 })}
         {cell("Z", pair(30), prevPair(30), "r31:r30", { settable: false, width: 4 })}
         {r.slice(0, 32).map((v, i) => cell(`r${i}`, v ?? null, now ? prev?.r[i] : undefined, v === null || v === undefined ? undefined : String(v), { settable: !outer || frame.regs.rHome[i] !== null, width: 2 }))}
+        {cell("cycles", all.cycles, undefined, `${all.instructions.toLocaleString()} instructions${all.sleeping ? ", asleep" : ""}`, { settable: false })}
+      </div>
+    )
+  }
+  if (all.arch === "xtensa") {
+    const prev = view.prevRegs?.arch === "xtensa" ? view.prevRegs : null
+    const now = view.frame === 0
+    const role = ["return address", "stack"]
+    return (
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] py-0.5 font-mono text-[11px]">
+        {cell("PC", outer ? frame.pc : all.pc, now ? prev?.pc : undefined, undefined, { settable: !outer })}
+        {r.slice(0, 16).map((v, i) => cell(`a${i}`, v ?? null, now ? prev?.r[i] : undefined, v === null || v === undefined ? undefined : (role[i] ?? String(v | 0)), { settable: !outer || frame.regs.rHome[i] !== null }))}
+        {cell("SAR", outer ? null : all.sar, now ? prev?.sar : undefined, undefined, { settable: !outer })}
+        {cell("PS", outer ? null : all.ps, now ? prev?.ps : undefined, outer ? undefined : `interrupts ${all.ps & 0x1f ? "off" : "on"}`, { settable: !outer })}
         {cell("cycles", all.cycles, undefined, `${all.instructions.toLocaleString()} instructions${all.sleeping ? ", asleep" : ""}`, { settable: false })}
       </div>
     )

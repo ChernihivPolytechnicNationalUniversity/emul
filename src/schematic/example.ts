@@ -11,6 +11,7 @@ type Description = {
   name: string
   description: string
   icon: Icon
+  opens?: "browser"
   projects?: { ref: string; load: ProjectLoader; opt?: OptLevel }[]
 }
 

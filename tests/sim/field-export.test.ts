@@ -12,14 +12,14 @@ import { wireMarks } from "@/components/field/wire-marks"
 
 const GRID = 24
 
-const { BOARD_PICTURE } = vi.hoisted(() => ({ BOARD_PICTURE: { board: true } }))
+const { BOARD_PICTURE, BOARD_PINS } = vi.hoisted(() => ({ BOARD_PICTURE: { board: true }, BOARD_PINS: { pins: true } }))
 
 vi.mock("@/components/field/board/board-picture", () => ({
   StagedBoard: {
     mount(_host: Element, object: PlacedObject, grid: number) {
       if (!getDef(object.def)?.board) return undefined
       const at = objectRect(object, grid)
-      return { at, paint: async () => ({ image: BOARD_PICTURE, at }), remove() {} }
+      return { at, paint: async () => ({ image: BOARD_PICTURE, pins: BOARD_PINS, at }), remove() {} }
     },
   },
 }))
@@ -105,14 +105,14 @@ describe("the PNG export layers a board and a docked 7\" LCD as the field does (
     expect(p15.filter(({ point }) => !(point.x > left && point.x < left + body.w * GRID && point.y > top && point.y < top + body.h * GRID)).map((p) => p.pin.id)).toEqual([])
   })
 
-  it("the board is one picture, names included, and no name is written over it", async () => {
+  it("paints the board with its names once and its contacts above it", async () => {
     const alone = await painted([board])
-    expect(alone.pictures.filter((image) => image === BOARD_PICTURE)).toHaveLength(1)
+    expect(alone.pictures.filter(image => image === BOARD_PICTURE || image === BOARD_PINS)).toEqual([BOARD_PICTURE, BOARD_PINS])
     expect(alone.texts.filter((text) => getDef("open746i-c")!.pins.some((p) => p.label === text))).toEqual([])
   })
 
   it("the LCD is painted over the board, whichever was placed first: boards lie under the wires and the other parts", async () => {
-    const order = async (objects: readonly PlacedObject[]) => (await painted(objects)).pictures.map((image) => (image === BOARD_PICTURE ? "board" : "lcd")).slice(0, 2)
+    const order = async (objects: readonly PlacedObject[]) => (await painted(objects)).pictures.map((image) => (image === BOARD_PICTURE ? "board" : image === BOARD_PINS ? "pins" : "lcd")).slice(0, 2)
     expect(await order([board, lcd])).toEqual(["board", "lcd"])
     expect(await order([lcd, board])).toEqual(["board", "lcd"])
   })

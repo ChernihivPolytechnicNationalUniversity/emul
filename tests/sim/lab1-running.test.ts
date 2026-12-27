@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * Lab 1 as completed for variant 1 on the Open746I-C: a running light stepped by the joystick.
  * One LED is lit at a time; C runs it LED1→LED4, B the other way, A and D lengthen and shorten

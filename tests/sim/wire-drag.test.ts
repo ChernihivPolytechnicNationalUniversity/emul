@@ -490,7 +490,7 @@ function expectedAfter(sheet: Sheet, frame: DragFrame): { blocked: boolean; part
 }
 
 describe("random drags on random documents against the brute-force reference", () => {
-  it("every committed drag is orthogonal and in normal form and joins or splits no net unless a carried pin lands on a conductor, what a frame draws is what its release commits, a drag back restores the circuit, and every conflict that blocks an offset is a real contact with another net", () => {
+  it("every committed drag is orthogonal and in normal form and joins or splits no net unless a carried pin lands on a conductor, what a frame draws is what its release commits, a drag back restores the circuit, and every conflict that blocks an offset is a real contact with another net", { tags: ["slow"] }, () => {
     const tally = { clean: 0, rerouted: 0, routeless: 0, blockedOnCrossing: 0, blocked: 0 }
     for (let seed = 1; seed <= 400; seed++) {
       const { sheet, parts } = randomCase(seed)
@@ -873,7 +873,7 @@ describe("a module plugged into a header (found on the field, 2026-11-05)", () =
 })
 
 describe("a far drop with nowhere clean near it (found on the field, 2026-11-05)", () => {
-  it("refuses a crowded chip drop when the fallback re-route would lay a wire through a body", async () => {
+  it("refuses a crowded chip drop when the fallback re-route would lay a wire through a body", { tags: ["slow"] }, async () => {
     const { stressDocuments } = await import("../../scripts/lib/stress")
     const [doc] = stressDocuments([16])
     const snapshot = structuredClone(doc)
@@ -928,7 +928,7 @@ describe("nothing joins that a landing pin does not explain (review of phase 4, 
     expect.soft(normalFormViolations(turned.doc.wires, wirePins(turned.doc.objects)), "normal form").toEqual([])
   })
 
-  it("random drags, turns and mirrors on four examples join no nets but where a carried pin lands on a conductor, and stay in normal form", async () => {
+  it("random drags, turns and mirrors on four examples join no nets but where a carried pin lands on a conductor, and stay in normal form", { tags: ["slow"] }, async () => {
     const { examples } = await import("@/schematic/examples")
     const { unexplainedJoins } = await import("../lib/explained-joins")
     const rng = random(4044)

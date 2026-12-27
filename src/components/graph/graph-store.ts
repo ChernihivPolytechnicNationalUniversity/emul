@@ -78,6 +78,8 @@ export class GraphStore {
   unsettled: TransientNews["unsettled"] = null
   /** Curves whose pin or wire was not in the circuit. */
   missing: readonly string[] = []
+  /** Boards with Wi-Fi, which find no network in a run. */
+  offline: readonly string[] = []
   error = ""
   look: GraphLook = { view: null, cursors: null, hidden: new Set() }
   /** Simulated seconds the next run is to go. */
@@ -126,9 +128,16 @@ export class GraphStore {
     this.warnings = []
     this.unsettled = null
     this.missing = []
+    this.offline = []
     this.error = ""
     this.state = state
     this.changed()
+  }
+
+  /** The run has its bench; its first news follows. */
+  begun({ missing, offline }: { missing: readonly string[]; offline: readonly string[] }) {
+    this.missing = missing
+    this.offline = offline
   }
 
   take(news: TransientNews, state: TransientState) {

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { STM32F429ZI, STM32F746IG } from "@/mcu/chip"
+import { ESP8266EX } from "@/mcu/esp8266/chip"
 import { Stm32 } from "@/mcu/stm32f429"
 import { GRID } from "@/schematic/geometry"
 import { nucleoBlink } from "@/schematic/examples"
 import { CTL, LocalCore, RemoteCore, WORKER_STOPPED_ANSWERING, type CoreHost, type CoreTransport, type ToCore } from "@/sim/core-host"
+import { Esp8266Core } from "@/sim/esp8266-core"
 import { SimLoop } from "@/sim/loop"
 import { spawnNodeCore } from "../../scripts/lib/core-threads"
 import { buffer, example, exampleBase64 } from "../lib/firmware"
@@ -151,5 +153,16 @@ describe("a pad the chip does not have", () => {
     expect(() => mcu.setPadAt({ port: 0, pin: 16 }, true, 1)).not.toThrow()
     expect(mcu.hasPad(missing)).toBe(false)
     expect(mcu.hasPad({ port: 0, pin: 15 })).toBe(true)
+  })
+})
+
+describe("an ESP8266 in a worker", () => {
+  it("stands on its reset pull-ups before its first run, as in this thread", () => {
+    const worker = new RemoteCore(ESP8266EX, [], silentWorker())
+    const here = new Esp8266Core(ESP8266EX)
+    worker.reset()
+    here.reset()
+    for (let pin = 0; pin < 16; pin++) expect(worker.padDrive({ port: 0, pin }), `GPIO${pin}`).toBe(here.padDrive({ port: 0, pin }))
+    worker.dispose()
   })
 })

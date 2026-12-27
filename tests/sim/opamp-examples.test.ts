@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * The op amp examples run as a student opens them: the inverting amplifier's gain, its phase and
  * where it clips, and the flasher's period and its two LEDs taking turns.

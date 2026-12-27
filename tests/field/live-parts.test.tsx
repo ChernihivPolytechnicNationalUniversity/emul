@@ -15,18 +15,22 @@ const opacity = (node: Element) => Number(computed(node).opacity)
 function lightOf(lamp: Element, tier: keyof typeof CELLS) {
   const emitter = lamp.matches("[data-tier]") ? lamp : lamp.querySelector("[data-tier]")!
   expect(emitter.getAttribute("data-tier")).toBe(tier)
-  if (tier === "full") return { core: opacity(emitter.querySelector(".led-core")!), halo: opacity(emitter.querySelector(".led-halo")!) }
+  const circle = emitter.querySelector(".led-halo")!
+  expect.soft(computed(circle).pointerEvents).toBe("none")
+  const halo = opacity(circle)
+  if (tier === "full") return { core: opacity(emitter.querySelector(".led-core")!), halo }
   const reduced = [emitter, ...emitter.querySelectorAll("*")].find((node) => node.getAttribute("fill") === "var(--led-reduced)")!
-  return { fill: computed(reduced).fill }
+  return { fill: computed(reduced).fill, halo }
 }
 
 function expectLight(shown: ReturnType<typeof lightOf>, dark: ReturnType<typeof lightOf>, level: number, what: string) {
+  expect.soft(dark.halo, `${what}: unlit`).toBe(0)
+  expect.soft(shown.halo, `${what}: halo`).toBeCloseTo(0.1 * glowOf(level) + 0.16 * level, 3)
   if ("fill" in shown) {
     expect.soft(shown.fill, `${what}: the reduced fill follows the level`).not.toBe(dark.fill)
     return
   }
   expect.soft(shown.core, `${what}: core`).toBeCloseTo(0.84 * level, 3)
-  expect.soft(shown.halo, `${what}: halo`).toBeCloseTo(0.1 * glowOf(level) + 0.16 * level, 3)
 }
 
 const withLeds = [...boardSources, ...moduleSources].filter((source) => boardLayoutOf(source)!.parts.some((part) => part.kind === "SmdLed"))
@@ -37,7 +41,7 @@ describe.each(["light", "dark"])("%s theme", (theme) => {
     return () => document.documentElement.classList.remove("dark")
   })
 
-  describe.each(layoutTiers)("%s tier", (tier, cellPx) => {
+  describe.each([["silhouette", 2.4], ["simple", 4.8], ["full", 5]] as const)("%s tier", (tier, cellPx) => {
     it.each(withLeds.map(({ id }) => id))("%s: every simulated LED lights and goes dark again", (id) => {
       const board = showBoard(id, cellPx)
       const ids = boardLayoutOf(withLeds.find((source) => source.id === id)!)!.parts.flatMap((part) => (part.kind === "SmdLed" ? [part.bind] : []))

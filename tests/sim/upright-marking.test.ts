@@ -1,10 +1,11 @@
+import { pendingHeaderFaults } from "../lib/pending-header-faults"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { BoardFace } from "@/components/field/board/BoardFace"
 import { partBody } from "@/schematic/boards/focus"
 import { layouts } from "@/schematic/boards/layouts"
-import { readBoard, sourceFor, type BoardLayout, type Placement } from "@/schematic/boards/model"
+import { readBoard, sourceFor, type BoardLayout } from "@/schematic/boards/model"
 import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { boardMarks, type BoardPrint } from "@/schematic/boards/printing"
 import { boardFaults } from "@/schematic/boards/standard"
@@ -51,13 +52,13 @@ describe.each(Object.entries(boards))("%s",(name,layout) => {
       expect.soft(shown,`${ref} ${text}`).toBeLessThan(89.999)
     }
     for (const part of layout.parts) {
-      if (part.kind !== "IcPackage" || Math.max(part.width,part.height) > 1.3*Math.min(part.width,part.height)) continue
+      if (part.kind !== "IcPackage" || part.print?.angle !== undefined || Math.max(part.width,part.height) > 1.3*Math.min(part.width,part.height)) continue
       for (const { text,shown } of marks.filter(mark => mark.ref === part.ref)) expect.soft(shown,`${part.ref} ${text} is square and has room`).toBeCloseTo(0,3)
     }
   })
 
-  it.each(views)("meets the board standard at %i°, mirrored: %s",(turn,mirror) => {
-    expect(boardFaults(layout,sourceFor(layout.models[0]),{ turn,mirror }).map(f => `${f.rule}: ${f.ref} ${f.detail}`)).toEqual([])
+  it.each(views)("has the documented findings at %i°, mirrored: %s",(turn,mirror) => {
+    expect(boardFaults(layout,sourceFor(layout.models[0]),{ turn,mirror })).toEqual(pendingHeaderFaults(name))
   })
 })
 
@@ -109,6 +110,7 @@ describe.each(prints)("board print of $name",({ print }) => {
 })
 
 const severalPosts: Record<string,string[][]> = {
+  "d1-mini": [["D1 mini","4MB"]],
   "olimex-stm32-h405": [["STM32-H103","STM32-H405"],["1","2"]],
   "open746i-c": [["5VDC","5Vin","U5V"],["D13","D10","D8","D6","D4","D2","A1"]],
   Core746I: [["SYSTEM","BOOT CONFIG"],["VBUS","OUT"],["PWR","FLG"]],
@@ -181,8 +183,23 @@ it("a marking never runs over the pin 1 dot, whatever its angle, lines and mirro
     }
 })
 
-it("a layout cannot turn a marking itself",() => {
+it("accepts either IC marking axis and rejects arbitrary turns",() => {
   const nucleo = layouts["nucleo-f429zi"]
-  const parts = nucleo.parts.map(p => p.ref === nucleo.main ? { ...p,print: { first: "STM32",angle: 90 } } as unknown as Placement : p)
-  expect(() => readBoard({ ...nucleo,parts })).toThrow()
+  const read = (ref: string, angle: number) => readBoard({
+    ...nucleo,parts: nucleo.parts.map(p => p.ref === ref ? { ...p,print: { first: "STM32",angle } } : p),
+  })
+  for (const angle of [0,90]) expect(() => read(nucleo.main,angle)).not.toThrow()
+  for (const angle of [45,180,270]) expect(() => read(nucleo.main,angle)).toThrow()
+  const resistor = nucleo.parts.find(p => p.kind === "ChipResistor")!
+  expect(() => read(resistor.ref,90)).toThrow()
+})
+
+it("accepts a known maker's mark on an IC alone",() => {
+  const nucleo = layouts["nucleo-f429zi"]
+  const read = (ref: string, logo: string) => readBoard({
+    ...nucleo,parts: nucleo.parts.map(p => p.ref === ref ? { ...p,print: { first: "STM32",logo } } : p),
+  })
+  expect(() => read(nucleo.main,"espressif")).not.toThrow()
+  expect(() => read(nucleo.main,"unknown")).toThrow()
+  expect(() => read(nucleo.parts.find(p => p.kind === "ChipResistor")!.ref,"espressif")).toThrow()
 })

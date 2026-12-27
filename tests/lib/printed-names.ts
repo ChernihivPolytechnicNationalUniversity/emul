@@ -31,6 +31,37 @@ const groveGasNames: PrintedNames = { seen: photo("grove-mq9"),document: textIn(
 const waveshareGasNames: PrintedNames = { seen: photo("waveshare-mq-2"),rows: ["DOUT AOUT GND VCC"] }
 
 export const printedNames: NamesOnBoards = {
+  "nodemcu-devkit": {
+    J1: { seen: photo("nodemcu-devkit"),rows: ["A0 RSV RSV SD3 SD2 SD1 CMD SD0 CLK GND 3V3 EN RST GND Vin"] },
+    J2: { seen: photo("nodemcu-devkit"),rows: ["D0 D1 D2 D3 D4 3V3 GND D5 D6 D7 D8 RX TX GND 3V3"] },
+    "loose pins": { document: serialLine,rows: ["(TX) (RX)"] },
+  },
+  "nodemcu-v3": {
+    L: { seen: photo("nodemcu-v3"),rows: ["A0 G VU S3 S2 S1 SC S0 SK G 3V EN RST G VIN"] },
+    R: { seen: photo("nodemcu-v3"),rows: ["D0 D1 D2 D3 D4 3V G D5 D6 D7 D8 RX TX G 3V"] },
+    "loose pins": { document: serialLine,rows: ["(TX) (RX)"] },
+  },
+  "d1-mini": {
+    L: { seen: photo("d1-mini"),rows: ["RST A0 D0 D5 D6 D7 D8 3V3"] },
+    R: { seen: photo("d1-mini"),rows: ["TX RX D1 D2 D3 D4 GND 5V"] },
+    "loose pins": { document: serialLine,rows: ["(TX) (RX)"] },
+  },
+  "d1-r1": {
+    IOH: { seen: photo("d1-r1"),document: textIn("wemos-d1-sch","IOH",undefined,1),rows: ["D15/SCL D14/SDA (NC) GND D13/SCK D12/MISO D11/MOSI D10/SS TX1/D9 D8"] },
+    IOL: { seen: photo("d1-r1"),rows: ["D11/MOSI/D7 D12/MISO/D6 D13/SCK/D5 D14/SDA/D4 D15/SCL/D3 D2 TX→D1 RX←D0"] },
+    POWER: { seen: photo("d1-r1"),document: textIn("wemos-d1-sch","POWER",undefined,1),rows: ["(NC) 5V RESET 3.3V 5V GND GND VIN"] },
+    AD: { seen: photo("d1-r1"),document: textIn("wemos-d1-sch","AD",undefined,1),rows: ["A0 (NC) (NC) (NC) (NC) (NC)"] },
+    "loose pins": { document: serialLine,rows: ["(TX) (RX)"] },
+  },
+  "d1-r2": {
+    IOH: { seen: photo("d1-r2"),document: textIn("wemos-d1-r2-sch","IOH",undefined,1),rows: ["SCL/D1 SDA/D2 (NC) GND SCK/D5 MISO/D6 MOSI/D7 SS/D8 D7 D6"] },
+    IOL: { seen: photo("d1-r2"),rows: ["D5 D4 D3 SDA/D2 SCL/D1 D0 TX RX"] },
+    POWER: { seen: photo("d1-r2"),document: textIn("wemos-d1-r2-sch","POWER",undefined,1),rows: ["(NC) IOREF RST 3V3 5V GND GND VIN"] },
+    AD: { seen: photo("d1-r2"),document: textIn("wemos-d1-r2-sch","AD",undefined,1),rows: ["A0 (NC) (NC) (NC) SDA SCL"] },
+    JP2: { seen: photo("d1-r2"),rows: ["3V3 RX TX GND"] },
+    JP1: { seen: photo("d1-r2"),rows: ["3V3 SCL SDA GND"] },
+    "loose pins": { document: serialLine,rows: ["(TX) (RX)"] },
+  },
   "arduino-uno": {
     AD: { seen: photo("arduino-uno"),rows: ["A0 A1 A2 A3 A4 A5"] },
     IOH: { seen: photo("arduino-uno"),document: textIn("arduino-a000066-cad","UNO-TH_Rev3e.sch, connector IOH"),rows: ["[SCL] [SDA] AREF GND 13 12 ~11 ~10 ~9 8"] },

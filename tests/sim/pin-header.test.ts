@@ -1,13 +1,13 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { headerTableLayout } from "@/components/field/header-legend"
+import { headerTableLayout, headerTableSections } from "@/components/field/header-legend"
 import { PinHeader } from "@/components/field/PinHeader"
 import { seenHeader } from "@/schematic/boards/headers"
 import type { Placement } from "@/schematic/boards/layout"
 import { boardHeaders, cortexDebug, moduleHeaders, oneWire, powerBanks, servoBank, uartBank, xmega } from "@/schematic/boards/pin-header-catalogue"
 import { boardLayoutOf } from "@/schematic/boards/seal"
-import { branchedNames, contactNumber, headerLegSide, headerNameReach, orientHeader, validateHeader, type Header, type HeaderPin, type HeaderTable } from "@/schematic/pin-header"
+import { branchedNames, contactNumber, headerNameReach, orientHeader, validateHeader, type Header, type HeaderTable } from "@/schematic/pin-header"
 import { getDef } from "@/schematic/registry"
 import printedTables from "../data/before-the-layouts/open746i-c-tables.json"
 
@@ -15,8 +15,32 @@ const draw = (header: Header) => renderToStaticMarkup(createElement(PinHeader, {
 const find = (board: string, ref: string) => boardHeaders.find(h => h.board === board && h.ref === ref)!
 
 describe("PinHeader", () => {
+  it("sizes an open strip to the printed names, including a blank and a shared ground, in every view", () => {
+    const power = find("arduino-uno","POWER")
+    const table = { ...power.table!,labels: { "POWER-1": null,"POWER-2": "D11/MOSI/D7" } }
+    const strip = { ...power,table,nameSize: .5 }
+    for (const turn of [0,90,180,270] as const) for (const mirror of [false,true]) {
+      const header = orientHeader(strip,turn,mirror)
+      const open = validateHeader(header)!
+      const sections = headerTableSections(open,1,8,1,.59)
+      const cells = sections.flatMap(section => section.cells)
+      expect(cells).toHaveLength(7)
+      expect(cells.find(c => c.ids.includes("POWER-1"))?.lines).toEqual([""])
+      expect(cells.find(c => c.ids.includes("POWER-6"))?.h).toBe(2)
+      for (const { lane,cells } of sections) for (const cell of cells) {
+        expect(cell.font).toBe(.5)
+        if (cell.lines[0]) expect(lane).toBeCloseTo(.3*cell.lines[0].length,8)
+      }
+      expect(headerNameReach(header,open.side)).toBeCloseTo(.5+.18+11*.3,8)
+      const svg = renderToStaticMarkup(createElement(PinHeader,{ header,grid: 24,caption: "" }))
+      expect(svg.match(/font-size="12"/g)).toHaveLength(7)
+    }
+    for (const patch of [{ frame: "Grid" as const },{ depths: Array(8).fill(2) },{ labels: { "POWER-2": "A\nB" } }])
+      expect(() => validateHeader({ ...strip,table: { ...table,...patch } })).toThrow(/Fixed table names/)
+  })
+
   it("keeps every complete board strip and all four module headers tied to their source pins", () => {
-    const totals = [[5,38], [3,36], [3,44], [2,100], [4,100], [8,112], [3,72], [4,32], [25,358]]
+    const totals = [[5,38], [3,36], [3,44], [2,100], [4,100], [8,112], [3,72], [4,32], [25,358], [2,30], [2,30], [2,16], [4,32], [6,40]]
     const ids = new Set<string>()
     const boards = [...new Set(boardHeaders.map(h => h.board))]
     expect.soft(boards.map(id => {
@@ -358,34 +382,5 @@ describe("two more names on a branch", () => {
   it("refuses an empty name and a header that prints a table", () => {
     expect(() => validateHeader({ ...header, rows: [[pin("A", ["SCL", " "])]] })).toThrow(/two names/)
     expect(() => validateHeader({ ...header, nameSize: undefined, table: { side: "Right" } })).toThrow(/branch/)
-  })
-})
-
-describe("right-angle legs", () => {
-  const pin = (id: string): HeaderPin => ({ id, label: id, kind: "digital" })
-  const header: Header = { name: "J1", layout: "individual", orientation: "Horizontal", mounting: "Right angle", rows: [["A", "B", "C"].map(pin)] }
-  const draw = (h: Header, placement?: "Printed") => renderToStaticMarkup(createElement(PinHeader, { header: h, placement }))
-
-  it("leave away from the names and follow them through every turn", () => {
-    expect.soft(headerLegSide(header)).toBe("Left")
-    expect.soft(headerLegSide({ ...header, labelSide: "Left" })).toBe("Right")
-    expect.soft(headerLegSide({ ...header, mounting: "Straight" })).toBeUndefined()
-    for (const turn of [0, 90, 180, 270] as const) for (const mirror of [false, true]) {
-      const turned = orientHeader({ ...header, labelSide: "Right" }, turn, mirror)
-      expect.soft(headerLegSide(turned)).toBe(turned.labelSide === "Left" ? "Right" : "Left")
-    }
-  })
-
-  it("draw one leg per pin, none on a straight header or a printed one", () => {
-    const legs = (svg: string) => svg.split('fill="var(--muted-foreground)"').length - 1
-    expect.soft(draw(header)).toContain('data-legs="Left"')
-    expect.soft(legs(draw(header))).toBe(3)
-    expect.soft(draw({ ...header, mounting: undefined })).not.toContain("data-legs")
-    expect.soft(draw(header, "Printed")).not.toContain("data-legs")
-  })
-
-  it("need a single strip with separate names", () => {
-    expect.soft(() => validateHeader({ ...header, rows: [["A"].map(pin), ["B"].map(pin)] })).toThrow(/single strip/)
-    expect.soft(() => validateHeader({ ...header, table: { side: "Right" } })).toThrow(/single strip/)
   })
 })

@@ -1,3 +1,4 @@
+/** @module-tag needs-hal */
 /**
  * ADC/DAC: firmware/hal/Src/adc.c on the F429 model with a scripted voltage on PA3; the PWM duty
  * on PB0 follows it, VREFINT is read through the internal channel, and the DAC on PA4 plays its

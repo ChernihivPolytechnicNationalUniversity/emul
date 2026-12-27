@@ -1,3 +1,4 @@
+/** @module-tag needs-avr */
 /**
  * The AVR disassembler against avr-objdump: every instruction line of the listings `pnpm
  * firmware-avr` writes beside its test images (firmware/avr/build/*.lst) must read the same —
