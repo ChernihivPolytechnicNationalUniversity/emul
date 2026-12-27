@@ -2,7 +2,7 @@
 
 The individual pin and the pin header were approved separately on 2026-12-20.
 
-[Field / Contacts / Pin](http://localhost:6006/?path=/docs/field-contacts-pin--docs) compares the markers, connections, electrical roles, label positions, zoom levels, module layouts and Uno sockets. The [component template](../src/docs/ComponentDocs.tsx) shows Playground once, followed by Controls, Usage and links to examples. The [Field Docs test](../tests/storybook/field-docs.test.ts) checks the built pages.
+[Field / Contacts / Pin](http://localhost:6006/?path=/docs/field-contacts-pin--docs) compares the markers, connections, electrical roles, label positions, zoom levels, module layouts and Uno sockets. The [component template](../src/docs/ComponentDocs.tsx) shows Playground once, followed by Controls, Usage and links to examples.
 
 Choose **Contact type** and **Connection** in Controls. The single marker starts at 400% field zoom. [Scale comparison](http://localhost:6006/?path=/story/field-contacts-pin--comparison) displays 400% beside a configurable 100% view. These scales are εmul examples.
 

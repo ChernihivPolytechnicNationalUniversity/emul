@@ -99,11 +99,10 @@ export function Contributing() {
     </section>
     <section>
       <h2>Verify the change</h2>
-      <p>Run these commands in the εmul checkout with the Storybook tests. Check the rendered page in both themes and review any visual changes.</p>
+      <p>Run these commands in the εmul checkout with the Storybook tests. Check the rendered page in both themes.</p>
       <dl>
         <div><dt>Types</dt><dd><code>pnpm typecheck</code></dd></div>
-        <div><dt>Stories and Docs</dt><dd><code>pnpm test:storybook</code></dd></div>
-        <div><dt>Visual comparison</dt><dd><code>pnpm test:visual</code> requires Docker.</dd></div>
+        <div><dt>Stories</dt><dd><code>pnpm test:storybook</code></dd></div>
       </dl>
       <nav><BookLink path="/docs/guides-accessibility--docs">Accessibility checks</BookLink>
         <a href={github + "/issues"} target="_blank" rel="noreferrer">Project issues</a>

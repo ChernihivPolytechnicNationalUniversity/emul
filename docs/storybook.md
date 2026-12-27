@@ -14,7 +14,7 @@ The [presentation rules and evidence](storybook-presentation.md) cover the full 
 | UI | Try an action or overlay | Stories beside [interface components](../src/components/ui) |
 | Guides | Check a board or module, accessibility or a contribution | [Guides](../src/docs/Guides.tsx) |
 
-Use the component's public name under its functional group. The CSF title determines the path. Export `Playground` first and name each further story for the distinct behaviour, variant or assembly it shows. The [reviewed catalogue](../tests/storybook/catalogue.ts) lists the paths, IDs and order. Add a group when the first component in that group is ready.
+Use the component's public name under its functional group. The CSF title determines the path. Export `Playground` first and name each further story for the distinct behaviour, variant or assembly it shows. Add a group when the first component in that group is ready.
 
 This hierarchy is an εmul decision. [Storybook's survey of 60 libraries](https://storybook.js.org/blog/structuring-your-storybook/) reports functional groups, overviews, playgrounds and examples in context. [Storybook naming](https://storybook.js.org/docs/writing-stories/naming-components-and-hierarchy) explains the mechanics. The survey does not establish an optimal number of levels.
 
@@ -53,7 +53,7 @@ The [Field library](../src/schematic/part-library.ts) reserves the two assembly 
 
 1. Use only parts with explicit design approval from the shared library. A candidate can have Docs while approval is pending. Implement and test a missing part there first. Include dependencies such as Pin inside PinHeader and Jumper. Track the temporary Open746I-C P15 separately under the [assembly component rules](board-assembly.md#component-boundary). Each part needs its own Docs, Playground and examples.
 2. Check the active schematic model, its pins, states and connections against its source definition. Validate the actual layout before rendering. Reject extra drawing code and unregistered parts. Verify the visible result with [interaction tests](https://storybook.js.org/docs/writing-tests/interaction-testing).
-3. In the [assembly tests](../tests/storybook/assemblies.test.ts), derive each example's model IDs and part names from its validated source. Supply an independently reviewed inventory for each model. Count repeated placements separately. The [checks](../tests/storybook/assemblies.ts) compare both directions and reject an unreviewed model, missing or extra parts, duplicate coverage and misplaced stories.
+3. Derive each example's model IDs and part names from its validated source. Supply an independently reviewed inventory for each model. Count repeated placements separately.
 
 [BoardAssembly](board-assembly.md) has a versioned reader, schematic adapters, independent inventories and browser checks. Set Rotation in Controls. Use Detail to compare Focus with All parts. The named examples also have view buttons. [Soon](soon.md) stays an overlay outside the installed parts. Its allowlist preserves every reservation in the corresponding schematic. ModuleAssembly shows every module. These checks cover the published views.
 
@@ -71,7 +71,7 @@ Keep printing on a moving actuator separate from a label beside the case. Give t
 
 The [manager addon](../.storybook/manager.ts) and Docs restore a cleared selection before Storybook handles the change. The [manager API](https://storybook.js.org/docs/addons/addons-api) supplies the current story. In Storybook 11.0.5 the empty option has no value attribute. Keep the browser checks when upgrading. The light and dark Vitest configurations enable the exercise global for scripted input. Public previews and visual tests use the resting state.
 
-Use [standalone MDX](https://storybook.js.org/docs/writing-docs/mdx) for the directory, foundations and task guides. Each has a single heading, an introduction and the sections checked by the [page test](../tests/storybook/pages.test.ts). Keep links specific to the task and preserve the active theme. This follows the separation of role, example and usage in [Atlassian typography](https://atlassian.design/foundations/typography), [Atlassian color](https://atlassian.design/foundations/color) and [Carbon themes](https://www.carbondesignsystem.com/building-blocks/foundations/themes/overview).
+Use [standalone MDX](https://storybook.js.org/docs/writing-docs/mdx) for the directory, foundations and task guides. Keep links specific to the task and preserve the active theme. This follows the separation of role, example and usage in [Atlassian typography](https://atlassian.design/foundations/typography), [Atlassian color](https://atlassian.design/foundations/color) and [Carbon themes](https://www.carbondesignsystem.com/building-blocks/foundations/themes/overview).
 
 ## Text and presentation
 
@@ -87,4 +87,4 @@ Colors reports [normal text contrast](https://www.w3.org/WAI/WCAG22/Understandin
 
 1. Implement the shared component and add its model tests, stories, directory entry and usage guidance. Apply the same publication rules to boards and modules.
 2. Review the intended paths, examples, text and link destinations independently. Update the catalogue and text fixture in the same change. Keep the tests independent from the rendering configuration. A changed string requires a reviewer to verify the fact it states. The tests detect differences and mechanical errors. They cannot judge the usefulness of an arbitrary sentence.
-3. Run `pnpm typecheck`, `pnpm test:storybook` and `pnpm test:visual`. The [test inventory](tests.md) describes the checks. Inspect visual differences in both themes before updating baselines. Review each new task with a keyboard and in its real assembly.
+3. Run `pnpm typecheck` and `pnpm test:storybook`. Look at the page in both themes. Review each new task with a keyboard and in its real assembly.

@@ -17,4 +17,4 @@ The review used a 3.81 × 1.52 mm footprint for BOOT0 and 3.15 × 2.05 mm for US
 
 Click, tap or press Enter or Space to change the joint. Changing Pads or Start closed or right restarts the example. Two pads are symmetric, so Mirror is hidden until three pads are selected again. Its setting is preserved. Editing the dimensions, orientation, label or zoom preserves the current joint. The drawing reports changes through `onChange`. With no handler the artwork is static. The example leaves the circuit unchanged.
 
-[Geometry tests](../tests/sim/fixed-link.test.ts) check both positions at every tier and reject invalid pad counts. [Browser tests](../tests/storybook/fixed-link.test.ts) cover actual Docs controls, mirrored placement, lossless reset, focus, mouse and touch.
+[Geometry tests](../tests/sim/fixed-link.test.ts) check both positions at every tier and reject invalid pad counts.

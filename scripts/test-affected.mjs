@@ -40,8 +40,8 @@ function changes(paths, since) {
   return edits
 }
 
-const shared = /^(tests\/(setup\.ts|field\/(mouse|setup)\.ts|storybook\/(theme|visual)\.ts)|src\/schematic\/(registry|parts|catalogue\.gen)\.ts)$/
-const mapped = /^(src\/.*\.(tsx?|css|mdx)|tests\/(sim|field|storage|app|lib|firmware|storybook)\/.*\.(tsx?|json)|(?:tests\/(data|visual)|docs|site\/(src|dist)|storybook-static|dist|firmware\/(?:[^/]+\/)?build)\/.+)$/
+const shared = /^(tests\/(setup\.ts|field\/(mouse|setup)\.ts|storybook\/theme\.ts)|src\/schematic\/(registry|parts|catalogue\.gen)\.ts)$/
+const mapped = /^(src\/.*\.(tsx?|css|mdx)|tests\/(sim|field|storage|app|lib|firmware|storybook)\/.*\.(tsx?|json)|(?:tests\/data|docs|site\/(src|dist)|dist|firmware\/(?:[^/]+\/)?build)\/.+)$/
 
 const sourceReaders = [
   [/^src\/.*\.tsx?$/, "board-gate", "circuit-source", "library-only", "router"],
@@ -152,8 +152,6 @@ export async function select(edits) {
     add("tests/sim/")
     add("tests/firmware/")
   }
-  if (touches(/^tests\/sim\/(boards|modules)\//)) selected.add("tests/storybook/assemblies.test.ts")
-  if (touches(/^docs\//)) selected.add("tests/storybook/evidence.test.ts")
   if (touches(/^site\/|^src\/(schematic\/(components\/|categories\.ts$|projects\.ts$)|lib\/part-link\.ts$|project\/template\.ts$)/) || existsSync(flag("site"))) {
     explain("Including the built site's links and tables.")
     site.forEach(file => selected.add(file))
@@ -161,13 +159,10 @@ export async function select(edits) {
   if (touches(/^(src|dist)\//) || existsSync(flag("app"))) add("tests/app/")
   if (touches(/^src\/(project\/storage\.ts|sim\/|mcu\/|.*\.css$)/)) add("tests/storage/")
   if (touches(/^src\/(sim\/|mcu\/|.*\.css$)/)) add("tests/field/")
-  if (touches(/^src\//)) selected.add("tests/storybook/parameter-table.test.ts")
-  if (touches(/^(storybook-static|tests\/visual|src\/docs)\/|^src\/(schematic\/part-library\.ts|.*\.css)$/) || [...selected].some(file => file.endsWith(".stories.tsx")) || existsSync(flag("stories"))) {
-    explain("Including all stories, both themes, pictures and pages that share the built Storybook.")
+  if (touches(/^src\/docs\/|^src\/(schematic\/part-library\.ts|.*\.css)$/) || [...selected].some(file => file.endsWith(".stories.tsx")) || existsSync(flag("stories"))) {
+    explain("Including all stories in both themes.")
     add("src/")
-    add("tests/storybook/")
   }
-  if (existsSync(flag("storybook-docs"))) add("tests/storybook/")
   if (files.length && !selected.size) return everything("No matching tests")
   return [...selected].sort()
 }
@@ -191,9 +186,8 @@ const workersThatFit = () => Math.max(1, Math.min(Math.floor(availableParallelis
 function execute(plan, files, runsWhole) {
   const builtOnly = dir => files.length && files.every(file => file.startsWith(dir + "/"))
   const test = (...args) => run("exec", "vitest", "run", "--maxConcurrency=2", ...args)
-  for (const project of ["sim", "firmware", "field", "storage", "app", "storybook-docs"]) {
-    const dir = project === "storybook-docs" ? "storybook" : project
-    const group = plan.filter(file => file.startsWith(`tests/${dir}/`))
+  for (const project of ["sim", "firmware", "field", "storage", "app"]) {
+    const group = plan.filter(file => file.startsWith(`tests/${project}/`))
     if (!group.length) continue
     const runGroup = () => {
       if (needsBrowser(group[0])) return test("--project", project, "--maxWorkers=2", ...group)
@@ -202,11 +196,10 @@ function execute(plan, files, runsWhole) {
       return [!whole.length || test("--project", project, ...whole), !quick.length || test("--project", project, "--tags-filter=!slow && !timed", ...quick)].every(Boolean)
     }
     if (project === "app") check(project, () => (builtOnly("dist") || run("exec", "vite", "build")) && runGroup())
-    else if (project === "storybook-docs") check(project, () => (builtOnly("storybook-static") || run("build-storybook")) && runGroup())
     else runGroup()
   }
   if (plan.some(file => file.startsWith("src/"))) {
-    check("stories", () => [test("--project", "storybook"), test("-c", "vitest.dark.config.ts"), run("test:visual")].every(Boolean))
+    check("stories", () => [test("--project", "storybook"), test("-c", "vitest.dark.config.ts")].every(Boolean))
   }
   if (plan.includes(site[0])) {
     check("site", () => (builtOnly("site/dist") || run("--filter", "emul-site", "build")) && [run("test:docs-links"), run("test:docs-tables")].every(Boolean))

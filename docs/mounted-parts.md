@@ -56,4 +56,4 @@ Automatic detail follows the approved family profiles, in screen pixels per cell
 
 In the approved Focus view a transformer keeps its terminal banks until the image reaches 16 px/mm and the projected row pitch reaches 5 px. The leads are 1.27 mm apart on both catalogue cases, so they separate at 170% field zoom. This rule is specific to Transformer. [IcPackage](ic-package.md) has its own visibility contract.
 
-[Model tests](../tests/sim/mounted-part.test.ts) check the geometry, colour overrides, limits and tier boundaries. [Browser tests](../tests/storybook/mounted.test.ts) exercise the published pages, markings, labels, reset and the package examples.
+[Model tests](../tests/sim/mounted-part.test.ts) check the geometry, colour overrides, limits and tier boundaries.

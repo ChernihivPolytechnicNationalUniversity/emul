@@ -4,7 +4,7 @@ import { storedLogos } from "@/schematic/boards/printing"
 import { partPolicy } from "@/schematic/part-library"
 import { allDefs } from "@/schematic/registry"
 import type { ComponentDef } from "@/schematic/types"
-import { moduleModels } from "../storybook/assemblies"
+import { moduleModels } from "../lib/module-models"
 
 const notYetFromLibrary: string[] = []
 

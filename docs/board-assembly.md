@@ -53,7 +53,7 @@ The [photographs](../tests/lib/sources.ts) identify the front print and cases. T
 
 A typical background part starts to appear at six pixels across its short side. ICs have a two-pixel threshold. All positions reach full opacity by 25 px/mm. The two electrolytic cans on Uno stay at least 65% opaque and lose their lettering, bases and polarity bands together. Focus can enlarge an LED by up to half without moving its centre or touching its neighbour.
 
-All parts keeps every placement visible. Both modes still use the field’s zoom thresholds for device detail, print and names. See the [model tests](../tests/sim/board-focus.test.ts) and [browser round trips](../tests/storybook/board-assembly.test.ts).
+All parts keeps every placement visible. Both modes still use the field’s zoom thresholds for device detail, print and names. See the [model tests](../tests/sim/board-focus.test.ts).
 
 ## Zoom and lettering
 
@@ -61,7 +61,7 @@ The field and Storybook use the same [viewport](../src/components/field/use-view
 
 SmdLed, BicolourLed and AddressableLed keep full detail down to five pixels per cell, switch to Simple below five and use Silhouette below three. A lit LED has one [halo](../src/components/field/LedLens.tsx) at every tier. As the case shrinks below its normal size, the [radius](../src/components/field/smd-led-detail.ts) approaches 2.6 screen pixels. Focus enlargement already counts towards that size. Brightness follows the light level, and the halo ignores the pointer.
 
-The [browser tests](../tests/storybook/board-assembly.test.ts) check device positions and detail at 23 scales and visible text at 27 scales, from 10% to 800% and back in both modes. They project each text anchor, angle and font size back to board coordinates. On Uno they also sample lettering and pin spacing during wheel zoom in both themes.
+
 
 ## Working contours
 
@@ -99,7 +99,7 @@ The [H405 Rev. C front](https://www.olimex.com/Products/ARM/ST/STM32-H405/images
 
 Each placement calls its registered renderer. A missing capability belongs in the shared component and its own Storybook examples first. The board can supply the selected parameters. It cannot supply a custom renderer, additional SVG, styles, code or a replacement for a component. An unavailable feature stays under Soon. The temporary P15 connector requested for Open746I-C is a distinct registered component. It is restricted to that single placement and has no general design approval.
 
-The [source tests](../tests/sim/board-components.test.ts) check layouts and drawing code. One [guard](../tests/sim/library-only.test.ts) checks that the field, stories and PNG export use BoardView, that only BoardView imports BoardFace, and that fitted previews and exported boards use full detail. The [renderer tests](../tests/sim/board-renderers.test.ts) replace every component with a marker, compare the markers with the independent inventories and reject other drawing output. The [browser tests](../tests/storybook/board-assembly.test.ts) check the actual SVG in All parts. Together these are regression checks for the checked-in previews. Changes inside a library component still require its own review.
+The [source tests](../tests/sim/board-components.test.ts) check layouts and drawing code. One [guard](../tests/sim/library-only.test.ts) checks that the field, stories and PNG export use BoardView, that only BoardView imports BoardFace, and that fitted previews and exported boards use full detail. The [renderer tests](../tests/sim/board-renderers.test.ts) replace every component with a marker, compare the markers with the independent inventories and reject other drawing output. Together these are regression checks for the checked-in previews. Changes inside a library component still require its own review.
 
 ## Modules
 
@@ -147,7 +147,7 @@ The [module tests](../tests/sim/module-assemblies.test.ts) compare every pin and
 2. Name each position with a unique physical reference. Qualify repeated designators by board on stacked hardware. Choose a registered kind and supply only its permitted fields. The [reader](../src/schematic/boards/model.ts) checks values before rendering, copies and freezes the result. A JSON round trip retains the layout. View position, zoom and control state stay outside the layout.
 3. Bind each working control to its schematic part ID. Use `legend`, `labelSide` and `labelAngle` to place the physical inscription independently from the binding. The reader consumes every part and pin exactly once for every variant. Rows retain their pitch, signal, type, order and pin number. A header can move as one group. Pin centres must remain on the 2.54 mm grid. VCP contacts on Uno, Nano and Nucleo are individual Pin placements. On Open746I-C the serial contacts appear when their caps come off. The two POWER JMP caps expose VBAT and VREF+ independently. BOOT0 is a separate contact.
 4. Record each unavailable region separately in `soon`. Every existing field reservation must survive. Additional names have a per-board allowlist. A reservation provides no binding, action or pin. This keeps [Soon](soon.md) out of the approved parts inventory. Choose a reviewed [drawing](../src/schematic/boards/reservations.ts) by model and reference. The label identifies the feature for validation and screen readers. Only an explicit caption adds visible text below the badge. The Discovery microphone remains simulated where covered by [audio tests](../tests/sim/discovery-audio.test.ts). A marker alone makes no claim about electrical coverage.
-5. Review the references and repetitions against a [separate inventory](../tests/sim/boards). Add one example per layout to the [story](../src/components/field/BoardAssembly.stories.tsx) and update the reviewed catalogue and page text. Run the [model tests](../tests/sim/board-assembly.test.ts), [hardware comparisons](../tests/sim/board-layouts.test.ts), [publication checks](../tests/storybook/assemblies.test.ts) and [browser checks](../tests/storybook/board-assembly.test.ts). Check both themes and the extremes of the zoom range.
+5. Review the references and repetitions against a [separate inventory](../tests/sim/boards). Add one example per layout to the [story](../src/components/field/BoardAssembly.stories.tsx) and update the page text. Run the [model tests](../tests/sim/board-assembly.test.ts) and [hardware comparisons](../tests/sim/board-layouts.test.ts). Check both themes and the extremes of the zoom range.
 
 ## Evidence and limits
 

@@ -9,7 +9,7 @@ import { bareLayouts } from "@/schematic/boards/bare-layouts"
 import { GRID, trimRouteEnds } from "@/schematic/geometry"
 import { getDef, allDefs } from "@/schematic/registry"
 import type { ComponentDef, PlacedObject } from "@/schematic/types"
-import { moduleModels } from "../storybook/assemblies"
+import { moduleModels } from "../lib/module-models"
 
 const def = (id: string) => getDef(id)!
 const subpaths = (d: string) => d.split(/(?=M)/).filter((s) => s.trim())

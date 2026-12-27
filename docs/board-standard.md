@@ -2,7 +2,7 @@
 
 Every rule here is checked by a test. A part or a layout that breaks one does not go in. Change a rule only together with its source, its check and the example that proves the check works.
 
-The code is in [part-standard.ts](../src/schematic/part-standard.ts) for parts and [standard.ts](../src/schematic/boards/standard.ts) for boards. The tests are [board-standard.test.ts](../tests/sim/board-standard.test.ts), [library-only.test.ts](../tests/sim/library-only.test.ts), [board-components.test.ts](../tests/sim/board-components.test.ts), [board-focus.test.ts](../tests/sim/board-focus.test.ts), [board-positions.test.ts](../tests/sim/board-positions.test.ts), [upright-marking.test.ts](../tests/sim/upright-marking.test.ts) and [controls.test.ts](../tests/storybook/controls.test.ts).
+The code is in [part-standard.ts](../src/schematic/part-standard.ts) for parts and [standard.ts](../src/schematic/boards/standard.ts) for boards. The tests are [board-standard.test.ts](../tests/sim/board-standard.test.ts), [library-only.test.ts](../tests/sim/library-only.test.ts), [board-components.test.ts](../tests/sim/board-components.test.ts), [board-focus.test.ts](../tests/sim/board-focus.test.ts), [board-positions.test.ts](../tests/sim/board-positions.test.ts) and [upright-marking.test.ts](../tests/sim/upright-marking.test.ts).
 
 ## Where the rules come from
 
