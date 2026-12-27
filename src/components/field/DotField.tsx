@@ -2853,7 +2853,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const dockBadges = React.useMemo<Partial<Record<DockTab, DockBadge>>>(() => {
     const out: Partial<Record<DockTab, DockBadge>> = {}
     if (busUnseen > 0) out.bus = { count: busUnseen, error: true, title: `${busUnseen} faulty transactions` }
-    if (onlineBoards.length && !visited && !browserShown) out.browser = { count: onlineBoards.length, title: `${onlineBoards.join(", ")} is on Wi-Fi: open its page` }
+    if (onlineBoards.length && !visited && !browserShown) out.browser = { count: onlineBoards.length, title: `${onlineBoards.join(", ")} is on the network: open its page` }
     if (computerShown) return out
     const u = serial.unread()
     const count = u.rows + u.faults
