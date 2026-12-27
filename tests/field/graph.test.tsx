@@ -102,10 +102,16 @@ describe("the Graph tab", () => {
     const { f } = await withCurves()
     await run(f)
     const plot = page.elementLocator(tab(f)).getByRole("group", { name: /^Curves of the run/ }).element()
-    const { x, y, width, height } = plot.getBoundingClientRect()
-    // A finger that is lifted is gone, and the browser says so.
-    for (const type of ["pointerdown", "pointerup", "pointerout"]) plot.firstElementChild!.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: "touch", button: 0, clientX: x + width / 3, clientY: y + height / 2 }))
-    await vi.waitFor(() => expect(tab(f).querySelector("[data-slot=graph-values]"), "the values at the tap").not.toBeNull())
+    const tap = () => {
+      const { x, y, width, height } = plot.getBoundingClientRect()
+      // A finger that is lifted is gone, and the browser says so.
+      for (const type of ["pointerdown", "pointerup", "pointerout"]) plot.firstElementChild!.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: "touch", button: 0, clientX: x + width / 3, clientY: y + height / 2 }))
+    }
+    // The plot takes no taps until it has been measured, which on a slow machine is after its run is over.
+    await vi.waitFor(() => {
+      tap()
+      expect(tab(f).querySelector("[data-slot=graph-values]"), "the values at the tap").not.toBeNull()
+    })
     const [time, volts] = [...tab(f).querySelectorAll("[data-slot=graph-values] .tabular-nums")].map((e) => e.textContent!)
     expect(time).toMatch(/ ms$/)
     expect(Number.parseFloat(volts)).toBeCloseTo(5 * (1 - Math.exp(-Number.parseFloat(time) / (TAU * 1000))), 1)
