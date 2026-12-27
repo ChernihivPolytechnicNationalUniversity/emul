@@ -218,8 +218,8 @@ describe.each(modules)("%s", (id,key,layout) => {
     expect(Object.fromEntries(layout.parts.map(p => [p.ref,p.kind]))).toEqual(inventory)
   })
 
-  it.each([0,90,180,270].flatMap(rotation => [false,true].map(mirror => ({ rotation: rotation as 0 | 90 | 180 | 270,mirror }))))("draws every contact on its pin, $rotation° mirror $mirror", ({ rotation,mirror }) => {
-    expectBoardPositions(def,{ rotation,mirror })
+  it("draws every contact on its pin, turned and mirrored", () => {
+    for (const rotation of [0,90,180,270] as const) for (const mirror of [false,true]) expectBoardPositions(def,{ rotation,mirror })
   })
 
   it("prints every header name clear of the parts and the edge", () => {

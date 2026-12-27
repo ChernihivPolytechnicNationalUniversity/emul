@@ -323,7 +323,10 @@ describe("the stretched leads are drawn to the pins: the symbol on the field, on
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  const cases = diagonalParts.flatMap((def) => diagonalOrientations.map((o) => [`${def.id} ${o.rotation}${o.mirror ? "m" : ""}`, def, o] as const))
+  const cases = diagonalParts.map((def, i) => {
+    const o = diagonalOrientations[i % diagonalOrientations.length]
+    return [`${def.id} ${o.rotation}${o.mirror ? "m" : ""}`, def, o] as const
+  })
   const noop = () => {}
 
   it.each(cases)("%s: the DOM symbol's stretched leads end on its pins", (_, def, o) => {

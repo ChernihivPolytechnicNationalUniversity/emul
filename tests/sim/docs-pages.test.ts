@@ -1,3 +1,4 @@
+/** @module-tag standard */
 import { execFileSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { createRequire } from "node:module"
@@ -46,6 +47,28 @@ function lastCommit(file: string, ...only: string[]): { hash: string; day: strin
 }
 
 const datedTogether = (page: string, model: { hash: string }) => lastCommit(page, "-G^verified:")?.hash === model.hash
+
+/** Until this day only the definition's own date counted: how a part behaves was free to change without its page. */
+const BEHAVIOUR_SINCE = "2026-12-27"
+/** Models a definition does not import itself (src/sim/digital.ts makes them). */
+const BUILT_ELSEWHERE: Record<string, string[]> = {
+  buzzer: ["buzzer"], lcd1602: ["hd44780"], ch341a: ["ch341"], addressable: ["addressable/chain"],
+}
+/** Helpers of every part: a change there says nothing about one of them. */
+const SHARED_BY_ALL = ["units"]
+
+/** The files that decide how a part behaves: what its definition takes from the simulator. */
+function modelsOf(file: string) {
+  const text = readFileSync(path.resolve(ROOT, `src/schematic/components/${file}.ts`), "utf8")
+  const own = [...text.matchAll(/^import (?!type )[^;]*? from "@\/sim\/([^"]+)"/gm)].map((m) => m[1])
+  return [...new Set([...own, ...BUILT_ELSEWHERE[file] ?? []])].filter((name) => !SHARED_BY_ALL.includes(name)).map((name) => `src/sim/${name}.ts`)
+}
+
+const lastChange = new Map<string, ReturnType<typeof lastCommit>>()
+function changed(file: string) {
+  if (!lastChange.has(file)) lastChange.set(file, lastCommit(file))
+  return lastChange.get(file)!
+}
 
 const NAMES_ZH = JSON.parse(readFileSync(path.resolve(ROOT, "site/src/data/names-zh.json"), "utf8")) as Record<string, [string, string]>
 const BRANDS = new Set(["Arduino", "Uno", "Nano", "Nucleo", "Discovery", "Olimex", "Netduino", "Plus", "WeAct", "Black", "Pill"])
@@ -244,10 +267,20 @@ describe.each(LOCALES)("docs pages ($name)", ({ dir, sections }) => {
         continue
       }
       if (day > TODAY) wrong.push(`${p.id}: verified ${day} is in the future`)
-      const model = lastCommit(`src/schematic/components/${p.file}.ts`)
-      if (model && model.day > day && !datedTogether(file, model)) wrong.push(`${p.id}: model changed ${model.day}, page verified ${day}`)
+      const definition = `src/schematic/components/${p.file}.ts`
+      for (const source of [definition, ...modelsOf(p.file)]) {
+        const model = changed(source)
+        if (!model || model.day <= day || source !== definition && model.day <= BEHAVIOUR_SINCE) continue
+        if (!datedTogether(file, model)) wrong.push(`${p.id}: ${source} changed ${model.day}, page verified ${day}. Read the page against the change, then set the date`)
+      }
     }
     expect(wrong).toEqual([])
+  })
+
+  it("the page's date follows how the part behaves, not only its definition", () => {
+    for (const file of new Set(LIVE.map((p) => p.file))) for (const model of modelsOf(file)) expect.soft(existsSync(path.resolve(ROOT, model)), `${file}: ${model}`).toBe(true)
+    expect(modelsOf("hc-sr04")).toEqual(["src/sim/hcsr04.ts"])
+    for (const file of Object.keys(BUILT_ELSEWHERE)) expect.soft(LIVE.some((p) => p.file === file), file).toBe(true)
   })
 
   it("no page outlives its part or sits in another category", () => {

@@ -41,24 +41,28 @@ function printed(markup: string, { group,except }: Search = partPrint) {
 }
 
 describe.each(Object.entries(boards))("%s",(name,layout) => {
-  it.each(views)("reads from the left or from below at %i°, mirrored: %s",(rotation,mirror) => {
-    const face = createElement(BoardFace,{ layout,source: sourceFor(layout.models[0]),px,rotation,mirror,focus: false,states: {} })
-    const image = renderToStaticMarkup(createElement("svg",null,createElement("g",{ transform: `rotate(${rotation})` },face)))
-    const marks = printed(image)
-    if (name in layouts) expect(marks.length).toBeGreaterThan(0)
-    const all = rotation || mirror ? printed(image,everyText).filter(mark => spelled(mark.text)) : []
-    for (const { ref,text,shown } of [...marks,...all]) {
-      expect.soft(shown,`${ref} ${text}`).toBeGreaterThanOrEqual(-90.001)
-      expect.soft(shown,`${ref} ${text}`).toBeLessThan(89.999)
-    }
-    for (const part of layout.parts) {
-      if (part.kind !== "IcPackage" || part.print?.angle !== undefined || Math.max(part.width,part.height) > 1.3*Math.min(part.width,part.height)) continue
-      for (const { text,shown } of marks.filter(mark => mark.ref === part.ref)) expect.soft(shown,`${part.ref} ${text} is square and has room`).toBeCloseTo(0,3)
+  it("reads from the left or from below, however it is turned and mirrored",() => {
+    for (const [rotation,mirror] of views) {
+      const face = createElement(BoardFace,{ layout,source: sourceFor(layout.models[0]),px,rotation,mirror,focus: false,states: {} })
+      const image = renderToStaticMarkup(createElement("svg",null,createElement("g",{ transform: `rotate(${rotation})` },face)))
+      const marks = printed(image)
+      if (name in layouts) expect(marks.length).toBeGreaterThan(0)
+      const all = rotation || mirror ? printed(image,everyText).filter(mark => spelled(mark.text)) : []
+      for (const { ref,text,shown } of [...marks,...all]) {
+        expect.soft(shown,`${ref} ${text} at ${rotation}${mirror ? " mirrored" : ""}`).toBeGreaterThanOrEqual(-90.001)
+        expect.soft(shown,`${ref} ${text} at ${rotation}${mirror ? " mirrored" : ""}`).toBeLessThan(89.999)
+      }
+      for (const part of layout.parts) {
+        if (part.kind !== "IcPackage" || part.print?.angle !== undefined || Math.max(part.width,part.height) > 1.3*Math.min(part.width,part.height)) continue
+        for (const { text,shown } of marks.filter(mark => mark.ref === part.ref)) expect.soft(shown,`${part.ref} ${text} is square and has room`).toBeCloseTo(0,3)
+      }
     }
   })
 
-  it.each(views)("has the documented findings at %i°, mirrored: %s",(turn,mirror) => {
-    expect(boardFaults(layout,sourceFor(layout.models[0]),{ turn,mirror })).toEqual(pendingHeaderFaults(name))
+  it("has the documented findings, however it is turned and mirrored",() => {
+    for (const [turn,mirror] of views) {
+      expect(boardFaults(layout,sourceFor(layout.models[0]),{ turn,mirror }),`at ${turn}${mirror ? " mirrored" : ""}`).toEqual(pendingHeaderFaults(name))
+    }
   })
 })
 
@@ -93,18 +97,20 @@ describe.each(prints)("board print of $name",({ print }) => {
     expect(uprightMarks(marks,0,false)).toEqual(marks)
   })
 
-  it.each(views)("covers the same area at %i°, mirrored: %s",(rotation,mirror) => {
-    const seen = uprightMarks(marks,rotation,mirror), after = linesOf(seen)
-    expect(seen.filter(mark => mark.role === "logo")).toEqual(marks.filter(mark => mark.role === "logo"))
-    after.forEach((line,i) => {
-      if (!spelled(line.text)) expect.soft(line,line.text).toEqual(before[i])
-      if (line.block === undefined) areaOf([line]).forEach((edge,k) => expect.soft(edge,line.text).toBeCloseTo(areaOf([before[i]])[k],9))
-    })
-    for (const block of new Set(before.flatMap(line => line.block ?? []))) {
-      const inBlock = (line: Line) => line.block === block
-      areaOf(after.filter(inBlock)).forEach((edge,k) => expect.soft(edge,block).toBeCloseTo(areaOf(before.filter(inBlock))[k],9))
-      const down = after.filter(inBlock).map(line => inRows(line).y*(line.turned ? -1 : 1))
-      expect.soft(down,block+" keeps its reading order").toEqual(down.toSorted((a,b) => a-b))
+  it("covers the same area, however it is turned and mirrored",() => {
+    for (const [rotation,mirror] of views) {
+      const seen = uprightMarks(marks,rotation,mirror), after = linesOf(seen)
+      expect(seen.filter(mark => mark.role === "logo")).toEqual(marks.filter(mark => mark.role === "logo"))
+      after.forEach((line,i) => {
+        if (!spelled(line.text)) expect.soft(line,`${line.text} at ${rotation}${mirror ? " mirrored" : ""}`).toEqual(before[i])
+        if (line.block === undefined) areaOf([line]).forEach((edge,k) => expect.soft(edge,line.text).toBeCloseTo(areaOf([before[i]])[k],9))
+      })
+      for (const block of new Set(before.flatMap(line => line.block ?? []))) {
+        const inBlock = (line: Line) => line.block === block
+        areaOf(after.filter(inBlock)).forEach((edge,k) => expect.soft(edge,block).toBeCloseTo(areaOf(before.filter(inBlock))[k],9))
+        const down = after.filter(inBlock).map(line => inRows(line).y*(line.turned ? -1 : 1))
+        expect.soft(down,block+" keeps its reading order").toEqual(down.toSorted((a,b) => a-b))
+      }
     }
   })
 })

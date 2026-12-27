@@ -61,7 +61,7 @@ describe("Arduino Nano dimmer (example)", () => {
     expect(readFileSync(built, "utf8")).toBe(readFileSync(join(FIRMWARE, "arduino", "examples", "dimmer", "Dimmer.ino"), "utf8"))
   })
 
-  it("the pot sets the LED's duty and the serial reports it", () => {
+  it("the pot sets the LED's duty and the serial reports it", { tags: ["slow"] }, () => {
     const b = bench()
     b.run(0.6)
     expect(b.text().startsWith("Dimmer: turn the pot\r\n")).toBe(true)

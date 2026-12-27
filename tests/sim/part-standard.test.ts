@@ -1,3 +1,4 @@
+/** @module-tag standard */
 import { existsSync, readFileSync } from "node:fs"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"

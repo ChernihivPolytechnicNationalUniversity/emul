@@ -1,3 +1,4 @@
+/** @module-tag standard */
 import { isSmdLed } from "@/schematic/smd-led"
 import { readdirSync, readFileSync } from "node:fs"
 import ts from "typescript"
@@ -107,7 +108,7 @@ describe("a part, a board and their pieces are drawn in one place", () => {
   })
 })
 
-it("every assembly uses the field board, with its own contacts and full fitted previews", () => {
+it("every assembly uses the field board, with its own contacts and full fitted previews", { tags: ["slow"] }, () => {
   const view = FIELD+"BoardView.tsx"
   const face = FIELD+"board/BoardFace.tsx"
   const preview = "src/components/parts/PartFacts.tsx"

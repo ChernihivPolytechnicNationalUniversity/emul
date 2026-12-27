@@ -41,7 +41,7 @@ describe.each([
     run(0.3)
   }
 
-  it("reads WHO_AM_I and 1 g on Z lying flat, all LEDs dark", () => {
+  it("reads WHO_AM_I and 1 g on Z lying flat, all LEDs dark", { tags: ["slow"] }, () => {
     run(0.5)
     expect(core().cpu.halted).toBeNull()
     expect(core().bus.read(sym("who_am_i"), 1)).toBe(id)

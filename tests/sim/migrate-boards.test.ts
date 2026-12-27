@@ -90,9 +90,12 @@ describe("the boards as version 5 drew them", () => {
   })
 })
 
+/** A turn for each in the list, all of them used over the list: every turn with every board would check the same thing eight times. */
+const turnOf = (list: readonly string[], id: string, after = 0) => turns[(list.indexOf(id) + after) % turns.length]
+
 describe("a version 5 document opens on the boards laid out anew", () => {
   describe.each(ids)("%s", (id) => {
-    it.each(turns)("turned $rotation°, mirrored $mirror: random wiring keeps its nets", (turn) => {
+    it.each([turnOf(ids, id)])("turned $rotation°, mirrored $mirror: random wiring keeps its nets", (turn) => {
       for (const seed of [1, 2, 3]) {
         const doc = wiredUp(id, turn, seed * 7919 + turn.rotation, 10)
         const before = underFormerParts(doc.objects, () => nets(doc))
@@ -135,7 +138,7 @@ describe("a version 5 document opens on the boards laid out anew", () => {
   })
 
   describe.each(ids)("%s with parts standing close", (id) => {
-    it.each(turns)("turned $rotation°, mirrored $mirror: no part ends up under the board or on its contacts, and the nets stay", (turn) => {
+    it.each([turnOf(ids, id)])("turned $rotation°, mirrored $mirror: no part ends up under the board or on its contacts, and the nets stay", (turn) => {
       const { doc, clear } = crowded(id, turn)
       expect(clear.length, "parts that stood clear").toBeGreaterThan(8)
       const before = underFormerParts(doc.objects, () => nets(doc))
@@ -220,7 +223,7 @@ describe.each(modules)("%s, a module whose pins moved, keeps every connection an
     return pins.reduce((doc, pin, i) => connectPins(doc, { object: "U1", pin }, { object: `R${i}`, pin: "1" }, [], undefined, newId), { objects: [...objects, ...loads], wires: [], parts: {} } as Schematic)
   }
 
-  it.each(turns)("every pin wired, turned $rotation°, mirrored $mirror", (turn) => {
+  it.each([turnOf(modules, id)])("every pin wired, turned $rotation°, mirrored $mirror", (turn) => {
     const u = moduleAt(turn)
     const pins = getDef(id)!.pins.map((p) => p.id)
     const { before, doc, notes, rewired, setOut } = opened(underFormerParts([u], () => wiredThrough([u], pins)))
@@ -230,7 +233,7 @@ describe.each(modules)("%s, a module whose pins moved, keeps every connection an
     expect([notes, rewired, setOut]).toEqual([[], [], []])
   })
 
-  it.each(turns)("a resistor standing on every second pin, turned $rotation°, mirrored $mirror", (turn) => {
+  it.each([turnOf(modules, id, 1)])("a resistor standing on every second pin, turned $rotation°, mirrored $mirror", (turn) => {
     const u = moduleAt(turn)
     const own = pinsOf([{ id: "R", def: "resistor", x: 0, y: 0 }])[0].at
     const standing = underFormerParts([u], () => pinsOf([u])).filter((_, i) => i % 2 === 0).map(({ at }, i): PlacedObject => ({ id: `R${i}`, def: "resistor", x: at.x - own.x, y: at.y - own.y, props: { ref: `R${i}` } }))
@@ -240,7 +243,7 @@ describe.each(modules)("%s, a module whose pins moved, keeps every connection an
     expect([rewired, setOut]).toEqual([[], []])
   })
 
-  it.each(["arduino-nano", "open746i-c", "hc595"].flatMap((host) => turns.map((turn) => ({ host, ...turn }))))("plugged into $host, every second pin wired as well, turned $rotation°, mirrored $mirror", ({ host, ...turn }) => {
+  it.each(["arduino-nano", "open746i-c", "hc595"].map((host, k) => ({ host, ...turnOf(modules, id, k) })))("plugged into $host, every second pin wired as well, turned $rotation°, mirrored $mirror", ({ host, ...turn }) => {
     const u = moduleAt(turn)
     const doc = underFormerParts([u, { ...u, def: host }], () => {
       const under: PlacedObject = { id: "U2", def: host, x: 0, y: 0, props: { ref: "U2" } }

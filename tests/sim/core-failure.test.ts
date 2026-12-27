@@ -157,7 +157,7 @@ describe("a pad the chip does not have", () => {
 })
 
 describe("an ESP8266 in a worker", () => {
-  it("stands on its reset pull-ups before its first run, as in this thread", () => {
+  it("stands on its reset pull-ups before its first run, as in this thread", { tags: ["slow"] }, () => {
     const worker = new RemoteCore(ESP8266EX, [], silentWorker())
     const here = new Esp8266Core(ESP8266EX)
     worker.reset()

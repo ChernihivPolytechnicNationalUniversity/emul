@@ -28,6 +28,7 @@ export function broken(file, text, named) {
   const found = []
   const add = (rule) => found.push(rule)
   if (named && !named.has(basename(file).replace(/\.test\.tsx?$/, ""))) add("is not named after a module, a part or a board's capability")
+  const standard = text.startsWith("/** @module-tag standard */") // how parts and their docs are written is what these check
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
   const visit = (node) => {
     if (ts.isCallExpression(node)) {
@@ -36,7 +37,7 @@ export function broken(file, text, named) {
       if (/^toMatch(Inline|File|Aria)?(Snapshot|Screenshot)$/.test(name) || name === "toThrowErrorMatchingSnapshot") add("compares with a recording of our own output")
       if (name === "waitForTimeout" || (name === "setTimeout" && node.arguments[1] && node.arguments[1].getText(source) !== "0")) add("waits for a fixed time")
       if (name === "random" && callee.getText(source) === "Math.random") add("uses a random number nobody can repeat")
-      if (/^readFile(Sync)?$/.test(name) && /["'`/]src\/.*\.(tsx?|css)/.test(node.arguments[0]?.getText(source) ?? "")) add("reads our source as text")
+      if (!standard && /^readFile(Sync)?$/.test(name) && /["'`/]src\/.*\.(tsx?|css)/.test(node.arguments[0]?.getText(source) ?? "")) add("reads our source as text")
     }
     ts.forEachChild(node, visit)
   }

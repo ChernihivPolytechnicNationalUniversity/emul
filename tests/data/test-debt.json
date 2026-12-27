@@ -502,7 +502,6 @@
  },
  "reads our source as text": {
   "tests/sim/catalogue-lazy.test.ts": 1,
-  "tests/sim/docs-pages.test.ts": 1,
   "tests/sim/family-variants.test.ts": 1,
   "tests/sim/mounted-part.test.ts": 1,
   "tests/sim/smd-led.test.ts": 1,

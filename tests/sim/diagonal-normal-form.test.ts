@@ -297,7 +297,7 @@ function untouchedBy(edit: Edit, before: readonly WireSegment[]): WireSegment[] 
 }
 
 describe("random edits with diagonals against an exact brute-force reference (plan.md phase 7: «the normal form on diagonals (random edits, every invariant after each)»; junctions.md principle 5; design.md §6.11 rules 3–5)", () => {
-  it("after every edit: N1–N4 hold at any angle, local equals global, a fixed point, every stretch keeps its first colour, the circuit is the raw drawing's, the graph kept or rebuilt agrees, and nothing outside the edit moved", () => {
+  it("after every edit: N1–N4 hold at any angle, local equals global, a fixed point, every stretch keeps its first colour, the circuit is the raw drawing's, the graph kept or rebuilt agrees, and nothing outside the edit moved", { tags: ["slow"] }, () => {
     const SEQUENCES = 120
     const STEPS = 40
     let checked = 0

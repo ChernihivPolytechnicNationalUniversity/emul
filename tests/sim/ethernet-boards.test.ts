@@ -1,4 +1,3 @@
-/** @module-tag slow */
 /** @module-tag needs-stm32 */
 /**
  * Boards on one cable and on a router, running firmware/stm32/eth-hello (`pnpm firmware-stm32`): the
@@ -88,7 +87,7 @@ eachBoardWith("ethernet", { "nucleo-f429zi": "nucleo", "netduino-plus-2": "netdu
   expect(t.network.wiredOf(t.ids[0]), "off the network without the cable").toBeNull()
 })
 
-it("two boards on one cable, with no router, answer each other's pings", async () => {
+it("two boards on one cable, with no router, answer each other's pings", { tags: ["slow"] }, async () => {
   const t = bench(["nucleo", "netduino"])
   const answered = () => t.ids.map(boardEnd).every((e) => replies(t, e) >= 1)
   t.cable(oneCable(t.ids))

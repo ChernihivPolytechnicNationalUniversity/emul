@@ -1,3 +1,4 @@
+/** @module-tag standard */
 import { pendingHeaderFaults } from "../lib/pending-header-faults"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"

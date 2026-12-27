@@ -1,3 +1,4 @@
+/** @module-tag standard */
 import { existsSync, readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { CATEGORIES, categoryLabel, isPaletteCategory } from "@/schematic/categories"

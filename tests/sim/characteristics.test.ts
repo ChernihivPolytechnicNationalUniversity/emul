@@ -1,3 +1,4 @@
+/** @module-tag standard */
 import { describe, expect, it } from "vitest"
 import { allDefs } from "@/schematic/registry"
 import { hasDatasheet } from "@/schematic/datasheets"

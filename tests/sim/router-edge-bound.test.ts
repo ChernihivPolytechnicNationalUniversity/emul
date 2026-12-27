@@ -47,7 +47,7 @@ describe("the window's edge bound changes no route: the router equals the one be
     expect(scenes.map(b => b.name), update).toEqual([...plain.map(s => s.name), ...bends.map(s => s.name), ...examples.map(e => e.id)])
   })
 
-  it("random scenes of parts and long rails of other nets: every pin to every pin, plain, as the freeze asks, with stops and with a wire ignored", () => {
+  it("random scenes of parts and long rails of other nets: every pin to every pin, plain, as the freeze asks, with stops and with a wire ignored", { tags: ["slow"] }, () => {
     const t = compare(plain)
     expect.soft(t.calls, "guard: calls compared").toBeGreaterThan(2000)
     expect.soft(t.routed, "guard: routes laid").toBeGreaterThan(1000)
