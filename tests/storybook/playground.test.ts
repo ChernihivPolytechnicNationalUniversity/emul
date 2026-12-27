@@ -31,6 +31,7 @@ const subjects: Record<string, string> = {
   "contacts-pin": "figure svg",
   "contacts-pinheader": "[data-header]",
   "connectors-dcconnector": "[data-dc]",
+  "connectors-ethernetconnector": "[data-ethernet]",
   "connectors-ffctail": "[data-ffc-tail]",
   "connectors-temporaryribbon": "[data-ribbon=P15]",
   "connectors-usbconnector": "[data-usb]",

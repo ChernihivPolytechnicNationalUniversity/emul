@@ -77,6 +77,8 @@ export const reasons: Reasons = {
     name: "accessible name, the page takes it from the label",
     onChange: "reports a change", onSelect: "reports a choice", selected: "follows the selection", value: "follows a click",
     minHitSize: given, g: given, grid: given, x: given, y: given, id: given, pinId: given, pxPerMm: given, type: given,
+    "EthernetConnector.activity": "flashes on a frame in Packet exchange",
+    "EthernetConnector.link": "both cable ends must be connected in Packet exchange",
     "PCB.full": given, "Soon.full": given,
     contacts: given, connections: given, connected: given, definition: given, header: given, profile: given, contactLabels: given,
     printing: given, turn: given, touching: given, junction: given, hitArea: given, partText: given, resolveLeads: given, assembly: given,
@@ -116,6 +118,7 @@ export const translated: Readonly<Record<string, string>> = {
 }
 
 export const unplaced: Readonly<Record<string, string>> = {
+  EthernetConnector: "CN14 and J9 are still reserved as Soon",
   BicolourLed: "made for Discovery LD1 and Nucleo LD4, both reserved as Soon until ST-LINK is modelled",
 }
 

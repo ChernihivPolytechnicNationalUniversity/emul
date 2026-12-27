@@ -520,6 +520,20 @@ export const guides: Record<string, Guide> = {
     },
     controls: { Cable: ["Connector", "Board edge", "Plugged in at start", "Serial pins", "Show label", "Label", "Field zoom (%)"] },
   },
+  EthernetConnector: {
+    purpose: "Select the socket or plug to connect or disconnect an RJ cable.",
+    rules: {
+      Placement: "Point the opening towards the board edge. Leave room for the detached plug and its boot.",
+      Standards: "Open RJ standards to compare three telephone plugs with the RJ45 Ethernet plug. In 6P2C, P counts positions and C counts fitted contacts.",
+      Indicators: "The shielded preview uses green for link and amber for activity. The plastic socket has no built-in lights.",
+      Traffic: "Open Packet exchange and select Play to follow frames on a local network. The examples use simulated hosts and slowed playback.",
+      Scope: "Socket sizes follow the estimated CN14 and J9 footprints in εmul. The examples do not run board firmware or change a saved circuit.",
+    },
+    controls: {
+      Cable: ["Connector", "Board edge", "Plugged in at start"],
+      View: ["Field zoom (%)", "Detail"],
+    },
+  },
   DcConnector: {
     purpose: "Select the barrel jack to plug or unplug the DC cable.",
     rules: {

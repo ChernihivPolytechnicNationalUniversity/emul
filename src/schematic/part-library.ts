@@ -1,7 +1,7 @@
 export const sharedParts = {
   Boards: ["PCB", "BoardBracket", "BoardLine", "BoardLogo", "BoardText", "PrintedAntenna", "Soon"],
   Contacts: ["Jumper", "Pin", "PinHeader", "SolderBridge", "ZeroOhmLink", "ZeroOhmSelector"],
-  Connectors: ["DcConnector", "FfcTail", "TemporaryRibbon", "UsbConnector"],
+  Connectors: ["DcConnector", "EthernetConnector", "FfcTail", "TemporaryRibbon", "UsbConnector"],
   Controls: ["Joystick", "MembraneKey", "PushButton", "PushEncoder", "SlideSwitch", "Trimmer"],
   Displays: ["DisplayPanel"],
   Indicators: ["AddressableLed", "BicolourLed", "SmdLed"],
@@ -32,6 +32,7 @@ export const partPolicies: Record<PartName, PartPolicy> = {
   Pin: { status: "approved" },
   PinHeader: { status: "approved", requires: ["Pin"] },
   DcConnector: { status: "approved" },
+  EthernetConnector: { status: "approved" },
   TemporaryRibbon: { status: "temporary", only: { board: "open746i-c",ref: "base:P15" }, requires: ["Pin"] },
   UsbConnector: { status: "approved" },
   Joystick: { status: "approved" },

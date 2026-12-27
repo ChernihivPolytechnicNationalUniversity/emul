@@ -1,0 +1,28 @@
+.ethernet-frame {
+  left: 32%;
+  transform: translate(-50%, -50%);
+  animation: ethernet-hop 1.35s linear both;
+}
+.ethernet-frame[data-outbound="false"] {
+  animation-direction: reverse;
+}
+@keyframes ethernet-hop {
+  0%, 12% { left: 32%; }
+  88%, 100% { left: 72%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ethernet-frame { animation-name: ethernet-still; }
+}
+@keyframes ethernet-still {
+  from, to { left: 52%; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ethernet-trace [data-light="amber"] [data-emission] {
+    animation: ethernet-activity 675ms steps(1) infinite;
+  }
+}
+@keyframes ethernet-activity {
+  0% { opacity: 1; }
+  35% { opacity: 0; }
+}
