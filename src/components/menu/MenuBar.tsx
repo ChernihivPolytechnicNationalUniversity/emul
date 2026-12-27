@@ -355,6 +355,10 @@ export function MenuBar({
               Oscilloscope
               <MenubarShortcut>{labelFor(KEYMAP.scope)}</MenubarShortcut>
             </MenubarCheckboxItem>
+            <MenubarCheckboxItem checked={state.graph} onClick={act((f) => f.toggleGraph())}>
+              Transient graph
+              <MenubarShortcut>{labelFor(KEYMAP.graph)}</MenubarShortcut>
+            </MenubarCheckboxItem>
             <MenubarCheckboxItem checked={state.logic} onClick={act((f) => f.toggleLogic())}>
               Logic analyser
               <MenubarShortcut>{labelFor(KEYMAP.logic)}</MenubarShortcut>

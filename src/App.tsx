@@ -61,6 +61,7 @@ const emptyState: FieldState = {
   scope: false,
   logic: false,
   bus: false,
+  graph: false,
   computer: false,
   code: false,
 }

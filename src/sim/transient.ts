@@ -1,0 +1,113 @@
+import type { Circuit } from "@/schematic/circuit"
+import type { PartState } from "@/schematic/types"
+import { AMP_FLOOR, CurveRecorder, VOLT_FLOOR, type CurvePoints, type CurveReader, type CurveSpec } from "./graph-curve"
+import { SimLoop, type Probe } from "./loop"
+
+/**
+ * The graph's transient analysis: a bench of its own from power-on to `end`, firmware and logic
+ * chips included, as fast as the thread goes. The bench on the field is not touched.
+ */
+export type TransientSetup = {
+  circuit: Circuit
+  /** Where the switches and buttons stand; they stay there for the whole run. */
+  parts: Record<string, PartState>
+  curves: readonly CurveSpec[]
+  /** Simulated seconds from power-on. */
+  end: number
+}
+
+/** A part past a rating. On the bench it would have burnt out; here it works on, and is named once. */
+export type RatingWarning = { object: string; ref: string; reason: string; time: number }
+
+export type TransientNews = {
+  time: number
+  /** Each curve's points since the last news, and where it has got to past them. */
+  curves: ({ id: string; tail: { t: number; v: number } | null } & CurvePoints)[]
+  warnings: RatingWarning[]
+  /** Steps the solver could not settle so far, and when the first was: the curves may be wrong there. */
+  unsettled: { steps: number; first: number } | null
+}
+
+/**
+ * `full`: the curves hold as many points as a run may keep (`MAX_POINTS`), and it stopped there.
+ * `stuck`: the solver no longer moves on from where it is.
+ */
+export type TransientState = "running" | "done" | "full" | "stuck"
+
+/** Adaptive timing at Fine (timing.ts). */
+const PRECISION = 2
+/** What all curves of a run together may hold: 32 MB of points, more than a screen can show at any zoom worth having. */
+export const MAX_POINTS = 2_000_000
+
+export class TransientRun {
+  /** Curves whose pin or wire is not in the circuit. */
+  readonly missing: string[]
+  private readonly end: number
+  private readonly loop = new SimLoop()
+  private readonly ids: string[] = []
+  private readonly recorder: CurveRecorder
+  private warnings: RatingWarning[] = []
+  private unsettled: { steps: number; first: number } | null = null
+  private state: TransientState = "running"
+  private readonly maxPoints: number
+
+  constructor({ circuit, parts, curves, end }: TransientSetup, maxPoints = MAX_POINTS) {
+    this.end = end
+    this.maxPoints = maxPoints
+    const loop = this.loop
+    loop.partsBreak = false
+    loop.onFailure = (f) => this.warnings.push({ object: f.object, ref: f.ref, reason: f.damage.reason, time: loop.now.time })
+    loop.setTiming({ mode: "adaptive", precision: PRECISION })
+    loop.setDoc(circuit)
+    loop.setParts(parts)
+    // A probe brings a pin into the circuit that nothing else would (an MCU's, with nothing on it).
+    loop.setProbes(curves.flatMap(({ id, of }): Probe[] => (of.kind === "voltage" ? [{ id, a: of.a, b: of.b }] : [])))
+    loop.build()
+    const read: { read: CurveReader; floor: number }[] = []
+    this.missing = []
+    for (const { id, of } of curves) {
+      const reader = loop.curveReader(of)
+      if (!reader) this.missing.push(id)
+      else {
+        this.ids.push(id)
+        read.push({ read: reader, floor: of.kind === "voltage" ? VOLT_FLOOR : AMP_FLOOR })
+      }
+    }
+    const recorder = (this.recorder = new CurveRecorder(read))
+    loop.onInstant = (time, jumped, strike) => {
+      recorder.point(time, jumped, strike)
+      if (loop.now.converged) return
+      if (this.unsettled) this.unsettled.steps++
+      else this.unsettled = { steps: 1, first: time }
+    }
+    loop.setRunning(true)
+  }
+
+  /** Run on for about `ms` milliseconds of the wall clock; how long that is changes nothing in the curves. */
+  advance(ms: number): TransientState {
+    if (this.state !== "running") return this.state
+    const until = performance.now() + ms
+    const from = this.loop.now.time
+    const there = this.loop.runTo(this.end, () => this.recorder.kept >= this.maxPoints || performance.now() >= until)
+    if (there) this.state = "done"
+    else if (this.recorder.kept >= this.maxPoints) this.state = "full"
+    else if (!(this.loop.now.time > from)) this.state = "stuck"
+    if (this.state !== "running") this.recorder.end()
+    return this.state
+  }
+
+  /** What there is to show since the last call. */
+  news(): TransientNews {
+    return {
+      time: this.loop.now.time,
+      curves: this.recorder.lines.map((line, i) => ({ id: this.ids[i], tail: line.tail, ...line.take() })),
+      warnings: this.warnings.splice(0),
+      unsettled: this.unsettled && { ...this.unsettled },
+    }
+  }
+
+  dispose() {
+    this.loop.setRunning(false)
+    this.loop.dispose()
+  }
+}

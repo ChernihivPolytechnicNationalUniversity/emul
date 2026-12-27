@@ -58,7 +58,7 @@ export function screenSamples(store: TraceStore, win: number) {
 }
 
 /** The nearest 1-2-5 step at or above `raw`. */
-function niceStep(raw: number) {
+export function niceStep(raw: number) {
   if (!(raw > 0)) return 1
   const p = 10 ** Math.floor(Math.log10(raw))
   const m = raw / p

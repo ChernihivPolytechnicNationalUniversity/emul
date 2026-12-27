@@ -89,6 +89,7 @@ const SECTIONS: readonly { title: string; entries: readonly Entry[] }[] = [
       ["Logic analyser", "logic"],
       ["Computer (serial ports)", "computer"],
       ["Bus monitor", "bus"],
+      ["Transient graph", "graph"],
     ],
   },
   {

@@ -1,0 +1,44 @@
+/// <reference lib="webworker" />
+import { defIds, defsQueue } from "@/schematic/registry"
+import { TransientRun, type TransientNews, type TransientSetup, type TransientState } from "./transient"
+
+/** How long a run goes on between two reports to the page. */
+const SLICE_MS = 100
+
+export type FromTransient =
+  /** The run starts: its curves' pins and wires that are not in the circuit. */
+  | { t: "begun"; missing: string[] }
+  | { t: "news"; state: TransientState; news: TransientNews }
+  | { t: "failed"; message: string }
+
+const post = (msg: FromTransient, transfer: Transferable[] = []) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(msg, transfer)
+const failed = (e: unknown) => post({ t: "failed", message: e instanceof Error ? e.message : String(e) })
+
+const inOrder = defsQueue(failed)
+
+/** One setup, one run. It holds the thread until it is over: the page stops it by ending the worker. */
+self.onmessage = (e: MessageEvent<TransientSetup>) => {
+  const setup = e.data
+  inOrder(defIds(setup.circuit), () => {
+    try {
+      run(setup)
+    } catch (error) {
+      failed(error)
+    }
+  })
+}
+
+function run(setup: TransientSetup) {
+  const analysis = new TransientRun(setup)
+  post({ t: "begun", missing: analysis.missing })
+  let state: TransientState
+  do {
+    state = analysis.advance(SLICE_MS)
+    const news = analysis.news()
+    post(
+      { t: "news", state, news },
+      news.curves.flatMap((c) => [c.t.buffer as ArrayBuffer, c.v.buffer as ArrayBuffer]),
+    )
+  } while (state === "running")
+  analysis.dispose()
+}

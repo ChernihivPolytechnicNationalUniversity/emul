@@ -439,7 +439,7 @@ export class Engine {
   /** Accumulated overload (seconds × excess ratio). */
   private readonly stress: Float64Array
   private readonly overstressed: Float64Array
-  private readonly overstressElements: Int32Array
+  private overstressElements: Int32Array
   private readonly rRated: Float64Array
   /** Load against the heating rating each element last ran at, for the settled steps. */
   private readonly rRatio: Float64Array
@@ -577,6 +577,12 @@ export class Engine {
   onPart?: (span: number) => void
   /** How long the last part of the last step was: the step itself, unless a latch switched in it. */
   stepTail = 0
+  /** The last step, or the part of it just taken (`onPart`), began with a jump: a change it took, or a latch's switch. */
+  jumped = false
+  /** A latch switched at the very end of a step: what it does begins the next. */
+  private latchLeft = false
+  /** A voltage past a rating counts however short it was, not only once it has lasted a fixed step (`instant`): on the graph nothing breaks, and the peak a coil throws for a microsecond is worth knowing. */
+  peaksCount = false
 
   /** Current leaving the net into an element, per terminal node key. */
   private readonly termCurrent: Float64Array
@@ -1547,6 +1553,11 @@ export class Engine {
    */
   get stepStraight(): boolean {
     return this.precision !== null && !this.lastBreak && this.luTheta !== 1 && this.trapezoidal
+  }
+
+  /** Every node at the instant a gap broke down in the last step (`checkStrikes`); null when none did. */
+  get strikeVolts(): Float64Array | null {
+    return this.struck ? this.strikeV : null
   }
 
   /** At its fixed point, nothing driving it: a step changes nothing but the running quantities. */
@@ -2685,6 +2696,8 @@ export class Engine {
       if (!this.precision) this.restartStiffCapacitors(dt)
     } else if (loadMoved) this.settledRun = 0
     this.lastBreak = disturbed || leafOnly
+    this.jumped = this.lastBreak || this.latchLeft
+    this.latchLeft = false
     if (this.precision) this.planAdaptive(dt, disturbed)
 
     if (this.settledRun >= SETTLED_STEPS) {
@@ -2779,6 +2792,7 @@ export class Engine {
         if (this.precision) this.onPart?.(span)
         this.time += span
         left -= span
+        this.jumped = false
         this.subSpan = this.nextSubSpan(span, dt)
         continue
       }
@@ -2799,8 +2813,10 @@ export class Engine {
       this.subSpan = TMR_RESTART * dt
       this.subBackward = true
       this.switchedAt = this.time
+      this.jumped = true
       if (left <= TMR_MIN_STEP) {
         left = 0
+        this.latchLeft = true
         break
       }
     }
@@ -4409,6 +4425,32 @@ export class Engine {
         }
       }
     }
+    if (this.precision && this.theta === 1) this.releaseCoils(dt)
+  }
+
+  /**
+   * Adaptive steps, after the first part of one that began with a change: a coil whose current was
+   * cut off in it (a transistor let go with nothing to catch the kick) shows the voltage that took,
+   * hundreds of volts or thousands, and it is gone once the current is. The trapezoid would hold
+   * half of it on into the next step and drive a current that is not there, so such a coil starts
+   * from the voltage it has in one more part like this one. `boundTaus` cannot tell: a transistor
+   * that is off looks like the resistance in its lead.
+   */
+  private releaseCoils(dt: number) {
+    const p = this.precision!
+    const elements = this.net.elements
+    const inds = this.inductors
+    if (!inds.some((i) => dt * Math.abs(this.indV[i]) > p.amps * (elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>).value)) return
+    for (const list of this.stores) for (const i of list) this.rateOf[i] = elements[i].kind === "L" ? this.indV[i] : this.capI[i]
+    const move = this.nextMove(this.rateOf)
+    if (!move) return
+    for (let k = 0; k < inds.length; k++) {
+      const i = inds[k]
+      const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+      const then = this.indV[i] + this.vol(el.a, move) - this.vol(el.b, move)
+      // As in `firstStepWithin`: one that did all but nothing of what it had to do has less of a time constant than is resolved.
+      if (dt * Math.abs(then) < p.resolve * Math.abs(this.indV[i] - then)) this.indV[i] = then
+    }
   }
 
   private timerState555(el: Timer, i: number, dt: number, base: number) {
@@ -4577,6 +4619,18 @@ export class Engine {
     return true
   }
 
+  /** An element past a rating works on without its ratings: on the graph nothing burns, and once is enough to say so. */
+  spare(object: string, element: number) {
+    this.net.elements.forEach((el, i) => {
+      if (el.object !== object || el.element !== element || !el.limits) return
+      el.limits = undefined
+      this.limitsOf[i] = undefined
+      this.stress[i] = this.rRatio[i] = this.overstressed[i] = 0
+      this.rLoad[i] = -1
+    })
+    this.overstressElements = this.overstressElements.filter((i) => this.limitsOf[i] !== undefined)
+  }
+
   /** Record the operating point and check it against the ratings; records a failure when it breaks. */
   private padVoltageMax(el: Pad, v: Float64Array): number | undefined {
     const lim = el.limits
@@ -4625,9 +4679,9 @@ export class Engine {
     const os = lim.overstress
     if (os) {
       if (os.surgeVoltage !== undefined && ratedV > os.surgeVoltage) {
-        if (this.instant(i, dt)) return this.fail(el, lim.fail, "surge voltage", ratedV, os.surgeVoltage, "V")
+        if (this.peaksCount || this.instant(i, dt)) return this.fail(el, lim.fail, "surge voltage", ratedV, os.surgeVoltage, "V")
       } else if (os.reverseSurge !== undefined && -ratedV > os.reverseSurge) {
-        if (this.instant(i, dt)) return this.fail(el, lim.fail, "reverse voltage", -ratedV, os.reverseSurge, "V")
+        if (this.peaksCount || this.instant(i, dt)) return this.fail(el, lim.fail, "reverse voltage", -ratedV, os.reverseSurge, "V")
       }
       const over = voltageMax !== undefined && ratedV > voltageMax
       this.overstressed[i] = this.overstressTime(i, dt)
@@ -4637,10 +4691,10 @@ export class Engine {
       }
     } else {
       if (voltageMax !== undefined && Math.abs(ratedV) > voltageMax) {
-        if (this.instant(i, dt)) return this.fail(el, lim.fail, "voltage", Math.abs(ratedV), voltageMax, "V")
+        if (this.peaksCount || this.instant(i, dt)) return this.fail(el, lim.fail, "voltage", Math.abs(ratedV), voltageMax, "V")
       } else if (lim.reverse !== undefined && -ratedV > lim.reverse) {
         // Polarity: an electrolytic the wrong way round breaks down long before its rating.
-        if (this.instant(i, dt)) return this.fail(el, lim.fail, "reverse voltage", -ratedV, lim.reverse, "V")
+        if (this.peaksCount || this.instant(i, dt)) return this.fail(el, lim.fail, "reverse voltage", -ratedV, lim.reverse, "V")
       }
     }
     if (el.kind === "SW") {

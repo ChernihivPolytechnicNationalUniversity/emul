@@ -39,6 +39,7 @@ const BINDINGS = {
   logic: { key: "l" },
   computer: { key: "p" },
   bus: { key: "b" },
+  graph: { key: "g" },
   code: { key: "j", mod: true },
   sidebar: { key: "b", mod: true },
   zoomIn: [
