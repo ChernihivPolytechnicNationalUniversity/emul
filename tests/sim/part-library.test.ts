@@ -10,6 +10,7 @@ import { beforeAll, expect, it, vi } from "vitest"
 import { guides } from "@/docs/component-guides"
 import { layouts } from "@/schematic/boards/layouts"
 import { placementFields } from "@/schematic/boards/model"
+import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { CATALOGUE } from "@/schematic/catalogue.gen"
 import { partPolicies, sharedParts } from "@/schematic/part-library"
 import { casesOf } from "@/schematic/part-standard"
@@ -106,8 +107,11 @@ it("every part has a policy, and every board carries exactly the parts of its re
   for (const [board, layout] of Object.entries(layouts)) {
     expect.soft(Object.fromEntries(layout.parts.map((p) => [p.ref, p.kind])), board).toEqual(JSON.parse(readFileSync(join(reviewed, `${board}.json`), "utf8")))
   }
-  const modules = CATALOGUE.filter((m) => !m.retired && !m.board && moduleModels.has(m.id)).map((m) => m.id)
-  expect(modules.sort(), "modules drawn from the library").toEqual([...moduleModels].sort())
+  const drawnAsModules = Object.values(moduleLayouts).flatMap(({ models }) => models)
+  expect([...drawnAsModules].sort(), "a module is on the reviewed list, and nothing else is").toEqual([...moduleModels].sort())
+  const known = new Set(CATALOGUE.filter((m) => !m.retired).map((m) => m.id))
+  expect([...moduleModels].filter((id) => !known.has(id)), "modules the catalogue no longer has").toEqual([])
+  expect(CATALOGUE.filter((m) => !m.retired && m.category === "boards" && !Object.values(layouts).some(({ models }) => models.includes(m.id))).map((m) => m.id), "boards without a layout").toEqual([])
 })
 
 it("the rules refuse what they should", () => {
