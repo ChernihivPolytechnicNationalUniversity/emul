@@ -4,10 +4,11 @@ export const covered: Record<string, readonly string[]> = {
   angle: ["angle", "rotation"],
   color: ["color", "capColor"],
   label: ["showLabel", "caption", "labelSize", "side", "gap", "offset", "labelAngle"],
-  print: ["showPrint", "showZero", "first", "second", "printX", "printY", "printScale", "printAngle"],
+  print: ["showPrint", "showZero", "first", "second", "logo", "printX", "printY", "printScale", "printAngle"],
   links: ["fitted"],
   width: ["package"],
   length: ["package", "lengthMm", "widthMm"],
+  haloRadius: ["zoom"],
   cable: ["cableMm"],
   package: ["package", "width", "height", "leads", "form", "capWidth", "capHeight", "positions"],
   labelSide: ["labelAt"],
@@ -75,16 +76,17 @@ export const reasons: Reasons = {
   "property without a control": {
     name: "accessible name, the page takes it from the label",
     onChange: "reports a change", onSelect: "reports a choice", selected: "follows the selection", value: "follows a click",
-    minHitSize: given, g: given, grid: given, x: given, y: given, id: given, pinId: given, px: given, pxPerMm: given, type: given,
+    minHitSize: given, g: given, grid: given, x: given, y: given, id: given, pinId: given, pxPerMm: given, type: given,
+    "PCB.full": given, "Soon.full": given,
     contacts: given, connections: given, connected: given, definition: given, header: given, profile: given, contactLabels: given,
     printing: given, turn: given, touching: given, junction: given, hitArea: given, partText: given, resolveLeads: given, assembly: given,
     centered: given, visualPads: given, labelOnly: given, switchContact: given, inverted: given, textScale: given, keyboard: given,
-    names: given, viewRotation: given, viewMirror: given, growth: given, level: given, button: given, lamps: given, mcu: given, pin: given, d: given,
+    names: given, viewRotation: given, viewMirror: given, growth: given, level: given, lamps: given, mcu: given, pin: given, d: given,
     mix: given, style: given, printed: given, smd: given, mouth: given, reach: given, socket: given, ref: given, sockets: given, children: given,
     shapes: "drawn in the shape editor",
     mirror: "both ends are alike, a whole board may still be mirrored",
     "Pin.labelSize": given, "TemporaryRibbon.pins": given, "Transformer.pins": "every drawn transformer has sixteen leads",
-    "UsbConnector.tier": given, "DcConnector.tier": given,
+    "UsbConnector.tier": given, "DcConnector.tier": given, "PrintedAntenna.tier": given,
     "AddressableLed.index": given, "AddressableLed.feed": given,
     "AddressableLed.rgb": "set by the red, green and blue sliders",
     "DisplayPanel.glass": "set by the package",
@@ -123,7 +125,9 @@ const finish = "library option, a finish of the shared set"
 const maker = "library option, a version of the EC11E or its shaft"
 
 export const offeredOnly: Readonly<Record<string, string>> = {
-  "BoardText.anchor: middle": left, "PinHeader.mounting: Straight": left, "PinHeader.nameSize: 0": left, "PushButton.capColor: Ink": left,
+  "PrintedAntenna.trace: ESP-12E": "inside RadioModule", "PrintedAntenna.trace: D1 R2": "inside RadioModule",
+  "BoardLogo.logo: wifi": "radio shield", "BoardLogo.logo: espressif": "radio shield", "BoardLogo.logo: fcc": "radio shield",
+  "BoardText.anchor: middle": left, "PinHeader.nameSize: 0": left, "PushButton.capColor: Ink": left,
   "Crystal.color: Auto": finish, "Crystal.color: Silver": finish, "Crystal.color: Ivory": finish,
   "Fuse.color: Auto": finish, "Fuse.color: Silver": finish, "Fuse.color: Ivory": finish, "IcPackage.color: Ink": finish, "IcPackage.color: Ivory": finish,
   "TantalumCapacitor.color: Auto": finish, "TantalumCapacitor.color: Silver": finish, "TantalumCapacitor.color: Ivory": finish,
@@ -131,7 +135,6 @@ export const offeredOnly: Readonly<Record<string, string>> = {
   "PushEncoder.shaft: Flat": maker, "PushEncoder.shaft: Serrated": maker, "PushEncoder.detents: 18": maker, "PushEncoder.detents: 30": maker, "PushEncoder.detents: 36": maker,
   "BoardLogo.logo: epsilon": "the sample logo of the page",
   "Crystal.form: Cylindrical": "the watch crystal of the H405 sits under the board",
-  "Inductor.core: Round": "library option kept by the owner",
   "Jumper.pattern: Inline": "library option, a pattern of the approved page", "Jumper.pattern: Power block": "library option, a pattern of the approved page",
 }
 

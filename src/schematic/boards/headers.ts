@@ -1,4 +1,4 @@
-import { branchedNames, fitHeaderCell, HEADER_FONT_CELLS, HEADER_LANE_CELLS, HEADER_PIN_GAP, HEADER_SHROUD, HEADER_TABLE_GAP, headerGrid, headerNameFont, orientHeader, orientPlacement, validateHeader, type Header, type HeaderPin, type HeaderRotation, type HeaderTable } from "@/schematic/pin-header"
+import { branchedNames, fitHeaderCell, HEADER_FONT_CELLS, HEADER_LANE_CELLS, HEADER_SHROUD, HEADER_TABLE_GAP, headerGrid, headerNameFont, headerPinGap, orientHeader, orientPlacement, validateHeader, type Header, type HeaderPin, type HeaderRotation, type HeaderTable } from "@/schematic/pin-header"
 import type { OrientedBox } from "@/schematic/oriented-box"
 import { PRINTED_ADVANCE_EM } from "@/schematic/printed-text"
 import type { ComponentDef } from "@/schematic/types"
@@ -67,7 +67,29 @@ const blackPill: Legends = { P1: "P1", P2: "P2", P3: "SWD" }
 
 const gasPins = { J1: "J1", J2: "J2" }
 
+const inwardTables = (labels: Record<string, Record<string, string | null>>, merge?: HeaderTable["merge"]): Legends =>
+  Object.fromEntries(Object.entries(labels).map(([name, names]) => {
+    const side = name.startsWith("IO") ? "Left" as const : "Right" as const
+    return [name, { name, layout: "individual", table: { side, frame: "Open", labels: names, ...name === "POWER" && merge && { merge } } }]
+  }))
+const unnamedRow = (name: string): Legend => ({ name, layout: "individual", unnamed: [1,2,3,4].map(n => `${name}-${n}`) })
+
 export const legends: Record<string, Legends> = {
+  "nodemcu-devkit": { J1: "J1", J2: "J2" },
+  "nodemcu-v3": { L: "L", R: "R" },
+  "d1-mini": { L: "L", R: "R" },
+  "d1-r1": inwardTables({
+    IOH: { "IOH-10": "D15/SCL", "IOH-9": "D14/SDA", "IOH-8": null, "IOH-7": "GND", "IOH-6": "D13/SCK", "IOH-5": "D12/MISO", "IOH-4": "D11/MOSI", "IOH-3": "D10/SS", "IOH-2": "TX1/D9", "IOH-1": "D8" },
+    IOL: { "IOL-8": "D11/MOSI/D7", "IOL-7": "D12/MISO/D6", "IOL-6": "D13/SCK/D5", "IOL-5": "D14/SDA/D4", "IOL-4": "D15/SCL/D3", "IOL-3": "D2", "IOL-2": "TX→D1", "IOL-1": "RX←D0" },
+    POWER: { "POWER-1": null, "POWER-2": "5V", "POWER-3": "RESET", "POWER-4": "3.3V", "POWER-5": "5V", "POWER-6": "GND", "POWER-7": "GND", "POWER-8": "VIN" },
+    AD: { "AD-1": "A0", "AD-2": null, "AD-3": null, "AD-4": null, "AD-5": null, "AD-6": null },
+  }),
+  "d1-r2": { ...inwardTables({
+    IOH: { "IOH-10": "SCL/D1", "IOH-9": "SDA/D2", "IOH-8": null, "IOH-7": "GND", "IOH-6": "SCK/D5", "IOH-5": "MISO/D6", "IOH-4": "MOSI/D7", "IOH-3": "SS/D8", "IOH-2": "D7", "IOH-1": "D6" },
+    IOL: { "IOL-8": "D5", "IOL-7": "D4", "IOL-6": "D3", "IOL-5": "SDA/D2", "IOL-4": "SCL/D1", "IOL-3": "D0", "IOL-2": "TX", "IOL-1": "RX" },
+    POWER: { "POWER-1": null, "POWER-2": "IOREF", "POWER-3": "RST", "POWER-4": "3V3", "POWER-5": "5V", "POWER-6": "GND", "POWER-7": "GND", "POWER-8": "VIN" },
+    AD: { "AD-1": "A0", "AD-2": null, "AD-3": null, "AD-4": null, "AD-5": "SDA", "AD-6": "SCL" },
+  }, [["POWER-6", "POWER-7"]]), JP1: unnamedRow("JP1"), JP2: unnamedRow("JP2") },
   "arduino-uno": {
     POWER: { name: "POWER", layout: "individual", table: { side: "Right", frame: "Open", merge: [["POWER-6","POWER-7"]] } },
     AD: { name: "ANALOG IN", layout: "individual", table: { side: "Right", frame: "Open" } },
@@ -193,7 +215,7 @@ export function assemblyHeader(source: ComponentDef, part: (HeaderPart | { kind:
   const header: Header | undefined = boardHeader(source,ref)
   if (!header) throw Error("Unknown header "+part.ref)
   const side = part.side ?? header.table?.side ?? header.labelSide ?? "Right"
-  return { ...header, ...part.nameSize && { nameSize: part.nameSize/MM_PER_CELL }, ...part.mounting && { mounting: part.mounting }, labelSide: side, table: header.table ? { ...header.table,side } : part.table ? { side,frame:"Open" } : undefined }
+  return { ...header, parallelNames: part.parallelNames, ...part.nameSize && { nameSize: part.nameSize/MM_PER_CELL }, labelSide: side, table: header.table ? { ...header.table,side } : part.table ? { side,frame:"Open" } : undefined }
 }
 
 export const seenTurn = ({ orientation }: Header, rotation: HeaderRotation, mirror: boolean) =>
@@ -213,7 +235,7 @@ export function headerNames(source: ComponentDef, part: HeaderPart & Location): 
   if (header.table || layout === "strips" || layout === "matrix") return []
   const last = rows.length-1
   const facing = layout === "individual" && last > 0 ? [[0,-1],[last,1]] : labelSide === "Left" ? [[0,-1]] : [[last,1]]
-  const start = .5+last*rowPitch/2+(shroud ? HEADER_SHROUD.side : 0)+HEADER_PIN_GAP
+  const start = .5+last*rowPitch/2+(shroud ? HEADER_SHROUD.side : 0)+headerPinGap(header)
   return facing.flatMap(([row,side]) => rows[row].flatMap((pin,j) => {
     const text = header.positions?.[j] ?? pin.label
     if (!text || unnamed?.includes(pin.id)) return []
@@ -221,9 +243,9 @@ export function headerNames(source: ComponentDef, part: HeaderPart & Location): 
     const centre = (j-(rows[row].length-1)/2)*MM_PER_CELL
     const name = (text: string, size: number, from: number, across: number): HeaderName => {
       const width = text.length*PRINTED_ADVANCE_EM*size
-      const out = side*((start+from)*MM_PER_CELL+width/2), along = centre+across*MM_PER_CELL
+      const out = side*((start+from)*MM_PER_CELL+(header.parallelNames ? size : width)/2), along = centre+across*MM_PER_CELL
       const at = orientation === "Horizontal" ? { x: part.x+along,y: part.y-out,angle: 270 } : { x: part.x+out,y: part.y+along,angle: 0 }
-      return { header: part.ref,pin: pin.id,text,size,box: { ...at,width,height: .75*size } }
+      return { header: part.ref,pin: pin.id,text,size,box: { ...at,angle: header.parallelNames ? orientation === "Horizontal" ? 0 : 270 : at.angle,width,height: .75*size } }
     }
     const branch = branchedNames(header,pin)
     return [name(text,size,0,0),...branch?.names.map(b => name(b.text,branch.font*MM_PER_CELL,b.start,b.across)) ?? []]

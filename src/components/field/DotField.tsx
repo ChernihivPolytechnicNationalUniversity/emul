@@ -26,9 +26,11 @@ import { veilsOverNames } from "@/components/field/board/board-names"
 import { contactLabelsShown } from "@/schematic/detail"
 import { fieldDetail } from "./detail"
 import { labelsOnTheirWires, wiresAtPins } from "./pin-label"
-import { monoAdvanceEm } from "./printed-names"
+import { monoAdvanceEm, namesUnderDocked } from "./printed-names"
 import { savedTextScale, saveTextScale } from "./text-scale"
 import { autoNetColor, semanticNetColor, wireColorVar, AUTO_COLOR_ORDER, DEFAULT_SIGNAL_COLOR, wireColorFor, type WireColorKey } from "@/schematic/wire-colors"
+import { damageText } from "@/schematic/damage"
+import type { Failure } from "@/sim/engine"
 import { MAX_BUSES, partKey, pinKey, type PinRef, type PlacedObject, type Schematic } from "@/schematic/types"
 import { defIds, defsQueue, ensureDefs, getDef, getMeta, notifyLibrary, partInitial, pinName, setLibrary } from "@/schematic/registry"
 import { newModuleId, TEMPLATES } from "@/schematic/hdl"
@@ -37,7 +39,7 @@ import { languageOf } from "emul-shared/hdl"
 import type { SourceFile } from "emul-shared/source"
 import { bytesToBase64 } from "@/lib/bytes"
 import { composing, dispatch, keepsPageInPlace, matches, matchesAny, matchesDigitPlace, ownsKeys, typesAhead } from "@/lib/keys"
-import { KEYMAP, labelFor, stopUnlessAppCommand } from "@/lib/keymap"
+import { KEYMAP, historyKey, labelFor, stopUnlessAppCommand } from "@/lib/keymap"
 import { addsToSelection, primaryClick } from "@/lib/pointer"
 import { useBuilds } from "@/hooks/use-builds"
 import { useDebugImages } from "@/hooks/use-debug-images"
@@ -46,6 +48,7 @@ import { clipboardDefIds, clipboardText, clipFromClipboard, clipboardIsNewer, pa
 import { pressedOn, travellingWires } from "@/schematic/wire-edits"
 import { CONTACT_OPENED, DRAG_REFUSED, PartDrag, SegmentDrag, TURN_CROWDED, TURN_REFUSED, UNLAID, WIRE_MOVE_REFUSED, WIRES_REFUSED, type Landed } from "@/schematic/rubber-band"
 import { DEFAULT_LINE_MODE, DRAW_REFUSED, PASTE_REFUSED, backAlong, cutBack, laysClear, drawEndAt, flipPosture, isRefusal, lineModeTag, nextLineMode, pointerAt, previewOf, startDrawing, withCorner, withLineMode, withoutCorner, type CutBack, type DrawEnd, type Drawing, type DrawRefusal, type LineMode, type MovedRun } from "@/schematic/wire-draw"
+import type { Slice } from "@/schematic/history"
 import { crossingNear, JUNCTION_REFUSED, NOT_ON_THE_LATTICE } from "@/schematic/junction-tool"
 import { dragConflictMarks, refusedStretches } from "@/schematic/conflict-marks"
 import { segmentNearest } from "@/schematic/wire-select"
@@ -88,14 +91,22 @@ import { SerialStore, type SourceLog } from "@/components/computer/serial-store"
 import { HidStore } from "@/components/computer/hid-store"
 import { UsbLogStore } from "@/components/computer/usb-log-store"
 import { diagnosePort, diagnoseUsbPort, padLabel } from "@/components/computer/port-diagnosis"
+import { espChipById } from "@/mcu/esp8266/chip"
+import { DEFAULT_NETWORK, placedApart, provided } from "@/net/doc"
+import { networkProblems, wifiKey } from "@/components/network/problems"
+import type { WirelessBoard } from "@/components/network/NetworkPanel"
+import type { Page } from "@/components/network/page"
+import { useNetwork } from "@/net/use-network"
 import { PortNamer, serialSources, sourceOnNet, type PortFormat, type SerialSource } from "@/components/computer/sources"
-import type { EditorHandle } from "@/components/code/Editor"
 import { PanelLoading } from "@/components/code/PanelLoading"
 import { Button } from "@/components/ui/button"
 
 
 /** Monaco is a few megabytes; it loads the first time the code panel opens, not with the page. */
 const CodePanel = React.lazy(() => import("@/components/code/CodePanel").then((m) => ({ default: m.CodePanel })))
+const BrowserTab = React.lazy(() => import("@/components/network/BrowserTab"))
+const MqttTab = React.lazy(() => import("@/components/network/MqttTab"))
+const NetworkPanel = React.lazy(() => import("@/components/network/NetworkPanel"))
 const HdlPanel = React.lazy(() => import("@/components/hdl/HdlPanel").then((m) => ({ default: m.HdlPanel })))
 import { ComponentView } from "./ComponentView"
 import { useCanvasPress } from "./canvas-press"
@@ -106,6 +117,7 @@ import { wirePlates as platesOf, type Axis as PlateAxis } from "./wire-plate"
 import { BodyMask } from "./BodyMask"
 import { MeasureLayer } from "./MeasureLayer"
 import { DEFAULT_PIN_NUMBERS } from "./package-number"
+import { boardLayoutOf } from "@/schematic/boards/seal"
 import { PinLayer } from "./PinLayer"
 import { FieldReadout, type RunEnds, ProbeReadout, type HoverTarget } from "./Readout"
 import { useElementSize } from "@/hooks/use-element-size"
@@ -115,7 +127,7 @@ import { FieldCanvas } from "./FieldCanvas"
 import { marksBesideTheBand, wireMarks } from "./wire-marks"
 import { dotRadius, OPEN_END_CELLS, openEndReach, WIRE_HIT_PX, WIRE_PX, wireCornerRadius } from "./wire-style"
 import { exportPng } from "./export-image"
-import { lampsNow } from "./board/live-board"
+import { BoardPinPlane, lampsNow } from "./board/live-board"
 import { useThemeName } from "./field-palette"
 import { TextCanvas } from "./TextCanvas"
 import { labelArea, labelCanvasFits, SymbolRaster, TextRaster } from "./symbol-raster"
@@ -134,7 +146,7 @@ import { useSelection, type Rect } from "./use-selection"
 import { useViewport } from "./use-viewport"
 import { FieldPanel, FieldToggle, type FieldTarget, type PeerSelection } from "@/components/explorer/FieldPanel"
 import { fieldEntries, searchField, type FieldHit } from "@/components/explorer/field-index"
-import { checkProblems, runtimeProblems, sortProblems, staticProblems } from "@/components/explorer/problems"
+import { checkProblems, runtimeProblems, sortProblems, staticProblems, type ProblemAction } from "@/components/explorer/problems"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useSizeClass } from "@/hooks/use-size-class"
 import { useSampled } from "@/hooks/use-sampled"
@@ -146,6 +158,9 @@ import { track } from "@/lib/analytics"
 import { useBenchTelemetry } from "@/lib/telemetry/use-bench-telemetry"
 
 type FieldTool = Exclude<ToolId, "part" | "probe">
+
+/** How long the bench waits for a tab opened for it to take its room, before it stops watching for it. */
+const OPEN_SETTLES_MS = 3000
 
 /** 1 cell = 2.54 mm (0.1"), the standard header pitch, so pins land on grid nodes. */
 const GRID = FIELD_GRID
@@ -186,6 +201,7 @@ export type DotFieldHandle = {
   toggleProbe: () => void
   toggleScope: () => void
   toggleLogic: () => void
+  openTab: (tab: DockTab) => void
   /** The Computer tab: the PC's serial ports. */
   toggleComputer: () => void
   /** The Bus tab: the watched buses' transactions. */
@@ -225,6 +241,8 @@ export type FieldState = {
   textScale: number
   showPinNumbers: boolean
   probing: boolean
+  benchHidden: boolean
+  dockMaximized: boolean
   scope: boolean
   logic: boolean
   bus: boolean
@@ -265,6 +283,7 @@ type DotFieldProps = Omit<React.ComponentProps<typeof ContextMenuTrigger>, "ref"
   live?: boolean
   projectName?: string
   belowBanner?: boolean
+  paletteToggle?: boolean
   toolSlot?: HTMLElement | null
 }
 
@@ -313,7 +332,7 @@ type Pending = { d: Drawing; mode: "drag" | "click"; target: DrawEnd | null; mov
 const steppedBack = (held: Pending): Pending | null => (held.d.corners.length ? { ...held, d: withoutCorner(held.d) } : null)
 
 
-export function DotField({ ref, className, grid = GRID, onSelectionChange, onChange, onStateChange, onPointerWorld, onMovePreview, onWirePreview, ghosts, armed = null, onArmedChange, onPlaced, onHdlImport, peerSelections = NO_PEERS, onSelectionShare, fieldSlot = null, onFieldPicked, onProblemCount, projectName, projectId, live: isLiveRoom = false, belowBanner = false, toolSlot = null, children, ...props }: DotFieldProps) {
+export function DotField({ ref, className, grid = GRID, onSelectionChange, onChange, onStateChange, onPointerWorld, onMovePreview, onWirePreview, ghosts, armed = null, onArmedChange, onPlaced, onHdlImport, peerSelections = NO_PEERS, onSelectionShare, fieldSlot = null, onFieldPicked, onProblemCount, projectName, projectId, live: isLiveRoom = false, belowBanner = false, paletteToggle = false, toolSlot = null, children, ...props }: DotFieldProps) {
   const { live, containerRef, contentRef, overlayRef, scale, view, worldPerPixel, panning, spaceHeld, zoomIn, zoomOut, reset, fitTo, reveal, show, toWorld, isPanStart, startPan, movePan, endPan, setOnPinchStart } = useViewport(grid, undefined, toolSlot ? 0 : TOOLBAR_CLEARANCE)
   const marquee = useSelection(toWorld, worldPerPixel)
   const { boxRef: marqueeRef } = marquee
@@ -325,8 +344,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const measure = useMeasure()
   const [simRunning, setSimRunning] = React.useState(false)
   const onFailure = React.useCallback(
-    (f: { ref: string; damage: { reason: string } }) => toast.error(`${f.ref} burnt out`, { description: f.damage.reason }),
-    [],
+    (f: Failure) => toast.error(`${f.ref} burnt out`, { description: damageText(getDef(sch.doc.objects.find((o) => o.id === f.object)?.def ?? ""), f.damage) }),
+    [sch.doc.objects],
   )
   // Simulated seconds per real second; 1 is real time.
   const [speed, setSpeed] = React.useState(1)
@@ -336,8 +355,25 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
 
   // --- the dock: Computer, Logic, Scope as tabs, one pane or two ---------------
   const [dock, setDock] = useDockLayout()
+  const [visited, setVisited] = React.useState("")
+  const [keptPage, setKeptPage] = React.useState<Page | null>(null)
+  const visit = React.useCallback((page: Page) => {
+    setVisited(page.url)
+    setKeptPage(page)
+  }, [])
+  const [browseFrom, setBrowseFrom] = React.useState<string | null>(null)
+  const benchHidden = dock.maximized && isVisible(dock, "network")
   const toggleTab = React.useCallback((tab: DockTab) => setDock((l) => toggle(l, tab)), [setDock])
   const showTab = React.useCallback((tab: DockTab) => setDock((l) => showDockTab(l, tab)), [setDock])
+  const browse = React.useCallback(
+    (from: string, address: string) => {
+      setBrowseFrom(from)
+      setVisited(address && `http://${address}/`)
+      setKeptPage(null)
+      showTab("browser")
+    },
+    [showTab],
+  )
 
   // --- oscilloscope -----------------------------------------------------------
   // Samples are collected only while the scope is on screen.
@@ -480,17 +516,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
 
   // --- code panel -------------------------------------------------------------
   const [codeOpen, setCodeOpen] = React.useState(false)
-  const codeEditor = React.useRef<EditorHandle | null>(null)
   const [pending, setPending] = React.useState<Pending | null>(null)
-  const undo = useEvent(() => {
-    if (codeEditor.current?.focused()) codeEditor.current.undo()
-    else if (pending) setPending(steppedBack(pending))
-    else sch.undo()
-  })
-  const redo = useEvent(() => {
-    if (codeEditor.current?.focused()) codeEditor.current.redo()
-    else if (!pending) sch.redo()
-  })
   const canUndo = pending !== null || sch.canUndo
   const canRedo = pending === null && sch.canRedo
   /** The board whose code the panel shows: the last one selected, kept while other things are picked. */
@@ -573,8 +599,29 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       return auto
     },
   )
-  const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug: debugApi } = useSimulation(sch.doc, committedField.circuit, simRunning, {
+  const wirelessBoards = React.useMemo<WirelessBoard[]>(
+    () =>
+      docObjects.flatMap((o) => {
+        const def = getDef(o.def)
+        const chip = espChipById(def?.chip ?? "")
+        return chip ? [{ id: o.id, ref: o.props?.ref, name: [o.props?.ref, def?.name].filter(Boolean).join(" · "), flash: chip.flash }] : []
+      }),
+    [docObjects],
+  )
+  const netDoc = sch.doc.network ?? DEFAULT_NETWORK
+  const needsNetwork = !!sch.doc.network || wirelessBoards.length > 0 || isVisible(dock, "network") || isVisible(dock, "browser") || isVisible(dock, "mqtt")
+  const { network, air, version: networkVersion, resetNetwork } = useNetwork(netDoc, needsNetwork)
+  const [networkBench, setNetworkBench] = React.useState(sch.bench)
+  if (networkBench !== sch.bench) {
+    setNetworkBench(sch.bench)
+    resetNetwork()
+    setVisited("")
+    setKeptPage(null)
+    setBrowseFrom(null)
+  }
+  const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug: debugApi } = useSimulation(sch.doc, committedField.circuit, simRunning && (!wirelessBoards.length || !!network), {
     speed,
+    air,
     probes: simProbes,
     onFailure,
     traceBucket,
@@ -590,6 +637,14 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onSecond,
   })
   React.useLayoutEffect(() => debug.attach(debugApi), [debug, debugApi])
+  React.useEffect(() => {
+    if (!sim.live) network?.unplugBoards()
+  }, [sim.live, network])
+  const provideNetwork = useEvent((board: string) => {
+    if (!network) return
+    const wanted = network.wantedBy(board)
+    if (wanted) sch.setNetwork((net) => (wanted.board ? placedApart(net, board, wanted.board) : provided(net, wanted, network.busyRouters(), crypto.randomUUID())))
+  })
   // Sends waiting for their bus's probes: this runs after the hook has posted the new probes (its
   // effects come first), so the worker takes the transfer after them.
   React.useEffect(() => {
@@ -885,13 +940,15 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         textScale,
         showPinNumbers,
         probing: measure.active,
+        benchHidden,
+        dockMaximized: dock.maximized,
         scope: scopeOpen,
         logic: logicOpen,
         bus: isVisible(dock, "bus"),
         computer: isVisible(dock, "computer"),
         code: codeOpen,
       }),
-    [onStateChange, hasSelection, hasObjects, isEmpty, canUndo, canRedo, clip, simRunning, started, speed, textScale, showPinNumbers, measure.active, scopeOpen, logicOpen, dock, codeOpen],
+    [onStateChange, hasSelection, hasObjects, isEmpty, canUndo, canRedo, clip, simRunning, started, speed, textScale, showPinNumbers, measure.active, benchHidden, scopeOpen, logicOpen, dock, codeOpen],
   )
 
   /** The net under the last right-click, if it was on a wire or a pin: "Watch bus…" offers to watch it. */
@@ -938,7 +995,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const exportImage = useEvent(async () => {
     const host = containerRef.current
     if (!host) return null
-    return exportPng({ host, theme, objects: docObjects, routes: wiring.routes, grid, colorOf, symbols: symbolRaster, texts: textRaster, textScale, showPinNumbers, marks: wireMarks(wiring.routes, wiring.dots, wiring.dangling, wiring.corners, colorOf, true), live: { parts: sch.doc.parts, lampsOf: (id) => lampsNow(simStore, id) } })
+    return exportPng({ host, theme, terminals: { connected: nets.connected, contacts: nets.contacts, covered, netColor: pinNetColor }, objects: docObjects, routes: wiring.routes, grid, colorOf, symbols: symbolRaster, texts: textRaster, textScale, showPinNumbers, marks: wireMarks(wiring.routes, wiring.dots, wiring.dangling, wiring.corners, colorOf, true), live: { parts: sch.doc.parts, lampsOf: (id) => lampsNow(simStore, id) } })
   })
 
   const [unlaid, setUnlaid] = React.useState<{ at: readonly Point[]; edits: number } | null>(null)
@@ -976,6 +1033,34 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     sch.setModule({ id, name, files: [TEMPLATES[language](name)] })
     setHdlId(id)
   })
+
+  const unseen = (slice: Slice): string | null => {
+    if (slice === "network") return isVisible(dock, "network") || isVisible(dock, "mqtt") ? null : "the network"
+    if (slice === "buses") return isVisible(dock, "bus") ? null : "the watched buses"
+    if (slice === "project" || slice === "build" || slice === "debug") return codeOpen ? null : "the code"
+    if (slice === "library") return hdlOpen ? null : "the HDL modules"
+    return benchHidden ? "the bench" : null
+  }
+  const stepped = (way: "Undone" | "Redone", slice: Slice | null, step: () => void) => {
+    if (!slice) return
+    step()
+    const where = unseen(slice)
+    if (where) toast(`${way}: a change in ${where}`, { id: "history" })
+  }
+  const undo = useEvent(() => pending ? setPending(steppedBack(pending)) : stepped("Undone", sch.undoes, sch.undo))
+  const redo = useEvent(() => !pending && stepped("Redone", sch.redoes, sch.redo))
+  const onHistoryKey = useEvent((e: KeyboardEvent) => {
+    const way = composing(e) ? null : historyKey(e)
+    if (!way) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    if (way === "undo") undo()
+    else redo()
+  })
+  React.useEffect(() => {
+    window.addEventListener("keydown", onHistoryKey, true)
+    return () => window.removeEventListener("keydown", onHistoryKey, true)
+  }, [onHistoryKey])
 
   /** The explorer's commands, made further down: the menu reaches them through here. */
   const explorerKeys = React.useRef<(Pick<DotFieldHandle, "fitAll" | "zoomToSelection" | "find" | "nextProblem"> & { previousProblem: () => void }) | null>(null)
@@ -1056,6 +1141,19 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       toggleProbe,
       toggleScope: () => toggleTab("scope"),
       toggleLogic: () => toggleTab("logic"),
+      openTab: (tab) => {
+        const el = containerRef.current
+        showTab(tab)
+        if (!el) return
+        const before = el.clientHeight
+        const seen = new ResizeObserver(() => {
+          if (el.clientHeight === before) return
+          seen.disconnect()
+          requestAnimationFrame(() => explorerKeys.current?.fitAll())
+        })
+        seen.observe(el)
+        setTimeout(() => seen.disconnect(), OPEN_SETTLES_MS)
+      },
       toggleBus: () => toggleTab("bus"),
       toggleComputer: () => toggleTab("computer"),
       resetDock: () => setDock((l) => ({ ...DEFAULT_LAYOUT, open: l.open, active: [l.active[0], null] })),
@@ -1876,11 +1974,15 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const keepKeys = (e: React.KeyboardEvent) => {
     if (!opensQuickInsert(e.nativeEvent, "text")) stopUnlessAppCommand(e)
   }
+  const takeKeys = (e: React.PointerEvent) => {
+    const holder = document.activeElement
+    if (holder instanceof HTMLElement && ownsKeys(holder) && !holder.contains(e.target as Node)) holder.blur()
+  }
   /** Where a key was typed: the code editor and a dialog keep every key; a text field keeps its letters. */
   const keyTarget = (e: KeyboardEvent): KeyTarget => {
     const t = e.target as HTMLElement | null
     if (t?.closest?.('[data-slot="code-panel"], .monaco-editor, [role="dialog"], [role="alertdialog"]')) return "code"
-    return ownsKeys(e.target) ? "text" : "field"
+    return ownsKeys(e.target) || benchHidden ? "text" : "field"
   }
   const joinUnderPointer = useEvent((client: ScreenPoint) => {
     const refusal = sch.junction(crossingUnder(client.x, client.y)?.at ?? snapPoint(toWorld(client.x, client.y)))
@@ -1968,8 +2070,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       return
     }
     const commands = [
-      { keys: KEYMAP.undo, run: undo },
-      { keys: KEYMAP.redo, run: redo },
       { keys: KEYMAP.selectAll, run: () => sch.selectAll() },
       { keys: KEYMAP.duplicate, run: duplicate },
       { keys: KEYMAP.code, run: () => setCodeOpen((o) => !o) },
@@ -2038,19 +2138,19 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   })
   // Cut/copy/paste ride the native events so the system clipboard sees them too.
   const onCopy = useEvent((e: ClipboardEvent) => {
-    if (ownsKeys(e.target) || (!sch.selectedObjects.size && !sch.selectedWires.size)) return
+    if (ownsKeys(e.target) || benchHidden || (!sch.selectedObjects.size && !sch.selectedWires.size)) return
     e.preventDefault()
     const text = copy()
     if (text) e.clipboardData?.setData("text/plain", text)
   })
   const onCut = useEvent((e: ClipboardEvent) => {
-    if (ownsKeys(e.target) || (!sch.selectedObjects.size && !sch.selectedWires.size)) return
+    if (ownsKeys(e.target) || benchHidden || (!sch.selectedObjects.size && !sch.selectedWires.size)) return
     e.preventDefault()
     const text = cut()
     if (text) e.clipboardData?.setData("text/plain", text)
   })
   const onPaste = useEvent((e: ClipboardEvent) => {
-    if (ownsKeys(e.target)) return
+    if (ownsKeys(e.target) || benchHidden) return
     e.preventDefault()
     const text = e.clipboardData?.getData("text/plain")
     if (clipboardIsNewer(text)) return void toast.error("That was copied from a newer εmul", { description: "Reload the page to paste it here." })
@@ -2146,7 +2246,12 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const checkFound = React.useMemo(() => checkProblems(findings), [findings])
   // The solver reports many times a second; the list follows a few times a second.
   const runtimeSim = useSampled(sim, 250)
-  const problems = React.useMemo(() => sortProblems([...staticFound, ...checkFound, ...runtimeProblems(docObjects, runtimeSim)], docObjects), [staticFound, checkFound, docObjects, runtimeSim])
+  const networkFound = React.useMemo(
+    () => (network && (wirelessBoards.length || sch.doc.network) ? networkProblems(netDoc, network, wirelessBoards, sim.live) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [netDoc, network, networkVersion, wirelessBoards, sim.live],
+  )
+  const problems = React.useMemo(() => sortProblems([...staticFound, ...checkFound, ...networkFound, ...runtimeProblems(docObjects, runtimeSim)], docObjects), [staticFound, checkFound, networkFound, docObjects, runtimeSim])
   const [activeProblem, setActiveProblem] = React.useState<string | null>(null)
   /** The pointer on an explorer row: the field rings the object, the camera stays. */
   const [hoverObject, setHoverObject] = React.useState<string | null>(null)
@@ -2192,8 +2297,14 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     const p = problems.find((x) => x.key === key)
     if (!p) return
     setActiveProblem(key)
+    if (p.tab) showTab(p.tab)
     if (p.object) goTo({ object: p.object, pin: p.pin })
     else if (p.at) show({ x: p.at.x - 2 * grid, y: p.at.y - 2 * grid, w: 4 * grid, h: 4 * grid }, { minPx: 24 })
+  })
+  const onProblemAction = useEvent((action: ProblemAction) => provideNetwork(action.board))
+  const showWifiProblem = useEvent((board: string) => {
+    showField(true)
+    goToProblem(wifiKey(board))
   })
   /** F8 / Shift+F8: the next or previous problem, round the list. */
   const stepProblem = useEvent((delta: 1 | -1) => {
@@ -2260,7 +2371,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       mcu: (object) => sim.mcu(object),
       runsFirmware: (object) => !!getDef(byId.get(object)?.def ?? "")?.chip,
       ref: (object) => byId.get(object)?.props?.ref || getDef(byId.get(object)?.def ?? "")?.name || object,
-      pin: (object, pad) => padLabel((name) => getDef(byId.get(object)?.def ?? "")?.pins.find((p) => p.mcu === name)?.label)(object, pad),
+      pin: (object, pad) => {
+        const def = getDef(byId.get(object)?.def ?? "")
+        return padLabel((name) => def?.pins.find((p) => p.mcu === name)?.label, espChipById(def?.chip ?? "")?.family)(object, pad)
+      },
     })
   })
   const onSerialLine = useEvent((id: string, baud: number, frame: string) => {
@@ -2643,9 +2757,23 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   if (busShown && busSeen !== busSession.errorsTotal) setBusSeen(busSession.errorsTotal)
   const busUnseen = busShown ? 0 : busSession.errorsTotal - busSeen
 
+  const browserShown = isVisible(dock, "browser")
+  const onlineNames = wirelessBoards.filter((b) => network?.boardOf(b.id)?.ip || network?.hotspotOf(b.id)?.ip).map((b) => b.name).join("\n")
+  const onlineBoards = React.useMemo(() => (onlineNames ? onlineNames.split("\n") : []), [onlineNames])
+  const servedIps = wirelessBoards.flatMap((b) => [network?.boardOf(b.id)?.ip, network?.hotspotOf(b.id)?.ip]).filter(Boolean).join(" ")
+  const [servedBefore, setServedBefore] = React.useState(servedIps)
+  if (servedBefore !== servedIps) {
+    setServedBefore(servedIps)
+    const now = servedIps.split(" ")
+    if (servedBefore.split(" ").some((ip) => ip && !now.includes(ip) && visited.startsWith(`http://${ip}/`))) {
+      setVisited("")
+      setKeptPage(null)
+    }
+  }
   const dockBadges = React.useMemo<Partial<Record<DockTab, DockBadge>>>(() => {
     const out: Partial<Record<DockTab, DockBadge>> = {}
     if (busUnseen > 0) out.bus = { count: busUnseen, error: true, title: `${busUnseen} faulty transactions` }
+    if (onlineBoards.length && !visited && !browserShown) out.browser = { count: onlineBoards.length, title: `${onlineBoards.join(", ")} is on Wi-Fi: open its page` }
     if (computerShown) return out
     const u = serial.unread()
     const count = u.rows + u.faults
@@ -2653,7 +2781,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     return out
     // serialVersion: the store changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serial, serialVersion, computerShown, busUnseen])
+  }, [serial, serialVersion, computerShown, busUnseen, onlineBoards, visited, browserShown])
   const renderTab = (tab: DockTab) => {
     switch (tab) {
       case "computer":
@@ -2696,6 +2824,27 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             onHold={measure.hold}
             onRelease={measure.release}
           />
+        )
+      case "browser":
+        if (!network) return null
+        return (
+          <React.Suspense fallback={null}>
+            <BrowserTab doc={netDoc} network={network} boards={wirelessBoards} running={simRunning} onRun={() => setSimRunning(true)} onProblem={showWifiProblem} visited={visited} kept={keptPage} onVisit={visit} from={browseFrom} onFrom={setBrowseFrom} />
+          </React.Suspense>
+        )
+      case "mqtt":
+        if (!network) return null
+        return (
+          <React.Suspense fallback={null}>
+            <MqttTab doc={netDoc} network={network} onChange={sch.setNetwork} />
+          </React.Suspense>
+        )
+      case "network":
+        if (!network) return null
+        return (
+          <React.Suspense fallback={null}>
+            <NetworkPanel doc={netDoc} network={network} version={networkVersion} boards={wirelessBoards} running={simRunning} onRun={setSimRunning} onChange={sch.setNetwork} history={{ undo, redo, canUndo, canRedo }} onProblem={showWifiProblem} onBrowse={browse} fullScreen={benchHidden} />
+          </React.Suspense>
         )
       case "bus":
         return (
@@ -2760,6 +2909,19 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       for (const id of owners.get(pointKey(cut.pin)) ?? []) byObject.set(id, [...(byObject.get(id) ?? []), [cut.from, cut.to, cut.pin]])
     return byObject
   }, [visibleRoutes, wiring.corners, visibleObjects, grid])
+  const [boardPins, setBoardPins] = React.useState<HTMLDivElement | null>(null)
+  const symbols = React.useMemo(() => visibleObjects.filter(o => {
+    const def = getDef(o.def)
+    return !def || !boardLayoutOf(def)
+  }), [visibleObjects])
+  const wiresAt = React.useMemo(() => wiresAtPins(visibleRoutes), [visibleRoutes])
+  const underDocked = React.useMemo(() => namesUnderDocked(visibleObjects, nets.contacts, { grid, boost: detail.textBoost, advanceEm: monoAdvanceEm() }), [visibleObjects, nets.contacts, grid, detail.textBoost])
+  const wirePreview = showPinNumbers && detail.labels ? preview?.points : undefined
+  const terminals = React.useMemo(() => ({
+    showPinNumbers, wirePreview, connected: nets.connected, contacts: nets.contacts, covered, selected: selectedObjects,
+    sheeted: onSheet, routes: visibleRoutes, wiresAt, underDocked, netColor: pinNetColor, onPinPointerDown, onPinPointerMove, onPinPointerUp,
+  }), [showPinNumbers, wirePreview, nets, covered, selectedObjects, onSheet, visibleRoutes, wiresAt, underDocked, pinNetColor, onPinPointerDown, onPinPointerMove, onPinPointerUp])
+  const pinPlane = React.useMemo(() => ({ target: boardPins, terminals }), [boardPins, terminals])
   const objectViews = React.useMemo(
     () =>
       visibleObjects.map((o) => (
@@ -2839,7 +3001,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const inspector = (
   <Inspector
     onReach={fieldDocked ? undefined : setInspectorReach}
-    className={fieldDocked ? "max-h-none w-full gap-3 rounded-none border-0 py-3 shadow-none ring-0" : "absolute top-12 right-3 max-h-[calc(100%-3.75rem)] max-md:top-3 max-md:left-[4.75rem] max-md:[@media(max-height:460px)]:left-32 max-md:w-auto max-md:max-h-[45%]"}
+    className={fieldDocked ? "max-h-none w-full gap-3 rounded-none border-0 py-3 shadow-none ring-0" : "absolute top-12 right-3 max-h-[calc(100%-3.75rem)] max-md:top-3 max-md:left-[4.75rem] max-md:[@media(max-height:460px)]:left-[13.5rem] max-md:w-auto max-md:max-h-[45%]"}
     selected={selectedObjectList}
     damage={sim.damage}
     sim={sim}
@@ -2888,7 +3050,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       >
         {/* `overflow-clip`, not `hidden`: a hidden overflow is still a scroll box, and focusing something in a
             floating panel (the inspector, the probe's readout) scrolled the whole stage up out of view. */}
-        <div ref={stageRef} data-slot="dot-field-stage" className={cn("relative min-h-0 flex-1 overflow-clip", dock.maximized && "h-0 flex-none")} aria-hidden={dock.maximized || undefined}>
+        <div ref={stageRef} data-slot="dot-field-stage" onPointerDownCapture={takeKeys} className={cn("relative min-h-0 flex-1 overflow-clip", dock.maximized && "h-0 flex-none")} aria-hidden={dock.maximized || undefined}>
           {signals?.picking && (
             <div data-slot="pick-hint" className="absolute bottom-16 left-1/2 z-20 pointer-events-none flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 px-3 py-1 text-xs whitespace-nowrap shadow-sm backdrop-blur-sm">
               <span className="truncate">
@@ -2984,14 +3146,14 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
               </svg>
               {detail.canvas ? (
                 <>
-                  <FieldCanvas objects={staticObjects} routes={staticRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} covered={covered} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={staticMarks} lit={lit} />
+                  <FieldCanvas parts={schParts} objects={staticObjects} routes={staticRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} covered={covered} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={staticMarks} lit={lit} />
                   <div ref={dragLayerRef} data-slot="field-drag-layer" className="pointer-events-none absolute top-0 left-0">
-                    {lifted.size > 0 && <FieldCanvas objects={liftedObjects} routes={liftedRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} covered={covered} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={liftedMarks} />}
+                    {lifted.size > 0 && <FieldCanvas parts={schParts} objects={liftedObjects} routes={liftedRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} covered={covered} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={liftedMarks} />}
                   </div>
                 </>
               ) : (
                 <>
-                  {objectViews}
+                  <BoardPinPlane value={pinPlane}>{objectViews}</BoardPinPlane>
                   <div ref={dragLayerRef} data-slot="field-drag-layer" className="pointer-events-none absolute top-0 left-0">
                     {liftedArea && <TextCanvas objects={liftedLabels} view={liftedArea} grid={grid} scale={scale} text={sheetText} raster={textRaster} bare={bareLabels} />}
                   </div>
@@ -3033,23 +3195,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
               )}
               <PendingWireLayer pending={pendingLook} grid={grid} scale={scale} part="route" />
               {/* Above the wires: a pin on a wire has to stay visible and clickable. */}
-              <PinLayer
-                showPinNumbers={showPinNumbers}
-                wirePreview={showPinNumbers && detail.labels ? preview?.points : undefined}
-                objects={visibleObjects}
-                grid={grid}
-                detail={detail}
-                connected={nets.connected}
-                contacts={nets.contacts}
-                covered={covered}
-                selected={sch.selectedObjects}
-                sheeted={onSheet}
-                routes={visibleRoutes}
-                netColor={pinNetColor}
-                onPinPointerDown={onPinPointerDown}
-                onPinPointerMove={onPinPointerMove}
-                onPinPointerUp={onPinPointerUp}
-              />
+              <div ref={setBoardPins} className="contents" />
+              {symbols.length > 0 && <PinLayer {...terminals} objects={symbols} grid={grid} detail={detail} />}
               <OpenEndCue cue={shownCue} grid={grid} scale={scale} />
               <PendingWireLayer pending={pendingLook} grid={grid} scale={scale} part="marks" />
               {lineModeAt && (
@@ -3073,7 +3220,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
               )}
               {wireArmed && <PendingWireLayer pending={{ points: [wireArmed], corners: [], color: DEFAULT_SIGNAL_COLOR, refused: false, landing: false }} grid={grid} scale={scale} part="marks" />}
               {ghosts && ghosts.length > 0 && (
-                <GhostLayer ghosts={ghosts} objects={docObjects} grid={grid} scale={scale} colorOf={colorOf} raster={symbolRaster} />
+                <GhostLayer ghosts={ghosts} objects={docObjects} parts={schParts} grid={grid} scale={scale} colorOf={colorOf} raster={symbolRaster} />
               )}
               <MeasureLayer tips={tips} held={heldTips} grid={grid} taps={busTaps} />
               <BodyMask objects={visibleObjects} grid={grid} />
@@ -3088,7 +3235,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           </div>
 
           <ProbeReadout
-            className="absolute bottom-16 left-4 max-md:bottom-24 [@media(max-height:460px)]:left-32"
+            className="absolute bottom-16 left-4 max-md:bottom-24"
             tips={tips}
             reading={probeReading}
             sim={sim}
@@ -3149,6 +3296,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           onLayout={setDock}
           badges={dockBadges}
           render={renderTab}
+          cornerFree={benchHidden || !paletteToggle}
           onPointerDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
           onKeyDown={keepKeys}
@@ -3274,6 +3422,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             problems={problems}
             activeProblem={activeProblem}
             onProblem={(key) => (goToProblem(key), onFieldPicked?.())}
+            onProblemAction={onProblemAction}
             selected={selectedObjects}
             sim={sim}
             peers={peerSelections}
@@ -3298,6 +3447,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           problems={problems}
           activeProblem={activeProblem}
           onProblem={goToProblem}
+          onProblemAction={onProblemAction}
           selected={selectedObjects}
           sim={sim}
           peers={peerSelections}
@@ -3335,7 +3485,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       {codeOpen && (
         <React.Suspense fallback={<PanelLoading className="w-160" />}>
           <CodePanel
-            ref={codeEditor}
             board={codeBoard}
             boards={boards}
             onPick={(id) => sch.selectObject(id)}

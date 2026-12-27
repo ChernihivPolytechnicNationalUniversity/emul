@@ -199,7 +199,7 @@ export class SimStore {
 export function useObjectSim(store: SimStore, objectId: string): ObjectSim {
   const subscribe = React.useCallback((listener: () => void) => store.subscribe(objectId, listener), [store, objectId])
   const read = React.useCallback(() => store.viewOf(objectId), [store, objectId])
-  return React.useSyncExternalStore(subscribe, read)
+  return React.useSyncExternalStore(subscribe, read, read)
 }
 
 export function useObjectLive(store: SimStore, objectId: string): boolean {

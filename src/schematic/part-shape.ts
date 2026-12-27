@@ -10,6 +10,8 @@ export const paint = {
   ink: "var(--foreground)",
   glass: "color-mix(in oklch, var(--foreground) 81%, var(--background))",
   rim: "color-mix(in oklch, var(--foreground) 62%, var(--background))",
+  rubber: "color-mix(in oklch, var(--foreground) 78%, var(--background))",
+  rib: "color-mix(in oklch, var(--foreground) 52%, var(--background))",
   paper: "var(--background)",
   soft: "var(--secondary)",
   metal: "color-mix(in oklch, var(--foreground) 10%, var(--secondary))",

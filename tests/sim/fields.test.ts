@@ -109,7 +109,7 @@ describe("designator and value are fields of the placed part, not body text (des
       const kept = def.body.filter((s) => !(s.type === "text" && FIELD_TEXT.test(s.text)))
       if (JSON.stringify(bodyWithoutFields(def)) !== JSON.stringify(kept)) offenders.push(`${def.id}: the rest of the body changed`)
     }
-    expect.soft(converted, "parts of every kind were looked at").toEqual(expect.arrayContaining(["resistor", "led", "ne555", "led-stick-8", "74ls00"]))
+    expect.soft(converted, "parts of every kind were looked at").toEqual(expect.arrayContaining(["resistor", "led", "ne555", "led-stick-8", "74ls00", "esp-12e", "esp-01", "esp-01s"]))
     expect.soft(offenders, "every one converted, nothing else touched").toEqual([])
   })
 

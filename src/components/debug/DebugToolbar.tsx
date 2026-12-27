@@ -43,6 +43,7 @@ function statusText(view: BoardView, running: boolean, where: string | null): { 
   if (running) return { text: "Running", tone: "run" }
   const at = where ? ` at ${where}` : ""
   const s = view.stop
+  if (view.time === 0 && (!s || s.reason === "pause")) return { text: "Not started", tone: "idle" }
   if (!s) return { text: `Paused${at}`, tone: "idle" }
   switch (s.reason) {
     case "breakpoint":

@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "d1-mini",
+  "ground",
+  "hc595",
+  "led",
+  "resistor"
+ ]
+}

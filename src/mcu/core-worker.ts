@@ -13,9 +13,10 @@
  * control word so the worker knows when to yield to its event loop.
  */
 import { READS_ONLY_THE_CIRCUIT } from "./periph/gpio"
+import { espChipById } from "./esp8266/chip"
 import type { PadRef } from "./pads"
 import type { PanelSignal } from "@/schematic/types"
-import { CMD, CMD_BACKUP, CMD_BOOT0, CMD_RESET, CMD_STEPS, CMD_SUPPLY_KEPT, CMD_YIELD, CTL, IN_RING, OUT, OUT_HALTED, OUT_LOADED, OUT_RING, OUT_RUNNING, OUT_STOPPED, PAD_KEYS, SHM, STOP_REASONS, TRAIT_KNOWN, TRAIT_NO_RESET_PIN, decodeClock, decodeSample, encodeDrive, makeCore, type CoreHost, type FromCore, type PanelWiring, type ToCore } from "@/sim/core-host"
+import { CMD, CMD_BACKUP, CMD_BOOT0, CMD_RESET, CMD_STEPS, CMD_SUPPLY_KEPT, CMD_YIELD, CTL, IN_RING, OUT, OUT_HALTED, OUT_LOADED, OUT_RING, OUT_RUNNING, OUT_STOPPED, PAD_KEYS, SHM, STOP_REASONS, TRAIT_KNOWN, TRAIT_NO_RESET_PIN, decodeClock, decodeSample, encodeDrive, loadEsp8266, makeCore, type CoreHost, type FromCore, type PanelWiring, type ToCore } from "@/sim/core-host"
 
 type Port = { post(msg: FromCore, transfer?: ArrayBuffer[]): void; onMessage(cb: (msg: ToCore) => void): void }
 
@@ -76,7 +77,14 @@ async function drain(posted: number) {
 
 const padOf = (key: number): PadRef => ({ port: key >>> 4, pin: key & 15 })
 
+let loading: Promise<void> | null = null
 p.onMessage((msg) => {
+  if (msg.t === "init" && espChipById(msg.chip)) loading = loadEsp8266().then(() => { loading = null })
+  if (loading) void loading.then(() => receive(msg))
+  else receive(msg)
+})
+
+function receive(msg: ToCore) {
   received++
   handle(msg)
   traits()
@@ -84,7 +92,7 @@ p.onMessage((msg) => {
     Atomics.store(ctl, CTL.TAKEN, received)
     Atomics.notify(ctl, CTL.TAKEN)
   }
-})
+}
 
 function handle(msg: ToCore) {
   switch (msg.t) {
@@ -177,6 +185,7 @@ function publish(parity: number, running: boolean, idd: number) {
     if (d === null) dutyAcc[key] = -1
     else dutyAcc[key] = (dutyAcc[key] < 0 ? 0 : dutyAcc[key]) + d * DUTY_INTERVAL
     out[OUT.DUTY + key] = dutyAcc[key]
+    out[OUT.BAUD + key] = c.sendingBaud?.(pad) ?? 0
     if (c.inputThresholds) {
       const th = c.inputThresholds(pad, supply)
       out[OUT.VIH + key] = th.high

@@ -17,6 +17,8 @@ For every row, specify what the author changes, what the hardware fixes and what
 
 | Family and evidence | Author settings | State, dependencies and fixed features |
 |---|---|---|
+| PrintedAntenna | Trace, angle and detail | The D1 mini trace can stand alone. RadioModule also places a trace inside its outline. The line follows the photographed copper pattern. |
+| RadioModule | Carrier, angle and detail | Carrier selects the shield print, lands and trace. The board places an independent SmdLed on the module. Lands carry no pins. |
 | [PCB](pcb.md) | Outline, dimensions, corner radius, individual openings, coordinates, dimensions and angles | Board editor owns its list and guides. Selection is a separate example. |
 | [BoardText, BoardLine, BoardBracket, BoardLogo](silkscreen.md) | Independent position, angle, size, visibility and zoom. Text and plate, length and thickness, or SVG and height | The mask clips ink. No hit regions, pins or handlers. Pictures keep their aspect ratio. |
 | [Pin](pin.md) | Electrical role, socket or lead, two lines, side, connection, wire palette, zoom | Contact type and Connection are native Controls. Contact diameter and typography follow the field. |
@@ -29,7 +31,7 @@ For every row, specify what the author changes, what the hardware fixes and what
 | [ResistorArray, Transistor and Transformer](mounted-parts.md#authoring) | Package or custom dimensions, finish, orientation, print, label and view. A custom array or transistor also selects its leads. Mirror the transformer | Array 4 or 8, transistor 3 or 6, transformer fixed at 16. The package fixes the pitch. Only a six-lead transistor and the transformer mark pin one. |
 | [Accelerometer](mounted-parts.md#references) | Size, finish, orientation, mirror, inscriptions and view | Discovery U5 has fourteen contacts, six on each long side and one on each end. Keep the orientation dot visible at full detail. |
 | [Crystal](mounted-parts.md) | Package, or custom dimensions and housing, finish, orientation, mirror, print, label and detail | The housing fixes the seam and contact layout. |
-| [IcPackage](ic-package.md) | Package, or custom layout, dimensions and pins, case colour, orientation, mirror, two-line print, label and view | Preserve the physical count and the pitch of the package. Draw up to 16 marks per edge in Four sides. Projected spacing controls detail. Keep IcSymbol in Symbols. |
+| [IcPackage](ic-package.md) | Package, or custom layout, dimensions and pins, case colour, orientation, mirror, two-line print with an optional maker's mark, label and view | Preserve the physical count and the pitch of the package. Draw up to 16 marks per edge in Four sides. Projected spacing controls detail. Keep IcSymbol in Symbols. |
 | [Jumper](jumper.md) | Pattern, pitch, orientation, mirror, fitted caps, one exposed contact, post labels, external caption and view | Toggle valid pairs. Exclusive choices displace a cap. Independent columns retain theirs. |
 | [USB](../src/schematic/usb-connectors.ts) and [DC](../src/schematic/dc-jack.ts) | Kind, edge, cable, zoom, USB marking and serial pins | Socket and plug dimensions follow the selected kind. The DC choice is the 5.5 or 3.5 mm barrel. The 2.1 and 2.5 mm bores look the same from above. Plug and unplug in place. |
 | [TemporaryRibbon](board-assembly.md#board-details) | Quarter turns and the board viewer’s 5–600% zoom | Only Open746I-C P15 uses this temporary component with 40 Pin contacts. The board fixes their order and signal assignments. Selection is local to the preview. |
@@ -45,7 +47,7 @@ For every row, specify what the author changes, what the hardware fixes and what
 | [PushEncoder](push-encoder.md) | Shaft, detents, starting detent, held override, angle, caption and view | The body is fixed. Turning is endless and works while the switch is held. The press ends on release, cancellation or focus loss. |
 | [MembraneKey](membrane-keypad.md) | Dimensions, legend, held override, angle, caption and view | A momentary press, as on PushButton. The legend turns with the key. |
 | [Membrane](membrane-keypad.md) | Package, cable length, angle, caption and view | The package fixes the sheet. The cable carries eight contacts on the field pitch. |
-| [SealedProbe](sealed-probe.md) | Visible cable, socket, angle, caption and view | The flange and body are fixed. The probe is round, so there is no mirror. |
+| [SealedProbe](sealed-probe.md) | Visible cable, socket, angle, caption and view | The free probe has a 25 mm flange. The socketed probe head is drawn at 40% size. The probe is round, so there is no mirror. |
 | [InstrumentCase](instrument-case.md) | Dimensions, mirror, print, channel names, angle, caption and view | The label and header follow the case. The header is a separate PinHeader. |
 | [FfcTail](ffc-tail.md) | Cable length, angle, caption and view | Forty conductors and the contact plate are fixed. Contacts are a separate PinHeader. |
 | [SmdLed](../src/schematic/smd-led.ts) | Current, forward voltage, on/off, emission palette, package or custom length and width, angle, caption and view | Current drives the light. Manual brightness is a separate example. A layout gives the length, and the nearest package gives the width. The cathode is at the top at 0°. |
@@ -53,6 +55,14 @@ For every row, specify what the author changes, what the hardware fixes and what
 Use [Args](https://storybook.js.org/docs/writing-stories/args) for serialisable settings. Give each one a default, type, effect, group, unit and bounds or closed choices where applicable. Express dependencies with [conditional controls](https://storybook.js.org/docs/essentials/controls). A visibility switch preserves hidden settings. Distinguish an initial condition from a live action. A control labelled as an initial value resets its own state when edited. Other edits preserve the current state. Reset restores both controls and local interaction state. Check the value on the drawing after editing, clearing, changing groups, resetting and editing again.
 
 Use the [field palette](../src/index.css), [wire colours](../src/schematic/wire-colors.ts) and [emission colours](../src/schematic/smd-led.ts). Offer a choice only for a role with evidence. Neutral surface and outline tokens stay fixed. The physical arrangement and circuit are separate from zoom, comparison and simulated traces. In an assembly, fit each label once in drawing coordinates. Vary visibility with the detail level and keep the visible label anchored to its component. Check the projected size and position throughout a zoom cycle.
+
+### Radio modules and markings
+
+The [shield marks](../src/schematic/boards/radio-logos.ts) use the same [logo registry](../src/schematic/boards/board-logos.ts) and [silkscreen rules](silkscreen.md) as the PCB. The [FCC product symbol](https://commons.wikimedia.org/wiki/File:FCC-Symbol.svg) and [Wi-Fi badge](https://commons.wikimedia.org/wiki/File:Wi-Fi.svg) are public-domain geometry and lettering according to the file pages. The [Espressif mark](https://github.com/simple-icons/simple-icons/blob/develop/icons/espressif.svg) comes from the [CC0 Simple Icons collection](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). [Brand rights](https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md) remain with the respective owners. Paths are centred and normalized to ten units of height. The Wi-Fi path uses opposite winding for cutouts and omits the separate TM.
+
+A board places the module and its LED separately. A child reference such as `U1:LED2` names its parent. The complete footprint must fit on that module, including when rotated. Siblings still require clearance from each other. The board supplies the LED's electrical binding and the shared renderer handles its light.
+
+An IC case marking normally uses the automatic fit. Where the package axis is known, `print.angle` can be 0 along the case or 90 across it. The renderer retains the selected axis and turns the words through 180° when needed for reading.
 
 ### Shared vocabulary
 
@@ -207,6 +217,7 @@ Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here,
 | IcPackage | QFN-28 | 5 × 5 | 28 | [Silicon Labs CP2102](https://www.silabs.com/documents/public/data-sheets/CP2102-9.pdf) |
 | IcPackage | QFN-32 | 5 × 5 | 32 | [Microchip ATmega328P](https://ww1.microchip.com/downloads/en/DeviceDoc/ATmega48A-PA-88A-PA-168A-PA-328-P-DS-DS40002061B.pdf) |
 | IcPackage | SOIC-8 | 4.9 × 6 | 8 | [TI LM358](https://www.ti.com/lit/ds/symlink/lm358.pdf) |
+| IcPackage | SOIC-8 208 mil | 5.28 × 7.9 | 8 | [Winbond W25Q32FV, §10.1, p. 87](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/1775/W25Q32FV.pdf#page=88) |
 | IcPackage | TSSOP-14 | 5 × 6.4 | 14 | [TI LMV358](https://www.ti.com/lit/ds/symlink/lmv358.pdf) |
 | IcPackage | TSSOP-16 | 5 × 6.4 | 16 | [TI SN74HC595](https://www.ti.com/lit/ds/symlink/sn74hc595.pdf) |
 | IcPackage | QFN-40 | 6 × 6 | 40 | [Cirrus CS43L22](https://statics.cirrus.com/pubs/proDatasheet/CS43L22_F2.pdf) |
@@ -229,6 +240,7 @@ Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here,
 | IcPackage | LQFP-176 | 26 × 26 | 176 | [ST STM32F746](https://www.st.com/resource/en/datasheet/dm00037051.pdf) |
 | IcPackage | LQFP-208 | 30 × 30 | 208 | [ST STM32F429ZI](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf) |
 | PushButton | 4 × 2.5 | 4 × 2.5 | 2 | [Omron B3U](https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3u.pdf) |
+| PushButton | 4.5 × 3.6 | 4.5 × 3.6 | 2 | D1 mini V3.1.0 front and rear photos, 1.1 mm actuator on the [Alps Alpine SKSL, drawing 1, p. 58](https://tech.alpsalpine.com/assets/catalog/product-catalog-ta-02.en.pdf#page=58) |
 | PushButton | 4.2 × 2.8 | 4.2 × 2.8 | 4, 5 | [C&K KMR2](https://www.tti.com/content/dam/ttiinc/manufacturers/c-k-components/doc/ck-kmr2-microminiature-smt-tactile-switches-datasheet-specifications.pdf) |
 | PushButton | 4.2 × 3.2 | 4.2 × 3.2 | 4 | [C&K PTS810](https://www.littelfuse.com/assetdocs/littelfuse-ck-tactile-pts810-series-datasheet?assetguid=f1e4bc97-66e9-4beb-99c6-eaef0bd3bff4) |
 | PushButton | 4.5 × 4.5 | 4.5 × 4.5 | 4 | [Hua-Jie TSX-S](https://www.hua-jie.com/en/products/47) |

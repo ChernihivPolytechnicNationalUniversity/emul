@@ -2,10 +2,11 @@
 import type { PartState } from "@/schematic/types"
 import type { Circuit, FlowGraph } from "@/schematic/circuit"
 import type { Failure } from "./engine"
-import type { CoreTransport, FromCore } from "./core-host"
+import { loadEsp8266, type CoreTransport, type FromCore } from "./core-host"
+import { espChipById } from "@/mcu/esp8266/chip"
 import { LoadProfile, type SimLoad } from "./load-profile"
 import { SimLoop, type Probe, type Snapshot } from "./loop"
-import { defIds, defsQueue } from "@/schematic/registry"
+import { defIds, defsQueue, getMeta } from "@/schematic/registry"
 import type { SoundMessage } from "./sound-stream"
 import type { TimingSettings } from "./timing"
 import type { CoreDebugCommand, DebugStop, InspectReply, InspectRequest } from "@/debug/protocol"
@@ -28,6 +29,7 @@ export type ToWorker =
   /** Fixed 20 µs steps or adaptive ones at a precision (src/sim/timing.ts). */
   | { t: "timing"; timing: TimingSettings }
   | { t: "restart" }
+  | { t: "air"; name: string }
   /** Text typed into a serial terminal. */
   | { t: "serial"; object: string; text: string }
   | { t: "serialBytes"; object: string; bytes: number[] }
@@ -157,13 +159,18 @@ const inOrder = defsQueue()
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const msg = e.data
-  inOrder(msg.t === "circuit" ? defIds(msg.circuit) : [], () => handle(msg))
+  const ids = msg.t === "circuit" ? defIds(msg.circuit) : []
+  const esp = ids.some((id) => espChipById(getMeta(id)?.chip ?? ""))
+  inOrder(ids, () => handle(msg), esp ? loadEsp8266() : undefined)
 }
 
 function handle(msg: ToWorker) {
   switch (msg.t) {
     case "circuit":
       loop.setDoc(msg.circuit)
+      break
+    case "air":
+      loop.air = msg.name
       break
     case "flow":
       loop.setFlow(msg.flow)

@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * B4's marks within a run: what happens to a board while the bench goes on (its RESET pulled by
  * the PC's DTR, the debugger's reset, a new image, its supply gone and back) comes out of the model

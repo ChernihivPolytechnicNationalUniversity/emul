@@ -1,4 +1,4 @@
-import { bodyCentre, orientationOf, type Point } from "@/schematic/geometry"
+import { bodyCentre, orientationOf, type Orientation, type Point } from "@/schematic/geometry"
 import type { ComponentDef, PlacedObject } from "@/schematic/types"
 
 export type LeadCut = readonly [Point, Point, Point]
@@ -18,4 +18,10 @@ export function toPartFrame(object: PlacedObject, def: ComponentDef, grid: numbe
     const turned = { x: x * cos - y * sin, y: x * sin + y * cos }
     return { x: (orientation.mirror ? -turned.x : turned.x) + w / 2, y: turned.y + h / 2 }
   }
+}
+
+export function uprightAt(x: number, y: number, angle: number, { rotation, mirror }: Orientation) {
+  const turn = angle - rotation
+  if (!turn && !mirror) return undefined
+  return `translate(${x} ${y})${mirror ? " scale(-1 1)" : ""}${turn ? ` rotate(${turn})` : ""} translate(${-x} ${-y})`
 }

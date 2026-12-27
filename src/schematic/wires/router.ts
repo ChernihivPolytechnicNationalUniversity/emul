@@ -6,7 +6,7 @@ import { withSegments, wiringOf, type NewId, type Wiring } from "../wire-edits"
 import { WireGraph } from "./graph"
 import { boxedIn, contactsPassed, isAFairDetour, isALongWayRound, priceOf, routeOnHalfCells, type HeaderEnd } from "./header-route"
 import { alongOut, headerOfPin, type HeaderSide } from "./headers"
-import { contains, HALF_CELL, onLattice, samePoint, type WirePin, type WireSegment } from "./segment"
+import { contains, entersBox, HALF_CELL, onLattice, samePoint, type WirePin, type WireSegment } from "./segment"
 import { columnCode, rowCode } from "./sheet"
 
 export type RouteEnd = { readonly pin: PinRef } | { readonly at: Point }
@@ -20,7 +20,7 @@ export const REROUTE_REFUSED: Record<RerouteRefusal["refused"], { title: string;
 
 export const isRerouteRefusal = (value: unknown): value is RerouteRefusal => typeof value === "object" && value !== null && "refused" in value
 
-export type RouteAround = { readonly settle?: boolean; readonly ignore?: ReadonlySet<string>; readonly extra?: readonly WireSegment[]; readonly taken?: ReadonlySet<string>; readonly stops?: readonly Point[]; readonly passable?: (pin: WirePin) => boolean; readonly own?: readonly WireSegment[]; readonly halfCells?: boolean; readonly cheapest?: boolean }
+export type RouteAround = { readonly settle?: boolean; readonly ignore?: ReadonlySet<string>; readonly extra?: readonly WireSegment[]; readonly taken?: ReadonlySet<string>; readonly stops?: readonly Point[]; readonly passable?: (pin: WirePin) => boolean; readonly own?: readonly WireSegment[]; readonly halfCells?: boolean; readonly cheapest?: boolean; readonly ignoreFields?: boolean }
 
 type Box = { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 
@@ -168,13 +168,13 @@ type End = { readonly at: Point; readonly pin?: WirePin; readonly header?: Heade
 
 type Slip = { readonly landing: Point; readonly heading: number; readonly points: readonly Point[]; readonly cost: number }
 
-export type Context = { readonly wiring: Wiring; readonly ignore: ReadonlySet<string>; readonly extra: readonly WireSegment[]; readonly taken: ReadonlySet<string>; readonly stops: readonly Point[]; readonly passable: (pin: WirePin) => boolean; readonly own: readonly WireSegment[] }
+export type Context = { readonly wiring: Wiring; readonly ignore: ReadonlySet<string>; readonly extra: readonly WireSegment[]; readonly taken: ReadonlySet<string>; readonly stops: readonly Point[]; readonly passable: (pin: WirePin) => boolean; readonly own: readonly WireSegment[]; readonly ignoreFields?: boolean }
 
 const NOTHING_TAKEN: ReadonlySet<string> = new Set()
 
 const NO_PIN_PASSABLE = () => false
 
-const contextOf = (wiring: Wiring, around: RouteAround): Context => ({ wiring, ignore: around.ignore ?? new Set(), extra: around.extra ?? [], taken: around.taken ?? NOTHING_TAKEN, stops: around.stops ?? [], passable: around.passable ?? NO_PIN_PASSABLE, own: around.own ?? [] })
+const contextOf = (wiring: Wiring, around: RouteAround): Context => ({ wiring, ignore: around.ignore ?? new Set(), extra: around.extra ?? [], taken: around.taken ?? NOTHING_TAKEN, stops: around.stops ?? [], passable: around.passable ?? NO_PIN_PASSABLE, own: around.own ?? [], ignoreFields: around.ignoreFields })
 
 const pinsAt = (context: Context, p: Point) => context.wiring.index.at(p).filter((pin) => !context.passable(pin))
 
@@ -206,6 +206,7 @@ function endOf(context: Context, end: RouteEnd): End | null {
 }
 
 class Field {
+  hasPrint = false
   readonly x0: number
   readonly y0: number
   readonly cols: number
@@ -374,6 +375,18 @@ class Field {
     }
   }
 
+  print({ x, y, w, h }: Box) {
+    this.hasPrint = true
+    const [left, right] = this.columnRange(x, x + w, true)
+    const [top, bottom] = this.rowRange(y, y + h, true)
+    const [firstX, lastX] = this.columnRange(x - GRID, x + w, true)
+    const [firstY, lastY] = this.rowRange(y - GRID, y + h, true)
+    for (let j = top; j <= bottom; j++)
+      for (let i = firstX; i <= lastX; i++) this.hBlock[j * this.cols + i] = 1
+    for (let i = left; i <= right; i++)
+      for (let j = firstY; j <= lastY; j++) this.vBlock[j * this.cols + i] = 1
+  }
+
   body(body: Body) {
     const { across, down } = edgesClosedBy(body)
     for (let k = 0; k < across.length; k += 2) {
@@ -477,6 +490,7 @@ function fieldOf(context: Context, box: Box, ends: readonly End[]): Field {
   for (const p of wiring.index.within(box)) if (!context.passable(p)) field.pin(p, context.taken.has(p.key))
   for (const at of context.stops) field.pin({ key: "", at }, true)
   for (const end of ends) if (end.header) field.zone(end.header)
+  if (!context.ignoreFields) for (const print of wiring.index.fieldsWithin(box)) field.print(print)
   for (const body of bodiesNear(wiring, box)) {
     const b = body.box
     if (b.x > x1 || b.y > y1 || b.x + b.w < box.x || b.y + b.h < box.y) continue
@@ -489,6 +503,7 @@ function fieldOf(context: Context, box: Box, ends: readonly End[]): Field {
 function crossingsOn(context: Context, a: Point, b: Point, own: Point): number {
   const { wiring, ignore, extra } = context
   const box = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) }
+  if (!context.ignoreFields && wiring.index.fieldsWithin(box).some((field) => entersBox({ a, b }, field))) return -1
   const horizontal = a.y === b.y
   const lines: number[] = []
   if (horizontal) {
@@ -611,6 +626,17 @@ const PRIMARY_BEND = BEND * PRIMARY
 
 const slipCost = (s: SlipAt) => 2 * PRIMARY_BEND + s.crossings * CROSSING * PRIMARY + (2 * s.k + 2)
 
+function onlyApproach(field: Field, start: number, target: number, stepCost: ReturnType<typeof stepCosts>): number | undefined {
+  let approach: number | undefined
+  for (let step = 0; step < 4; step++) {
+    const before = field.neighbour(target, opposite(step))
+    if (before < 0 || (before !== start && field.node[before] & STOP) || stepCost(before, START, step) < 0) continue
+    if (approach !== undefined) return undefined
+    approach = step
+  }
+  return approach
+}
+
 function search(field: Field, from: End, to: End, startSlips: readonly SlipAt[], endSlips: readonly SlipAt[], startEscapes: readonly Escape[], endEscapes: readonly Escape[], smaller?: Search): Search {
   const states = field.cols * field.rows * HEADINGS
   const g = new Float64Array(states).fill(Infinity)
@@ -618,6 +644,8 @@ function search(field: Field, from: End, to: End, startSlips: readonly SlipAt[],
   const targetCell = field.cellOf(to.at)
   const startOut = from.pin?.out ? dirIndex(from.pin.out) : -1
   const targetOut = to.pin?.out ? dirIndex(to.pin.out) : -1
+  const stepCost = stepCosts(field, startCell, targetCell, startOut, targetOut)
+  const approach = field.hasPrint && targetCell >= 0 && !endSlips.length && !endEscapes.length ? onlyApproach(field, startCell, targetCell, stepCost) : undefined
   const goal = to.at
   const lowerBends = (x: number, y: number, heading: number) => {
     const dx = goal.x - x
@@ -627,6 +655,12 @@ function search(field: Field, from: End, to: End, startSlips: readonly SlipAt[],
     const d = DIRS[heading]
     const ahead = dx * d.x + dy * d.y
     const side = dx * d.y - dy * d.x
+    if (approach !== undefined) {
+      if (heading === approach) return ahead <= 0 ? 4 : side ? 2 : 0
+      if (heading === opposite(approach)) return 2
+      const last = DIRS[approach]
+      return ahead >= 0 && dx * last.x + dy * last.y > 0 ? 1 : 3
+    }
     if (!side) return ahead > 0 ? 0 : 2
     return ahead >= 0 ? 1 : 2
   }
@@ -664,7 +698,6 @@ function search(field: Field, from: End, to: End, startSlips: readonly SlipAt[],
       if (cell >= 0) open(cell * HEADINGS + s.heading, s.cost, s.landing.x, s.landing.y, s.heading)
     }
   }
-  const stepCost = stepCosts(field, startCell, targetCell, startOut, targetOut)
   while (heap.size && heap.key <= result.best) {
     const cost = heap.cheapestCost
     const state = heap.popState()

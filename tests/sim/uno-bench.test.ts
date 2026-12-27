@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * The Arduino UNO Rev3 against its Rev3e schematic and the parts' data sheets: where +5V comes
  * from (USB through F1 and T1, or the jack through D1 and the NCP1117, the LMV358 handing over at

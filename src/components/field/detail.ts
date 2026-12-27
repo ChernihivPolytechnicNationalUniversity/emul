@@ -2,6 +2,7 @@ import { MAX_PIN_LABEL_CELLS, PIN_LABEL_CELLS } from "./pin-label"
 import { DEFAULT_TEXT_SCALE } from "./text-scale"
 
 export type FieldDetail = {
+  full?: boolean
   cellPx: number
   labels: boolean
   pins: boolean
@@ -10,6 +11,20 @@ export type FieldDetail = {
   textScale: number
   textBoost: number
   pinLabelSize: number
+}
+
+export function fullDetail(grid: number): FieldDetail {
+  return {
+    full: true,
+    cellPx: grid,
+    textScale: DEFAULT_TEXT_SCALE,
+    textBoost: DEFAULT_TEXT_SCALE,
+    pinLabelSize: PIN_LABEL_CELLS * DEFAULT_TEXT_SCALE,
+    labels: true,
+    pins: true,
+    pinMarks: true,
+    canvas: false,
+  }
 }
 
 const LEGIBLE_LABEL_PX = 3.5

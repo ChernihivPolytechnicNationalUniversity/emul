@@ -6,13 +6,14 @@ import { guessTop, languageOf, scanHdl, type HdlNetlist } from "emul-shared/hdl"
 import { sourcePath, type SourceFile } from "emul-shared/source"
 import { Button } from "@/components/ui/button"
 import { monaco, type Editor as CodeEditor } from "@/components/code/monaco"
+import { putText } from "@/components/code/monaco-text"
 import { fetchText, submitSynth, waitForJob } from "@/project/api"
 import { isModified, sourceKey } from "@/schematic/hdl"
 import type { HdlModule } from "@/schematic/types"
 import { stopUnlessAppCommand } from "@/lib/keymap"
 import { cn } from "@/lib/utils"
 import { useEvent } from "@/hooks/use-event"
-import { MOBILE_PANEL, NARROW_PANEL, useIsMobile } from "@/hooks/use-mobile"
+import { MOBILE_PANEL, NARROW_PANEL, useIsMobile, useSidePanel } from "@/hooks/use-mobile"
 import { HDL_ACCEPT, mergeFiles, readHdlFiles } from "./files"
 import { languageId, registerHdlLanguages } from "./languages"
 import { track } from "@/lib/analytics"
@@ -57,6 +58,7 @@ export function HdlPanel({ module, placed, onChange, onDelete, onClose, classNam
   // Its left edge sets its width, kept in this browser.
   const { size: width, splitter } = usePanelSize({ key: "emul.hdl.width", initial: DEFAULT_WIDTH, min: MIN_WIDTH, max: () => window.innerWidth * MAX_WIDTH })
   const mobile = useIsMobile()
+  useSidePanel(width, !mobile)
   const [activeByModule, setActiveByModule] = React.useState<Record<string, string>>({})
   const [builds, setBuilds] = React.useState<Record<string, Build>>({})
   const [adding, setAdding] = React.useState<string | null>(null)
@@ -335,7 +337,7 @@ function modelFor(moduleId: string, file: SourceFile): monaco.editor.ITextModel 
   const uri = uriOf(moduleId, file.path)
   const known = monaco.editor.getModel(uri)
   if (known) {
-    if (known.getValue() !== file.content) known.setValue(file.content)
+    putText(known, file.content)
     return known
   }
   return monaco.editor.createModel(file.content, languageId(file.path), uri)

@@ -63,7 +63,9 @@ Or run it locally:
 
 ```sh
 pnpm install && pnpm dev     # http://localhost:5173
-pnpm test                    # bench physics, batteries, wires, reflash
+pnpm test                    # everything but the slow tests: bench physics, batteries, wires, reflash
+pnpm test:affected           # only what your edits can break
+pnpm test:all                # with the slow tests, as CI does
 ```
 
 ## Contributing

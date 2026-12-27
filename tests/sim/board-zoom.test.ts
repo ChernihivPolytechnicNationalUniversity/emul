@@ -4,7 +4,6 @@ import { beforeAll, describe, expect, it, vi } from "vitest"
 import { ComponentView } from "@/components/field/ComponentView"
 import { BoardFace } from "@/components/field/board/BoardFace"
 import { fieldDetail } from "@/components/field/detail"
-import { PinLayer } from "@/components/field/PinLayer"
 import { byModel } from "@/schematic/boards/layouts"
 import { textReadable } from "@/schematic/detail"
 import { GRID } from "@/schematic/grid"
@@ -63,7 +62,7 @@ function textsOf(markup: string): Drawn[] {
       size: Number(attribute(tag,"font-size") ?? above.size),
     }
     if (!/\/>/.test(tag)) stack.push(at)
-    if ((name !== "text" && name !== "tspan") || !follows) continue
+    if ((name !== "text" && name !== "tspan") || !follows || attribute(tag,"data-field")) continue
     const [a,b,c,d,e,f] = at.matrix
     const x = Number(attribute(tag,"x") ?? 0), y = Number(attribute(tag,"y") ?? 0)
     const said = at.place+" "+follows
@@ -78,16 +77,11 @@ const sim = new SimStore()
 const ignore = () => {}
 
 function fieldMarkup(object: PlacedObject,scale: number) {
-  const detail = { ...fieldDetail(GRID,scale,1),labels: false }
-  const body = renderToStaticMarkup(createElement(ComponentView,{
+  const detail = fieldDetail(GRID,scale,1)
+  return renderToStaticMarkup(createElement(ComponentView,{
     object,grid: GRID,detail,sheeted: false,selected: false,parts: {},sim,onPartChange: ignore,
     onBodyPointerDown: ignore,onBodyPointerMove: ignore,onBodyPointerUp: ignore,onBodyContextMenu: ignore,
   }))
-  const pins = renderToStaticMarkup(createElement(PinLayer,{
-    objects: [object],grid: GRID,detail: fieldDetail(GRID,scale,1),routes: [],selected: new Set<string>(),connected: () => false,contacts: new Map<string,string>(),
-    showPinNumbers: false,netColor: () => undefined,onPinPointerDown: ignore,onPinPointerMove: ignore,onPinPointerUp: ignore,
-  }))
-  return body+pins
 }
 
 const zooms = Array.from({ length: 20 },(_,i) => .2*(8/.2)**(i/19))
@@ -118,7 +112,7 @@ describe.each([...byModel.keys()])("%s on the field", id => {
 
 describe.each([...byModel.keys()])("%s names prepared before they are shown", id => {
   const face = (px: number,namesDrawn: boolean,namesReachable = false) =>
-    renderToStaticMarkup(createElement(BoardFace,{ early: true,namesDrawn,namesReachable,focus: true,layout: byModel.get(id)!,source: getDef(id)!,rotation: 0,px,states: {},change: ignore,contacts: false }))
+    renderToStaticMarkup(createElement(BoardFace,{ early: true,namesDrawn,namesReachable,focus: true,layout: byModel.get(id)!,source: getDef(id)!,rotation: 0,px,states: {},change: ignore }))
   const hidden = /<g aria-hidden="true" opacity="0" class="\[interactivity:inert\]">/g
   const banks = byModel.get(id)!.parts.filter(p => p.kind === "PinHeader").length
 

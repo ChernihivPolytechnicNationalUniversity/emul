@@ -7,6 +7,11 @@ import nucleo64 from "./nucleo-l476rg"
 import h405 from "./olimex-stm32-h405"
 import netduino from "./netduino-plus-2"
 import open746 from "./open746i-c"
+import nodemcu from "./nodemcu-devkit"
+import nodemcuV3 from "./nodemcu-v3"
+import d1Mini from "./d1-mini"
+import d1R1 from "./d1-r1"
+import d1R2 from "./d1-r2"
 
 export const layouts = {
   "arduino-uno": arduinoUno,
@@ -18,6 +23,11 @@ export const layouts = {
   "olimex-stm32-h405": h405,
   "netduino-plus-2": netduino,
   "open746i-c": open746,
+  "nodemcu-devkit": nodemcu,
+  "nodemcu-v3": nodemcuV3,
+  "d1-mini": d1Mini,
+  "d1-r1": d1R1,
+  "d1-r2": d1R2,
 }
 
 export const byModel = new Map(Object.values(layouts).flatMap(layout => layout.models.map(id => [id,layout] as const)))

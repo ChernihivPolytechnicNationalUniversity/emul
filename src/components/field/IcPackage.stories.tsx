@@ -8,7 +8,7 @@ import { GRID } from "@/schematic/grid"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { partLayout } from "@/schematic/part-label"
 import { casesOf } from "@/schematic/part-standard"
-import { icLayouts, icColors, icPackageExamples, icPackageTier, icPackageSize, icPinCount, icDrawnLeads, type IcPackageSpec } from "@/schematic/ic-package"
+import { icLayouts, icColors, icPackageExamples, icPackageTier, icPackageSize, icLogos, icPinCount, icDrawnLeads, type IcPackageSpec } from "@/schematic/ic-package"
 import preview from "../../../.storybook/preview"
 import { caseControl, whenCustom } from "./case-controls"
 import { angleControl, detailControl, externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
@@ -21,6 +21,7 @@ type Controls = Required<IcPackageSpec> & LabelControls & {
   showPrint: boolean
   first: string
   second: string
+  logo: "None" | typeof icLogos[number]
   printX: number
   printY: number
   printScale: number
@@ -32,7 +33,7 @@ type Controls = Required<IcPackageSpec> & LabelControls & {
 
 const initial: Controls = {
   package: "UFQFPN-48", ...icPackageExamples["Black Pill U1"], angle: 135, mirror: false, color: "Ink",
-  showPrint: true, first: "STM32F411CEU6", second: "", printX: 0, printY: 0, printScale: 100, printAngle: 45,
+  showPrint: true, first: "STM32F411CEU6", second: "", logo: "None", printX: 0, printY: 0, printScale: 100, printAngle: 45,
   ...labelDefaults, caption: "U1", zoom: 100, tier: "auto",
 }
 
@@ -65,7 +66,7 @@ function Preview(args: Controls) {
   const { left, top, right, bottom } = partLayout(size.width, size.height, args.angle, label)
   const width = (right - left) * scale + 12
   const height = (bottom - top) * scale + 12
-  const text = { first: args.first ?? "", second: args.second ?? "", scale: args.printScale, x: args.printX, y: args.printY }
+  const text = { first: args.first ?? "", second: args.second ?? "", scale: args.printScale, x: args.printX, y: args.printY, ...args.logo !== "None" && { logo: args.logo } }
   const mark = args.showPrint ? turnedPrint(uprightMark({ ...args, kind: "IcPackage", print: undefined, label: undefined }, 0, text).print, args.printAngle) : undefined
   return (
     <svg width={width} height={height} viewBox={`${left-6/scale} ${top-6/scale} ${width/scale} ${height/scale}`}>
@@ -93,6 +94,7 @@ const meta = preview.meta({
     showPrint: { name: "Show print", control: "boolean", description: "Hide both lines and keep their settings." },
     first: { name: "First line", if: print, control: "text", description: "Print a part number on the case." },
     second: { name: "Second line", if: print, control: "text", mapping: { "Netduino U5": "-I/SS" }, description: "Fit another line below the first." },
+    logo: { name: "Logo", if: print, options: ["None", ...icLogos], control: { type: "select", labels: { espressif: "Espressif" } }, description: "Print a maker's mark above the lines. It turns with them." },
     printX: { name: "Print X (%)", if: print, control: offset, description: "Shift the print horizontally within the case." },
     printY: { name: "Print Y (%)", if: print, control: offset, description: "Shift the print vertically within the case." },
     printScale: { name: "Print scale (%)", if: print, control: limits.printScale, description: "Scale both lines inside the print area." },

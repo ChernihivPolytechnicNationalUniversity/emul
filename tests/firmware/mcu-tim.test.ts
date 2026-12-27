@@ -1,3 +1,4 @@
+/** @module-tag needs-hal */
 /**
  * Timers: firmware/hal/Src/pwm.c on the F429 model, measured at the pads.
  *   TIM3 CH3 PWM 1 kHz on PB0, duty stepping 10 % → 90 % every 100 ms

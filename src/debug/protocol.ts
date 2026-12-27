@@ -52,7 +52,7 @@ export type CoreDebugCommand =
   | { op: "step"; step: StepRequest }
 
 /** The core's registers at a stop, by architecture; `r` holds them by DWARF register number. */
-export type CoreRegisters = ArmRegisters | AvrRegisters
+export type CoreRegisters = ArmRegisters | AvrRegisters | XtensaRegisters
 
 type CommonRegisters = {
   /** The next instruction, a byte address. */
@@ -88,11 +88,25 @@ export type AvrRegisters = CommonRegisters & {
   s: null
 }
 
+export type XtensaRegisters = CommonRegisters & {
+  arch: "xtensa"
+  /** a0–a15: a0 holds the return address, a1 is the stack pointer. */
+  r: number[]
+  ps: number
+  sar: number
+  /** Where a level-1 exception came from, and what it was. */
+  epc1: number
+  cause: number
+  /** The exception vector in force: a core stopped there has just been interrupted at epc1. */
+  vector: number
+  s: null
+}
+
 /**
  * A change the debugger makes at a stop: bytes stored into memory as the core's own stores
  * would go (RAM and peripherals; flash, ROM and memory not set up refuse), or a core register
  * by name (ARM: r0–r12, sp, lr, pc, xpsr for its flags, msp, psp, primask, basepri, faultmask,
- * control, fpscr, s0–s31; AVR: r0–r31, sp, pc, sreg).
+ * control, fpscr, s0–s31; AVR: r0–r31, sp, pc, sreg; Xtensa: a0–a15, pc, sar, ps).
  */
 export type DebugWrite = { kind: "memory"; addr: number; bytes: Uint8Array } | { kind: "register"; reg: string; value: number }
 

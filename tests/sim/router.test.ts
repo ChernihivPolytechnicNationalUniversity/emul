@@ -4,13 +4,15 @@ import { describe, expect, it } from "vitest"
 import * as geometry from "@/schematic/geometry"
 import { GRID, objectPins, objectSize, type Point } from "@/schematic/geometry"
 import { runsOf } from "@/schematic/circuit"
-import { upgraded, type SavedSchematic } from "@/schematic/migrate"
+import { checked } from "@/schematic/checker"
+import { withFieldAt } from "@/schematic/fields"
+import { stamped, upgraded, type SavedSchematic } from "@/schematic/migrate"
 import { wirePins, wiresAsSegments } from "@/schematic/migrate-wires"
 import { footprints, placementCheck } from "@/schematic/placement"
 import { bodiesOf, crossedBody } from "@/schematic/body-crossing"
 import { allDefs, getDef, withStandIns } from "@/schematic/registry"
 import type { LegacySchematic, PinDef, PlacedObject, Rotation, Schematic } from "@/schematic/types"
-import { drawEndAt, drawnTo, isRefusal, pointerAt, previewOf, startDrawing, withLineMode, type Drawing } from "@/schematic/wire-draw"
+import { drawEndAt, drawnTo, isRefusal, pointerAt, previewOf, startDrawing, withCorner, withLineMode, type Drawing } from "@/schematic/wire-draw"
 import { inNormalForm, removed, wiringOf, type Wiring } from "@/schematic/wire-edits"
 import { danglingEnds, junctionsOf, pinPartition, WireGraph, wireNets } from "@/schematic/wires/graph"
 import { headerOfPin } from "@/schematic/wires/headers"
@@ -55,6 +57,43 @@ function drawn(doc: Schematic, from: Point, target: Point): Schematic {
   if (isRefusal(result)) throw new Error(`refused: ${result.refused} at (${result.at.x / GRID}, ${result.at.y / GRID})`)
   return result
 }
+
+describe("printed fields on a wire's path", () => {
+  const a = at(4, 1)
+  const b = at(14, 1)
+  const crossed = (doc: Schematic) => checked(doc).filter((f) => f.kind === "field-on-wire")
+  const scene = (key: "ref" | "value") => docOf([
+    resistor("R1", 0, 0), resistor("R2", 14, 0),
+    withFieldAt(resistor("R3", 50, 50, 90), key, at(8.5, 1), GRID, getDef("resistor")!),
+  ])
+
+  it.each(["ref", "value"] as const)("routes around the %s even when moved far from the part", (key) => {
+    const doc = scene(key)
+    const straight = laid(doc, [a, b])
+    expect.soft(crossed(straight), "straight across the print").toHaveLength(1)
+    expect.soft(crossed(laid(doc, routeBetween(doc, pin("R1", "2"), pin("R2", "1")))), "router").toEqual([])
+    expect.soft(crossed(drawn(doc, a, b)), "pin to pin").toEqual([])
+    const again = rerouted(straight, straight.wires[0].id, newId)
+    if (isRerouteRefusal(again)) throw new Error(again.refused)
+    expect.soft(crossed(again), "re-route command").toEqual([])
+  })
+
+  it("keeps the specified path across text when drawn by hand or opened from either wire format", () => {
+    const doc = scene("value")
+    const wiring = wiringFor(doc)
+    const start = startDrawing(wiring, drawEndAt(wiring, a))
+    if (isRefusal(start)) throw new Error(start.refused)
+    const hand = withCorner(doc, wiring, start, at(10, 1))
+    if (isRefusal(hand)) throw new Error(hand.refused)
+    const result = drawnTo(doc, wiring, hand, drawEndAt(wiring, b), newId)
+    if (isRefusal(result)) throw new Error(result.refused)
+    const straight = geometryOf(path(a, b))
+    expect.soft(geometryOf(result.wires), "clicked waypoint").toEqual(straight)
+    expect.soft(geometryOf(upgraded(stamped(result)).doc.wires), "stored segments").toEqual(straight)
+    const saved = { ...doc, wires: [{ id: "w", from: { object: "R1", pin: "2" }, to: { object: "R2", pin: "1" } }] }
+    expect.soft(geometryOf(upgraded(saved).doc.wires), "legacy pins").toEqual(straight)
+  })
+})
 
 const shuffled = <T>(list: readonly T[], seed: number): T[] => {
   const rnd = random(seed)
@@ -188,11 +227,11 @@ describe("no detour the user did not draw (design.md §7: «tests/sim/router.tes
             scenes++
             const name = `R1 at ${ra}°, R2 at ${rb}°, R2's pin ${dx}, ${dy} from R1's`
             const route = routeBetween(scene.doc, pin("R1", "2"), pin("R2", "1"))
-            if (!route) {
-              misses.push(`${name}: no route`)
+            const want = bestShape(scene.doc, scene.a, scene.b)
+            if (!route || !want) {
+              if (route || want) misses.push(`${name}: only the ${route ? "router" : "reference"} found a route`)
               continue
             }
-            const want = bestShape(scene.doc, scene.a, scene.b)!
             const got = shapeOf(scene.doc, route)
             const show = JSON.stringify(cells(route))
             if (route[0].x !== scene.a.x || route[0].y !== scene.a.y || route.at(-1)!.x !== scene.b.x || route.at(-1)!.y !== scene.b.y) misses.push(`${name}: does not run from pin to pin: ${show}`)
@@ -204,6 +243,13 @@ describe("no detour the user did not draw (design.md §7: «tests/sim/router.tes
     expect.soft(misses, "every route clean and as plain as the lattice allows").toEqual([])
   })
 })
+
+function bendOrLengthScene() {
+  const def = getDef("resistor")!
+  const refBelow = withFieldAt(resistor("R2", 10, 6, 180), "ref", at(12, 8), GRID, def)
+  const r2 = withFieldAt(refBelow, "value", at(12, 8.5), GRID, def)
+  return docOf([resistor("R1", 0, 0), r2, resistor("R3", 3, 3), resistor("R4", 11, 1, 90)])
+}
 
 describe("the cost order (design.md §7: «crossing a body …, leaving or entering a pin against its outward direction, running along another net's segment (forbidden), crossing another net's segment, each bend, length»)", () => {
   it("no body may be crossed: two pins on one level with a part standing across the row go round it (design.md §13.27 supersedes §7’s body cost; ГОСТ 2.701 via research/standards.md: lines do not pass through symbols)", () => {
@@ -252,7 +298,7 @@ describe("the cost order (design.md §7: «crossing a body …, leaving or enter
   })
 
   it("fewer bends before a shorter route: two bends and 18 cells, not three bends and 16 (design.md §7: «each bend, length»; «never takes a lap round a part when a route with fewer bends exists»)", () => {
-    const doc = docOf([resistor("R1", 0, 0), resistor("R2", 10, 6, 180), resistor("R3", 3, 3), resistor("R4", 11, 1, 90)])
+    const doc = bendOrLengthScene()
     const route = routeBetween(doc, pin("R1", "2"), pin("R2", "1"))
     const got = route && shapeOf(doc, route)
     expect.soft(got?.faults, `clean: ${JSON.stringify(cells(route))}`).toEqual([])
@@ -263,7 +309,7 @@ describe("the cost order (design.md §7: «crossing a body …, leaving or enter
 describe("deterministic (design.md §7; plan.md phase 6 tests)", () => {
   it("the same document routes the same way every time, whatever order its objects and wires are listed in", () => {
     const scenes: [string, Schematic, RouteEnd, RouteEnd][] = [
-      ["round R3 and R4", docOf([resistor("R1", 0, 0), resistor("R2", 10, 6, 180), resistor("R3", 3, 3), resistor("R4", 11, 1, 90)]), pin("R1", "2"), pin("R2", "1")],
+      ["round R3 and R4", bendOrLengthScene(), pin("R1", "2"), pin("R2", "1")],
       ["the two Ls of R1 → R2", docOf([resistor("R1", 0, 0), resistor("R2", 5, 1)]), pin("R1", "2"), pin("R2", "1")],
       ["D45 on the slip", nucleoScene(true), pin("U1", "CN8-6"), pin("R4", "2")],
     ]
@@ -452,8 +498,10 @@ describe("every inner header row on the six boards", () => {
       const route = routeBetween(doc, pin("U1", p.pin.id), pin("T", innerEnd.pin))
       const got = cells(route)
       const name = `${p.def} ${p.pin.id}: ${JSON.stringify(got)}`
-      if (shapeOf(doc, [at(next.x, next.y), at(qi.x, qi.y)]).faults.some((f) => f.includes("jumper's shunt"))) {
-        ontoAShunt.push(`${p.def} ${p.pin.id}`)
+      const blocked = shapeOf(doc, [at(next.x, next.y), at(qi.x, qi.y)]).faults
+      const shunt = blocked.some((f) => f.includes("jumper's shunt"))
+      if (shunt || blocked.some((f) => f.includes("printed field"))) {
+        if (shunt) ontoAShunt.push(`${p.def} ${p.pin.id}`)
         const landing = got?.findIndex((q, i) => i > 0 && isWholeCell(q)) ?? -1
         const faults = route && landing > 0 ? shapeOf(doc, route.slice(landing)).faults : ["no route"]
         if (faults.length) misses.push(`${name}: from the slip's landing on, ${faults.join("; ")}`)
@@ -995,7 +1043,7 @@ describe("the reference this suite measures against (tests/lib/route-reference.t
   })
 
   it("guard: the scene of «fewer bends before a shorter route» does tell the two orders apart", () => {
-    const doc = docOf([resistor("R1", 0, 0), resistor("R2", 10, 6, 180), resistor("R3", 3, 3), resistor("R4", 11, 1, 90)])
+    const doc = bendOrLengthScene()
     const bends = bestShape(doc, at(4, 1), at(14, 7), "bends before length")
     const length = bestShape(doc, at(4, 1), at(14, 7), "length before bends")
     expect.soft(bends && [bends.bends, bends.length], "bends first").toEqual([2, 18])

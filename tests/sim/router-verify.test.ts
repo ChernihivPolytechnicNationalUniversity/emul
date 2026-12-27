@@ -299,7 +299,7 @@ describe("B4, new scenes: a target nothing can enter is refused at once, and eve
     const sorted = [...times].sort((a, b) => a - b)
     return { median: sorted[sorted.length >> 1], max: sorted[sorted.length - 1] }
   }
-  it("lab1-f746: from R2's free pin to every pin of the STM32, the first answer: median under 15 ms, none over 120 ms", () => {
+  it("lab1-f746: from R2's free pin to every pin of the STM32, the first answer: median under 15 ms, none over 120 ms", { tags: ["timed"] }, () => {
     const doc = examples.find((e) => e.id === "lab1-f746")!.build(GRID)
     const from = wirePins(doc.objects).find((p) => p.at.x === c(-10) && p.at.y === c(38))
     const chip = doc.objects.find((o) => o.def === "stm32f746ig")
@@ -312,7 +312,7 @@ describe("B4, new scenes: a target nothing can enter is refused at once, and eve
     expect.soft(median, `median ${median.toFixed(1)} ms`).toBeLessThan(15)
     expect.soft(answers.filter((a) => a.ms > 120).map((a) => `${a.key}: ${a.ms.toFixed(0)} ms`), `no stall (max ${max.toFixed(0)} ms)`).toEqual([])
   })
-  it("lab1-f746, system-exam and open746-touch: from a free pin beside the drawing to every pin of the biggest part, no single answer takes over 120 ms", () => {
+  it("lab1-f746, system-exam and open746-touch: from a free pin beside the drawing to every pin of the biggest part, no single answer takes over 120 ms", { tags: ["timed"] }, () => {
     const slow: string[] = []
     let timed = 0
     for (const id of ["lab1-f746", "system-exam", "open746-touch"]) {

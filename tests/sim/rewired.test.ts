@@ -27,7 +27,7 @@ const wired = (pairs: readonly (readonly [string, string, string, string])[]): S
 }
 
 describe("an upgrade names the parts whose nets are not the saved ones", () => {
-  it.each(files)("$path: nobody is named exactly when the nets are those the saving version had", async ({ file, path }) => {
+  it.each(files)("$path: nobody is named exactly when the nets are those the saving version had", { tags: ["slow"] }, async ({ file, path }) => {
     const read = (await readProjectFile(new Blob([readFileSync(file)])))!
     const frozen = readFixture(path.replaceAll("/", "--"))!
     const { missing, extra } = partitionDiff(circuitFrozen(frozen, { doc: read.doc, stood: await standingBeforeTheLayouts(read.original) }), pinPartition(read.doc))

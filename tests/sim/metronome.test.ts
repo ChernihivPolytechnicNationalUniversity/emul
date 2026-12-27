@@ -1,3 +1,4 @@
+/** @module-tag slow */
 import { describe, expect, it } from "vitest"
 import { metronome, record, rises } from "../lib/metronome-bench"
 

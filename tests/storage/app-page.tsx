@@ -7,7 +7,7 @@ import { cellsIn, roomOf } from "@/collab/room"
 import { FILE_FORMAT, readProjectFile } from "@/project/project-store"
 import { SCHEMATIC_VERSION } from "@/schematic/migrate"
 import type { Schematic } from "@/schematic/types"
-import { releasedStorage, savedProject, wipe } from "./browser-store"
+import { newTab, releasedStorage, savedProject, wipe } from "./browser-store"
 import { service } from "./collab-service"
 
 export const AUTOSAVE_MS = 700
@@ -46,7 +46,7 @@ export async function clearPage() {
   history.replaceState(null, "", home)
 }
 
-class NoSimulation extends EventTarget {
+export class NoSimulation extends EventTarget {
   postMessage() {}
   terminate() {}
 }
@@ -62,9 +62,15 @@ export function openTab(path: string) {
   return vi.waitFor(() => expect(document.title).toContain(path === "/" ? "Mine" : "Room"), 15_000)
 }
 
-export async function visit(path = "/", hosting?: string) {
+export async function visit(path = "/", hosting?: string, storage: "current" | "released" = "current") {
   const mine = savedProject("Mine", textOf("mine"))
-  await releasedStorage([mine], mine.meta.id)
+  if (storage === "released") {
+    await releasedStorage([mine], mine.meta.id)
+  } else {
+    const tab = await newTab()
+    await tab.addProject({ ...mine, originals: [] })
+    await tab.setLastProject(mine.meta.id)
+  }
   if (hosting) comeBackHosting(hosting, mine.meta.id)
   await openTab(path)
   return mine.meta.id

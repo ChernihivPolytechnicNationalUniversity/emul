@@ -76,7 +76,7 @@ describe("LX-LCBST: TP4056 + DW03 + MT3608", () => {
     expect.soft(chg.current * 1e3, "trickle current (mA)").toBeNear(100, 5)
   })
 
-  it("tapers at 4.2 V and stops at C/10, then STDBY", () => {
+  it("tapers at 4.2 V and stops at C/10, then STDBY", { tags: ["slow"] }, () => {
     const { doc, mod, bat } = bench({ soc: "100", capacity: "0.1 Ah" })
     doc.parts[partKey(mod.id, "USB")] = { on: true }
     const t = start(doc)
@@ -154,7 +154,7 @@ describe("LX-LCBST: TP4056 + DW03 + MT3608", () => {
     expect.soft(volts(snap, mod.id, "VO+") - volts(snap, mod.id, "VO-"), "output while charging (V)").toBeNear(5, 0.05)
   })
 
-  it("plugging and unplugging the USB leaves every step converged", () => {
+  it("plugging and unplugging the USB leaves every step converged", { tags: ["slow"] }, () => {
     const { doc, mod } = bench({ soc: "50" }, "100 Ω")
     const loop = new SimLoop()
     loop.setDoc(doc)

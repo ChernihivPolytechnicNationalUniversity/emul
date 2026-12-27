@@ -20,7 +20,7 @@ const cache = new Map<string, Promise<PeripheralMap | null>>()
 export function loadPeripheralMap(chip: string): Promise<PeripheralMap | null> {
   let p = cache.get(chip)
   if (!p) {
-    p = fetch(`/peripherals/${chip}.json`)
+    p = /^esp8266/i.test(chip) ? import("./esp8266-registers.gen").then((m) => m.ESP8266_REGISTERS) : fetch(`/peripherals/${chip}.json`)
       .then((res) => (res.ok && (res.headers.get("content-type") ?? "").includes("json") ? (res.json() as Promise<PeripheralMap>) : null))
       .catch(() => null)
     cache.set(chip, p)

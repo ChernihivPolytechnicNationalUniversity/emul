@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { commands } from "vitest/browser"
 import { GRID } from "@/schematic/grid"
 import type { PlacedObject, Schematic } from "@/schematic/types"
 import type { FromWorker, ToWorker } from "@/sim/worker"
@@ -60,6 +61,32 @@ async function picture({ field }: Field) {
   context.drawImage(image, 0, 0)
   return context.getImageData(0, 0, image.width, image.height).data
 }
+
+it.each(["pushbutton", "switch"])("exports the %s contact in its current position", async (def) => {
+  const drawn = await openDrawing(drawingOf([{ id: "B", def, x: 0, y: 0 }]), false)
+  const bridged = async () => {
+    const image = await createImageBitmap((await drawn.field.exportPng())!)
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!
+    context.drawImage(image, 0, 0)
+    image.close()
+    const pixel = (x: number, y: number) => context.getImageData(x, y, 1, 1).data
+    return differing(pixel(context.canvas.width / 2, context.canvas.height / 2), pixel(0, 0)) > 0
+  }
+  expect.soft(await bridged(), "initial gap").toBe(false)
+  const { x, y } = drawn.onScreen({ x: 2 * GRID, y: (def === "pushbutton" ? 0.25 : 1) * GRID })
+  await commands.mouse("down", x, y)
+  try {
+    if (def === "switch") await commands.mouse("up", x, y)
+    await vi.waitFor(() => expect(drawn.state("SW")?.[def === "switch" ? "on" : "pressed"]).toBe(true))
+    expect.soft(await bridged(), "contact closed").toBe(true)
+  } finally {
+    if (def === "pushbutton") await commands.mouse("up", x, y)
+  }
+  if (def === "pushbutton") {
+    await vi.waitFor(() => expect(drawn.state("SW")?.pressed).toBeFalsy())
+    expect.soft(await bridged(), "released gap").toBe(false)
+  }
+})
 
 function differing(a: Uint8ClampedArray, b: Uint8ClampedArray) {
   expect(a.length).toBe(b.length)

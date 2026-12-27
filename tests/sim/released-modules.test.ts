@@ -55,7 +55,12 @@ const oneLogo = "the release drew the JSN mark in pieces, now it is one path of 
 const drawnOtherwise: Record<string, Record<string, string>> = {
   "hc-sr04": { [`VCC ${pinSquare}`]: roundPads, [`board ${unplated}`]: unplatedHole },
   "hc-sr04-slow": { [`VCC ${pinSquare}`]: roundPads, [`board ${unplated}`]: unplatedHole },
-  "hc-sr04p": { [`VCC ${pinSquare}`]: "the header body covers the pads on the photo", [`board ${unplated}`]: unplatedHole },
+  "hc-sr04p": {
+    [`VCC ${pinSquare}`]: "the header body covers the pads on the photo",
+    [`board ${unplated}`]: unplatedHole,
+    ...Object.fromEntries(["ECHO", "GND", "TRIG", "VCC"].flatMap(pin =>
+      ["0.2 × 0.35", "0.91 × 0.37"].map(size => [`${pin} block ${size}`, "the owner removed the two blocks beside each contact"]))),
+  },
   "rcwl-1601": {
     [`VCC ${pinSquare}`]: roundPads,
     [`board ${unplated}`]: unplatedHole,
@@ -97,7 +102,7 @@ const entities: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">
 const plain = (markup: string) => markup.replace(/<[^>]+>/g, "").replace(/&[#\w]+;/g, code => entities[code] ?? code).trim()
 
 function drawn(id: string, layout: BoardLayout): Drawing {
-  const markup = renderToStaticMarkup(createElement(BoardFace, { layout, source: sourceFor(id), rotation: 0, px: 60, focus: false, contacts: true, states: {} }))
+  const markup = renderToStaticMarkup(createElement(BoardFace, { layout, source: sourceFor(id), rotation: 0, px: 60, focus: false, states: {} }))
   return {
     texts: [...markup.matchAll(/<text[^>]*>(.*?)<\/text>/g)].map(([, inner]) => plain(inner)),
     logos: layout.print.flatMap(print => print.kind === "BoardLogo" ? [print.logo] : []),
@@ -161,14 +166,6 @@ describe("a converted module keeps what the released drawing shows", () => {
     expect(missing(released["rcwl-1601"].logos, bare.logos)).toEqual(["rcwl"])
     expect(missing(released["rcwl-1601"].texts, bare.texts)).toEqual(["T", "R", "RCWL-1601"])
     expect(missing(["GND", "GND"], ["GND"])).toEqual(["GND"])
-  })
-
-  it("and notices right-angle legs that are gone, at every pin", () => {
-    const layout = moduleLayouts["hc-sr04p"] as BoardLayout
-    const straight = { ...layout, parts: layout.parts.map(part => part.kind === "PinHeader" ? { ...part, mounting: undefined } : part) }
-    const accepted = Object.keys(drawnOtherwise["hc-sr04p"])
-    const lost = missingShapes("hc-sr04p", drawn("hc-sr04p", straight).shapes).filter(shape => !accepted.includes(shape))
-    expect(lost).toEqual(["ECHO", "GND", "TRIG", "VCC"].flatMap(pin => [`${pin} block 0.2 × 0.35`, `${pin} block 0.91 × 0.37`]))
   })
 
   it("and notices a lost part and a lost crystal", () => {

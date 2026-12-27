@@ -24,6 +24,7 @@ import { avrChipById } from "@/mcu/avr/chip"
 import { AvrCore } from "./avr-core"
 import { picChipById } from "@/mcu/pic/chip"
 import { PicCore } from "./pic-core"
+import { espChipById, RESET_PULLUPS } from "@/mcu/esp8266/chip"
 import { CpuHalt } from "@/mcu/faults"
 import { backupDomainAmps } from "@/mcu/supply"
 import type { PadDrive } from "@/mcu/periph/gpio"
@@ -34,6 +35,14 @@ import type { CoreDebugCommand, DebugStop, InspectReply, InspectRequest, StopRea
 import type { PanelSignal, PanelSpec } from "@/schematic/types"
 import { PanelInstance } from "./display"
 import type { UsbCommand, UsbDeviceInfo, UsbEvent, UsbHostState } from "@/usb/host"
+
+let Esp8266Core: typeof import("./esp8266-core").Esp8266Core
+
+export async function loadEsp8266() {
+  Esp8266Core = (await import("./esp8266-core")).Esp8266Core
+}
+
+if (typeof WorkerGlobalScope === "undefined") await loadEsp8266()
 
 /** What the UI shows about a core: where it is and how it is doing. */
 /**
@@ -202,6 +211,8 @@ export interface CoreHost {
   padDrive(pad: PadRef): PadDrive
   /** Counts every change of what the pads drive (GPIO register writes, DAC outputs): a cheap "re-read the pads?" test. */
   padVersion(): number
+  /** The rate the USART on a pad sends at now; null when none does. */
+  sendingBaud?(pad: PadRef): number | null
   /** Pads (port·16 + pin) a peripheral toggles, whose duty `takeDuty` reports. */
   dutyPads(): Iterable<number>
   /** Fraction of the last interval a peripheral-driven pad was high; null when nothing drives it that way. */
@@ -555,7 +566,7 @@ export const STOP_REASONS: StopReason[] = ["breakpoint", "step", "pause", "bkpt"
 /** Command bank layout (Float64 offsets within the bank). */
 export const CMD = { TARGET: 0, FLAGS: 1, HSE_HZ: 2, HSE_KIND: 3, HSE_START: 4, LSE_HZ: 5, LSE_KIND: 6, LSE_START: 7, LEVELS: 8, ANALOG: 8 + PAD_KEYS, BATTERY: 8 + 2 * PAD_KEYS, BASE: 9 + 2 * PAD_KEYS, STEP: 10 + 2 * PAD_KEYS, STEPS: 11 + 2 * PAD_KEYS, IN_UPTO: 12 + 2 * PAD_KEYS, VDD: 13 + 2 * PAD_KEYS, VBAT: 14 + 2 * PAD_KEYS, READBACK: 15 + 2 * PAD_KEYS, SOURCE_OHMS: 15 + 3 * PAD_KEYS, SOURCE_FARADS: 15 + 4 * PAD_KEYS, VREF: 15 + 5 * PAD_KEYS, VRESET: 16 + 5 * PAD_KEYS, ANALOG_LOW: 17 + 5 * PAD_KEYS, ANALOG_HIGH: 17 + 6 * PAD_KEYS, SIZE: 17 + 7 * PAD_KEYS } as const
 /** Output bank layout. */
-export const OUT = { TIME: 0, FLAGS: 1, IDD: 2, POR: 3, STEPS: 4, STOP_PC: 5, STOP_REASON: 6, BACKUP: 7, DRIVE: 8, DUTY: 8 + PAD_KEYS, DUTY_BASE: 8 + 2 * PAD_KEYS, VIH: 8 + 3 * PAD_KEYS, VIL: 8 + 4 * PAD_KEYS, SIZE: 8 + 5 * PAD_KEYS } as const
+export const OUT = { TIME: 0, FLAGS: 1, IDD: 2, POR: 3, STEPS: 4, STOP_PC: 5, STOP_REASON: 6, BACKUP: 7, DRIVE: 8, DUTY: 8 + PAD_KEYS, DUTY_BASE: 8 + 2 * PAD_KEYS, VIH: 8 + 3 * PAD_KEYS, VIL: 8 + 4 * PAD_KEYS, BAUD: 8 + 5 * PAD_KEYS, SIZE: 8 + 6 * PAD_KEYS } as const
 /** Edge rings: [time, code] pairs; code = key·4 + level (0 low, 1 high, 2 released). */
 export const OUT_RING = 8192
 export const IN_RING = 2048
@@ -825,7 +836,7 @@ export class RemoteCore implements CoreHost {
   get porThreshold() {
     // Before the first run: the part's own power-on threshold, an STM32's option bytes at their default (BOR off: 1.7 V).
     if (this.outBank[OUT.POR]) return this.outBank[OUT.POR]
-    return this.chip.family === "avr" ? this.chip.electrical.por.falling : this.chip.family === "pic" ? this.chip.electrical.por : 1.7
+    return this.chip.family === "avr" ? this.chip.electrical.por.falling : this.chip.family === "pic" || this.chip.family === "esp8266" ? this.chip.electrical.por : 1.7
   }
   get sync() {
     return this.yieldOnOutput
@@ -848,9 +859,15 @@ export class RemoteCore implements CoreHost {
     this.post({ t: "load", data, name }, [data])
     this.runningFlag = true
     this.lastTime = 0
-    this.outBank.fill(0, OUT.DRIVE, OUT.DRIVE + PAD_KEYS)
+    this.padsAtReset()
     this.version++
     this.keepDeafHalted()
+  }
+  /** Pads come up floating at reset, an ESP8266's on its reset pull-ups; the core confirms after its next run. */
+  private padsAtReset() {
+    this.outBank.fill(0, OUT.DRIVE, OUT.DRIVE + PAD_KEYS)
+    if (this.chip.family !== "esp8266") return
+    for (let p = 0; p < 16; p++) if (RESET_PULLUPS & (1 << p)) this.outBank[OUT.DRIVE + p] = encodeDrive("pullup")
   }
   private dropQueuedLevels() {
     Atomics.store(this.ctl, CTL.IN_HEAD, Atomics.load(this.ctl, CTL.IN_TAIL))
@@ -867,8 +884,7 @@ export class RemoteCore implements CoreHost {
     this.stopFlag = null
     this.runningFlag = this.loadedFlag
     this.lastTime = 0
-    // Pads come up floating at reset; the core confirms after its next run.
-    this.outBank.fill(0, OUT.DRIVE, OUT.DRIVE + PAD_KEYS)
+    this.padsAtReset()
     this.version++
     this.keepDeafHalted()
   }  runOnBattery(seconds: number) {
@@ -1059,6 +1075,9 @@ export class RemoteCore implements CoreHost {
     for (const key of this.pads) if (this.outBank[OUT.DUTY + key] >= 0) out.push(key)
     return out
   }
+  sendingBaud(pad: PadRef) {
+    return this.outBank[OUT.BAUD + pad.port * 16 + pad.pin] || null
+  }
   takeDuty(pad: PadRef, interval: number) {
     const key = pad.port * 16 + pad.pin
     const acc = this.outBank[OUT.DUTY + key]
@@ -1185,6 +1204,10 @@ export class RemoteCore implements CoreHost {
     })
   }
   dispose() {
+    if (this.chip.family === "esp8266" && this.ready && !this.deaf) {
+      this.configure?.({})
+      if (!this.transport.blocking) this.settle()
+    }
     this.transport.terminate()
     for (const done of this.inspecting.values()) done({ regs: null, memory: [], stop: null, time: 0, halted: "the core is gone" })
     this.inspecting.clear()
@@ -1192,12 +1215,12 @@ export class RemoteCore implements CoreHost {
 }
 
 /** The in-process host of a chip's family. */
-function localHost(chip: McuProfile): typeof LocalCore | typeof AvrCore | typeof PicCore {
-  return chip.family === "avr" ? AvrCore : chip.family === "pic" ? PicCore : LocalCore
+function localHost(chip: McuProfile): typeof LocalCore | typeof AvrCore | typeof PicCore | typeof Esp8266Core {
+  return chip.family === "avr" ? AvrCore : chip.family === "pic" ? PicCore : chip.family === "esp8266" ? Esp8266Core : LocalCore
 }
 
 function chipOf(chipId: string | undefined): McuProfile {
-  return (chipId && (avrChipById(chipId) ?? picChipById(chipId) ?? chipById(chipId))) || STM32F429ZI
+  return (chipId && (avrChipById(chipId) ?? picChipById(chipId) ?? espChipById(chipId) ?? chipById(chipId))) || STM32F429ZI
 }
 
 /** A core for a board: remote when a spawner is at hand, else in this thread. */
@@ -1212,5 +1235,6 @@ export function makeCore(chipId: string | undefined, external: MemoryRegion[] | 
   }
   if (chip.family === "avr") return new AvrCore(chip)
   if (chip.family === "pic") return new PicCore(chip)
+  if (chip.family === "esp8266") return new Esp8266Core(chip)
   return new LocalCore(chip, external ?? [])
 }

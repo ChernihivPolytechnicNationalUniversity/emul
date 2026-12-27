@@ -1,6 +1,14 @@
 import { afterEach, expect, inject } from 'vitest'
 import { page } from 'vitest/browser'
 
+const storyFrame = window.frameElement as HTMLIFrameElement | null
+const baselineScale = 720 / 900
+if (storyFrame?.parentElement) {
+  storyFrame.style.backgroundColor = 'transparent'
+  storyFrame.parentElement.style.transformOrigin = 'top left'
+  storyFrame.parentElement.style.transform = `scale(${baselineScale})`
+}
+
 function storyIdOf(context: object): string {
   const story: unknown = 'story' in context ? context.story : undefined
   if (typeof story !== 'function' || !('id' in story) || typeof story.id !== 'string') {

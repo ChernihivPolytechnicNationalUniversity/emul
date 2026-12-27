@@ -1,5 +1,6 @@
+import { placedFields } from "./fields"
 import { wirePins } from "./freeze"
-import { GRID, objectRect, objectSize, orientationOf, orientationSlot, orientedPins, type Point, type Rect } from "./geometry"
+import { GRID, objectRect, objectSize, orientationOf, orientationSlot, orientedPins, unionOf, type Point, type Rect } from "./geometry"
 import { getDef, getDefsVersion, getLibraryVersion } from "./registry"
 import { SpatialIndex } from "./spatial"
 import type { ComponentDef, PlacedObject } from "./types"
@@ -212,10 +213,17 @@ class PositionedObjects implements ReadonlyMap<string, PlacedObject> {
   }
 }
 
+function fieldBounds(object: PlacedObject): Rect {
+  const fields = placedFields(object, GRID)
+  if (!fields.length) return { x: object.x, y: object.y, w: 0, h: 0 }
+  return fields.length === 1 ? fields[0].box : unionOf(fields.map((f) => f.box))
+}
+
 export class DocumentPins {
   readonly version = `${getDefsVersion()}:${getLibraryVersion()}`
   readonly objects: ReadonlyMap<string, PlacedObject>
   readonly spatial: SpatialIndex
+  private readonly fieldSpatial: SpatialIndex
   private readonly pinSpatial: SpatialIndex
   private readonly positions: ReadonlyMap<string, number>
   private changedFrom: WeakRef<DocumentPins> | undefined
@@ -235,6 +243,7 @@ export class DocumentPins {
       this.objects = new PositionedObjects(source, this.positions)
       this.spatial = new SpatialIndex(source, GRID, previous.spatial, [], undefined, shift)
       this.pinSpatial = new SpatialIndex(source, GRID, previous.pinSpatial, [], pinBounds, shift)
+      this.fieldSpatial = new SpatialIndex(source, GRID, previous.fieldSpatial, [], fieldBounds, shift)
     } else if (previous && edit?.from.deref() === previous.source && source.length === previous.source.length) {
       const changed = new Map<string, PlacedObject>()
       const indices: number[] = []
@@ -248,11 +257,13 @@ export class DocumentPins {
       this.positions = previous.positions
       this.spatial = new SpatialIndex(source, GRID, previous.spatial, indices)
       this.pinSpatial = new SpatialIndex(source, GRID, previous.pinSpatial, indices, pinBounds)
+      this.fieldSpatial = new SpatialIndex(source, GRID, previous.fieldSpatial, indices, fieldBounds)
     } else {
       this.objects = new Map(source.map((o) => [o.id, o]))
       this.positions = new Map(source.map((o, i) => [o.id, i]))
       this.spatial = new SpatialIndex(source, GRID, previous?.spatial)
       this.pinSpatial = new SpatialIndex(source, GRID, previous?.pinSpatial, undefined, pinBounds)
+      this.fieldSpatial = new SpatialIndex(source, GRID, previous?.fieldSpatial, undefined, fieldBounds)
     }
   }
 
@@ -265,6 +276,10 @@ export class DocumentPins {
   pin(key: string): WirePin | undefined {
     const object = this.objects.get(key.slice(0, key.indexOf(":")))
     return object && mapsOf(object).pin(key)
+  }
+
+  fieldsWithin(box: Rect): Rect[] {
+    return this.fieldSpatial.meeting(box).flatMap((o) => placedFields(o, GRID).map((f) => f.box))
   }
 
   within(box: Rect): WirePin[] {

@@ -5,6 +5,7 @@ import { printedNames } from "@/components/field/printed-names"
 import { sheetTexts } from "@/components/field/symbol-raster"
 import { boardLayoutOf } from "@/schematic/boards/board-def"
 import { assemblyHeader } from "@/schematic/boards/headers"
+import { frameOrigin, inFrame } from "@/schematic/boards/layout"
 import { layouts } from "@/schematic/boards/layouts"
 import { workingProfile } from "@/schematic/boards/profile"
 import { outlinePoints } from "@/schematic/outline-points"
@@ -19,12 +20,18 @@ const boards = Object.entries(layouts).flatMap(([name,layout]) => layout.models.
 const pinOf = (def: ComponentDef, id: string) => def.pins.find(p => p.id === id)!
 
 const asMade: Record<keyof typeof layouts,[width: number,height: number]> = {
+  "nodemcu-devkit": [25.4,48.26],"nodemcu-v3": [30.85,57.65],"d1-mini": [25.6,34.2],"d1-r1": [68.6,53.4],"d1-r2": [68.6,53.4],
   "arduino-uno": [68.58,53.34],"arduino-nano": [17.78,43.18],"weact-blackpill": [52.81,20.78],"stm32f4-discovery": [66,97],
   "nucleo-f429zi": [70,133.32],"nucleo-l476rg": [70,82.5],"olimex-stm32-h405": [60.96,34.29],"netduino-plus-2": [68.58,53.34],"open746i-c": [185,135],
 }
 
 const rightOf = [1,0], under = [0,1], leftOf = [-1,0], above = [0,-1]
 const strides: Record<string,[from: string,to: string,step: number[]][]> = {
+  "nodemcu-devkit": [["J1-1","J1-2",under],["J2-1","J2-2",under]],
+  "nodemcu-v3": [["L-1","L-2",under],["R-1","R-2",under]],
+  "d1-mini": [["L-1","L-2",under],["R-8","R-7",above]],
+  "d1-r1": [["IOH-10","IOH-9",rightOf],["IOL-8","IOL-7",rightOf],["POWER-1","POWER-2",rightOf],["AD-1","AD-2",rightOf]],
+  "d1-r2": [["IOH-10","IOH-9",rightOf],["IOL-8","IOL-7",rightOf],["POWER-1","POWER-2",rightOf],["AD-1","AD-2",rightOf],["JP1-1","JP1-2",rightOf],["JP2-1","JP2-2",rightOf]],
   "arduino-uno": [["IOH-1","IOH-2",leftOf],["IOL-1","IOL-2",leftOf],["POWER-1","POWER-2",rightOf],["AD-1","AD-2",rightOf]],
   "netduino-plus-2": [["SCL","SDA",rightOf],["D9","D8",rightOf],["D8","D7",[2,0]],["D7","D6",rightOf],["NC","IOREF",rightOf],["A0","A1",rightOf]],
   "stm32f4-discovery": [["P1-1","P1-2",rightOf],["P1-1","P1-3",under],["P2-1","P2-2",rightOf],["P2-1","P2-49",[0,24]]],
@@ -42,7 +49,7 @@ describe.each(boards)("%s", (id,name,layout) => {
 
   it("stands every contact where the layout places its connector", () => {
     const placed = new Map<string,[x: number,y: number]>()
-    for (const part of layout.parts) {
+    for (const part of inFrame(layout)) {
       if (part.kind === "Pin") placed.set(part.bind,[part.x,part.y])
       if (part.kind !== "PinHeader" && part.kind !== "TemporaryRibbon") continue
       const { orientation,rows,rowPitch = 1 } = assemblyHeader(def,part)
@@ -51,7 +58,7 @@ describe.each(boards)("%s", (id,name,layout) => {
         placed.set(pin.id,orientation === "Vertical" ? [part.x+across,part.y+along] : [part.x+along,part.y-across])
       }))
     }
-    expect(placed.size).toBeGreaterThan(20)
+    expect(placed.size).toBe(Object.keys(contacts[id as keyof typeof contacts].pins).length - (id === "open746i-c" ? 6 : 0))
     for (const [pin,[x,y]] of placed) {
       expect.soft(pinOf(def,pin).x*cell,pin+" x").toBeCloseTo(x,3)
       expect.soft(pinOf(def,pin).y*cell,pin+" y").toBeCloseTo(y,3)
@@ -76,15 +83,17 @@ describe.each(boards)("%s", (id,name,layout) => {
     expect(layout.width).toBeGreaterThanOrEqual(width)
     expect(layout.height).toBeGreaterThanOrEqual(height)
     const plate = outlinePoints(workingProfile(layout).outline)
-    const off = def.pins.filter(p => !pointInPolygon({ x: p.x*cell,y: p.y*cell },plate))
+    const origin = frameOrigin(layout)
+    const off = def.pins.filter(p => !pointInPolygon({ x: origin.x+p.x*cell,y: origin.y+p.y*cell },plate))
     expect(off.filter(p => p.connector !== "P15").map(p => p.id)).toEqual([])
   })
 
   it("leaves no working contact under a reserved area", () => {
+    const origin = frameOrigin(layout)
     const under = layout.soon.flatMap(area => {
       const turn = (area.angle ?? 0)*Math.PI/180
       return def.pins.filter(p => {
-        const x = p.x*cell-area.x, y = p.y*cell-area.y
+        const x = origin.x+p.x*cell-area.x, y = origin.y+p.y*cell-area.y
         return Math.abs(x*Math.cos(turn)+y*Math.sin(turn)) < area.width/2 && Math.abs(y*Math.cos(turn)-x*Math.sin(turn)) < area.height/2
       }).map(p => p.id+" under "+area.ref)
     })
@@ -102,7 +111,9 @@ describe.each(boards)("%s", (id,name,layout) => {
     const caption = { type: "text" as const,x: 2,y: 2,text: "PA0",printed: true,mono: true }
     const { board: _card,...parts } = def
     const loose: ComponentDef = { ...parts,id: "loose-"+id,pins: def.pins.map(p => ({ ...p,printed: undefined })),body: [...def.body,caption] }
-    expect(pinLabels(loose,{ rotation: 0,mirror: false }).length).toBeGreaterThan(20)
+    const labels = pinLabels(loose,{ rotation: 0,mirror: false })
+    expect(labels.map(label => label.id)).toEqual(def.pins.filter(pin => pin.label).map(pin => pin.id))
+    expect(labels.length).toBeGreaterThanOrEqual(id === "d1-mini" ? 18 : 21)
     expect(sheetTexts(loose)).toEqual([caption])
     expect(printedNames(loose)).toHaveLength(1)
   })
@@ -139,7 +150,14 @@ describe("boards are drawn from their layouts alone", () => {
   it("every board definition imports its layout and passes it to boardDef", () => {
     const defs = files.filter(f => /^schematic\/components\/.*\.ts$/.test(f) && /\bboardDef\(/.test(readFileSync(new URL(f,root),"utf8")))
     const modules = defs.filter(f => importsOf(f).some(path => /\/(module|bare)-layouts$/.test(path)))
-    expect(defs.length-modules.length).toBe(Object.keys(layouts).length)
-    for (const [id] of boards) expect(boardLayoutOf(getDef(id)!)?.models).toContain(id)
+    const boardFiles = defs.filter(file => !modules.includes(file))
+    const paths = Object.keys(layouts).map(key => "../boards/"+key)
+    const imported = boardFiles.flatMap(file => {
+      const matches = importsOf(file).filter(path => paths.includes(path))
+      expect(matches.length,file).toBeGreaterThan(0)
+      return matches
+    })
+    expect(imported.sort()).toEqual(paths.sort())
+    for (const [id,,layout] of boards) expect(boardLayoutOf(getDef(id)!),id).toBe(layout)
   })
 })

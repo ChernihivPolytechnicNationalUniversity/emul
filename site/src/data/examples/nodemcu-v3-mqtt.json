@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "led",
+  "nodemcu-v3",
+  "resistor"
+ ]
+}

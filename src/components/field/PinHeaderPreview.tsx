@@ -25,8 +25,10 @@ type Controls = {
   beside?: boolean
   numbered?: boolean
   sided?: boolean
+  sized?: boolean
   labels: Preset["labels"]
   stagger: boolean
+  parallelNames?: boolean
   nameSize?: number
   rotation: HeaderRotation
   mirror: boolean
@@ -67,8 +69,9 @@ function HeaderDemo(props: Controls) {
   let base: Header = {
     ...branchNames(source,""), table: undefined, rowPitch, labelSide, span: invalid ? undefined : span, captionOffset:props.captionOffset,
     rowNames: names, rowNamesAt, rowNamesAcross: source.rowNamesAcross && names?.every(n => n.length === 1),
-    stagger: labels === "Inline" && props.stagger, shroud: undefined, mounting: undefined,
-    nameSize: labels === "Inline" && props.nameSize ? props.nameSize/MM_PER_CELL : undefined,
+    stagger: labels === "Inline" && props.stagger, shroud: undefined,
+    nameSize: props.nameSize && (labels === "Inline" || source.rows.length === 1 && tableFrame === "Open" && !props.depths?.trim())
+      ? props.nameSize/MM_PER_CELL : undefined,
   }
   let warning
   try {
@@ -76,6 +79,12 @@ function HeaderDemo(props: Controls) {
   } catch {
     base.rowNames = source.rowNames
     warning = `Use ${source.rows.length} distinct row names, separated by commas.`
+  }
+  if (labels === "Inline" && props.parallelNames) try {
+    validateHeader({ ...base,parallelNames: true })
+    base.parallelNames = true
+  } catch {
+    warning = "Only a single strip of plain labels can run along the pins."
   }
   if (labels === "Inline" && props.branches?.trim()) try {
     base = branchNames(base,props.branches)
@@ -87,10 +96,6 @@ function HeaderDemo(props: Controls) {
   if (props.shroud && props.shroud !== "None") {
     if (base.rows.length === 2) base.shroud = props.shroud
     else warning = "Only two-row headers come with a box."
-  }
-  if (props.mounting === "Right angle") {
-    if (base.rows.length === 1 && labels === "Inline") base.mounting = props.mounting
-    else warning = "Right-angle legs need a single strip with names beside the pins."
   }
   if (labels === "Table") {
     const depths = props.depths?.trim() ? props.depths.split(",").map(Number) : undefined

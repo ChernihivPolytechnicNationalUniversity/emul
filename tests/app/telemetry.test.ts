@@ -50,7 +50,7 @@ it("reports the load, the run and every second of it with what took the time", a
   const stages = of(sent, "load-stage").map((r) => (r["faro.measurement.context"] as { stage: string }).stage)
   expect(stages).toEqual(expect.arrayContaining(["script", "painted", "bench-ready", "first-step"]))
   const start = sent.find((r) => r.body === "run-start")!["event.attributes"] as Record<string, string>
-  expect(start).toMatchObject({ auto: "true", from: "nucleo-74hc595", chips: "stm32f429zi" })
+  expect(start).toMatchObject({ auto: "true", from: "esp-radar", chips: "ESP8266EX" })
   const second = of(sent, "sim-second").at(-1)!
   const values = second["measurement.values"] as Record<string, number>
   expect(values.target).toBe(1)

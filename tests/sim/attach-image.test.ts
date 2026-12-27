@@ -5,6 +5,7 @@ import { withoutDebug } from "emul-shared/elf"
 import { GRID } from "@/schematic/geometry"
 import { nucleoBlink } from "@/schematic/examples"
 import { nanoDimmer } from "@/schematic/examples/nano-dimmer"
+import { espKnob } from "@/schematic/examples/esp8266"
 import { SimLoop, type Snapshot } from "@/sim/loop"
 import { spawnNodeCore } from "../../scripts/lib/core-threads"
 import { PREBUILT_DIR } from "../../scripts/lib/prebuilt"
@@ -14,6 +15,8 @@ describe.each([
   ["STM32", "a worker thread", nucleoBlink, "nucleo-f429zi", true],
   ["Arduino Nano", "this thread", nanoDimmer, "arduino-nano", false],
   ["Arduino Nano", "a worker thread", nanoDimmer, "arduino-nano", true],
+  ["ESP8266", "this thread", espKnob, "nodemcu-devkit", false],
+  ["ESP8266", "a worker thread", espKnob, "nodemcu-devkit", true],
 ] as const)("debug information arriving on a running %s, core in %s", (_, __, example, board, workers) => {
   const full = readFileSync(join(PREBUILT_DIR, `${example.id}.U1.elf`))
   const slim = Buffer.from(withoutDebug(full)!)

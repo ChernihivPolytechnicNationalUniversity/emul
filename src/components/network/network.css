@@ -1,0 +1,38 @@
+@import "@xyflow/react/style.css" layer(base);
+
+.network-packet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  color: white;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  pointer-events: none;
+  offset-rotate: 0deg;
+  animation: network-packet linear both;
+}
+
+@keyframes network-packet {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+
+.browser-progress {
+  animation: browser-progress 1.2s 300ms ease-in-out infinite both;
+}
+@keyframes browser-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}

@@ -1,11 +1,11 @@
 import { CENTRED } from "./text-baseline"
 import { printTier, printTransform, type SilkMark } from "@/schematic/silkscreen"
 
-type Props = { marks: readonly SilkMark[]; pxPerMm: number; contactLabels?: boolean }
+type Props = { full?: boolean; marks: readonly SilkMark[]; pxPerMm: number; contactLabels?: boolean }
 
-export function Silkscreen({ marks, pxPerMm, contactLabels }: Props) {
+export function Silkscreen({ full, marks, pxPerMm, contactLabels }: Props) {
   const visible = marks.map((mark, i) => {
-    const tier = (mark.role === "contact" || mark.role === "legend" && mark.group) && contactLabels !== undefined ? (contactLabels ? "full" : "hidden") : printTier(mark, pxPerMm)
+    const tier = full ? "full" : (mark.role === "contact" || mark.role === "legend" && mark.group) && contactLabels !== undefined ? (contactLabels ? "full" : "hidden") : printTier(mark, pxPerMm)
     if (tier === "hidden") return null
     const path = mark.role === "logo" && tier === "simple" ? mark.simplified : mark.path
     return <g key={i} data-silk-role={mark.role} data-tier={tier} transform={printTransform(mark)}

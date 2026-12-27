@@ -29,11 +29,13 @@ it("a page alone never admits an unapproved part to an assembly", () => {
 })
 
 it("board and module inventory: classify every addition and require a reviewed layout outside the legacy inventory", () => {
-  const legacyBoards = [
+  const boards = [
+    "nodemcu-devkit", "nodemcu-v3", "d1-mini", "d1-r1", "d1-r2",
     "open746i-c", "nucleo-f429zi", "nucleo-l476rg", "stm32f4-discovery", "olimex-stm32-h405", "netduino-plus-2",
     "weact-blackpill-f411", "weact-blackpill-f401ce", "weact-blackpill-f401cc", "arduino-uno", "arduino-nano",
   ]
   const singleParts = [
+    "esp-01", "esp-01s", "esp-12e",
     "stm32f746ig", "stm32f429zi", "stm32f407vg", "stm32f405rg", "stm32f411ce", "stm32f401ce", "stm32f401cc", "atmega328p",
     "atmega328p-au", "pic16f627", "pic16f627-04", "pic16f628", "pic16f628-04", "pic16lf627", "pic16lf628", "pic16f627a",
     "pic16f628a", "pic16f648a", "pic16lf627a", "pic16lf628a", "pic16lf648a",
@@ -60,6 +62,6 @@ it("board and module inventory: classify every addition and require a reviewed l
   const models = CATALOGUE.filter(m => !m.retired)
   expect(models.filter(m => !m.board && !moduleModels.has(m.id)).map(m => m.id).sort(),
     "Classify each part independently. New assemblies need a validated layout and inventory.").toEqual(singleParts.sort())
-  expect(models.filter(m => m.board || m.category === "boards").map(m => m.id).sort()).toEqual(legacyBoards.sort())
+  expect(models.filter(m => m.board || m.category === "boards").map(m => m.id).sort()).toEqual(boards.sort())
   expect(models.filter(m => !m.board && moduleModels.has(m.id)).map(m => m.id).sort()).toEqual([...moduleModels].sort())
 })

@@ -13,6 +13,7 @@ import type { MemorySnapshot } from "./memory"
 import { AVR_DW_RA, AVR_DW_SP } from "./arch"
 import type { ArmRegisters, AvrRegisters, CoreRegisters } from "./protocol"
 import { evaluateValue, type ExprContext } from "./dwarf/expr"
+import { unwindXtensa } from "./unwind-xtensa"
 
 /**
  * Where a frame's register value is kept, for setting it: in one of the core's registers (the
@@ -59,13 +60,13 @@ export type StackFrame = {
   interruptedBy: string | null
 }
 
-const MAX_FRAMES = 64
+export const MAX_FRAMES = 64
 /** An EXC_RETURN (B1.5.8): 0xFFFFFFE1/E9/ED/F1/F9/FD. Not LR's reset value 0xFFFFFFFF, which ends the stack. */
 const isExcReturn = (v: number) => (v & 0xffffffe0) >>> 0 === 0xffffffe0 && [0x1, 0x9, 0xd].includes(v & 0xf)
 
 /** The frames at a stop, innermost first. */
 export function unwind(info: DebugInfo, regs: CoreRegisters, mem: MemorySnapshot): StackFrame[] {
-  return regs.arch === "avr" ? unwindAvr(info, regs, mem) : unwindArm(info, regs, mem)
+  return regs.arch === "avr" ? unwindAvr(info, regs, mem) : regs.arch === "xtensa" ? unwindXtensa(info, regs, mem) : unwindArm(info, regs, mem)
 }
 
 function unwindArm(info: DebugInfo, regs: ArmRegisters, mem: MemorySnapshot): StackFrame[] {
@@ -318,12 +319,12 @@ function sregPushedUndescribed(info: DebugInfo, mem: MemorySnapshot, pc: number)
   return false
 }
 
-function ctx(reg: (n: number) => number | null, mem: MemorySnapshot): ExprContext {
+export function ctx(reg: (n: number) => number | null, mem: MemorySnapshot): ExprContext {
   return { reg, read: (a, n) => mem.read(a, n) }
 }
 
 /** One physical frame, preceded by the functions inlined at its PC. */
-function pushFrames(out: StackFrame[], info: DebugInfo, f: { pc: number; lookup: number; cfa: number | null; regs: FrameRegs; interruptedBy: string | null }) {
+export function pushFrames(out: StackFrame[], info: DebugInfo, f: { pc: number; lookup: number; cfa: number | null; regs: FrameRegs; interruptedBy: string | null }) {
   const levels = info.inlineLevels(f.lookup)
   const fn = info.functionAt(f.lookup)
   const line = info.lines.lineAt(f.lookup)

@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "d1-r1",
+  "led",
+  "pushbutton",
+  "resistor"
+ ]
+}

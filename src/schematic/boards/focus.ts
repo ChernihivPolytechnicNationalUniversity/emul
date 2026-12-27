@@ -9,12 +9,14 @@ import { gasSensorSizes } from "@/schematic/gas-sensor"
 import { icPackageSize } from "@/schematic/ic-package"
 import { jumperPatterns } from "@/schematic/jumper"
 import { rotatedSize } from "@/schematic/part-label"
-import { penetration, type OrientedBox } from "@/schematic/oriented-box"
-import { branchedNames, HEADER_LANE_CELLS, HEADER_LEG_REACH, headerFootprint, headerLegSide } from "@/schematic/pin-header"
+import { antennaTraces } from "@/schematic/printed-antenna"
+import { radioSize } from "@/schematic/radio-module"
+import { boxCorners, overhang, penetration, type OrientedBox } from "@/schematic/oriented-box"
+import { branchedNames, HEADER_LANE_CELLS, headerFootprint } from "@/schematic/pin-header"
 import { buttonPackages } from "@/schematic/push-button"
 import { slideCases } from "@/schematic/slide-switch"
 import { ledBody } from "@/schematic/smd-led"
-import { focusEmphasis, focusSchedule, neighbourFade, type FocusBox, type FocusItem, type FocusRole } from "@/schematic/focus"
+import { focusEmphasis, focusSchedule, type FocusBox, type FocusItem, type FocusRole } from "@/schematic/focus"
 import type { ComponentDef } from "@/schematic/types"
 import { transducerSizes } from "@/schematic/ultrasonic-transducer"
 import { MM_PER_CELL as pitch, USB_TURN, usbGeometry } from "@/schematic/usb-connectors"
@@ -25,6 +27,7 @@ import { assemblyHeader } from "./headers"
 import { centeredSocket } from "./ports"
 
 const roles = {
+  RadioModule: "anchor", PrintedAntenna: "landmark",
   IcPackage: "package", Transformer: "landmark", Crystal: "landmark", Accelerometer: "landmark", Inductor: "landmark",
   ElectrolyticCan: "anchor", PinHeader: "live", TemporaryRibbon: "live", Pin: "live", Joystick: "live", Jumper: "live",
   SolderBridge: "live", ZeroOhmSelector: "live", ZeroOhmLink: "live", PushButton: "live", SlideSwitch: "live",
@@ -50,11 +53,14 @@ export function partBody(p: Placement, source?: ComponentDef): OrientedBox {
     case "PinHeader": {
       const h = assemblyHeader(live(),p)
       const { across,along } = headerFootprint(h)
-      const legs = headerLegSide(h), reach = legs ? HEADER_LEG_REACH*pitch : 0
-      const shift = (legs === "Left" ? -1 : 1)*reach/2
-      return h.orientation === "Horizontal" ? { ...box(along*pitch,across*pitch+reach),y: p.y-shift } : { ...box(across*pitch+reach,along*pitch),x: p.x+shift }
+      return h.orientation === "Horizontal" ? box(along*pitch,across*pitch) : box(across*pitch,along*pitch)
     }
     case "Pin": return { ...box(pitch,pitch),round: true }
+    case "RadioModule": return box(radioSize.width,radioSize.height)
+    case "PrintedAntenna": {
+      const { width,height } = antennaTraces[p.trace].bounds
+      return box(width,height)
+    }
     case "SmdLed": {
       const { width,height } = ledBody(p.length)
       return box(width,height)
@@ -134,11 +140,19 @@ export function partBoxes(p: Placement, source?: ComponentDef): OrientedBox[] {
   return piecesOf(p)?.map(piece => ({ ...piece,x: p.x+piece.x,y: p.y+piece.y,angle: 0 })) ?? [partBody(p,source)]
 }
 
-const carriers = new Set<Placement["kind"]>(["Membrane","InstrumentCase"])
-export const isCarrier = (p: { kind: string }) => carriers.has(p.kind as Placement["kind"])
+const shells = new Set<string>(["Membrane","InstrumentCase"])
+const modules = new Set<string>(["RadioModule"])
+export const isShell = (p: { kind: string }) => shells.has(p.kind)
+export const isCarrier = (p: { kind: string }) => isShell(p) || modules.has(p.kind)
 
-export function standsOn(carrier: Placement, { x,y }: Placement) {
-  return isCarrier(carrier) && partBoxes(carrier).some(box => Math.abs(x-box.x) <= box.width/2+1e-6 && Math.abs(y-box.y) <= box.height/2+1e-6)
+export function standsOn(carrier: Placement, part: Placement, source?: ComponentDef) {
+  if (modules.has(carrier.kind)) {
+    if (isCarrier(part) || !part.ref.startsWith(carrier.ref+":")) return false
+    const edge = boxCorners(partBody(carrier,source))
+    return partBoxes(part,source).every(box => overhang(box,edge) <= 1e-6)
+  }
+  const { x,y } = part
+  return isShell(carrier) && partBoxes(carrier).some(box => Math.abs(x-box.x) <= box.width/2+1e-6 && Math.abs(y-box.y) <= box.height/2+1e-6)
 }
 
 function bounds(p: Placement, source: ComponentDef): FocusBox {
@@ -155,7 +169,11 @@ function bounds(p: Placement, source: ComponentDef): FocusBox {
 }
 
 export function focusItems(layout: BoardLayout, source: ComponentDef): FocusItem[] {
-  return layout.parts.map(p => ({ ref: p.ref, role: focusRole(p,layout.main), box: bounds(p,source) }))
+  const smallestCan = Math.min(...layout.parts.flatMap(p => p.kind === "ElectrolyticCan" ? [p.width] : []))
+  return layout.parts.map(p => ({
+    ref: p.ref, role: focusRole(p,layout.main), box: bounds(p,source),
+    anchorSpan: p.kind === "ElectrolyticCan" ? smallestCan : undefined,
+  }))
 }
 
 const schedules = new WeakMap<BoardLayout,Map<ComponentDef,ReturnType<typeof focusSchedule>>>()
@@ -174,13 +192,6 @@ export function focusOpacities(layout: BoardLayout, source: ComponentDef, px: nu
 
 export function focusPlan(layout: BoardLayout, source: ComponentDef, px: number) {
   return new Map(revealsOf(layout,source).filter(item => px < item.full).map(item => [item.ref,focusEmphasis(item,px)]))
-}
-
-const contacts = new Set<Placement["kind"]>(["PinHeader","TemporaryRibbon","Pin"])
-
-export function pinEmphasis(p: Placement, selected: Placement | undefined, px: number) {
-  if (!selected || !contacts.has(p.kind)) return 1
-  return neighbourFade(Math.hypot(p.x-selected.x,p.y-selected.y)*px)
 }
 
 const ledGap = .2

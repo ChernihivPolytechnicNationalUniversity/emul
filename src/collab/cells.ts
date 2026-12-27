@@ -1,3 +1,4 @@
+import { checkedNetwork, MAX_DEVICES, type NetCable, type NetDevice } from "@/net/doc"
 import type { SourceFile } from "emul-shared/source"
 import { byPath } from "@/project/files"
 import { MAX_BUSES, type HdlModule, type PartState, type PlacedObject, type SavedBus, type Schematic } from "@/schematic/types"
@@ -6,16 +7,19 @@ import type { WireSegment } from "@/schematic/wires/segment"
 import type { Entries } from "./entries"
 import { isBelow, placesFor } from "./stacking"
 
-type Kind = "o" | "w" | "m" | "b"
+type Kind = "o" | "w" | "m" | "b" | "n" | "l"
 type Fields = Record<string, unknown>
 type Item = Fields & { id: string; z: number }
 
 const EXISTS = ""
 const STATE = "s"
+const NETWORK = "r:network"
 
 const CHANGE_TOGETHER: Record<Kind, Record<string, string>> = {
   o: { x: "at", y: "at" },
   w: {},
+  n: { x: "at", y: "at" },
+  l: { a: "ends", aPort: "ends", b: "ends", bPort: "ends" },
   m: { netlist: "built", built: "built", builtFrom: "built" },
   b: { protocol: "reads", taps: "reads", stack: "reads", options: "reads" },
 }
@@ -46,7 +50,7 @@ function cellsOf(kind: Kind, item: { id: string }, z: number): readonly [string,
   const fieldsOf = (cell: string) => byCell.get(cell) ?? byCell.set(cell, {}).get(cell)!
   for (const [field, value] of Object.entries({ ...own, z })) {
     if (value === undefined) continue
-    if (!ONE_BY_ONE.includes(field)) {
+    if (kind === "n" || !ONE_BY_ONE.includes(field)) {
       fieldsOf(cellOfField(kind, field))[field] = value
       continue
     }
@@ -69,7 +73,8 @@ const placeIn = (cell: string | undefined) => {
 
 export function split(doc: Schematic, agreed?: Entries): Map<string, string> {
   const out = new Map<string, string>()
-  const lists: Record<Kind, readonly { id: string }[]> = { o: doc.objects, w: doc.wires, m: doc.library ?? [], b: doc.buses ?? [] }
+  const lists: Record<Kind, readonly { id: string }[]> = { o: doc.objects, w: doc.wires, m: doc.library ?? [], b: doc.buses ?? [], n: doc.network?.devices ?? [], l: doc.network?.cables ?? [] }
+  if (doc.network) out.set(NETWORK, JSON.stringify({ apart: doc.network.apart }))
   for (const kind of KINDS) {
     const places = placesFor(lists[kind].map((item) => item.id), (id) => placeIn(agreed?.get(keyOf(kind, "z", id))))
     for (const item of lists[kind]) for (const [key, raw] of cellsOf(kind, item, places.get(item.id)!)) out.set(key, raw)
@@ -85,6 +90,8 @@ const isWhole: Record<Kind, (item: Item) => boolean> = {
   w: (item) => isPoint(item.a) && isPoint(item.b),
   m: (item) => checkedLibrary([item]) !== undefined,
   b: (item) => checkedBuses([item]) !== undefined,
+  n: (item) => isPoint(item) && ["computer", "router", "switch"].includes(String(item.kind)),
+  l: (item) => typeof item.a === "string" && typeof item.b === "string" && Number.isInteger(item.aPort) && Number.isInteger(item.bPort),
 }
 
 function fieldsIn(raw: string): Fields | null {
@@ -98,10 +105,10 @@ function fieldsIn(raw: string): Fields | null {
 
 type Found = { kind: Kind; item: Item; cells: [string, string][]; exists: boolean; broken: boolean }
 
-function withFields({ item }: Found, fields: Fields) {
+function withFields({ item, kind }: Found, fields: Fields) {
   for (const [field, value] of Object.entries(fields)) {
     if (field === "id") continue
-    item[field] = ONE_BY_ONE.includes(field) ? Object.assign(item[field] ?? {}, value) : value
+    item[field] = kind !== "n" && ONE_BY_ONE.includes(field) ? Object.assign(item[field] ?? {}, value) : value
   }
 }
 
@@ -112,6 +119,8 @@ const drawnFrom: Record<Kind, (item: Item) => Item> = {
   w: (item) => item,
   m: ({ files, ...item }) => ({ ...item, files: filesIn(files) }),
   b: (item) => item,
+  n: (item) => item,
+  l: (item) => item,
 }
 
 const byPlace = (a: Item, b: Item) => (isBelow(a, b) ? -1 : 1)
@@ -124,7 +133,7 @@ function withoutZ(item: Item): Omit<Item, "z"> {
 
 const inOrder = <T>(items: Item[]): T[] => items.sort(byPlace).map((item) => withoutZ(item) as T)
 
-const MOST_SHOWN: Partial<Record<Kind, number>> = { b: MAX_BUSES }
+const MOST_SHOWN: Partial<Record<Kind, number>> = { b: MAX_BUSES, n: MAX_DEVICES }
 
 export type Drawing = { doc: Schematic; shown: Entries; unreadable: readonly string[] }
 
@@ -133,12 +142,16 @@ export function read(cells: Entries): Drawing {
   const parts: Record<string, PartState> = {}
   const shown = new Map<string, string>()
   const unreadable: string[] = []
+  let network: Fields | null = null
   for (const [key, raw] of cells) {
     const colon = key.indexOf(":")
     const [kind, cell] = [key[0], key.slice(2, colon)]
     const id = key.slice(colon + 1)
     const fields = fieldsIn(raw)
-    if (kind === STATE && fields) {
+    if (key === NETWORK && fields) {
+      network = fields
+      shown.set(key, raw)
+    } else if (kind === STATE && fields) {
       parts[id] = fields
       shown.set(key, raw)
     } else if (!Object.hasOwn(CHANGE_TOGETHER, kind)) unreadable.push(key)
@@ -152,7 +165,7 @@ export function read(cells: Entries): Drawing {
       it.cells.push([key, raw])
     }
   }
-  const whole: Record<Kind, { item: Item; cells: Found["cells"] }[]> = { o: [], w: [], m: [], b: [] }
+  const whole: Record<Kind, { item: Item; cells: Found["cells"] }[]> = { o: [], w: [], m: [], b: [], n: [], l: [] }
   for (const [owner, { kind, item, cells, exists, broken }] of found) {
     if (!exists) continue
     const drawing = drawnFrom[kind](item)
@@ -160,7 +173,7 @@ export function read(cells: Entries): Drawing {
     if (broken || !isDrawable) unreadable.push(owner)
     if (isDrawable) whole[kind].push({ item: drawing, cells })
   }
-  const lists: Record<Kind, Item[]> = { o: [], w: [], m: [], b: [] }
+  const lists: Record<Kind, Item[]> = { o: [], w: [], m: [], b: [], n: [], l: [] }
   for (const kind of KINDS) {
     const most = MOST_SHOWN[kind]
     const inView = most === undefined || whole[kind].length <= most ? whole[kind] : whole[kind].sort((a, b) => byPlace(a.item, b.item)).slice(0, most)
@@ -172,6 +185,7 @@ export function read(cells: Entries): Drawing {
   const doc: Schematic = { objects: inOrder<PlacedObject>(lists.o), wires: inOrder<WireSegment>(lists.w), parts }
   if (lists.m.length) doc.library = inOrder<HdlModule>(lists.m)
   if (lists.b.length) doc.buses = inOrder<SavedBus>(lists.b)
+  if (network || lists.n.length) doc.network = checkedNetwork({ devices: inOrder<NetDevice>(lists.n), cables: inOrder<NetCable>(lists.l), apart: network?.apart })
   return { doc, shown, unreadable }
 }
 

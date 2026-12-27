@@ -384,7 +384,7 @@ describe("adaptive timing and what the fixed step smoothed over", () => {
     expect(supply("0.05 Ω"), "60 A held").toMatch(/^current .* exceeds the 3(\.0+)? A rating$/)
   })
 
-  it("trips an UNO's F1 up its hot branch under 2.5 A on its 5V pin, not back down to a cold part that happens to dissipate its 0.8 W", () => {
+  it("trips an UNO's F1 up its hot branch under 2.5 A on its 5V pin, not back down to a cold part that happens to dissipate its 0.8 W", { tags: ["slow"] }, () => {
     const { doc, place, wire } = builder(GRID)
     const uno = place("arduino-uno", 10, 10, { firmware: "avr-blink.elf", firmwareData: exampleBase64("avr-blink.elf") })
     doc.parts[partKey(uno.id, "USB")] = { on: true }

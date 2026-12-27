@@ -1,3 +1,4 @@
+/** @module-tag slow */
 import { describe, expect, it } from "vitest"
 import { partKey } from "@/schematic/types"
 import type { BuzzerSnapshot } from "@/sim/buzzer"

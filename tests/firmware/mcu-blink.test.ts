@@ -1,3 +1,4 @@
+/** @module-tag needs-hal */
 /**
  * The HAL blink firmware on the STM32F429 model, checked the way a scope on the pads would see
  * it: LD1 (PB0) at 1 Hz from HAL_Delay, LD2 (PB7) at 5 Hz from the SysTick callback, LD3 (PB14)

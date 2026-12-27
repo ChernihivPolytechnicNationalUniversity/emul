@@ -1,0 +1,16 @@
+{
+  "source": "example esp-thermometer",
+  "objects": [
+    "ground@12,21 (ground)",
+    "ground@17,0 (ground)",
+    "R1 (resistor)",
+    "U1 (nodemcu-devkit)",
+    "U2 (ds18b20)"
+  ],
+  "nets": [
+    ["ground@12,21.GND","U1.J2-14"],
+    ["ground@17,0.GND","U2.GND"],
+    ["R1.1","U1.J2-3","U2.DQ"],
+    ["R1.2","U1.J2-6","U2.VDD"]
+  ]
+}

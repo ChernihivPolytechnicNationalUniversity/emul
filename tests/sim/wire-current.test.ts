@@ -327,7 +327,7 @@ describe("every board and bare chip in the catalogue, fed on each pin of its sup
     const groundPins = pinsWith(def, ground)
     const supplyPins = pinsWith(def, def.mcuPower!)
     const volts = def.board?.volts ?? 3.3
-    it(`${def.id}: ${volts} V across ${supplyPins.length} supply × ${groundPins.length} ground pins`, () => {
+    it(`${def.id}: ${volts} V across ${supplyPins.length} supply × ${groundPins.length} ground pins`, { tags: ["slow"] }, () => {
       const cases = [...groundPins.map((g) => [supplyPins[0], g] as const), ...supplyPins.slice(1).map((s) => [s, groundPins[0]] as const)]
       expect.soft(cases.length, "the board has a supply and a ground pin to wire").toBeGreaterThan(0)
       for (const [plusPin, minusPin] of cases) {

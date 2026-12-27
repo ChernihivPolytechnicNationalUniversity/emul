@@ -8,6 +8,7 @@ let browser: Browser
 let page: Page
 const prefix = "field-assemblies-boardassembly--"
 const stories = {
+  "nodemcu-devkit": "nodemcu-devkit", "nodemcu-v-3": "nodemcu-v3", "d-1-mini": "d1-mini", "d-1-r-1": "d1-r1", "d-1-r-2": "d1-r2",
   "arduino-uno": "arduino-uno", "arduino-nano": "arduino-nano", "weact-blackpill": "weact-blackpill-f411",
   "nucleo-f-429-zi": "nucleo-f429zi", "nucleo-l-476-rg": "nucleo-l476rg", "stm-32-f-4-discovery": "stm32f4-discovery",
   "olimex-stm-32-h-405": "olimex-stm32-h405", "netduino-plus-2": "netduino-plus-2", "open-746-i-c": "open746i-c",
@@ -15,6 +16,7 @@ const stories = {
 
 const framedHeaders: Record<string,string[]> = { "open746i-c": ["base:CN2","base:CN3"], "nucleo-l476rg": ["CN6","CN8"] }
 const captions: Record<string,string[]> = {
+  "nodemcu-devkit": [], "nodemcu-v3": [], "d1-mini": [], "d1-r1": [], "d1-r2": [],
   "arduino-uno": ["ICSP"],
   "arduino-nano": [],
   "weact-blackpill-f411": [],
@@ -26,9 +28,33 @@ const captions: Record<string,string[]> = {
   "open746i-c": ["SPI","USART3","QUADSPI","I2C","I2S","SDMMC","CAN1","CAN2","SAI1","ULPI","ETH","8BIT FMC","DCMI","POWER","AIN","ICSP"],
 }
 
+declare global {
+  interface Window {
+    pinchBoard(viewport: HTMLElement, percent: number, x: number, y: number): Promise<void>
+  }
+}
+
+function installPinch() {
+  window.pinchBoard = async (viewport,percent,x,y) => {
+    const previous = Number(viewport.dataset.zoom)
+    const gesture = (type: string, distance: number) => {
+      for (const side of [-1,1]) viewport.dispatchEvent(new PointerEvent(type,{
+        pointerId:side+2,pointerType:"touch",isPrimary:side === -1,clientX:x+side*distance,clientY:y,bubbles:true,
+      }))
+    }
+    gesture("pointerdown",percent === 10 ? 800 : previous)
+    gesture("pointermove",percent)
+    gesture("pointerup",percent)
+    for (let frame = 0; frame < 60 && Number(viewport.dataset.zoom) !== percent; frame++) await new Promise(requestAnimationFrame)
+    if (Number(viewport.dataset.zoom) !== percent) throw Error("missed "+percent)
+    await new Promise(requestAnimationFrame)
+  }
+}
+
 beforeAll(async () => {
   browser = await chromium.launch()
   page = await openPage(browser, { viewport: { width: 1320, height: 900 }, hasTouch: true })
+  await page.addInitScript(installPinch)
 })
 afterAll(async () => browser?.close())
 
@@ -45,39 +71,48 @@ async function center(target: Locator) {
   })
 }
 
-const view = () => page.locator("[data-board-view]").getAttribute("transform")
-const selected = () => page.locator("[data-pcb]").first().getAttribute("data-selected")
+const view = () => page.locator("[data-board-view]").evaluate(node => getComputedStyle(node).transform)
+const selected = () => page.locator("[data-assembly] [data-def]").evaluate(node => node.getAttribute("data-selected") === "true")
+
+async function expectMarkerAt(root: Locator, pin: string, placement: Locator) {
+  const marker = root.locator(`[data-object][data-pin="${pin}"] [data-marker]`)
+  expect(await marker.count(),pin).toBe(1)
+  const box = (await marker.boundingBox())!
+  const point = await center(placement)
+  expect(box.x+box.width/2,pin).toBeCloseTo(point.x,1)
+  expect(box.y+box.height/2,pin).toBeCloseTo(point.y,1)
+}
 
 const links = ["ZeroOhmLink","ZeroOhmSelector","SolderBridge"]
-const controls = [...links,"PushButton","SlideSwitch","SmdLed","UsbConnector","DcConnector","Joystick","Pin"]
+const controls = [...links,"PushButton","SlideSwitch","SmdLed","UsbConnector","DcConnector","Joystick"]
 
 for (const [slug,id] of Object.entries(stories)) {
   it(id+" gives every control in the layout an operable target in both detail modes", async () => {
     const root = await show(slug)
     const board = byModel.get(id)!
-    const source = sourceFor(id)
     const expected = board.parts.map(p => {
-      const count = p.kind === "PinHeader" || p.kind === "TemporaryRibbon" ? assemblyHeader(source,p).rows.flat().length :
-        p.kind === "Jumper" ? p.links.length : Number(controls.includes(p.kind))
+      const count = p.kind === "Jumper" ? p.links.length : Number(controls.includes(p.kind))
       return [p.ref,count]
     }).sort()
     for (const mode of ["Focus","All parts"]) {
       await root.getByRole("combobox",{ name:"Detail" }).selectOption(mode)
-      const svg = root.locator(`svg[data-detail="${mode}"]`)
-      const actual = await svg.locator("[data-ref]").evaluateAll(nodes => nodes.map(n => [
+      const viewport = root.locator(`[data-detail="${mode}"]`)
+      const actual = await viewport.locator("[data-ref]").evaluateAll(nodes => nodes.map(n => [
         n.getAttribute("data-ref"),n.querySelectorAll(':is([role=button],[role=switch],[role=slider],.joystick)[tabindex="0"]').length,
       ]).sort())
       expect.soft(actual,mode+" control counts by reference").toEqual(expected)
+      expect(await viewport.locator("[data-object][data-pin]:is([tabindex],[role=button],[aria-pressed])").count()).toBe(0)
     }
   })
 
   it(id + " renders one matching library component per placement in All parts", async () => {
     const root = await show(slug)
     await root.getByRole("combobox",{ name:"Detail" }).selectOption("All parts")
-    await root.locator('svg[data-detail="All parts"]').waitFor()
+    await root.locator('[data-detail="All parts"]').waitFor()
     const rows = await root.locator("[data-ref]").evaluateAll(items => {
       const markers: Record<string,string> = {
-        Pin:"[data-pin] [data-marker]",PinHeader:"svg[data-header]",TemporaryRibbon:"[data-ribbon]",SmdLed:"[data-led]",
+        RadioModule:"[data-radio-module]",PrintedAntenna:"[data-printed-antenna]",
+        Pin:"text",PinHeader:"svg[data-header]",TemporaryRibbon:"[data-ribbon]",SmdLed:"[data-led]",
         IcPackage:"[data-ic-package]",PushButton:"[data-push-button]",Jumper:"[data-jumper]",Joystick:".joystick",
         SlideSwitch:"[data-slide-switch]",SolderBridge:"[data-solder-bridge]",ZeroOhmLink:"[data-zero-ohm-link]",
         ZeroOhmSelector:"[data-zero-ohm-selector]",UsbConnector:"[data-usb]",DcConnector:"[data-dc]",
@@ -90,6 +125,9 @@ for (const [slug,id] of Object.entries(stories)) {
     })
     const layout = byModel.get(id)!
     expect(rows.sort()).toEqual(layout.parts.map(p => [p.ref,p.kind,1]).sort())
+    for (const part of layout.parts) if (part.kind === "Pin") {
+      await expectMarkerAt(root,part.bind,root.locator(`[data-ref="${part.ref}"]`))
+    }
     expect(await root.locator("[data-board-view] :is(script,foreignObject,image,use,style,canvas)").count()).toBe(0)
     expect(await root.locator("[data-pcb]").count()).toBe(layout.daughter ? 2 : 1)
     expect(await root.locator("[data-reserved] [data-soon]").count()).toBe(layout.soon.length)
@@ -107,39 +145,40 @@ for (const [slug,id] of Object.entries(stories)) {
     expect(await root.locator("[data-ref]").count()).toBe(board.parts.length)
     expect(await root.locator("[data-soon]").count()).toBe(board.soon.length)
     const singles = source.pins.filter(pin => pin.id === "BOOT0" || (id !== "open746i-c" && pin.id.startsWith("VCP-")))
-    expect(await root.locator("[data-part=Pin] [data-pin]").evaluateAll(pins => pins.map(p => p.getAttribute("data-pin")).sort()))
-      .toEqual(singles.map(p => p.id).sort())
+    expect((await root.locator("[data-part=Pin] text").allTextContents()).sort()).toEqual(singles.map(p => p.label || p.id).sort())
     expect(await root.locator("[data-reserved] :is([data-pin],[tabindex],[role=button])").count()).toBe(0)
     expect(await root.locator("[data-header-name]").allTextContents()).toEqual(captions[id])
     expect(await root.locator("[data-bracket]").evaluateAll(nodes => nodes.map(n => n.closest("[data-ref]")?.getAttribute("data-ref"))))
       .toEqual(framedHeaders[id] ?? [])
-    const expected = board.parts.flatMap(p => p.kind === "PinHeader" || p.kind === "TemporaryRibbon" ? assemblyHeader(source,p).rows.flat().map(pin => pin.id) : [])
+    const banks = board.parts.flatMap(p => p.kind === "PinHeader" || p.kind === "TemporaryRibbon" ? assemblyHeader(source,p).rows.flat().map(pin => pin.id) : [])
+    const expected = [...banks,...singles.map(pin => pin.id)].sort()
     for (let step = 0; step < 2; step++) {
       const result = await root.evaluate((node, fit) => {
-        const host = node.querySelector("svg[data-zoom]")!.getBoundingClientRect()
+        const host = node.querySelector("[data-zoom]")!.getBoundingClientRect()
         const board = node.querySelector("[data-pcb]")!.getBoundingClientRect()
         const inside = (box: DOMRect,r: DOMRect) => r.left >= box.left-1 && r.top >= box.top-1 && r.right <= box.right+1 && r.bottom <= box.bottom+1
         const labels = Array.from(node.querySelectorAll("[data-header] text"))
-        const pins = Array.from(node.querySelectorAll(":is([data-header],[data-ribbon]) [data-pin]"))
+        const pins = Array.from(node.querySelectorAll("[data-object][data-pin]"))
         return {
-          clipped: fit && !inside(host,node.querySelector("[data-board-view]")!.getBoundingClientRect()),
+          clipped: fit && (!inside(host,node.querySelector("[data-face]")!.getBoundingClientRect()) ||
+            pins.some(pin => !inside(host,pin.querySelector("[data-marker]")!.getBoundingClientRect()))),
           outside: labels.filter(n => !inside(board,window.inkBox(n))).map(n => n.textContent),
           contacts: pins.map(n => n.getAttribute("data-pin")).sort(),
           hidden: fit ? pins.filter(n => {
-            const r = n.querySelector("rect")!.getBoundingClientRect()
+            const r = n.querySelector("[data-marker]")!.getBoundingClientRect()
             return !n.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
           }).map(n => n.getAttribute("data-pin")) : [],
         }
       },step === 0)
       expect.soft(result.clipped,"Fit includes connectors").toBe(false)
       expect.soft(result.outside,"Pin names").toEqual([])
-      expect.soft(result.contacts).toEqual(expected.toSorted())
+      expect.soft(result.contacts).toEqual(expected)
       expect.soft(result.hidden,"Blocked contacts").toEqual([])
       if (!step) await root.getByRole("button",{ name: "Zoom in" }).click()
     }
   })
 
-  it(id + " keeps control gestures separate from board dragging and changes detail in both directions", async () => {
+  it(id + " keeps control gestures separate from panning and changes detail in both directions", async () => {
     const root = await show(slug,"dark")
     const original = await view()
     for (const button of await root.locator("[data-push-button]").all()) {
@@ -170,17 +209,24 @@ for (const [slug,id] of Object.entries(stories)) {
       await expect.poll(() => target.getAttribute("aria-valuenow")).toBe(initial)
     }
     expect(await view()).toBe(original)
-    expect(await selected()).toBe("false")
-    const canvas = root.locator("svg[data-zoom]")
+    expect(await selected()).toBe(false)
+    const visiblePins = await root.locator("[data-object][data-pin]").count()
+    const canvas = root.locator("[data-zoom]")
     await canvas.focus()
     await page.mouse.move(500,400)
-    await page.mouse.wheel(0,3000)
-    await expect.poll(() => canvas.getAttribute("data-zoom")).toBe("5")
+    const wheel = (direction: number) => canvas.evaluate((node,sign) => {
+      for (let i = 0; i < 25; i++) node.dispatchEvent(new WheelEvent("wheel",{ clientX:500,clientY:400,deltaY:100*sign,ctrlKey:true,cancelable:true }))
+    },direction)
+    await wheel(1)
+    await expect.poll(() => canvas.getAttribute("data-zoom")).toBe("10")
     expect(await root.locator("[data-push-button][data-tier=silhouette]").count()).toBeGreaterThan(0)
     expect(await root.locator("[data-part=PinHeader] text,[data-part=Pin] text,[data-part=SmdLed] text").count()).toBe(0)
-    expect(await root.locator("[data-part=PinHeader] [data-pin]").count()).toBeGreaterThan(0)
-    await page.mouse.wheel(0,-3000)
-    await expect.poll(() => canvas.getAttribute("data-zoom")).toBe("600")
+    expect(await root.locator("[data-slot=pins] [data-object]").count()).toBe(0)
+    expect(visiblePins).toBeGreaterThan(0)
+    expect(await root.locator("[data-pins] path").evaluateAll(paths =>
+      paths.reduce((count,path) => count+path.getAttribute("d")!.split("M").length-1,0))).toBe(visiblePins)
+    await wheel(-1)
+    await expect.poll(() => canvas.getAttribute("data-zoom")).toBe("800")
     expect(await root.locator("[data-push-button][data-tier=full]").count()).toBeGreaterThan(0)
     expect(await root.locator("[data-header-name]").allTextContents()).toEqual(captions[id])
     await page.keyboard.press("0")
@@ -223,7 +269,7 @@ for (const [slug,id] of Object.entries(stories)) {
     await root.getByRole("combobox",{ name:"Detail" }).selectOption("All parts")
     for (const angle of [90,180,270,0]) {
       await root.getByRole("button",{ name:"Rotate clockwise" }).click()
-      await root.locator(`svg[data-rotation="${angle}"]`).waitFor()
+      await root.locator(`[data-rotation="${angle}"]`).waitFor()
       const blocked = await root.locator("[data-pair]").evaluateAll(nodes => nodes.flatMap(n => {
         const box = n.querySelector('[data-feature="case"]')!.getBoundingClientRect()
         const points = [.1,.5,.9]
@@ -238,17 +284,24 @@ for (const [slug,id] of Object.entries(stories)) {
     expect(await states()).toEqual(changed)
     await first.press("Space")
     expect(await states()).toEqual(initial)
-    expect(await selected()).toBe("false")
-    expect(await view()).toBe(initialView)
+    expect(await selected()).toBe(false)
+    await expect.poll(view).toBe(initialView)
   })
 }
 
 for (const theme of ["light","dark"]) it("board controls never paint a scaled browser outline in "+theme, async () => {
-  for (const [slug,selectors] of [
-    ["nucleo-f-429-zi",["[data-pin=CN9-12]","[data-part=Pin] [data-pin]","[data-usb]","[data-ref=LD1] [role=button]"]],
-    ["open-746-i-c",["[data-pin=P15-40]","[data-dc]","[data-slide-switch]",".joystick","[data-push-button]"]],
+  for (const [slug,pins,selectors] of [
+    ["nucleo-f-429-zi",["CN9-12","VCP-TX"],["[data-usb]","[data-ref=LD1] [role=button]"]],
+    ["open-746-i-c",["P15-40"],["[data-dc]","[data-slide-switch]",".joystick","[data-push-button]"]],
   ] as const) {
     const root = await show(slug,theme)
+    for (const id of pins) {
+      const pin = root.locator(`[data-object][data-pin="${id}"]`)
+      await pin.locator("[data-marker]").click()
+      const style = await pin.evaluate(n => [n === document.activeElement,getComputedStyle(n).outlineStyle,getComputedStyle(n).boxShadow])
+      expect.soft(style,id).toEqual([false,"none","none"])
+      expect(await selected(),id).toBe(false)
+    }
     for (const selector of selectors) {
       const target = root.locator(selector).first()
       const point = target.locator("[data-marker],[data-feature=case],[data-joystick-case]").first()
@@ -256,7 +309,6 @@ for (const theme of ["light","dark"]) it("board controls never paint a scaled br
       await page.mouse.click(box.x+box.width/2,box.y+box.height/2)
       const style = await target.evaluate(n => [n === document.activeElement,getComputedStyle(n).outlineStyle,getComputedStyle(n).boxShadow])
       expect.soft(style,selector).toEqual([true,"none","none"])
-      if (await target.getAttribute("data-pin")) continue
       const edge = () => point.evaluate(n => {
         const css = getComputedStyle(n)
         return [css.strokeWidth,css.vectorEffect,css.stroke]
@@ -272,34 +324,61 @@ for (const theme of ["light","dark"]) it("board controls never paint a scaled br
   }
 })
 
+const CHROME_SNAPS_A_TAP_TO_A_BUTTON_WITHIN_PX = 16
+const aroundFinger = [0,5,CHROME_SNAPS_A_TAP_TO_A_BUTTON_WITHIN_PX].flatMap(r => [[r,0],[-r,0],[0,r],[0,-r],[r,r],[r,-r],[-r,r],[-r,-r]])
+
 async function bareSpot(root: Locator) {
-  return root.locator('[data-pcb] path[aria-label="Select board"]').first().evaluate(plate => {
+  return root.locator("[data-perimeter]").first().evaluate((node,aroundFinger) => {
+    const plate = node as SVGPathElement
+    const hit = plate.closest("[data-def]")!.querySelector("[data-hit]")!
     const { left,top,width,height } = plate.getBoundingClientRect()
-    for (let row=1; row<60; row++) for (let column=1; column<60; column++) {
-      const x = left+width*column/60, y = top+height*row/60
-      if (document.elementFromPoint(x,y) === plate) return { x,y }
+    const inverse = plate.getScreenCTM()!.inverse()
+    for (let row=3; row<57; row++) for (let column=3; column<57; column++) {
+      const x = Math.round(left+width*column/60), y = Math.round(top+height*row/60)
+      if (!plate.isPointInFill(new DOMPoint(x,y).matrixTransform(inverse))) continue
+      if (aroundFinger.every(([dx,dy]) => document.elementFromPoint(x+dx,y+dy) === hit)) return { x,y }
     }
     throw Error("No bare board to press")
-  })
+  },aroundFinger)
 }
 
 for (const [slug,id] of Object.entries(stories)) {
   it(id+" is selected by one press, released by the next, and keeps its selection through a drag", async () => {
     const root = await show(slug)
     const { x,y } = await bareSpot(root)
+    const viewport = root.locator("[data-zoom]")
+    const plates = root.locator("[data-slot=selection] [data-plate]")
     const presses = { mouse: () => page.mouse.click(x,y), touch: () => page.touchscreen.tap(x,y) }
-    for (const [name,press] of Object.entries(presses)) for (const expected of ["true","false","true","false"]) {
+    for (const [name,press] of Object.entries(presses)) for (const expected of [true,false,true,false]) {
       await press()
       await expect.poll(selected,{ message: name }).toBe(expected)
+      expect(await plates.count(),name).toBe(expected ? 2 : 0)
     }
     await page.mouse.click(x,y)
+    await expect.poll(selected).toBe(true)
+    const face = root.locator("[data-face]")
+    const before = await center(face)
+    await viewport.focus()
     await page.mouse.move(x,y)
+    await page.keyboard.down("Space")
     await page.mouse.down()
     await page.mouse.move(x+24,y+16)
     await page.mouse.up()
-    expect(await selected(),"after a drag").toBe("true")
+    await page.keyboard.up("Space")
+    expect(await selected(),"after a drag").toBe(true)
+    const after = await center(face)
+    expect(after.x-before.x).toBeCloseTo(24)
+    expect(after.y-before.y).toBeCloseTo(16)
     await page.mouse.click(x+24,y+16)
-    await expect.poll(selected).toBe("false")
+    await expect.poll(selected).toBe(false)
+    await viewport.press("Space")
+    await expect.poll(selected).toBe(true)
+    await viewport.press("Escape")
+    await expect.poll(selected).toBe(false)
+    await viewport.press("Enter")
+    await expect.poll(selected).toBe(true)
+    await viewport.click({ position: { x: 8, y: 8 } })
+    await expect.poll(selected).toBe(false)
   })
 }
 
@@ -308,34 +387,33 @@ it("Nucleo selection leaves the four break slots and the five mounts unchanged",
   const rims = () => root.locator("[data-opening]").evaluateAll(nodes => nodes.map(n => n.outerHTML))
   const before = await rims()
   expect(before).toHaveLength(9)
-  await root.locator("svg[data-zoom]").press("Space")
-  expect(await selected()).toBe("true")
+  await root.locator("[data-zoom]").press("Space")
+  await expect.poll(selected).toBe(true)
+  expect(await rims()).toEqual(before)
+  await root.getByRole("combobox",{ name:"Detail" }).selectOption("All parts")
   expect(await rims()).toEqual(before)
 })
 
-it("each uncovered mapped post can be picked without replacing the cap or dragging the board", async () => {
+it("each mapped post is exposed only while its cap is off", async () => {
   const root = await show("open-746-i-c")
   const before = await view()
   for (const [i,id] of ["VBAT","VREF+","VCP-TX","VCP-RX","VCP-CTS","VCP-RTS"].entries()) {
     const ref = i < 2 ? "core:POWER JMP" : "base:JMP2."+(2*i-3)+"-"+(2*i-2)
     const jumper = root.locator(`[data-ref="${ref}"]`)
     const cap = jumper.getByRole("button",{name:i === 0 ? "Posts 1–3" : i === 1 ? "Posts 2–4" : "Posts 1–2"})
-    const pin = jumper.locator(`[data-pin="${id}"]`)
+    const pin = root.locator(`[data-object][data-pin="${id}"]`)
     await cap.click()
+    await expectMarkerAt(root,id,jumper.locator(`[data-post="${i < 2 ? i+3 : 2}"]`))
     await pin.locator("[data-marker]").click()
-    expect(await pin.getAttribute("aria-pressed"),id).toBe("true")
-    expect(await cap.getAttribute("aria-pressed")).toBe("false")
-    await pin.press("Enter")
-    expect(await pin.getAttribute("aria-pressed")).toBe("false")
-    await pin.press("Space")
-    expect(await pin.getAttribute("aria-pressed")).toBe("true")
+    expect(await selected()).toBe(false)
+    expect(await cap.getAttribute("aria-pressed"),id).toBe("false")
     await cap.click()
     expect(await pin.count()).toBe(0)
     await cap.click()
-    expect(await pin.getAttribute("aria-pressed"),"refitted cap clears "+id).toBe("false")
+    expect(await pin.locator("[data-marker]").count(),id).toBe(1)
     await cap.click()
   }
-  expect(await selected()).toBe("false")
+  expect(await selected()).toBe(false)
   expect(await view()).toBe(before)
 })
 
@@ -362,7 +440,7 @@ for (const [slug,id] of Object.entries(stories)) {
         expect(await fitted(),link).toEqual(initial)
       }
     }
-    expect(await selected()).toBe("false")
+    expect(await selected()).toBe(false)
     expect(await view()).toBe(before)
   })
 }
@@ -409,7 +487,7 @@ it("Olimex JTAG prints signals beside each contact and keeps the two pull-down n
     expect(await target.getAttribute("aria-label")).toContain(await target.locator("text").textContent())
   }
   const sides = await jtag.locator("[data-pin]").evaluateAll(nodes => nodes.map(n => {
-    const pin = n.querySelector("[data-marker]")!.getBoundingClientRect()
+    const pin = document.querySelector(`[data-object][data-pin="${n.getAttribute("data-pin")}"] [data-marker]`)!.getBoundingClientRect()
     const label = window.inkBox(n.querySelector("text")!)
     return Number(n.getAttribute("data-number")) % 2 ? label.right < pin.left : label.left > pin.right
   }))
@@ -421,33 +499,33 @@ it("Olimex JTAG prints signals beside each contact and keeps the two pull-down n
   expect(await root.locator('[data-ref="EXT2"] [data-cell="EXT2-23"] text').allTextContents()).toEqual(["+5V","USB"])
 })
 
-it("Pointer Events capture, cancellation, keyboard and single-click movement restore the same view", async () => {
+it("field pan, keyboard and single-click movement restore the same view", async () => {
   const root = await show("arduino-uno")
   const chip = root.locator("[data-ref=ZU4]")
   const { x,y } = await center(chip)
   const start = await view()
+  const viewport = root.locator("[data-zoom]")
+  await viewport.focus()
   await page.mouse.move(x,y)
-  await page.mouse.down()
-  await page.mouse.move(x+40,y-32)
-  await expect.poll(view).not.toBe(start)
-  await page.keyboard.press("Escape")
-  await page.mouse.up()
-  await expect.poll(view).toBe(start)
-  expect(await selected()).toBe("true")
-  await page.mouse.move(x,y)
-  await page.mouse.down()
+  await page.mouse.down({ button: "middle" })
   await page.mouse.move(x+32,y)
-  await page.mouse.up()
+  await page.mouse.up({ button: "middle" })
   const moved = await view()
   expect((await center(chip)).x).toBeCloseTo(x+32)
-  await page.keyboard.press("ArrowLeft")
+  await viewport.press("ArrowLeft")
+  await expect.poll(view).toBe(start)
+  await page.mouse.wheel(-32,0)
+  await expect.poll(view).toBe(moved)
+  await page.keyboard.down("Space")
+  await page.mouse.down()
+  await page.mouse.move(x,y)
+  await page.mouse.up()
+  await page.keyboard.up("Space")
   await expect.poll(view).toBe(start)
   await root.getByRole("button",{ name: "Move right" }).click()
   await expect.poll(view).toBe(moved)
   await root.getByRole("button",{ name: "Fit", exact: true }).click()
   await expect.poll(view).toBe(start)
-  await root.locator("svg[data-zoom]").click({ position: { x: 2, y: 2 } })
-  await expect.poll(selected).toBe("false")
 })
 
 it("Docs exposes four board rotations and a reversible Focus comparison without losing device state", async () => {
@@ -459,9 +537,9 @@ it("Docs exposes four board rotations and a reversible Focus comparison without 
   await controls.getByRole("combobox",{ name: "Board" }).selectOption({ label: "STM32F4 Discovery" })
   await preview.locator('[data-assembly=stm32f4-discovery]').waitFor()
   const zoom = controls.locator('input[name=zoom]')
-  const cap = preview.locator('[data-part=ChipCapacitor] [data-mounted-part]:visible')
+  const cap = preview.locator('[data-part=ChipCapacitor]:not([opacity="0"]) [data-mounted-part]:visible')
   const led = preview.locator('[data-ref=LD2] [role=button]')
-  const field = preview.locator('svg[data-zoom]')
+  const field = preview.locator('[data-zoom]')
   await zoom.fill("35")
   await expect.poll(() => field.getAttribute("data-zoom")).toBe("35")
   expect(await controls.getByRole("radio",{ name: "Focus" }).isChecked()).toBe(true)
@@ -477,7 +555,7 @@ it("Docs exposes four board rotations and a reversible Focus comparison without 
   for (const [i,refs] of growing.entries()) if (i) expect(refs,"visible at "+steps[i]).toEqual(expect.arrayContaining(growing[i-1]))
   for (const [i,value] of [...steps.entries()].reverse()) expect(await shownAt(value),"on the way back to "+value).toEqual(growing[i])
   expect(await shownAt(35)).toEqual([])
-  expect(await preview.locator('[data-header] [data-pin]').count()).toBe(100)
+  expect(await preview.locator('[data-object][data-pin]').count()).toBe(100)
   expect(await preview.locator('[data-part=SmdLed] [data-feature=label]').allTextContents()).toEqual(["LD2","LD3","LD4","LD5","LD6","LD7","LD8"])
   await led.press("Space")
   await choose(controls.getByRole("radio",{ name: "All parts" }))
@@ -494,6 +572,7 @@ it("Docs exposes four board rotations and a reversible Focus comparison without 
     await expect.poll(() => field.getAttribute("data-rotation")).toBe(String(n))
     expect(await field.getAttribute("data-zoom")).toBe("35")
     expect(await led.getAttribute("aria-pressed")).toBe("true")
+    expect(await led.getAttribute("data-lit")).not.toBeNull()
   }
   await field.press("r")
   await expect.poll(() => field.getAttribute("data-rotation")).toBe("90")
@@ -509,17 +588,19 @@ for (const [slug,id] of Object.entries(stories)) {
     const turn = root.getByRole("button",{ name: "Rotate clockwise" })
     expect(await turn.count()).toBe(1)
     const geometry = () => root.evaluate(node => {
-      const box = node.querySelector("[data-board-view]")!.getBoundingClientRect()
-      const host = node.querySelector("svg[data-zoom]")!.getBoundingClientRect()
+      const box = node.querySelector("[data-face]")!.getBoundingClientRect()
+      const host = node.querySelector("[data-zoom]")!.getBoundingClientRect()
       const pcb = node.querySelector("[data-pcb]")!.getBoundingClientRect()
       const inside = (a: DOMRect,b: DOMRect) => a.left >= b.left-1 && a.right <= b.right+1 && a.top >= b.top-1 && a.bottom <= b.bottom+1
       const labels = Array.from(node.querySelectorAll<SVGGraphicsElement>("[data-header] text,[data-soon] text"))
-      const pins = Array.from(node.querySelectorAll(":is([data-header],[data-ribbon]) [data-pin]")).map(pin => {
-        const r = pin.querySelector("rect")!.getBoundingClientRect()
+      const pins = Array.from(node.querySelectorAll("[data-object][data-pin]")).map(pin => {
+        const r = pin.querySelector("[data-marker]")!.getBoundingClientRect()
         const x = r.left+r.width/2, y = r.top+r.height/2
         return { id: pin.getAttribute("data-pin"), x: (x-pcb.left)/pcb.width, y: (y-pcb.top)/pcb.height, hit: pin.contains(document.elementFromPoint(x,y)) }
       }).sort((a,b) => a.id!.localeCompare(b.id!))
-      return { pins, fits: inside(box,host), outside: labels.filter(n => !inside(window.inkBox(n),pcb)).map(n => n.textContent),
+      const markers = Array.from(node.querySelectorAll("[data-object] [data-marker]"))
+      return { pins, fits: inside(box,host) && markers.every(marker => inside(marker.getBoundingClientRect(),host)),
+        outside: labels.filter(n => !inside(window.inkBox(n),pcb)).map(n => n.textContent),
         inverted: labels.filter(n => n.getScreenCTM()!.a < -.001).map(n => n.textContent) }
     })
     const initial = await geometry()
@@ -527,7 +608,7 @@ for (const [slug,id] of Object.entries(stories)) {
     let before = initial.pins
     for (const n of [90,180,270,0]) {
       await turn.click()
-      await expect.poll(() => root.locator("svg[data-zoom]").getAttribute("data-rotation")).toBe(String(n))
+      await expect.poll(() => root.locator("[data-zoom]").getAttribute("data-rotation")).toBe(String(n))
       const next = await geometry()
       expect.soft(next.fits,id+" "+n).toBe(true)
       expect.soft(next.outside,id+" labels").toEqual([])
@@ -540,28 +621,31 @@ for (const [slug,id] of Object.entries(stories)) {
     await root.getByRole("button",{ name: "Rotate counterclockwise" }).click()
     await root.getByRole("button",{ name: "Zoom in" }).click()
     await root.getByRole("button",{ name: "Fit", exact: true }).click()
-    expect(await root.locator("svg[data-zoom]").getAttribute("data-rotation")).toBe("270")
-    expect((await geometry()).fits).toBe(true)
+    expect(await root.locator("[data-zoom]").getAttribute("data-rotation")).toBe("270")
+    await expect.poll(async () => (await geometry()).fits).toBe(true)
   })
 }
 
-it("Focus dims distant headers on Nucleo and clears the selected pin on Escape", async () => {
+it("Focus leaves Nucleo headers unchanged when a contact is pressed and Escape clears board selection", async () => {
   const root = await show("nucleo-f-429-zi")
-  const pin = root.locator('[data-ref=CN8] [data-pin]').first()
+  const viewport = root.locator("[data-zoom]")
+  const pin = root.locator('[data-object][data-pin^="CN8-"]').first()
   const opacity = (ref: string) => root.locator("[data-ref="+ref+"]").evaluate(n => Number(getComputedStyle(n).opacity))
-  const resting = await Promise.all(["U8","CN1","CN13","B1","LD1"].map(async ref => [ref,await opacity(ref)] as const))
-  await pin.locator("rect").click()
-  expect(await opacity("CN8")).toBe(1)
-  expect(await opacity("CN7")).toBeLessThan(.8)
+  const resting = await Promise.all(["CN8","CN7","U8","CN1","CN13","B1","LD1"].map(async ref => [ref,await opacity(ref)] as const))
+  await pin.locator("[data-marker]").click()
+  expect(await selected()).toBe(false)
+  expect(await pin.getAttribute("aria-pressed")).toBeNull()
   for (const [ref,before] of resting) expect(await opacity(ref),ref).toBe(before)
-  await page.keyboard.press("Escape")
-  await expect.poll(() => opacity("CN7")).toBe(1)
-  expect(await pin.getAttribute("aria-pressed")).toBe("false")
+  await viewport.press("Enter")
+  await expect.poll(selected).toBe(true)
+  await viewport.press("Escape")
+  await expect.poll(selected).toBe(false)
+  expect(await opacity("CN7")).toBe(1)
 })
 
 it("the rotated Open joystick maps pointer and keyboard to the same physical contact", async () => {
   const root = await show("open-746-i-c")
-  const field = root.locator("svg[data-zoom]")
+  const field = root.locator("[data-zoom]")
   const stick = root.locator(".joystick")
   for (const contact of ["left","down","right","up"]) {
     await field.press("r")
@@ -601,13 +685,13 @@ it("Open746I-C keeps its five joystick positions momentary and exposes the actua
   const power = root.locator('[data-jumper="Double"]')
   for (const [i,pin] of ["VBAT","VREF+"].entries()) {
     await power.getByRole("button",{ name:/^Posts / }).nth(i).click()
-    expect(await power.locator("[data-pin]").allTextContents()).toHaveLength(i+1)
-    expect(await power.locator(`[data-pin="${pin}"]`).count()).toBe(1)
+    expect(await root.locator('[data-object]:is([data-pin="VBAT"],[data-pin="VREF+"])').count()).toBe(i+1)
+    expect(await root.locator(`[data-object][data-pin="${pin}"]`).count()).toBe(1)
   }
   for (const [i,pin] of ["TX","RX","CTS","RTS"].entries()) {
     const pair = root.locator(`[data-ref="base:JMP2.${2*i+1}-${2*i+2}"]`)
     await pair.getByRole("button").click()
-    expect(await pair.locator("[data-pin]").getAttribute("data-pin")).toBe("VCP-"+pin)
+    expect(await root.locator(`[data-object][data-pin="VCP-${pin}"]`).count()).toBe(1)
   }
   expect(await view()).toBe(start)
 })
@@ -637,13 +721,9 @@ it("Open shows Core746I with 159 printed mates and the single working BOOT0 at P
   const root = await show("open-746-i-c")
   const daughter = root.locator("[data-daughter=Core746I]")
   const tab = root.locator("[data-ribbon=P15]")
-  expect(await tab.locator("[data-pin]").count()).toBe(40)
+  expect(await root.locator('[data-object][data-pin^="P15-"] [data-marker]').count()).toBe(40)
   expect(await tab.locator("[data-header-name]").count()).toBe(0)
   expect(await root.locator('[data-reserved="base:P15.ribbon"]').count()).toBe(0)
-  const last = tab.locator('[data-pin="P15-40"]')
-  await last.press("Enter")
-  expect(await last.getAttribute("aria-pressed")).toBe("true")
-  await page.keyboard.press("Escape")
   expect(await daughter.locator("[data-pcb]").count()).toBe(1)
   const mates = await daughter.locator("[data-pads]").evaluateAll(paths => paths.flatMap(path => {
     const matrix = (path as SVGPathElement).getScreenCTM()!
@@ -654,14 +734,9 @@ it("Open shows Core746I with 159 printed mates and the single working BOOT0 at P
   }))
   expect(mates).toHaveLength(159)
   expect(await daughter.locator("[data-mate] text").count()).toBe(0)
-  expect(await root.locator('[data-pin="BOOT0"] text').allTextContents()).toEqual(["BOOT0"])
-  const boot0 = root.locator('[data-pin="BOOT0"]')
-  await boot0.locator("[data-marker]").click()
-  expect(await boot0.getAttribute("aria-pressed")).toBe("true")
-  await page.keyboard.press("Escape")
-  expect(await boot0.getAttribute("aria-pressed")).toBe("false")
+  expect(await root.locator('[data-ref="base:P17"] text').allTextContents()).toEqual(["BOOT0"])
   expect(await daughter.locator("[data-pin], [tabindex]").count()).toBe(0)
-  expect(await root.locator('[data-pin="BOOT0"]').count()).toBe(1)
+  await expectMarkerAt(root,"BOOT0",root.locator('[data-ref="base:P17"]'))
   const boot = await center(root.locator('[data-ref="base:P17"]'))
   const distances = mates.map(at => Math.hypot(at.x-boot.x,at.y-boot.y)/boot.px).sort((a,b) => a-b)
   expect(distances[0],"BOOT0 fills the only gap of the 2 mm grid").toBeCloseTo(2,1)
@@ -679,14 +754,16 @@ it("Open shows Core746I with 159 printed mates and the single working BOOT0 at P
   expect(fromEdge,"S2 does not cross the line of the edge").toBeGreaterThan(0)
 })
 
-it("Open selection paints the I2S table in the board surface and retains six independent JMP5 legends", async () => {
+it("Open selection leaves the I2S table on the board surface and retains six independent JMP5 legends", async () => {
   const root = await show("open-746-i-c")
-  const field = root.locator("svg[data-zoom]")
-  await field.press("Space")
   const frame = root.locator('[data-ref="base:P5"] [data-table] > rect')
-  const tint = await frame.evaluate(n => getComputedStyle(n).fill)
-  await field.press("Space")
-  expect(await frame.evaluate(n => getComputedStyle(n).fill)).not.toBe(tint)
+  const surface = await root.locator("[data-perimeter]").first().evaluate(n => getComputedStyle(n).fill)
+  for (const active of [true,false]) {
+    await root.locator("[data-zoom]").press("Space")
+    await expect.poll(selected).toBe(active)
+    expect(await frame.evaluate(n => getComputedStyle(n).fill)).toBe(surface)
+    expect(await root.locator("[data-plate-fill]").count()).toBe(0)
+  }
   const jmp = root.locator('[data-ref="base:JMP5"]')
   const names = () => jmp.locator("[data-post-label]").allTextContents()
   expect(await names()).toEqual(["PB8","PB9","A5","A4","PF6","PF7"])
@@ -699,6 +776,7 @@ for (const theme of ["light","dark"]) it("Open P14 uses the field header palette
   const root = await show("open-746-i-c",theme)
   const lcd = root.locator('[data-reserved="base:P14"]')
   await root.getByRole("button",{name: /reset to actual size/}).click()
+  await expect.poll(() => root.locator("[data-zoom]").getAttribute("data-zoom")).toBe("100")
   expect(await lcd.locator("text").allTextContents()).toEqual(["soon"])
   expect(await lcd.locator("[data-soon]").getAttribute("aria-label")).toBe("P14 4.3inch LCD, drawing pending")
   expect(await lcd.locator("[data-sockets]").getAttribute("data-sockets")).toBe("40")
@@ -732,32 +810,29 @@ for (const [slug,id] of Object.entries(stories)) {
     try {
       for (const mode of ["Focus","All parts"]) {
         await root.getByRole("combobox",{ name:"Detail" }).selectOption(mode)
-        const field = root.locator(`svg[data-detail="${mode}"]`)
+        const field = root.locator(`[data-detail="${mode}"]`)
         const faults = await field.evaluate(async element => {
-          const svg = element as SVGSVGElement
-          const view = svg.querySelector<SVGGElement>("[data-board-view]")!
-          const nodes = [...svg.querySelectorAll<SVGGElement>("[data-ref]")]
-          const box = svg.getBoundingClientRect()
+          const viewport = element as HTMLElement
+          const face = viewport.querySelector<SVGGElement>("[data-face]")!
+          const nodes = [...face.querySelectorAll<SVGGElement>("[data-ref]")]
+          const box = viewport.getBoundingClientRect()
           const x = Math.floor(box.left+box.width*.37), y = Math.floor(box.top+box.height*.53)
-          const world = () => new DOMPoint(x,y).matrixTransform(view.getScreenCTM()!.inverse())
+          const world = () => new DOMPoint(x,y).matrixTransform(face.getScreenCTM()!.inverse())
           const origin = world()
           const errors = new Set<string>()
           const snapshot = () => nodes.map(node => {
             const tier = node.querySelector("[data-tier]")?.getAttribute("data-tier") ?? ""
-            return { alpha:Number(Number(node.getAttribute("opacity")).toFixed(6)),
-              tier:["","silhouette","simple","full"].indexOf(tier), labels:node.querySelectorAll("text").length,
+            const alpha = Number(Number(node.getAttribute("opacity") ?? 1).toFixed(6))
+            return { alpha,
+              tier:alpha ? ["","silhouette","simple","full"].indexOf(tier) : 0,
+              labels:alpha ? node.querySelectorAll("text:not([aria-hidden=true] *)").length : 0,
               at:node.getAttribute("transform") }
           })
           const states = new Map<number,ReturnType<typeof snapshot>>()
-          const zooms = [5,15,18,22,26,35,40,43,49,51,56,62,80,100,125,165,180,210,260,270,350,600]
+          const zooms = [10,15,18,22,26,35,40,43,49,51,56,62,80,100,125,165,180,210,260,270,350,600,800]
           let previous: ReturnType<typeof snapshot> | undefined
           for (const zoom of [...zooms,...zooms.toReversed()]) {
-            const scale = Number(view.getAttribute("transform")!.split("scale(")[1].slice(0,-1))
-            const deltaY = Math.log(scale*2.54/(.24*zoom))/.0018
-            svg.dispatchEvent(new WheelEvent("wheel",{ clientX:x,clientY:y,deltaY,cancelable:true }))
-            for (let tick = 0; tick < 60 && Number(svg.dataset.zoom) !== zoom; tick++)
-              await new Promise(requestAnimationFrame)
-            if (Number(svg.dataset.zoom) !== zoom) errors.add("missed "+zoom)
+            await window.pinchBoard(viewport,zoom,x,y)
             const point = world()
             if (Math.hypot(point.x-origin.x,point.y-origin.y) > .005) errors.add("anchor "+zoom)
             const current = snapshot()
@@ -767,7 +842,7 @@ for (const [slug,id] of Object.entries(stories)) {
               const first = cans[0]
               if (cans.some(c => c.alpha < .6 || c.tier !== first.tier || c.labels !== first.labels || c.alpha !== first.alpha))
                 errors.add("mismatched capacitor bank "+zoom)
-              if (zoom === 5 && (first.tier !== 1 || first.labels)) errors.add("missing capacitor silhouettes")
+              if (zoom === 10 && (first.tier !== 1 || first.labels)) errors.add("missing capacitor silhouettes")
               if (zoom === 26 && (first.tier !== 2 || first.labels)) errors.add("missing capacitor bands")
               if (zoom === 100 && (first.tier !== 3 || first.labels !== 2)) errors.add("missing capacitor lettering")
             }
@@ -777,8 +852,8 @@ for (const [slug,id] of Object.entries(stories)) {
               if (!nodes[i].isConnected || (before && before.at !== now.at)) errors.add("moved "+ref)
               if (saved && JSON.stringify(now) !== JSON.stringify(saved[i])) errors.add("return "+ref+" at "+zoom)
               if (!saved && before && (now.alpha < before.alpha || now.tier < before.tier)) errors.add("reversal "+ref+" at "+zoom)
-              if ((zoom >= 270 || svg.dataset.detail === "All parts") && now.alpha !== 1) errors.add("hidden "+ref)
-              if ((now.alpha > 0) !== nodes[i].hasChildNodes()) errors.add("paint "+ref)
+              if ((zoom >= 270 || viewport.dataset.detail === "All parts") && now.alpha !== 1) errors.add("hidden "+ref)
+              if (now.alpha > 0 && !nodes[i].hasChildNodes()) errors.add("paint "+ref)
             }
             states.set(zoom,current)
             previous = current
@@ -810,10 +885,17 @@ it("every PCB profile opens the same assembly as its named example and can retur
     const expected = byModel.get(id)!
     expect(await board.locator("[data-ref]").evaluateAll(nodes => nodes.map(n => n.getAttribute("data-ref")).sort()))
       .toEqual(expected.parts.map(p => p.ref).sort())
-    expect(await root.locator(".parts,[data-def]").count()).toBe(0)
+    expect(await board.locator(`[data-body] svg[data-def="${id}"]`).count()).toBe(1)
+    expect(await root.locator("[data-def]").count()).toBe(1)
+    expect(await root.locator(".parts").count()).toBe(0)
     await choose(toggle, false)
     await expect.poll(() => root.locator("[data-assembly],[data-ref]").count()).toBe(0)
     expect(await root.locator("[data-pcb]").count()).toBe(1)
+    const outline = await root.locator("[data-perimeter]").getAttribute("d")
+    const pointer = root.getByRole("button",{ name: "Select board" })
+    expect(await pointer.getAttribute("d")).toBe(outline)
+    await pointer.press("Enter")
+    expect(await root.locator("[data-plate-fill]").getAttribute("d")).toBe(outline)
     await choose(toggle)
   }
 })
@@ -821,7 +903,7 @@ it("every PCB profile opens the same assembly as its named example and can retur
 it("shows the fitted processor on each Black Pill model without changing the contact grid", async () => {
   const root = await show("weact-blackpill")
   const choices = root.getByRole("combobox",{ name:"Board model" })
-  const pins = () => root.locator("[data-pin]").evaluateAll(items => items.map(n => n.getAttribute("data-pin")))
+  const pins = () => root.locator("[data-object][data-pin]").evaluateAll(items => items.map(n => n.getAttribute("data-pin")))
   const expected = await pins()
   for (const [suffix,mark] of [["f411","STM32F411CEU6"],["f401cc","STM32F401CCU6"],["f401ce","STM32F401CEU6"]]) {
     const id = "weact-blackpill-"+suffix
@@ -834,17 +916,17 @@ it("shows the fitted processor on each Black Pill model without changing the con
 
 it("applies every wheel delta during a continuous gesture and settles at the pointer in both directions", async () => {
   const root = await show("arduino-uno")
-  const canvas = root.locator("svg[data-zoom]")
+  const canvas = root.locator("[data-zoom]")
   const chip = root.locator("[data-ref=ZU4]")
   const before = await center(chip)
   for (const sign of [-1,1]) {
-    await canvas.evaluate(async (svg,{ sign,x,y }) => {
+    await canvas.evaluate(async (viewport,{ sign,x,y }) => {
       for (let i=0; i<20; i++) {
-        svg.dispatchEvent(new WheelEvent("wheel",{ clientX:x,clientY:y,deltaY:sign*15,cancelable:true }))
+        viewport.dispatchEvent(new WheelEvent("wheel",{ clientX:x,clientY:y,deltaY:sign*2.7,ctrlKey:true,cancelable:true }))
         await new Promise(requestAnimationFrame)
       }
     },{ sign,x:Math.floor(before.x),y:Math.floor(before.y) })
-    const ratio = sign < 0 ? Math.exp(.0018*15*20) : 1
+    const ratio = sign < 0 ? Math.exp(.01*2.7*20) : 1
     await expect.poll(async () => (await center(chip)).px/before.px).toBeCloseTo(ratio,4)
     const current = await center(chip)
     for (const axis of ["x","y"] as const) {
@@ -861,25 +943,21 @@ for (const [slug,id] of Object.entries(stories)) {
     try {
       for (const mode of ["Focus","All parts"]) {
         await root.getByRole("combobox",{ name:"Detail" }).selectOption(mode)
-        const result = await root.locator(`svg[data-detail="${mode}"]`).evaluate(async element => {
-          const svg = element as SVGSVGElement
-          const view = svg.querySelector<SVGGElement>("[data-board-view]")!
-          const box = svg.getBoundingClientRect()
+        const result = await root.locator(`[data-detail="${mode}"]`).evaluate(async element => {
+          const viewport = element as HTMLElement
+          const face = viewport.querySelector<SVGGElement>("[data-face]")!
+          const box = viewport.getBoundingClientRect()
           const clientX = Math.round(box.left+box.width*.4), clientY = Math.round(box.top+box.height*.6)
           const seen = new Map<string,{ size:number; x:number; y:number; zoom:number; angle:number }>()
           const errors = new Map<string,string>()
-          const zooms = [5,24,25,26,35,45,49,51,60,75,78,85,90,95,100,105,110,114,115,120,139,165,200,275,400,600]
+          const zooms = [10,24,25,26,35,45,49,51,60,75,78,85,90,95,100,105,110,114,115,120,139,165,200,275,400,600,800]
           for (const zoom of [...zooms,...zooms.toReversed()]) {
-            const m = view.getScreenCTM()!
-            const deltaY = Math.log(Math.hypot(m.a,m.b)*2.54/(.24*zoom))/.0018
-            svg.dispatchEvent(new WheelEvent("wheel",{ clientX,clientY,deltaY,cancelable:true }))
-            for (let tick = 0; tick < 60 && Number(svg.dataset.zoom) !== zoom; tick++) await new Promise(requestAnimationFrame)
-            if (Number(svg.dataset.zoom) !== zoom) throw Error("missed "+zoom)
-            const inverse = view.getScreenCTM()!.inverse()
+            await window.pinchBoard(viewport,zoom,clientX,clientY)
+            const inverse = face.getScreenCTM()!.inverse()
             const repeats = new Map<string,number>()
             const visible = new Set<string>()
-            for (const node of view.querySelectorAll<SVGTextPositioningElement>("text,tspan")) {
-              if (!node.textContent?.trim()) continue
+            for (const node of face.querySelectorAll<SVGTextPositioningElement>("text,tspan")) {
+              if (!node.textContent?.trim() || node.closest('[aria-hidden="true"]:not([data-silkscreen]),[opacity="0"]')) continue
               const part = node.closest<SVGGElement>("[data-ref],[data-reserved]")
               const kind = part?.dataset.part ?? (part ? "Soon" : "Print")
               const contact = node.closest<SVGGElement>("[data-pin],[data-cell],[data-contacts]")?.dataset
@@ -925,32 +1003,34 @@ for (const [slug,id] of Object.entries(stories)) {
 for (const theme of ["light","dark"]) it("Uno zoom keeps the same ground legends, glyphs and pin spacing on every animated frame in "+theme, async () => {
   const root = await show("arduino-uno",theme)
   await root.getByRole("button",{ name:/reset to actual size/ }).click()
-  const result = await root.locator("svg[data-zoom]").evaluate(async element => {
-    const svg = element as SVGSVGElement
-    const rect = (selector: string) => svg.querySelector(selector)!.getBoundingClientRect()
+  await expect.poll(() => root.locator("[data-zoom]").getAttribute("data-zoom")).toBe("100")
+  const result = await root.locator("[data-zoom]").evaluate(async element => {
+    const viewport = element as HTMLElement
+    const rect = (selector: string) => viewport.querySelector(selector)!.getBoundingClientRect()
     const marker = (id: string) => rect(`[data-pin="${id}"] [data-marker]`)
     const pin = marker("AD-1")
     const clientX = Math.floor(pin.left+pin.width/2), clientY = Math.floor(pin.top+pin.height/2)
-    const text = svg.querySelector<SVGTextElement>('[data-cell="AD-1"] text')!
+    const text = viewport.querySelector<SVGTextElement>('[data-cell="AD-1"] text')!
     let edits = 0
     const observer = new MutationObserver(records => { edits += records.length })
-    for (const bank of svg.querySelectorAll("[data-part=PinHeader]")) observer.observe(bank,{ subtree:true,attributes:true,childList:true,characterData:true })
+    for (const bank of viewport.querySelectorAll("[data-part=PinHeader] [data-header]")) observer.observe(bank,{ subtree:true,attributes:true,childList:true,characterData:true })
     const samples = []
     for (const target of [65,175,100]) {
       const start = marker("AD-2").left-marker("AD-1").left
-      const deltaY = Math.log(start/(target*.24))/.0018
-      svg.dispatchEvent(new WheelEvent("wheel",{ clientX,clientY,deltaY,cancelable:true }))
-      for (let frame=0; frame<60; frame++) {
+      const travel = Math.log(start/(target*.24))/.01
+      const ticks = Math.ceil(Math.abs(travel)/40)
+      for (let tick=0; tick<ticks; tick++) viewport.dispatchEvent(new WheelEvent("wheel",{ clientX,clientY,deltaY:travel/ticks,ctrlKey:true,cancelable:true }))
+      for (let frame=0; frame<90; frame++) {
         await new Promise(requestAnimationFrame)
-        const ground = svg.querySelectorAll('[data-contacts] text')
+        const ground = viewport.querySelectorAll('[data-contacts] text')
         const box = window.inkBox(text)
         const a0 = marker("AD-1")
         const pitch = marker("AD-2").left-a0.left
         samples.push({ pitch,angle:box.height > box.width,ink:box.height/pitch,
           size:parseFloat(getComputedStyle(text).fontSize)*Math.abs(text.getScreenCTM()!.b)/pitch,
           gap:(a0.top+a0.height/2-box.top-box.height/2)/pitch,
-          grounds:ground.length,duplicates:svg.querySelectorAll('[data-cell*="POWER-6"] text:not(:empty), [data-cell="IOH-7"] text:not(:empty)').length })
-        if (Math.abs(pitch-target*.24)<.002) break
+          grounds:ground.length,duplicates:viewport.querySelectorAll('[data-cell*="POWER-6"] text:not(:empty), [data-cell="IOH-7"] text:not(:empty)').length })
+        if (Number(viewport.dataset.zoom) === target) break
       }
     }
     observer.disconnect()
@@ -972,13 +1052,13 @@ for (const theme of ["light","dark"]) it("Uno zoom keeps the same ground legends
 
 it("WeAct P1 and P2 print outside the rails and leave the seven-pitch component area clear at every rotation", async () => {
   const root = await show("weact-blackpill")
-  const canvas = root.locator("svg[data-zoom]")
+  const canvas = root.locator("[data-zoom]")
   for (const mode of ["Focus","All parts"]) {
     await root.getByRole("combobox",{ name:"Detail" }).selectOption(mode)
     for (const rotation of [0,90,180,270]) {
-      await root.locator(`svg[data-detail="${mode}"][data-rotation="${rotation}"]`).waitFor()
+      await root.locator(`[data-detail="${mode}"][data-rotation="${rotation}"]`).waitFor()
       const errors = await canvas.evaluate(element => {
-        const inverse = element.querySelector<SVGGElement>("[data-board-view] > g")!.getScreenCTM()!.inverse()
+        const inverse = element.querySelector<SVGGElement>("[data-face]")!.getScreenCTM()!.inverse()
         const bounds = (node: Element) => {
           const r = window.inkBox(node)
           const a = new DOMPoint(r.left,r.top).matrixTransform(inverse)
@@ -1010,37 +1090,43 @@ it("WeAct P1 and P2 print outside the rails and leave the seven-pitch component 
   }
 })
 
-it("the visible board, the selection and the pointer use the same mechanical corners and shield cutouts", async () => {
+it("the visible board and selection use the same mechanical corners and shield cutouts", async () => {
   for (const [slug,radius] of [["open-746-i-c",12.7],["weact-blackpill",.43],["nucleo-f-429-zi",2],["stm-32-f-4-discovery",.6],
     ["olimex-stm-32-h-405",0],["arduino-nano",0],["arduino-uno",0],["netduino-plus-2",0]] as const) {
     const root = await show(slug)
-    const canvas = root.locator("svg[data-zoom]")
-    await canvas.press("Space")
+    await root.locator("[data-zoom]").press("Space")
+    await expect.poll(selected).toBe(true)
     const defects = await root.locator("[data-pcb]").first().evaluate((element,{ slug,radius }) => {
       const pcb = element as SVGSVGElement
       const { width,height } = pcb.viewBox.baseVal
       const errors: string[] = []
-      for (const selector of ["[data-perimeter]","[data-plate-fill]",'path[role="button"]']) {
-        const path = pcb.querySelector<SVGPathElement>(selector)!
-        const probe = (x:number,y:number,inside:boolean) => {
-          if (path.isPointInFill(new DOMPoint(x,y)) !== inside) errors.push(selector+" "+x+","+y)
+      const edge = pcb.querySelector<SVGPathElement>("[data-perimeter]")!
+      const plates = [...document.querySelectorAll<SVGPathElement>("[data-plate] path")]
+      if (plates.length !== 2) errors.push("missing selection")
+      const paths = [edge,...plates].map(path => ({
+        path, fromBoard: path.getScreenCTM()!.inverse().multiply(edge.getScreenCTM()!),
+      }))
+      const probe = (x:number,y:number,inside:boolean) => {
+        for (const { path,fromBoard } of paths) {
+          const point = new DOMPoint(x,y).matrixTransform(fromBoard)
+          if (path.isPointInFill(point) !== inside) errors.push((path === edge ? "outline " : "selection ")+x+","+y)
         }
-        if (radius) {
-          for (const x of [0,width]) for (const y of [0,height]) for (const f of [.24,.35]) {
-            const d = radius*f
-            probe(Math.abs(x-d),Math.abs(y-d),f>.3)
-          }
-        } else if (slug === "arduino-nano" || slug === "olimex-stm-32-h-405") {
-          for (const x of [.1,width-.1]) for (const y of [.1,height-.1]) probe(x,y,true)
-        } else {
-          probe(width-2,6,false)
-          probe(width-2.7,6,true)
-          probe(width-1,height/2,true)
-          if (slug === "netduino-plus-2") {
-            const y = 13.84+(height-53.34)/2
-            probe(9.5,y,false)
-            probe(9.75,y,true)
-          }
+      }
+      if (radius) {
+        for (const x of [0,width]) for (const y of [0,height]) for (const f of [.24,.35]) {
+          const d = radius*f
+          probe(Math.abs(x-d),Math.abs(y-d),f>.3)
+        }
+      } else if (slug === "arduino-nano" || slug === "olimex-stm-32-h-405") {
+        for (const x of [.1,width-.1]) for (const y of [.1,height-.1]) probe(x,y,true)
+      } else {
+        probe(width-2,6,false)
+        probe(width-2.7,6,true)
+        probe(width-1,height/2,true)
+        if (slug === "netduino-plus-2") {
+          const y = 13.84+(height-53.34)/2
+          probe(9.5,y,false)
+          probe(9.75,y,true)
         }
       }
       return errors

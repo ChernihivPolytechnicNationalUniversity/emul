@@ -25,8 +25,8 @@ export const guides: Record<string, Guide> = {
   ModuleAssembly: {
     purpose: "Inspect a breakout module and try its cable, jumper and indicators.",
     rules: {
-      Movement: "Click the module to select it. Drag to move it or use the arrow keys. Click the grid or press Escape to clear selection.",
-      Zoom: "Scroll over the module or press plus or minus. Press 0 to restore the starting view.",
+      Movement: "Click to select. Press Escape to clear. Scroll, use the arrow keys or drag with the middle button or Space held to pan.",
+      Zoom: "Use Ctrl or Command with the wheel to zoom at the pointer. Plus and minus zoom at the centre. Press 0 to fit.",
       Rotation: "Press R to turn clockwise or Shift+R to turn back. Fit keeps the current angle.",
       Controls: "Click a jumper, cable or LED to change its preview state. A cap on a three-post selector moves to the other pair.",
       Scope: "These layouts use positions measured on photos. The preview runs without firmware and leaves saved circuits unchanged.",
@@ -36,10 +36,10 @@ export const guides: Record<string, Guide> = {
   BoardAssembly: {
     purpose: "Inspect a board, try its controls and zoom out to check which details remain visible.",
     rules: {
-      Movement: "Click the board to select it. Drag to move it or use the arrow keys. Click the grid or press Escape to clear selection.",
-      Zoom: "Scroll over the board or press plus or minus. Press 0 to restore the starting view.",
+      Movement: "Click to select. Press Escape to clear. Scroll, use the arrow keys or drag with the middle button or Space held to pan.",
+      Zoom: "Use Ctrl or Command with the wheel to zoom at the pointer. Plus and minus zoom at the centre. Press 0 to fit.",
       Rotation: "Press R to turn clockwise or Shift+R to turn back. Fit keeps the current angle.",
-      Focus: "Select a pin to dim distant groups. Choose All parts to compare the same view without filtering.",
+      Focus: "Focus fades small background parts. All parts keeps them visible. Both follow field zoom for print and detail.",
       Controls: "Hold a button or move the joystick. Click a jumper, switch, cable or LED to change its preview state.",
       Scope: "These layouts use estimated positions. Soon marks reserved areas. The preview runs without firmware and leaves saved circuits unchanged.",
     },
@@ -218,6 +218,23 @@ export const guides: Record<string, Guide> = {
     },
     controls: { Print: ["Show text", "Text", "Text size (mm)", "Align text", "Show plate"], Placement: placement },
   },
+  PrintedAntenna: {
+    purpose: "Compare the antenna on a D1 mini with the lines on a shielded radio.",
+    rules: {
+      Trace: "The D1 mini has its own antenna. NodeMCU and D1 use a trace inside the module outline.",
+      Review: "The routes follow the visible copper. Dimensions between bends are estimates.",
+    },
+    controls: { Pattern: ["Trace", "Angle (°)"], View: ["Field zoom (%)"] },
+  },
+  RadioModule: {
+    purpose: "Inspect the shield print, antenna and exposed solder lands.",
+    rules: {
+      Carrier: "NodeMCU antennas face north. Both D1 revisions mount the radio at 90°.",
+      Review: "The board places its own SmdLed over the module. The lands carry no field connections.",
+      Zoom: "Lines need seven pixels of text height. Marks need twelve pixels.",
+    },
+    controls: { Module: ["Carrier", "Angle (°)"], View: view },
+  },
   IcPackage: {
     purpose: "Place an IC body, its terminals and a readable marking on a board.",
     rules: {
@@ -227,7 +244,7 @@ export const guides: Record<string, Guide> = {
     },
     controls: {
       Package: ["Package", "Layout", "Width (mm)", "Height (mm)", "Pins", "Angle (°)", "Mirror", "Case colour"],
-      Print: ["Show print", "First line", "Second line", "Print X (%)", "Print Y (%)", "Print scale (%)", "Print angle (°)"],
+      Print: ["Show print", "First line", "Second line", "Logo", "Print X (%)", "Print Y (%)", "Print scale (%)", "Print angle (°)"],
       Label: label, View: view,
     },
   },
@@ -327,12 +344,11 @@ export const guides: Record<string, Guide> = {
     rules: {
       Labels: "Match the name on the board. Leave the group name blank to keep only the contact labels.",
       "Second names": "A pin with two more functions prints both names after a fork, as on the RCWL-1601. Draw the fork here, never with loose lines.",
-      Mounting: "Right-angle legs leave the strip away from the names, towards the board edge.",
       Placement: "Bracket positions count from one and include both endpoints. Rotation and mirroring preserve the pinout.",
     },
     controls: {
-      Labels: ["Pin bank", "Group name", "Name position", "Name offset (cells)", "Bracket start", "Bracket end", "Pin labels", "Stagger labels", "Label size (mm)", "Branched names", "Label side", "Table lines", "Cell depths (cells)", "Shared positions"],
-      Rows: ["Row names", "Row name position", "Pin numbers", "Pin 1 mark", "Row spacing (cells)", "Box side", "Mounting"],
+      Labels: ["Pin bank", "Group name", "Name position", "Name offset (cells)", "Bracket start", "Bracket end", "Pin labels", "Stagger labels", "Labels along the strip", "Label size (mm)", "Branched names", "Label side", "Table lines", "Cell depths (cells)", "Shared positions"],
+      Rows: ["Row names", "Row name position", "Pin numbers", "Pin 1 mark", "Row spacing (cells)", "Box side"],
       View: ["Rotation (°)", "Mirror", "Field zoom (%)"],
     },
   },
@@ -436,7 +452,7 @@ export const guides: Record<string, Guide> = {
     purpose: "Place a waterproof ultrasonic probe with the visible part of its cable.",
     rules: {
       Cable: "Draw only the length that leaves the flange. The real cable is 2.5 m long.",
-      Connector: "Socket adds the two-pin socket under the plug. Its size comes from a photo of the board.",
+      Connector: "Socket adds the two-pin socket under the plug and draws the probe head at 40% size, as on the JSN-SR04T module.",
     },
     controls: { Probe: ["Cable length (mm)", "Socket", "Angle (°)"], Label: label, View: view },
   },

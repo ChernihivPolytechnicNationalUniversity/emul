@@ -2,7 +2,7 @@
 title: "Pushbutton"
 description: "Pushbutton in εmul: a momentary contact that closes only while pressed, its contact resistance, bounce and rating, and why an input needs a pull-up."
 part: pushbutton
-verified: 2026-12-24
+verified: 2026-12-26
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -32,7 +32,7 @@ An open contact connects nothing, so a wire joined to the outside world only thr
 
 ## In the simulator
 
-The button is a switch element between pins 1 and 2. Pressed, it is a resistor of *Contact resistance*; released, there is no element between the pins at all. Press it by holding the mouse button on its cap while the circuit runs; a pressed cap is drawn a little smaller. A click shorter than 50 ms is held closed for 50 ms of simulated time, so that a quick click is never lost.
+The button is a switch element between pins 1 and 2. Pressed, it is a resistor of *Contact resistance*; released, there is no element between the pins at all. Press it by holding the mouse button on its cap while the circuit runs; while it is pressed, the contact is drawn closed and the cap a little smaller. A click shorter than 50 ms is held closed for 50 ms of simulated time, so that a quick click is never lost.
 
 | Field | Default | What it does |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ Where they disagree:
 ## Examples
 
 <Example id="pushbutton-led" title="The button closes the circuit">
-Two identical rows hang from the same 5 V source: a button, a 150 Ω resistor and a red [LED](part:led). SW1 is held down, SW2 is not: the orange marks on the screenshot say which, because εmul draws a pressed cap only a little smaller. Look at the two LEDs: only LED1 lights, and the animated current runs only through the upper row. The closed button is almost a wire: 20.4 mA through its 100 mΩ drops just 2.04 mV, and it works at 41 % of its 50 mA rating. The open button takes the opposite role: SW2 has 4.99 V across it and no current, because an open contact passes nothing. Select either button while it runs to read its state, open or closed.
+Two identical rows hang from the same 5 V source: a button, a 150 Ω resistor and a red [LED](part:led). SW1 is held down, SW2 is not: the orange marks on the screenshot say which. Look at the two LEDs: only LED1 lights, and the animated current runs only through the upper row. The closed button is almost a wire: 20.4 mA through its 100 mΩ drops just 2.04 mV, and it works at 41 % of its 50 mA rating. The open button takes the opposite role: SW2 has 4.99 V across it and no current, because an open contact passes nothing. Select either button while it runs to read its state, open or closed.
 
 $$
 I = \frac{5\ \text{V} - 1.93\ \text{V}}{150\ \Omega + 0.5\ \Omega + 0.1\ \Omega} \approx 20.4\ \text{mA}

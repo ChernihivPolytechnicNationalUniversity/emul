@@ -1,4 +1,5 @@
 import { GRID, objectRect, type Point } from "@/schematic/geometry"
+import { placedFields } from "@/schematic/fields"
 import { wirePins } from "@/schematic/migrate-wires"
 import { footprints } from "@/schematic/placement"
 import { getDef } from "@/schematic/registry"
@@ -58,6 +59,7 @@ type Scene = {
   readonly from: Point
   readonly to: Point
   readonly bodies: readonly Box[]
+  readonly fields: readonly Box[]
   readonly leads: readonly Lead[]
   readonly pins: ReadonlyMap<string, readonly WirePin[]>
   readonly foreign: readonly WireSegment[]
@@ -78,6 +80,7 @@ function sceneOf(doc: Schematic, from: Point, to: Point): Scene {
   const own = new Set([netAt(from), netAt(to)].filter((n): n is string => n !== undefined))
   const foreign = doc.wires.filter((s) => !own.has(nets.netOfSegment(s.id) ?? `wire:${s.id}`))
   const bodies: Box[] = []
+  const fields = doc.objects.flatMap((o) => placedFields(o, GRID).map((f) => f.box))
   const leads: Lead[] = []
   for (const o of doc.objects) {
     const f = footprints(o, GRID)
@@ -96,7 +99,7 @@ function sceneOf(doc: Schematic, from: Point, to: Point): Scene {
   const byPoint = new Map<string, WirePin[]>()
   for (const p of pins) byPoint.set(key(p.at), [...(byPoint.get(key(p.at)) ?? []), p])
   const shunts = pins.flatMap((p): Lead[] => (p.shunt ? [[p.at, { x: p.at.x + p.shunt.x, y: p.at.y + p.shunt.y }]] : []))
-  return { from, to, bodies, leads, pins: byPoint, foreign, out: (p) => byPoint.get(key(p))?.[0]?.out, shunts, window: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } }
+  return { from, to, bodies, fields, leads, pins: byPoint, foreign, out: (p) => byPoint.get(key(p))?.[0]?.out, shunts, window: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } }
 }
 
 function onWire(s: WireSegment, p: Point): "end" | "interior" | null {
@@ -119,6 +122,7 @@ function arrive(scene: Scene, p: Point, d: Point): Arrival {
     if (out && out.x === d.x && out.y === d.y) return fault("enters its pin from inside its own part")
   }
   for (const r of scene.bodies) if (crossesBox(p, q, r)) return fault("runs through a body")
+  for (const r of scene.fields) if (crossesBox(p, q, r)) return fault("runs through a printed field")
   for (const lead of scene.leads) {
     const allowed = [scene.from, scene.to].find((end) => same(end, lead[0]))
     if (meeting(p, q, lead).some((at) => !allowed || !near(at, allowed))) return fault("touches a part's lead")

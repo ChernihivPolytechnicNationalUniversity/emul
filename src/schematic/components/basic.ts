@@ -453,7 +453,7 @@ export const pushbutton = base({
     { type: "path", d: LEADS },
     { type: "circle", cx: 1, cy: 1, r: 0.1, fill: "foreground" },
     { type: "circle", cx: 3, cy: 1, r: 0.1, fill: "foreground" },
-    { type: "path", d: "M0.9 0.55 H3.1" },
+    { type: "path", d: "M0.9 0.55 H3.1", pressed: { part: "SW", d: "M0.9 1 H3.1" } },
     { type: "text", x: 3.6, y: 0.28, text: "{ref}", size: 0.35 },
     { type: "text", x: 2, y: 1.78, text: "{value}", size: 0.3, muted: true },
   ],

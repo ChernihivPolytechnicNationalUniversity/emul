@@ -55,7 +55,7 @@ export function followTarget(view: { current: Viewport }, target: { current: Vie
  */
 export const TOOLBAR_CLEARANCE = 12 + 54 + 8
 
-export function useViewport(grid: number, initial: Viewport = { x: 0, y: 0, scale: 0.5 }, leftClearance = TOOLBAR_CLEARANCE) {
+export function useViewport(grid: number, initial: Viewport = { x: 0, y: 0, scale: 0.5 }, leftClearance = TOOLBAR_CLEARANCE, keys: "window" | "local" = "window") {
   const clearance = React.useRef(leftClearance)
   React.useLayoutEffect(() => {
     clearance.current = leftClearance
@@ -202,6 +202,7 @@ export function useViewport(grid: number, initial: Viewport = { x: 0, y: 0, scal
     [animateTo, zoomed],
   )
 
+  const zoomTo = React.useCallback((scale: number) => animateTo(zoomed(target.current, scale / target.current.scale)), [animateTo, zoomed])
   const zoomIn = React.useCallback(() => animateTo(zoomed(target.current, ZOOM_STEP)), [animateTo, zoomed])
   const zoomOut = React.useCallback(() => animateTo(zoomed(target.current, 1 / ZOOM_STEP)), [animateTo, zoomed])
   const reset = React.useCallback(() => animateTo({ x: 0, y: 0, scale: 1 }), [animateTo])
@@ -302,6 +303,7 @@ export function useViewport(grid: number, initial: Viewport = { x: 0, y: 0, scal
   const [spaceHeld, setSpaceHeld] = React.useState(false)
   React.useEffect(() => {
     const down = (e: KeyboardEvent) => {
+      if (keys === "local" && !containerRef.current?.contains(e.target as Node)) return
       const typing = ownsKeys(e.target) || typesAhead(e.target) || (e.target as HTMLElement | null)?.tagName === "INPUT"
       if (holdsPan(e) && !typing) {
         e.preventDefault()
@@ -317,7 +319,7 @@ export function useViewport(grid: number, initial: Viewport = { x: 0, y: 0, scal
       window.removeEventListener("keydown", down)
       window.removeEventListener("keyup", up)
     }
-  }, [])
+  }, [keys])
 
   const [panning, setPanning] = React.useState(false)
   const last = React.useRef<Point | null>(null)
@@ -452,6 +454,7 @@ export function useViewport(grid: number, initial: Viewport = { x: 0, y: 0, scal
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (keys === "local" && !containerRef.current?.contains(e.target as Node)) return
       dispatch(e, [
         { keys: KEYMAP.zoomIn, run: zoomIn },
         { keys: KEYMAP.zoomOut, run: zoomOut },
@@ -460,7 +463,7 @@ export function useViewport(grid: number, initial: Viewport = { x: 0, y: 0, scal
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [zoomIn, zoomOut, reset])
+  }, [zoomIn, zoomOut, reset, keys])
 
   return {
     live, containerRef,
@@ -471,6 +474,10 @@ export function useViewport(grid: number, initial: Viewport = { x: 0, y: 0, scal
     worldPerPixel,
     panning,
     spaceHeld,
+    setNow,
+    panBy,
+    zoomed,
+    zoomTo,
     zoomIn,
     zoomOut,
     reset,

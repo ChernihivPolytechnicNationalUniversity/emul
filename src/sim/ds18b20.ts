@@ -157,7 +157,7 @@ export class Ds18b20 extends OneWireSlave {
   readonly pins = ["DQ", "VDD", "GND"] as const
   readonly supply = { vcc: "VDD", gnd: "GND" }
   private romBytes: number[]
-  private ambient = 25
+  private ambient = 22
   /** The temperature register, TH, TL, configuration. */
   private temp = 0x0550
   private byte6 = BYTE6_POR

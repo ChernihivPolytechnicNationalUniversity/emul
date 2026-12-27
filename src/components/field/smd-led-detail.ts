@@ -1,6 +1,18 @@
 import type { CSSProperties } from "react"
+import { GRID } from "@/schematic/grid"
 import { smdLedColors } from "@/schematic/smd-led"
+import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { glowOf } from "./led-glow"
+
+export const HALO_RADIUS = 24
+const MIN_HALO_PX = 2.6
+
+export const ledUnit = (length: number, width = Infinity) => Math.min(length / 41, width / 26)
+
+export function ledHaloRadius(cellPx: number, unitMm: number) {
+  const extraMm = MIN_HALO_PX * MM_PER_CELL * Math.max(0, 1 / cellPx - 1 / GRID)
+  return HALO_RADIUS + extraMm / unitMm
+}
 
 export function ledAppearance(brightness: number) {
   const level = Number.isFinite(brightness) ? Math.min(1, Math.max(0, brightness)) : 0
@@ -22,7 +34,7 @@ export function lensStyle(color: string, brightness?: number) {
   }
 }
 
-export type Lamps = { subscribe: (id: string, shine: (level: number) => void) => () => void }
+export type Lamps = { toggle?: (id: string) => void; subscribe: (id: string, shine: (level: number) => void) => () => void }
 
 export function shine(lamp: SVGElement, brightness: number) {
   const { level, glow } = ledAppearance(brightness)

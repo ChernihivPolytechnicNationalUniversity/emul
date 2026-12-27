@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * Clock sources on the field: the lab 1 stand boots on its 8 MHz crystal (HSE ready 2 ms
  * after the firmware switches it on), and stops in Error_Handler when the crystal is taken

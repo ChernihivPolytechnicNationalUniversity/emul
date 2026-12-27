@@ -91,6 +91,7 @@ const limits = {
 function settings(args: Controls) {
   const data = { ...args }
   if (args.package !== customCase) Object.assign(data, buttonPackages[args.package])
+  else if (data.form === "side") data.form = "rectangular"
   for (const key of Object.keys(limits) as (keyof typeof limits)[]) {
     if (data[key] === undefined) continue
     const { min, max } = limits[key]
@@ -136,7 +137,7 @@ const meta = preview.meta({
     package: { name: "Package", options: [...Object.keys(buttonPackages), customCase], control: "select", description: "Load a case and cap in millimetres, or enter your own." },
     width: { ...whenCustom, name: "Width (mm)", description: "Resize the case horizontally before rotation.", control: limits.width },
     height: { ...whenCustom, name: "Height (mm)", description: "Resize the case vertically before rotation.", control: limits.height },
-    mount: { name: "Mount", description: "Show flat pads or drilled holes at full detail. Boards leave them out.", control: "inline-radio", options: ["None", "SMD", "Through-hole"] },
+    mount: { if: { arg: "package", neq: "4.5 × 3.6, cap 2.1 × 1.1" }, name: "Mount", description: "Show flat pads or drilled holes at full detail. Boards leave them out.", control: "inline-radio", options: ["None", "SMD", "Through-hole"] },
     leads: { ...whenCustom, name: "Leads", description: "A fifth lead adds a separate ground pad on the left.", control: "inline-radio", options: [2, 4, 5] },
     angle: { name: "Angle (°)", description: "Turn the case and actuator. The print stays readable, as on a board.", control: limits.angle },
     form: { ...whenCustom, name: "Shape", description: "Choose the actuator outline and side slots.", control: "inline-radio", options: ["round", "rectangular", "slotted"] },
@@ -213,7 +214,7 @@ export const Packages = meta.story({
     </figure>)}
   </div>,
   play: async ({ canvasElement }) => {
-    await expect(canvasElement.querySelectorAll("[data-push-button]")).toHaveLength(10)
+    await expect(canvasElement.querySelectorAll("[data-push-button]")).toHaveLength(11)
     await expect(canvasElement.querySelectorAll('[data-feature="slot"]')).toHaveLength(2)
   },
 })

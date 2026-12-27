@@ -132,6 +132,7 @@ function toReadout(s: Snapshot, displays: Map<string, DisplayFrame>): SimReadout
 export type SimOptions = {
   /** Simulated seconds per real second; 1 is real time. */
   speed?: number
+  air?: string
   /** Voltages to track across every solver step; the array identity drives the update. */
   probes?: Probe[]
   onFailure?: (f: Failure) => void
@@ -172,7 +173,7 @@ export function useSimulation(
   doc: Schematic,
   circuit: Circuit,
   running: boolean,
-  { speed = 1, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning, onSecond }: SimOptions = {},
+  { speed = 1, air, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning, onSecond }: SimOptions = {},
 ) {
   const [readout, setReadout] = React.useState<SimReadout>(idle)
   /** True once the worker has taken a step: there is then state a restart would throw away. */
@@ -281,8 +282,9 @@ export function useSimulation(
   const topology = React.useMemo(() => topologyGate.latest({ ...circuit, library }), [circuit, library, topologyGate])
   const flow = React.useMemo(() => flowGate.latest(circuit.flow), [circuit.flow, flowGate])
   React.useEffect(() => {
+    if (air) send({ t: "air", name: air })
     send({ t: "circuit", circuit: topology })
-  }, [send, topology])
+  }, [send, topology, air])
   React.useEffect(() => {
     send({ t: "flow", flow })
   }, [send, flow])

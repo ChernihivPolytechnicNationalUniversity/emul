@@ -10,7 +10,7 @@ export default readLayout({
     { kind: "BoardText", text: "JSN-SR04T-2.0", x: 32.9, y: 23.1, size: 1.7 },
   ],
   parts: [
-    { ref: "PROBE", kind: "SealedProbe", x: 21, y: -4.4, cable: 17.8, socket: true },
+    { ref: "PROBE", kind: "SealedProbe", x: 21, y: 3.35, cable: 17.3, socket: true },
     { ref: "J1", kind: "PinHeader", x: 21, y: 26.4, side: "Right", showName: false },
   ],
   soon: [],

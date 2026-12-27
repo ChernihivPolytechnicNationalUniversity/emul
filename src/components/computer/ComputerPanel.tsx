@@ -320,7 +320,7 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
               list={listId}
               inputMode="numeric"
               aria-label="Baud rate"
-              className="h-6 w-20 shrink-0 px-1.5 font-mono text-[0.6875rem] tabular-nums md:text-[0.6875rem]"
+              className={cn("h-6 shrink-0 px-1.5 font-mono text-[0.6875rem] tabular-nums md:text-[0.6875rem]", narrow ? "w-[4.5rem]" : "w-20")}
               onChange={(e) => setTyped(e.target.value.replace(/[^0-9]/g, ""))}
               onBlur={commitBaud}
               onKeyDown={(e) => {
@@ -338,7 +338,7 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
         ))}
       </datalist>
       <Select value={source.frame} items={FRAMES.map((f) => ({ value: f, label: f }))} onValueChange={(v) => v && onLine(source.id, source.baud, v)}>
-        <SelectTrigger size="sm" className="h-6 w-20 shrink-0 text-[0.6875rem]" aria-label="Frame">
+        <SelectTrigger size="sm" className={cn("h-6 shrink-0 text-[0.6875rem]", narrow ? "w-16" : "w-20")} aria-label="Frame">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -484,7 +484,7 @@ function Stream({ log, version, prefs, charset, live, plugged, open, name, onOpe
   const rows: readonly (TextRow | HexRow)[] = log ? (prefs.view === "text" ? log.text : log.hex) : []
   if (!rows.length && live && plugged && !open)
     return (
-      <div className="grid min-h-0 flex-1 place-items-center px-4 text-center text-xs text-muted-foreground">
+      <div className="grid min-h-0 flex-1 place-items-center overflow-hidden px-4 text-center text-xs text-muted-foreground">
         <span className="flex flex-col items-center gap-2">
           {name} is closed: a port the PC has not opened hears nothing.
           <Button size="xs" variant="outline" onClick={onOpen}>
@@ -771,6 +771,7 @@ function StatusLine({ log, source }: { log: SourceLog | undefined; source: Seria
       <span>RX {formatBytes(log?.rxBytes ?? 0)}</span>
       <span>TX {formatBytes(log?.txBytes ?? 0)}</span>
       {errs.length > 0 && <span className="text-destructive">{errs.join(", ")} errors</span>}
+      {(log?.unreadable ?? 0) > 0 && <span title="The board sent at another rate, so these are no fault of the line. An ESP8266 prints its boot log at 74880 baud.">{log!.unreadable} errors at another baud</span>}
       {(log?.breaks ?? 0) > 0 && <span>{log!.breaks} breaks</span>}
     </div>
   )

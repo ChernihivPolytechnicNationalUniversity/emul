@@ -1,0 +1,21 @@
+{
+  "source": "example esp-knob",
+  "objects": [
+    "G1 (dc-source)",
+    "ground@-13,8 (ground)",
+    "ground@13,20 (ground)",
+    "ground@21,20 (ground)",
+    "M1 (servo-sg90)",
+    "RV1 (potentiometer)",
+    "U1 (nodemcu-devkit)"
+  ],
+  "nets": [
+    ["G1.-","ground@21,20.GND","M1.GND"],
+    ["G1.+","M1.VCC"],
+    ["ground@-13,8.GND","RV1.1"],
+    ["ground@13,20.GND","U1.J2-14"],
+    ["M1.SIG","U1.J2-3"],
+    ["RV1.2","U1.J1-11"],
+    ["RV1.W","U1.J1-1"]
+  ]
+}

@@ -1,3 +1,4 @@
+/** @module-tag slow */
 import { describe, expect, it } from "vitest"
 import { GRID } from "@/schematic/geometry"
 import { buzzersOnDc, nucleoMelody, toneGenerator, twoToneSiren } from "@/schematic/buzzers"

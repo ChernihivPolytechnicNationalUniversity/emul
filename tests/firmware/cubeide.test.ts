@@ -1,3 +1,4 @@
+/** @module-tag slow */
 import { execFile, execFileSync } from "node:child_process"
 import { promisify } from "node:util"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"

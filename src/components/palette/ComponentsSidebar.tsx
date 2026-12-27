@@ -29,7 +29,8 @@ import { BoardTile } from "./BoardTile"
 import { useQuickLists } from "./recents"
 import { Actions, clickEndsDrag, useDragOut, usePaletteActions, type PaletteActions } from "./palette-actions"
 import { FavouriteButton } from "./FavouriteButton"
-import { hdlCreateMatch, highlight, requestPartUrl, toolHints } from "./search"
+import { hdlCreateMatch, highlight, toolHints } from "./search"
+import { requestPartUrl } from "@/lib/issues"
 import { searchLog, type SearchVia } from "./search-log"
 import { useEvent } from "@/hooks/use-event"
 
@@ -296,8 +297,8 @@ export function SearchResults({ query, search, selected, via, onHdlNew, onHdlImp
       {rows.length > 0 ? (
         <>
           {hits[0].correction ? (
-            <p className="px-2 pb-1 text-xs text-muted-foreground">
-              Showing results for <span className="font-semibold text-foreground">{hits[0].correction}</span>
+            <p role="status" className="mx-2 mb-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-xs">
+              No part called <span className="font-semibold">“{query.trim()}”</span>. The closest, by <span className="font-semibold">{hits[0].correction}</span>:
             </p>
           ) : (
             <Heading count={rows.length}>From library</Heading>

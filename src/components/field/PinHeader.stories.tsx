@@ -1,6 +1,6 @@
 import { useArgs, useEffect, useRef } from "storybook/preview-api"
 import { expect, waitFor } from "storybook/test"
-import { headerMountings, headerPlacements } from "@/schematic/pin-header"
+import { headerPlacements } from "@/schematic/pin-header"
 import { liveArgs } from "@/docs/live-args"
 import preview from "../../../.storybook/preview"
 import { OpenHeaderBoard } from "./OpenHeaderBoard"
@@ -14,11 +14,11 @@ const meta = preview.meta({
   title: "Field/Contacts/PinHeader",
   component: PinHeaderPreview,
   args: {
-    multipleRows: false, twoRows: false, named: false, bracketed: false, beside: false, numbered: true, sided: true,
+    multipleRows: false, twoRows: false, named: false, bracketed: false, beside: false, numbered: true, sided: true, sized: true,
     name: "", placement: "Bracket", example: "POWER", bracketStart: 4, bracketEnd: 8,
     labels: "Inline", labelSide: "Right", tableFrame: "Outline", sharedPositions: "", depths: "", captionOffset: 0,
-    rowNames: "", rowNamesAt: "End", stagger: false, nameSize: 0, branches: "",
-    rotation: 0, mirror: false, numbers: false, markFirst: true, rowPitch: 1, shroud: "None", mounting: "Straight", zoom: 100,
+    rowNames: "", rowNamesAt: "End", stagger: false, parallelNames: false, nameSize: 0, branches: "",
+    rotation: 0, mirror: false, numbers: false, markFirst: true, rowPitch: 1, shroud: "None", zoom: 100,
   },
   argTypes: {
     example: { name: "Pin bank", description: "Load the pinout, label positions and row names for a bank.", options: headerBanks, control: "select" },
@@ -28,13 +28,15 @@ const meta = preview.meta({
     beside: { table: { disable: true } },
     numbered: { table: { disable: true } },
     sided: { table: { disable: true } },
+    sized: { table: { disable: true } },
     placement: { name: "Name position", if: { arg: "named" }, options: headerPlacements, control: "inline-radio", description: "Place the name beside the pins, at either end or on a bracket." },
     captionOffset: { name: "Name offset (cells)", if: { arg: "beside" }, control: { type: "number", min: -20, max: 20, step: .05 }, description: "Shift the name from the centre along the strip." },
     bracketStart: { name: "Bracket start", if: { arg: "bracketed" }, control: { type: "number", min: 1, step: 1 }, description: "Count from the top at 0°. Each position includes all rows." },
     bracketEnd: { name: "Bracket end", if: { arg: "bracketed" }, control: { type: "number", min: 1, step: 1 }, description: "Include this position. The bracket follows the pins through rotation." },
     labels: { name: "Pin labels", options: ["Inline","Table"], control: "inline-radio", description: "Long names shrink to fit. A table keeps the signals on one side." },
     stagger: { name: "Stagger labels", if: { arg: "labels", eq: "Inline" }, control: "boolean", description: "Move every other label farther from the pins." },
-    nameSize: { name: "Label size (mm)", if: { arg: "labels", eq: "Inline" }, options: [0,1,1.1,1.2,1.35,1.5], control: { type: "select", labels: { 0: "Fit each name" } }, description: "Print every name in one size. Fit shrinks a long name to the usual width." },
+    parallelNames: { name: "Labels along the strip", if: { arg: "labels", eq: "Inline" }, control: "boolean", description: "Turn each label to run along a single strip, one after another." },
+    nameSize: { name: "Label size (mm)", if: { arg: "sized" }, options: [0,1,1.1,1.12,1.15,1.2,1.35,1.5], control: { type: "select", labels: { 0: "Fit each name" } }, description: "A fixed size aligns names against the pins. Open tables need a single strip with cell depths left blank." },
     branches: { name: "Branched names", if: { arg: "labels", eq: "Inline" }, control: "text", description: "Two more names for one pin, joined to its label by a small fork. Write 2: SCL/Rx and separate the pins with commas." },
     labelSide: { name: "Label side", if: { arg: "sided" }, options: ["Left","Right"], control: "inline-radio", description: "Place a table or a single list at 0°. Separate rows face outwards." },
     tableFrame: { name: "Table lines", if: { arg: "labels", eq: "Table" }, options: ["Outline","Grid","Open"], control: "inline-radio", description: "An outline marks changes between shared and separate cells." },
@@ -50,7 +52,6 @@ const meta = preview.meta({
     twoRows: { table: { disable: true } },
     rowPitch: { name: "Row spacing (cells)", if: { arg: "multipleRows" }, control: { type: "range", min: 1, max: 2, step: 0.25 }, description: "Changes the distance between parallel rows." },
     shroud: { name: "Box side", if: { arg: "twoRows" }, options: ["None","Left","Right"], control: "inline-radio", description: "Put a keyed box around a two-row header. The key faces the chosen side at 0°." },
-    mounting: { name: "Mounting", if: { arg: "sided" }, options: headerMountings, control: "inline-radio", description: "Draw the bent legs of a right-angle header. They leave on the side away from the names." },
     zoom: { name: "Field zoom (%)", control: { type: "range", min: 75, max: 250, step: 5 }, description: "Scale the bank and contact spacing together." },
   },
 })
@@ -74,10 +75,11 @@ const bank = meta.story({
     const { rows } = banks[args.example]
     const numbered = rows.flat().some(pin => pin.connectorPin != null)
     const sided = rows.length === 1 || args.labels === "Table" || bracketed
+    const sized = args.labels === "Inline" || rows.length === 1 && args.tableFrame === "Open" && !args.depths?.trim()
     useEffect(() => {
-      const shown = { named, bracketed, beside, numbered, sided }
+      const shown = { named, bracketed, beside, numbered, sided, sized }
       if (Object.entries(shown).some(([key, value]) => args[key as keyof typeof shown] !== value)) updateArgs(shown)
-    }, [args, named, bracketed, beside, numbered, sided, updateArgs])
+    }, [args, named, bracketed, beside, numbered, sided, sized, updateArgs])
     return <Story />
   }],
 })
@@ -132,14 +134,6 @@ export const BranchedNames = bank.extend({
   },
 })
 
-export const RightAngle = bank.extend({
-  name: "Right-angle legs",
-  args: { example: "POWER", ...headerPreset("POWER"), name: "POWER", named: true, bracketed: true, mounting: "Right angle", zoom: 200 },
-  play: async ({ canvasElement }) => {
-    await expect(canvasElement.querySelectorAll("[data-legs] > *")).toHaveLength(canvasElement.querySelectorAll("[data-pin]").length)
-  },
-})
-
 export const MultipleRows = meta.story({
   name: "Multiple rows",
   parameters: examples,
@@ -190,8 +184,8 @@ export const OpenBoard = meta.story({
   render: () => <OpenHeaderBoard />,
   play: async ({ globals, canvasElement, canvas, userEvent }) => {
     if (!globals.exercise) return
-    await waitFor(() => expect(canvasElement.querySelectorAll("[data-part=PinHeader] [data-pin]")).toHaveLength(358))
-    await userEvent.click(canvasElement.querySelector('[data-ref="base:P4"] [data-pin]')!)
+    await waitFor(() => expect(canvasElement.querySelectorAll("[data-object][data-pin][role=button]")).toHaveLength(358))
+    await userEvent.click(canvasElement.querySelector('[data-object][data-pin^="P4-"]')!)
     await expect(canvasElement.querySelector("[data-header-detail] [data-header]")).toHaveAttribute("data-header", "I2C")
     await userEvent.selectOptions(canvas.getByRole("combobox"), "CN2")
     await expect(canvasElement.querySelector("[data-header-detail] [data-header]")).toHaveAttribute("data-header", "POWER")
@@ -203,7 +197,7 @@ export const Boards = meta.story({
   parameters: examples,
   render: () => <BoardHeaders />,
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("combobox", { name: "Source" }).querySelectorAll("option")).toHaveLength(9)
+    await expect(canvas.getByRole("combobox", { name: "Source" }).querySelectorAll("option")).toHaveLength(14)
   },
 })
 

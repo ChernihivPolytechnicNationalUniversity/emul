@@ -26,7 +26,7 @@ type Print = {
 
 export type SilkMark = Print & (
   | { role: "line"; path: string }
-  | { role: "logo"; height: number; simplified?: string; origin?: [number, number] } & (
+  | { role: "logo"; height: number; directional?: true; simplified?: string; origin?: [number, number] } & (
     | { path: string; image?: never }
     | { image: { href: string; width: number } }
   )
@@ -55,7 +55,7 @@ const anchors = { start: "end", end: "start", middle: "middle" } as const
 
 export function mirrorMarks(marks: readonly SilkMark[], width: number): SilkMark[] {
   return marks.map(mark => ({
-    ...mark,x: width-mark.x,angle: -(mark.angle ?? 0),mirror: mark.role !== "logo",
+    ...mark,x: width-mark.x,angle: -(mark.angle ?? 0),mirror: mark.role !== "logo" || !!mark.directional,
     texts: mark.texts?.map(text => ({ ...text,x: -text.x,anchor: anchors[text.anchor ?? "middle"] })),
   }) as SilkMark)
 }

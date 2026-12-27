@@ -32,7 +32,7 @@ const populated: Record<string,string> = {
 }
 
 const padded = new Set(["field-assemblies-boardassembly", "field-assemblies-moduleassembly", "field-boards-pcb", "field-contacts-pin", "field-contacts-pinheader"])
-const singleHeaders = new Set(["field-contacts-pinheader--branched-names", "field-contacts-pinheader--right-angle"])
+const singleHeaders = new Set(["field-contacts-pinheader--branched-names"])
 const comparisons: Record<string, string> = {
   "field-contacts-pin": "figure svg",
   "field-contacts-pinheader": "svg[data-header]",
@@ -58,14 +58,18 @@ for (const { id } of entries.filter(e => e.type === "story" && !e.id.endsWith("-
       }
     })
     expect(state).toEqual({ actions: [], layout: [wide ? "sb-main-padded" : "sb-main-centered"], invalid: false, animations: 0, visible: true })
-    const oldBoards = await root.locator("[data-def]").evaluateAll(nodes => nodes.map(n => n.getAttribute("data-def")!))
+    const oldBoards = await root.locator("[data-def]").evaluateAll(nodes => nodes
+      .filter(n => n.getAttribute("data-def") !== n.closest("[data-assembly]")?.getAttribute("data-assembly"))
+      .map(n => n.getAttribute("data-def")!))
     expect(oldBoards.filter(name => byModel.has(name))).toEqual([])
     const model = populated[id]
     if (model) {
       const layout = byModel.get(model)!
       const assembly = root.locator(`[data-assembly="${model}"]`)
       await assembly.locator("[data-pcb]").first().waitFor()
-      expect(await root.locator("[data-def],.parts").count()).toBe(0)
+      expect(await assembly.locator(`[data-body] [data-def="${model}"]`).count()).toBe(1)
+      expect(await root.locator("[data-def]").count()).toBe(1)
+      expect(await root.locator(".parts").count()).toBe(0)
       expect(await assembly.locator("[data-pcb]").count()).toBe(layout.daughter ? 2 : 1)
       expect(await assembly.locator("[data-ref]").evaluateAll(nodes => nodes.map(n => n.getAttribute("data-ref")).sort()))
         .toEqual(layout.parts.map(p => p.ref).sort())
