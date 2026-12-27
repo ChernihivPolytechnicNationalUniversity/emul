@@ -36,13 +36,16 @@ const MIN_INTRO_HAN = 50
 const DATA = JSON.parse(readFileSync(path.resolve(ROOT, DOCS_DATA_PATH), "utf8")) as { families: { id: string; name: string }[]; parts: { id: string; documents: { url: string }[]; noDatasheet: { none: string } | null }[] }
 const TODAY = new Date().toISOString().slice(0, 10)
 
-function modelDate(file: string): string | null {
+function lastCommit(file: string, ...only: string[]): { hash: string; day: string } | null {
   try {
-    return execFileSync("git", ["log", "-1", "--date=format-local:%Y-%m-%d", "--format=%cd", "--", `src/schematic/components/${file}.ts`], { cwd: ROOT, encoding: "utf8", env: { ...process.env, TZ: "UTC" } }).trim() || null
+    const [hash, day] = execFileSync("git", ["log", "-1", "--date=format-local:%Y-%m-%d", "--format=%H %cd", ...only, "--", file], { cwd: ROOT, encoding: "utf8", env: { ...process.env, TZ: "UTC" } }).trim().split(" ")
+    return hash && day ? { hash, day } : null
   } catch {
     return null
   }
 }
+
+const datedTogether = (page: string, model: { hash: string }) => lastCommit(page, "-G^verified:")?.hash === model.hash
 
 const NAMES_ZH = JSON.parse(readFileSync(path.resolve(ROOT, "site/src/data/names-zh.json"), "utf8")) as Record<string, [string, string]>
 const BRANDS = new Set(["Arduino", "Uno", "Nano", "Nucleo", "Discovery", "Olimex", "Netduino", "Plus", "WeAct", "Black", "Pill"])
@@ -241,8 +244,8 @@ describe.each(LOCALES)("docs pages ($name)", ({ dir, sections }) => {
         continue
       }
       if (day > TODAY) wrong.push(`${p.id}: verified ${day} is in the future`)
-      const changed = modelDate(p.file)
-      if (changed && changed > day) wrong.push(`${p.id}: model changed ${changed}, page verified ${day}`)
+      const model = lastCommit(`src/schematic/components/${p.file}.ts`)
+      if (model && model.day > day && !datedTogether(file, model)) wrong.push(`${p.id}: model changed ${model.day}, page verified ${day}`)
     }
     expect(wrong).toEqual([])
   })
