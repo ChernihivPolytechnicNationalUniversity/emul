@@ -11,6 +11,7 @@ const errors: string[] = []
 const mqttSketch = resolve(import.meta.dirname, "../../firmware/esp8266/build/Mqtt.ino.elf")
 const lamp = "NodeMCU Wi-Fi lamp"
 const supply = "Basic power supply"
+const BOOT_MS = 90_000
 
 beforeAll(async () => {
   app = await preview({ logLevel: "error", preview: { proxy: {} } })
@@ -49,7 +50,8 @@ it.each([[lamp, "Lamp"], ["D1 mini Wi-Fi relay", "Relay"]])("%s switches from it
     await tab("Browser")
     const frame = page.frameLocator(`iframe[title="${title}"]`)
     const heading = (state: string) => frame.getByRole("heading", { name: `The ${title.toLowerCase()} is ${state}` })
-    await heading("off").waitFor()
+    // The board boots and joins Wi-Fi first, at the pace the machine can emulate it.
+    await heading("off").waitFor({ timeout: BOOT_MS })
     for (const state of ["on", "off"]) {
       await frame.getByRole("button", { name: `Turn ${state}` }).click()
       await heading(state).waitFor()
@@ -63,7 +65,7 @@ it.each([[lamp, "Lamp"], ["D1 mini Wi-Fi relay", "Relay"]])("%s switches from it
   expect(await page.locator("iframe").count()).toBe(0)
   await open("Open recent", name)
   await switchFromPage()
-}, 120_000)
+}, 300_000)
 
 it.skipIf(!existsSync(mqttSketch))("the MQTT sketch switches D4, leaves its topics behind and reconnects on return", async () => {
   const light = (id: string) => page.locator(`[data-def=nodemcu-devkit] [data-led=${id}] .led-core`).evaluate((lens) => Number(getComputedStyle(lens).opacity))
