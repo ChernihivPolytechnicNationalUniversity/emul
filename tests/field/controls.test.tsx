@@ -48,5 +48,11 @@ describe("a control under a finger", () => {
 
     await commands.swipeUp(20, y + 150, 120)
     await vi.waitFor(() => expect(scrollY, "beside the control the same swipe scrolls").toBeGreaterThan(0))
+    // The page glides on after the finger: left moving, it would scroll under the next test's.
+    await vi.waitUntil(async () => {
+      const at = scrollY
+      await frames(10)
+      return scrollY === at
+    })
   })
 })
