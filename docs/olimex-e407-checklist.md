@@ -30,7 +30,7 @@ Status: **done**, **soon** (drawn under a badge or listed as not modelled), **in
 | P2 | U14 MP1584EN: 0.8 V × (1 + 11 kΩ / 2 kΩ) = 5.20 V, 150 mΩ switch, 4.7 A limit | SCH, MP1584 p. 3 | done as a linear source |
 | P3 | PWR_SEL: 1–2 jack, 3–4 JTAG, 5–6 USB_OTG2, 7–8 USB_OTG1 | SCH, UM p. 20 | done |
 | P4 | U17 SY8009A: 0.6 V × (1 + 4.99 kΩ / 1.1 kΩ) = 3.32 V | SCH, SY8009 p. 3 | done as a linear source |
-| P5 | U10, U11 SY6280 switch 5 V out to the USB sockets: EN on PB0 and PA8, limit 6800 / 6810 Ω = 1 A, read back on PB1 and PF11 through 4.99 kΩ / 10 kΩ | SCH, SY6280 p. 2, 4 | done |
+| P5 | U10, U11 SY6280 switch 5 V out to the USB sockets: EN on PB0 and PA8, limit 6800 / 6810 Ω = 1 A, read back on PB1 and PF11 through 4.99 kΩ / 10 kΩ; switched off, each discharges its socket's 47 µF through 120 Ω | SCH, SY6280 p. 2, 4 | done |
 | P6 | 3V_BAT and 3.3 V feed VBAT through D1 BAT54C | SCH | done |
 | P7 | D4 SMBJ26CA across the jack | SCH | soon |
 

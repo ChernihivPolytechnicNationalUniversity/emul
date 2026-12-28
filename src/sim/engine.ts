@@ -2745,11 +2745,12 @@ export class Engine {
     return REDO_SHARE * least < dt ? Math.max(STEP_SHRINK * dt, STEP_SAFETY * least) : dt
   }
 
-  /** What a regulator dissipates: its pass element's (VIN − VOUT) · I and its own draw from VIN. */
+  /** What a regulator dissipates: its pass element's (VIN − VOUT) · I, its own draw from VIN and its output's discharge. */
   private regPower(el: Extract<Resolved, { kind: "REG" }>, i: number) {
     const vin = this.vol(el.in, this.v) - this.vol(el.gnd, this.v)
-    const on = this.regEnabled(el, i, el.en === undefined ? 0 : this.vol(el.en, this.v) - this.vol(el.gnd, this.v))
-    return this.rPower[i] + (on ? el.gq : el.gqOff) * vin * vin
+    const vout = this.vol(el.out, this.v) - this.vol(el.gnd, this.v)
+    const ven = el.en === undefined ? 0 : this.vol(el.en, this.v) - this.vol(el.gnd, this.v)
+    return this.rPower[i] + (this.regEnabled(el, i, ven) ? el.gq : el.gqOff) * vin * vin + this.regBleed(el, i, ven, vin) * vout * vout
   }
 
   /**
@@ -4645,6 +4646,11 @@ export class Engine {
             this.addTerm(el.in, el.in, el.gnd, gq)
             this.addTerm(el.gnd, el.in, el.gnd, -gq)
           }
+          const bleed = this.regBleed(el, i, g(el.en ?? GROUND) - g(el.gnd), g(el.in) - g(el.gnd))
+          if (bleed > 0) {
+            this.addTerm(el.out, el.out, el.gnd, bleed)
+            this.addTerm(el.gnd, el.out, el.gnd, -bleed)
+          }
         } else if (el.kind === "CHG") {
           const st = this.ctl[i]
           const set = Math.max(0, -x[n + el.prog]) * CHG_GAIN
@@ -5109,6 +5115,11 @@ export class Engine {
   private regEnabled(el: Extract<Resolved, { kind: "REG" }>, i: number, ven: number): boolean {
     if (el.en === undefined || this.rRegion[i] === REG_STARVED) return true
     return ven > (this.ctl[i] || this.regCut[i] ? el.enOff : el.enOn)
+  }
+
+  /** What a regulator shut down by its enable pin discharges its output through, in siemens. */
+  private regBleed(el: Extract<Resolved, { kind: "REG" }>, i: number, ven: number, vin: number): number {
+    return el.gDischarge > 0 && vin > el.dischargeAbove && !this.regEnabled(el, i, ven) ? el.gDischarge : 0
   }
 
   private regulator(i: number, inN: number, outN: number, gndN: number, r: number, value: number, dropout: number, imax: number, enabled: boolean, rdrop = 0, enN: number | undefined = undefined, enOff = 0): boolean {
@@ -5761,14 +5772,16 @@ export class Engine {
           const cur = x[n + el.index]
           const vin = this.vol(el.in, this.v) - this.vol(el.gnd, this.v)
           const vout = this.vol(el.out, this.v) - this.vol(el.gnd, this.v)
-          const own = (this.regEnabled(el, i, el.en === undefined ? 0 : this.vol(el.en, this.v) - this.vol(el.gnd, this.v)) ? el.gq : el.gqOff) * vin
+          const ven = el.en === undefined ? 0 : this.vol(el.en, this.v) - this.vol(el.gnd, this.v)
+          const own = (this.regEnabled(el, i, ven) ? el.gq : el.gqOff) * vin
+          const bleed = this.regBleed(el, i, ven, vin) * vout
           tc[this.termOf[base]] += cur + own
-          tc[this.termOf[base + 1]] -= cur
-          tc[this.termOf[base + 2]] -= own
+          tc[this.termOf[base + 1]] -= cur - bleed
+          tc[this.termOf[base + 2]] -= own + bleed
           if (this.converged && el.en !== undefined) this.ctl[i] = this.regEnabled(el, i, this.vol(el.en, this.v) - this.vol(el.gnd, this.v)) ? 1 : 0
           // A regulator's voltage rating is its input's: the output is what it makes.
           this.record(el, i, dt, cur, vout, Math.max(0, (vin - vout) * cur), vin)
-          if (el.thermal && this.converged) this.regWarm(i, el.thermal, dt, this.rPower[i] + own * vin, true)
+          if (el.thermal && this.converged) this.regWarm(i, el.thermal, dt, this.rPower[i] + own * vin + bleed * vout, true)
           break
         }
         case "CHG": {

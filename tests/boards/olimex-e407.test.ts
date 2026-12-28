@@ -42,6 +42,19 @@ describe("olimex-e407 power", () => {
     expect(bench({ ...off, USB_OTG2: { on: true }, PWR_OTG2: { on: true } }).volts("PD-1")).toBeGreaterThan(3.25)
     expect(bench({ ...off, USB_OTG1: { on: true }, PWR_OTG2: { on: true } }).volts("PD-1")).toBeLessThan(0.5)
   })
+  it("empties a USB socket's 47 µF through its SY6280 once the cable is out (datasheet Rev. 1.0E, p. 4: 120 Ω)", () => {
+    const b = builder(GRID)
+    const u = b.place(ID, 0, 0)
+    const cable = (on: boolean) => ({ ...b.doc.parts, [partKey(u.id, "USB_OTG2")]: { on } })
+    const { loop, run } = started(b.doc)
+    const sensed = () => loop.snapshot()!.pinVoltage[pinKey(u.id, "PF-14")]
+    loop.setParts(cable(true))
+    run(0.2)
+    expect(sensed()).toBeGreaterThan(3.2)
+    loop.setParts(cable(false))
+    run(0.05)
+    expect(sensed()).toBeLessThan(0.1)
+  })
   it("runs from a debugger's 5 V on JTAG pin 19 with PWR_SEL 3–4", () => {
     const { volts } = bench({ DC: { on: false }, PWR_DC: { on: false }, PWR_JTAG: { on: true } }, {}, supply("5 V", "JTAG-19"))
     expect(volts("PD-1")).toBeGreaterThan(3.25)

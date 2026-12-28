@@ -132,7 +132,7 @@ const cap = (label: string, a: string, value: number): ModelElement => ({ kind: 
 
 const MP1584 = { vout: 0.8 * (1 + 11 / 2), rdrop: 0.15, imax: 4.7, vinMax: 30, on: 3.0, off: 2.65 }
 const SY8009 = { vout: 0.6 * (1 + 4.99 / 1.1), rdrop: 0.18, imax: 1.8, vinMax: 6 }
-const SY6280 = { ron: 0.063, imax: 6800 / 6810, enOn: 2.0, enOff: 0.8 }
+const SY6280 = { ron: 0.063, imax: 6800 / 6810, enOn: 2.0, enOff: 0.8, discharge: { ohms: 120, above: 2.3 } }
 const BAT54C_AT_10MA = 0.4
 const USB_HOST = { volts: 5, limitAmps: 0.5, cableOhms: 0.5 }
 
@@ -146,7 +146,7 @@ function usbPort(n: 1 | 2, pad: { vbus: string; dm: string; dp: string; enable: 
     { kind: "R", a: `${v}plug`, b: v, value: USB_HOST.cableOhms, hidden: true, label: `${id} cable` },
     cap(n === 1 ? "C41" : "C43", v, 47e-6),
     { kind: "SW", a: v, b: V5, part: `PWR_OTG${n}`, closed: "on" },
-    { kind: "REG", in: V5, out: v, gnd: GND, value: 6, dropout: 0, rdrop: SY6280.ron, imax: SY6280.imax, en: `$${pad.enable}`, enOn: SY6280.enOn, enOff: SY6280.enOff, label: `U${9 + n} SY6280` },
+    { kind: "REG", in: V5, out: v, gnd: GND, value: 6, dropout: 0, rdrop: SY6280.ron, imax: SY6280.imax, en: `$${pad.enable}`, enOn: SY6280.enOn, enOff: SY6280.enOff, discharge: SY6280.discharge, label: `U${9 + n} SY6280` },
     { kind: "R", a: `$${pad.enable}`, b: GND, value: 10e3, label: r.en },
     { kind: "R", a: v, b: nodeOf(pad.sense), value: 4.99e3, label: r.top },
     { kind: "R", a: nodeOf(pad.sense), b: GND, value: 10e3, label: r.bottom },
