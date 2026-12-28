@@ -3,7 +3,7 @@ import {
   decodeDnsAnswer, encode, encodeDhcp, encodeDnsAnswer, encodeDnsQuestion, formatIp, ICMP_ECHO, ICMP_ECHO_REPLY, ipBytes, isMulticast, macsOf, MDNS_IP, MDNS_PORT, multicastMac, NTP_PORT, parseIp, readIp, type Dhcp, type Ip, type Tcp, type Udp,
 } from "./packet"
 import { isTimeServer, ntpAnswer } from "./ntp"
-import { wallClock, type Clock } from "./clock"
+import { afterOnAll, wallClock, type Clock } from "./clock"
 import { isBrokerName, MQTT_PORT, MqttBroker } from "./mqtt"
 import { ACK, FIN, refuse, SYN, TcpConnection } from "./tcp"
 import { serveFtp, FTP_PORT } from "./ftp"
@@ -302,6 +302,8 @@ export class Computer extends Host {
   private readonly resolved = new Map<string, { ip: number; until: number }>()
   private readonly asking = new Map<string, (ip: number | null) => void>()
   private query = 0
+  /** The time of the boards that may answer it: a slow simulation gives them no less of it. */
+  clocks: () => Clock[] = () => []
   onAddress: () => void = () => {}
   onReply: (from: number, sequence: number) => void = () => {}
 
@@ -335,11 +337,11 @@ export class Computer extends Host {
     if (local) this.groups.add(multicastMac(MDNS_IP))
     return new Promise((resolve) => {
       const done = (ip: number | null | undefined) => {
-        clearTimeout(timer)
+        stop()
         this.asking.delete(key)
         resolve(ip)
       }
-      const timer = setTimeout(() => done(undefined), DNS_TIMEOUT_MS)
+      const stop = afterOnAll(this.clocks(), DNS_TIMEOUT_MS, () => done(undefined))
       this.asking.set(key, done)
       this.send({ dst: server, udp: { from: port, to: local ? MDNS_PORT : DNS_PORT, data: encodeDnsQuestion(id, name) } })
     })

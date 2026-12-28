@@ -302,11 +302,7 @@ export class BoardAir {
           us: first?.beaconUs ?? WATCH_US,
           run: () => {
             this.forgetFar()
-            for (const p of this.points.values()) {
-              if (!p.stations.size) continue
-              this.line.post({ t: "clock", board: this.board, timeUs: this.radio.timeUs })
-              break
-            }
+            if (this.guest || [...this.points.values()].some((p) => p.stations.size)) this.line.post({ t: "clock", board: this.board, timeUs: this.radio.timeUs })
             if (this.hotspot && this.radio.timeUs - this.beaconAt >= SILENT_US) this.fade()
             if (this.radio.listening) for (const p of this.points.values()) if (this.near(p)) p.beacon(this.radio.timeUs)
           },

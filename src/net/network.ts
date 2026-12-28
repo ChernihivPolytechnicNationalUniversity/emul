@@ -2,7 +2,7 @@ import { fetchHttp, type HttpRequest, type HttpResponse } from "./http"
 import { describeMqtt, MQTT_PORT, MqttBroker } from "./mqtt"
 import { openSocket, type Socket, type SocketEvents } from "./websocket"
 import { Computer, Lan, Router, type Port } from "./lan"
-import { BoardClock, wallClock } from "./clock"
+import { afterOnAll, BoardClock, wallClock } from "./clock"
 import { base64ToBytes } from "@/lib/bytes"
 import { Shelf } from "./shelf"
 import type { LinkPartner } from "./wire"
@@ -21,7 +21,7 @@ const DHCP_NAMES: Record<number, string> = { 1: "Discover", 2: "Offer", 3: "Requ
 type Board = { ap: string; mac: string; ip: string | null; lan: Lan; port: Port; clock: BoardClock }
 type Identity = { mac: string | null; ip: string | null }
 type Wired = { who: Identity; port: Port; clock: BoardClock }
-type Phone = { ssid: string; host: Computer; port: Port; timer: ReturnType<typeof setInterval> }
+type Phone = { ssid: string; host: Computer; port: Port; clock: BoardClock; timer: ReturnType<typeof setInterval> }
 type Hotspot = { ssid: string; secured: boolean }
 type Node = { key: string; lan: Lan; host: Router | Computer | null }
 export type PacketRow = { n: number; cable: string; from: string; to: string; kind: "ARP" | "DHCP" | "DNS" | "PING" | "TCP" | "HTTP" | "UDP" | "NTP" | "mDNS" | "MQTT" | "TLS" | "FTP" | "NOW" | "IP"; text: string }
@@ -160,6 +160,7 @@ export class Network {
         break
       case "clock":
         this.boards.get(m.board)?.clock.advance(m.timeUs)
+        this.phones.get(m.board)?.clock.advance(m.timeUs)
         return
       case "up": {
         const b = this.boards.get(m.board)
@@ -226,6 +227,8 @@ export class Network {
       this.note(phoneCable(board), phoneId(board), board, frame)
       this.send({ t: "guest-down", board, frame })
     })
+    const clock = new BoardClock()
+    host.clocks = () => [clock]
     host.requestAddress()
     const timer = setInterval(() => {
       if (host.address) return clearInterval(timer)
@@ -233,7 +236,7 @@ export class Network {
     }, DHCP_RETRY_MS)
     ;(timer as { unref?: () => void }).unref?.()
     host.onAddress = () => this.onChange()
-    return { ssid, host, port, timer }
+    return { ssid, host, port, clock, timer }
   }
   private hangUp(board: string) {
     const phone = this.phones.get(board)
@@ -546,7 +549,12 @@ export class Network {
       }
       return { key, lan, host: router }
     }
-    return { key, lan, host: new Computer(lan, mac, ip === null ? null : { ip, mask: maskOf(d), gateway: d.gateway ? parseIp(d.gateway) : null, dns: null }) }
+    const computer = new Computer(lan, mac, ip === null ? null : { ip, mask: maskOf(d), gateway: d.gateway ? parseIp(d.gateway) : null, dns: null })
+    computer.clocks = () => {
+      const near = reachable(this.doc, d.id)
+      return [...[...this.boards.values()].filter((b) => near.has(b.ap)), ...[...this.wired].filter(([board]) => near.has(boardEnd(board))).map(([, w]) => w)].map((b) => b.clock)
+    }
+    return { key, lan, host: computer }
   }
   private join(cable: NetCable, a: Lan, b: Lan) {
     const left = a.attach((frame) => {
@@ -633,9 +641,9 @@ export class Network {
         if (source === ip) this.pings.get(waiting(sequence))?.()
       }
       const expected = waiting(host.nextSequence)
-      const timer = setTimeout(() => done(false), PING_TIMEOUT_MS)
+      const stop = afterOnAll(host.clocks(), PING_TIMEOUT_MS, () => done(false))
       const done = (ok: boolean | null) => {
-        clearTimeout(timer)
+        stop()
         this.pings.delete(expected)
         resolve(ok)
       }
