@@ -152,9 +152,13 @@ export class ShiftRegister595 implements DigitalPart {
     return k < 0 ? null : this.target(k)
   }
 
-  thresholds(): [falling: number, rising: number] {
-    const vcc = Math.max(this.vcc, 0)
+  thresholds(vcc = this.vcc): [falling: number, rising: number] {
+    vcc = Math.max(vcc, 0)
     return [across(this.family.falling, vcc), across(this.family.rising, vcc)]
+  }
+
+  supplyPast(vcc: number): number {
+    return this.powered ? POWER_OFF - vcc : vcc - POWER_ON
   }
 
   snapshot(): ShiftRegisterSnapshot {

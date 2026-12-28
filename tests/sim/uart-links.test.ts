@@ -72,6 +72,36 @@ describe("direct UART links", () => {
     expect(loop.snapshot()!.ports[port].text).toBe("Hi")
   })
 
+  // An adaptive step just after power-on can be so short that a few picofarads seem to hold the line.
+  it.each([
+    ["nothing", undefined, "Hi"],
+    ["1 nF", "1 nF", "Hi"],
+    ["1 µF, too much for it,", "1 µF", ""],
+  ])("an Uno's loop through its two 1 kΩ, with %s on the line, carries the same in every timing", (_, value, text) => {
+    const heard = [undefined, 0, 1, 2, 3].map((precision) => {
+      const { doc, place, wire } = builder(GRID)
+      const board = place("arduino-uno", 0, 0)
+      wire(board, "IOL-1", board, "IOL-2")
+      if (value) {
+        const c = place("capacitor", 60, 0, { value })
+        wire(board, "IOL-1", c, "1")
+        wire(c, "2", board, "POWER-6")
+      }
+      const port = `${board.id}:VCP-RX`
+      const loop = new SimLoop()
+      loop.setTiming({ mode: precision === undefined ? "fixed" : "adaptive", precision: precision ?? 1 })
+      loop.setDoc(doc)
+      loop.setParts(doc.parts)
+      loop.setRunning(true)
+      loop.advance(0)
+      loop.setPortLines(port, { open: true })
+      loop.sendSerial(port, "Hi")
+      loop.advance(20)
+      return loop.snapshot()!.ports[port].text
+    })
+    expect(heard).toEqual(heard.map(() => text))
+  })
+
   it.each(["arduino-uno", "arduino-nano"])("%s starts with a terminal on D0/D1 and replies through its firmware", (model) => {
     const { doc, place, wire } = builder(GRID)
     const board = place(model, 0, 0, { firmware: "avr-blink.elf", firmwareData: exampleBase64("avr-blink.elf") })

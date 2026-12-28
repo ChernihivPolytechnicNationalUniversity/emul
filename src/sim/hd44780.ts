@@ -722,7 +722,8 @@ export class LcdBackpack extends I2cSlave {
 
   input(pin: string, level: boolean, time: number) {
     this.time = Math.max(this.time, time)
-    if (pin === "SCL" && level) {
+    // The bus coming up with the supply is no clock.
+    if (pin === "SCL" && level && this.bus.powered) {
       // 100 kHz exactly is within the limit: the gap is compared with a nanosecond's slack for rounding.
       if (time - this.lastScl < 10e-6 - 1e-9) {
         this.sclPeriods++

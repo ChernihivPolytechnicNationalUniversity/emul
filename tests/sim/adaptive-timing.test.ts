@@ -16,7 +16,7 @@ import { buildNetlist } from "@/sim/netlist"
 import { PRECISIONS, type TimingSettings } from "@/sim/timing"
 import { lowSide, sound } from "../lib/buzzer-bench"
 import { exampleBase64 } from "../lib/firmware"
-import { crossings, runLoop, type Crossing } from "../lib/loop-trace"
+import { crossings, runLoop, runThrough, type Crossing } from "../lib/loop-trace"
 
 const ADAPTIVE: TimingSettings = { mode: "adaptive", precision: 1 }
 const FIXED: TimingSettings = { mode: "fixed", precision: 1 }
@@ -384,6 +384,85 @@ describe("adaptive timing and what the fixed step smoothed over", () => {
     expect(supply("0.05 Ω"), "60 A held").toMatch(/^current .* exceeds the 3(\.0+)? A rating$/)
   })
 
+  // The transistor saturates in the middle of a step. Taken to that step's end, the current it began with pulled the collector to -4.8 V.
+  it.each([false, true])("empties 100 nF through an NPN a hundred times a second and never takes it below ground, a 74LS04 listening: %s", (listening) => {
+    const { doc, place, wire } = builder(GRID)
+    const rail = place("dc-source", 50, 0, { value: "5 V" })
+    const gnd = place("ground", 0, 24)
+    const src = place("pulse-source", 0, 0, { high: "5 V", low: "0 V", freq: "100 Hz", duty: "50", rint: "1 Ω" })
+    const base = place("resistor", 10, 0, { value: "47 kΩ" })
+    const q = place("npn", 20, 0)
+    const up = place("resistor", 30, 0, { value: "40 kΩ" })
+    const c = place("capacitor", 40, 0, { value: "100 nF" })
+    wire(src, "+", base, "1")
+    wire(base, "2", q, "B")
+    wire(q, "C", up, "2")
+    wire(up, "1", rail, "+")
+    wire(c, "1", q, "C")
+    for (const [part, pin] of [[q, "E"], [c, "2"], [rail, "-"], [src, "-"]] as const) wire(part, pin, gnd, "GND")
+    if (listening) {
+      const u = place("74ls04", 60, 0)
+      wire(u, "VCC", rail, "+")
+      wire(u, "GND", gnd, "GND")
+      wire(u, "1A", q, "C")
+    }
+    for (const [precision, { id }] of PRECISIONS.entries()) {
+      let lowest = Infinity
+      let highest = -Infinity
+      const each = (loop: SimLoop) => {
+        const v = loop.snapshot()!.pinVoltage[pinKey(q.id, "C")]
+        lowest = Math.min(lowest, v)
+        highest = Math.max(highest, v)
+      }
+      runThrough(doc, 0.04, { mode: "adaptive", precision }, { each }).dispose()
+      expect(lowest, `lowest at ${id}`).toBeGreaterThan(-1e-3)
+      expect(highest, `highest at ${id}`).toBeGreaterThan(1)
+    }
+  })
+
+  it.each([
+    ["oled-ssd1306-i2c", "3.3 V"],
+    ["lcd-1602-i2c", "5 V"],
+  ])("hears no clock pulse in a bus that its pull-ups raise with the supply: %s", (display, volts) => {
+    const { doc, place, wire } = builder(GRID)
+    const rail = place("dc-source", 0, 0, { value: volts })
+    const gnd = place("ground", 0, 30)
+    const d = place(display, 40, 0)
+    wire(rail, "-", gnd, "GND")
+    wire(rail, "+", d, "VCC")
+    wire(d, "GND", gnd, "GND")
+    for (const [x, pin] of [[14, "SDA"], [22, "SCL"]] as const) {
+      const up = place("resistor", x, 0, { value: "4.7 kΩ" })
+      wire(rail, "+", up, "1")
+      wire(up, "2", d, pin)
+    }
+    for (const precision of PRECISIONS.keys()) {
+      const loop = runThrough(doc, 0.02, { mode: "adaptive", precision })
+      const { warnings } = loop.snapshot()!.digital[d.id] as { warnings: string[] }
+      loop.dispose()
+      expect(warnings.filter((w) => /^SCL/.test(w)), PRECISIONS[precision].id).toEqual([])
+    }
+  })
+
+  // The circuit comes to rest within its first 20 µs. The average that the eye takes once began only after so long in steps that move something, here within a flash.
+  it.each(PRECISIONS.map(({ id }, i) => [id, i] as const))("starts an LED's brightness from the dark it is switched on in, though the first flash comes soon: %s", (_, precision) => {
+    const { doc, place, wire } = builder(GRID)
+    const rail = place("dc-source", 0, 0, { value: "5 V" })
+    const src = place("pulse-source", 20, 0, { high: "5 V", low: "0 V", freq: "1 kHz", duty: "90", rint: "1 Ω" })
+    const r = place("resistor", 10, 0, { value: "1 kΩ" })
+    const led = place("led", 14, 0)
+    const c = place("capacitor", 30, 0, { value: "100 pF" })
+    const gnd = place("ground", 0, 24)
+    wire(rail, "+", r, "1")
+    wire(r, "2", led, "1")
+    wire(led, "1", c, "1")
+    wire(led, "2", src, "+")
+    for (const [part, pin] of [[rail, "-"], [src, "-"], [c, "2"]] as const) wire(part, pin, gnd, "GND")
+    let brightest = 0
+    runThrough(doc, 0.003, { mode: "adaptive", precision }, { each: (l) => (brightest = Math.max(brightest, l.snapshot()!.parts[partKey(led.id, "LED")]!.amps!)) }).dispose()
+    expect(brightest * 1e3, "mA within 3 ms of power-on, of 3 in a flash").toBeLessThan(0.01)
+  })
+
   it("trips an UNO's F1 up its hot branch under 2.5 A on its 5V pin, not back down to a cold part that happens to dissipate its 0.8 W", { tags: ["slow"] }, () => {
     const { doc, place, wire } = builder(GRID)
     const uno = place("arduino-uno", 10, 10, { firmware: "avr-blink.elf", firmwareData: exampleBase64("avr-blink.elf") })
@@ -640,8 +719,202 @@ describe("adaptive timing with capacitors and coils that share a node", () => {
   })
 })
 
+describe("adaptive timing where no step finds a solution", () => {
+  // Wired wrongly on purpose: none can be solved at some instant, the first two as their pulse source falls.
+  const pulse = (b: ReturnType<typeof builder>) => b.place("pulse-source", 20, 4, { high: "12 V", low: "0 V", freq: "1 kHz", duty: "50", rint: "50 Ω" })
+  function sunkenSupply() {
+    const b = builder(GRID)
+    const gnd = b.place("ground", 0, 40)
+    const supply = b.place("dc-source", 0, 0, { value: "2 V", rint: "0.1 Ω", imax: "10 A" })
+    const source = pulse(b)
+    const amp = b.place("opamp-generic", 80, 31)
+    const cap = b.place("capacitor", 60, 9, { value: "10 nF", vmax: "100 V" })
+    b.straight(supply, "-", gnd, "GND")
+    b.straight(source, "-", gnd, "GND")
+    b.straight(supply, "+", amp, "V+")
+    for (const pin of ["V-", "IN-", "IN+"]) b.straight(source, "+", amp, pin)
+    b.straight(source, "+", cap, "2")
+    b.straight(cap, "1", amp, "OUT")
+    return b.doc
+  }
+  function backFedRegulator() {
+    const b = builder(GRID)
+    const gnd = b.place("ground", 0, 40)
+    const supply = b.place("dc-source", 0, 0, { value: "12 V", rint: "0.1 Ω", imax: "10 A" })
+    const source = pulse(b)
+    const amp = b.place("opamp-lmv358", 50, 9)
+    const pnp = b.place("pnp", 80, 1)
+    const r = b.place("resistor", 70, 27, { value: "10 kΩ", power: "1" })
+    const reg = b.place("lp2985", 110, 12)
+    for (const [part, pin] of [[supply, "-"], [source, "-"], [amp, "V-"], [reg, "GND"]] as const) b.straight(part, pin, gnd, "GND")
+    for (const [part, pin] of [[amp, "V+"], [amp, "IN+"], [reg, "OUT"]] as const) b.straight(supply, "+", part, pin)
+    for (const [part, pin] of [[amp, "IN-"], [pnp, "E"], [r, "2"]] as const) b.straight(source, "+", part, pin)
+    b.straight(amp, "OUT", pnp, "B")
+    b.straight(amp, "OUT", r, "1")
+    for (const pin of ["IN", "EN", "BP"]) b.straight(pnp, "C", reg, pin)
+    return b.doc
+  }
+  function fedByAnother() {
+    const b = builder(GRID)
+    const gnd = b.place("ground", 0, 40)
+    const supply = b.place("dc-source", 0, 0, { value: "3.3 V", rint: "0.1 Ω", imax: "10 A" })
+    const [one, two, three] = [b.place("opamp-generic", 50, 9), b.place("opamp-lmv358", 80, 31), b.place("opamp-lmv358", 110, 12)]
+    for (const [part, pin] of [[supply, "-"], [one, "V-"], [two, "OUT"], [two, "V-"]] as const) b.straight(part, pin, gnd, "GND")
+    for (const [part, pin] of [[one, "V+"], [three, "OUT"]] as const) b.straight(supply, "+", part, pin)
+    for (const [part, pin] of [[two, "IN+"], [three, "IN-"]] as const) b.straight(one, "IN+", part, pin)
+    for (const [part, pin] of [[two, "V+"], [three, "IN+"], [three, "V+"], [three, "V-"]] as const) b.straight(one, "OUT", part, pin)
+    return b.doc
+  }
+  /** Two op amps' outputs and a source on one net, 1 µF from it to where the second's V- should have a supply. */
+  function fighting() {
+    const b = builder(GRID)
+    const gnd = b.place("ground", 0, 40)
+    const supply = b.place("dc-source", 0, 0, { value: "5 V", rint: "0.1 Ω", imax: "10 A" })
+    const source = b.place("pulse-source", 20, 4, { high: "5 V", low: "0 V", freq: "1 kHz", duty: "50", rint: "50 Ω" })
+    const [one, two] = [b.place("opamp-generic", 50, 9), b.place("opamp-generic", 80, 31)]
+    const cap = b.place("capacitor", 110, 12, { value: "1 µF", vmax: "100 V" })
+    for (const [part, pin] of [[supply, "-"], [source, "-"], [one, "V-"]] as const) b.straight(part, pin, gnd, "GND")
+    for (const part of [one, two]) {
+      b.straight(supply, "+", part, "V+")
+      b.straight(source, "+", part, "OUT")
+    }
+    b.straight(source, "+", cap, "2")
+    b.straight(cap, "1", two, "V-")
+    return b.doc
+  }
+
+  it.each([
+    ["an op amp whose V- falls from 12 V to ground, its V+ on 2 V", sunkenSupply, 14],
+    ["an LP2985 fed at its output, its input behind a PNP that an LMV358 switches", backFedRegulator, 24],
+    ["two LMV358s supplied by another op amp's output, that one's input open", fedByAnother, 5],
+  ] as const)("goes on all the same, no voltage beyond what the sources add up to: %s", (_, build, sources) => {
+    for (const [precision, { id }] of PRECISIONS.entries()) for (const drawn of [false, true]) {
+      let most = 0
+      const each = (loop: SimLoop) => (most = Math.max(most, ...Object.values(loop.snapshot()!.pinVoltage).map(Math.abs)))
+      // Two periods of the pulse source.
+      runThrough(build(), 0.002, { mode: "adaptive", precision }, { drawn, each }).dispose()
+      expect.soft(most, `${id}, ${drawn ? "in the graph" : "on the bench"}`).toBeLessThan(sources)
+    }
+  })
+
+  // Newton goes round in circles there at every length, and gets to the solution in smaller moves.
+  it("two op amps driving one net against each other are solved in every step", () => {
+    for (const [precision, { id }] of PRECISIONS.entries()) {
+      let unsolved = 0
+      runThrough(fighting(), 0.002, { mode: "adaptive", precision }, { each: (loop) => loop.snapshot()!.converged || unsolved++ }).dispose()
+      expect.soft(unsolved, id).toBe(0)
+    }
+  })
+})
+
+describe("adaptive timing and solutions that only look like one", () => {
+  /** The highest voltage to ground on a bench's pins until `end`, the steps left unsolved, and the pins at the end. */
+  function through(doc: Schematic, end: number, precision: number) {
+    let [most, unsolved] = [0, 0]
+    const loop = runThrough(doc, end, { mode: "adaptive", precision }, {
+      each: (loop) => {
+        const { converged, pinVoltage } = loop.snapshot()!
+        if (!converged) unsolved++
+        most = Math.max(most, ...Object.values(pinVoltage).map(Math.abs))
+      },
+    })
+    const { pinVoltage } = loop.snapshot()!
+    loop.dispose()
+    return { most, unsolved, pinVoltage }
+  }
+  function supplied(volts: string) {
+    const b = builder(GRID)
+    const gnd = b.place("ground", 0, 40)
+    const supply = b.place("dc-source", 0, 0, { value: volts, rint: "0.1 Ω", imax: "10 A" })
+    const source = b.place("pulse-source", 20, 4, { high: volts, low: "0 V", freq: "5 kHz", duty: "50", rint: "50 Ω" })
+    for (const part of [supply, source]) b.straight(part, "-", gnd, "GND")
+    return { ...b, gnd, supply, source }
+  }
+
+  // Only its body diode ties the drain to anything: an iterate that threw it off once passed for settled at 117 V.
+  it("a MOSFET's drain with nothing on it stays between the rails", () => {
+    const { doc, place, straight, gnd, supply, source } = supplied("3.3 V")
+    const [low, high] = [place("nmos", 50, 9), place("pmos", 80, 31)]
+    const cap = place("capacitor", 110, 12, { value: "1 µF", vmax: "100 V" })
+    straight(supply, "+", low, "G")
+    straight(low, "D", cap, "2")
+    straight(cap, "1", gnd, "GND")
+    straight(supply, "+", high, "S")
+    for (const [part, pin] of [[low, "S"], [high, "G"]] as const) straight(source, "+", part, pin)
+    for (const [precision, { id }] of PRECISIONS.entries()) expect.soft(through(doc, 0.001, precision).most, id).toBeLessThan(3.31)
+  })
+
+  // An op amp's switching ends the pulse's first step early. What is left of it once began on the
+  // trapezoid with the current of the part before, and with no error to size it by: 13 V.
+  it("a capacitor's free lead follows its other one up a pulse and down", () => {
+    const { doc, place, straight, gnd, supply, source } = supplied("9 V")
+    const [amp, reg] = [place("opamp-lm358", 50, 9), place("lp2985", 80, 31)]
+    const cap = place("capacitor", 110, 12, { value: "100 nF", vmax: "100 V" })
+    for (const [part, pin] of [[amp, "V-"], [reg, "GND"]] as const) straight(part, pin, gnd, "GND")
+    for (const pin of ["V+", "OUT"]) straight(supply, "+", amp, pin)
+    for (const [part, pin] of [[reg, "IN"], [reg, "EN"], [cap, "1"]] as const) straight(source, "+", part, pin)
+    for (const [part, pin] of [[reg, "BP"], [amp, "IN+"]] as const) straight(reg, "OUT", part, pin)
+    for (const [precision, { id }] of PRECISIONS.entries()) expect.soft(through(doc, 0.001, precision).most, id).toBeLessThan(9.01)
+  })
+
+  // In a picosecond's step 5000 µF are 5·10⁹ S, beside which rounding loses the 10⁻¹⁰ S that hold the
+  // whole supply to ground: every step was unsolved, and the bench stood still.
+  it("a mains supply that nothing ties to ground charges its 5000 µF and regulates", () => {
+    const { doc, place, wire } = builder(GRID)
+    const [mains, tr] = [place("ac-source", 0, 0), place("transformer", 5, 0, { value: "230 V", sec: "15 V", va: "50 VA" })]
+    const bridge = [0, 4, 8, 12].map((y) => place("diode", 12, y, { value: "1N5408", imax: "3 A", ifsm: "200 A" }))
+    const c1 = place("capacitor-polarized", 20, 0, { value: "5000 µF", vmax: "35 V" })
+    const [r1, dz] = [place("resistor", 20, 4, { value: "680 Ω" }), place("zener", 20, 8, { value: "12 V" })]
+    const [q, c2] = [place("npn", 26, 0), place("capacitor", 32, 0, { value: "10 nF" })]
+    wire(mains, "+", tr, "P1")
+    wire(mains, "-", tr, "P2")
+    for (const [k, half] of (["S1", "S2"] as const).entries()) {
+      wire(tr, half, bridge[k], "1")
+      wire(bridge[k], "2", c1, "1")
+      wire(tr, half, bridge[k + 2], "2")
+      wire(bridge[k + 2], "1", c1, "2")
+    }
+    for (const [part, pin] of [[r1, "1"], [q, "C"]] as const) wire(c1, "1", part, pin)
+    for (const [part, pin] of [[dz, "2"], [q, "B"]] as const) wire(r1, "2", part, pin)
+    for (const [part, pin] of [[dz, "1"], [c2, "2"]] as const) wire(c1, "2", part, pin)
+    wire(q, "E", c2, "1")
+    for (const [precision, { id }] of PRECISIONS.entries()) {
+      const { most, unsolved, pinVoltage } = through(doc, 0.1, precision)
+      expect.soft(unsolved, `${id}: steps without a solution`).toBe(0)
+      expect.soft(most, `${id}: no pin past the mains' peak (V)`).toBeLessThan(Math.SQRT2 * 230 + 1)
+      expect.soft(pinVoltage[pinKey(q.id, "E")] - pinVoltage[pinKey(c1.id, "2")], `${id}: the Zener's 12 V less one Vbe (V)`).toBeNear(11.4, 0.4)
+    }
+  })
+
+  // Next to nothing changes in a picosecond, so it may pass where nothing longer does: a bench that
+  // tried every length before each of them would stand still.
+  it("a bench that solves nothing longer than a picosecond moves on all the same", () => {
+    const { doc, place, straight, gnd, source } = supplied("5 V")
+    const [r, cap] = [place("resistor", 50, 9, { value: "1 kΩ", power: "1" }), place("capacitor", 80, 31, { value: "10 nF", vmax: "100 V" })]
+    straight(source, "+", r, "1")
+    straight(r, "2", cap, "1")
+    straight(cap, "2", gnd, "GND")
+    const solver = Engine.prototype as unknown as { converged: boolean; solveFrom: (dt: number, ...rest: unknown[]) => void }
+    const { solveFrom } = solver
+    let solves = 0
+    solver.solveFrom = function (dt, ...rest) {
+      solves++
+      solveFrom.call(this, dt, ...rest)
+      if (dt > 1e-12) this.converged = false
+    }
+    try {
+      for (const [precision, { id }] of PRECISIONS.entries()) {
+        solves = 0
+        through(doc, 0.001, precision)
+        expect.soft(solves, `${id}: attempts at 1 ms, of 10⁹ ps`).toBeLessThan(10_000)
+      }
+    } finally {
+      solver.solveFrom = solveFrom
+    }
+  })
+})
+
 describe("adaptive timing with a digital part on nets no pad drives", () => {
-  const LEAD = PRECISIONS[ADAPTIVE.precision].lead
   type Inside = { engine: { time: number; v: Float64Array; net: { pinNet: Map<string, number> } }; stepReasons: Record<string, number>; senseParts: (...args: unknown[]) => void }
 
   function register(clocked: "source" | "switch" | "strapped") {
@@ -701,7 +974,7 @@ describe("adaptive timing with a digital part on nets no pad drives", () => {
     expect(b.steps(), "steps in 200 ms of 100 Hz, 40 edges").toBeLessThan(1000)
   })
 
-  it.each(["source", "switch"] as const)("has the part's answer on the circuit within the lead of a %s's edge", (clocked) => {
+  it.each(["source", "switch"] as const)("has the part's answer on the circuit its 17 ns after a %s's edge", (clocked) => {
     const b = register(clocked)
     b.run(0.0123)
     if (b.sw)
@@ -721,7 +994,27 @@ describe("adaptive timing with a digital part on nets no pad drives", () => {
       lags.push(b.seen[k].from - b.seen[r].from)
     }
     expect(lags.length, "QH' moved").toBeGreaterThan(0)
-    expect(Math.max(...lags) * 1e6, "from the clock's rise to QH' (µs)").toBeLessThanOrEqual(LEAD * 1e6 + 0.1)
+    // SCLS041J: tpd from SRCLK to QH' 17 ns at 4.5 V, a little less at 5 V; the edge itself is placed to the gap.
+    for (const lag of lags) expect.soft(lag * 1e9, "from the clock's rise to QH' (ns)").toBeNear(16, 2 + PRECISIONS[ADAPTIVE.precision].gap * 1e9)
+  })
+
+  it.each(PRECISIONS.map((p, precision) => ({ id: p.id, precision })))("hands a source's 50 ns pulse on as long as it came, at $id precision", async ({ precision }) => {
+    const { doc, place, wire } = builder(GRID)
+    const src = place("pulse-source", 0, 0, { high: "3.5 V", low: "0 V", freq: "10 kHz", duty: "0.05", rint: "50 Ω" })
+    const rail = place("dc-source", 20, 0, { value: "5 V", rint: "10 mΩ", imax: "5 A" })
+    const u = place("74ls04", 60, 0)
+    const load = place("resistor", 90, 10, { value: "10 kΩ", power: "0.25" })
+    const gnd = place("ground", 0, 60)
+    for (const [part, pin] of [[src, "-"], [rail, "-"], [u, "GND"], [load, "2"]] as const) wire(part, pin, gnd, "GND")
+    wire(rail, "+", u, "VCC")
+    wire(src, "+", u, "1A")
+    wire(u, "1Y", load, "1")
+    const { x, ys } = await runLoop(doc, [pinKey(u.id, "1A"), pinKey(u.id, "1Y")], 0.25e-3, { mode: "adaptive", precision }, 2e-9)
+    const [asked, answered] = [1.05, 1.5].map((level, p) => crossings({ x, y: ys[p] }, level).filter((c) => c.t > 0.05e-3).map((c) => Math.round(c.t * 1e9)))
+    expect(asked).toHaveLength(4)
+    expect(answered).toHaveLength(4)
+    // SDLS029C, typical: low 10 ns after the rise, high 9 ns after the fall.
+    for (const [i, at] of answered.entries()) expect.soft(at - asked[i], `edge ${i} (ns)`).toBeNear(i % 2 ? 9 : 10, 4)
   })
 })
 

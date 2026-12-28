@@ -7,6 +7,8 @@ import { getDef } from "@/schematic/registry"
 import { partKey, pinKey } from "@/schematic/types"
 import type { Engine } from "@/sim/engine"
 import { SimLoop } from "@/sim/loop"
+import { PRECISIONS } from "@/sim/timing"
+import { runThrough } from "../lib/loop-trace"
 
 const image = (name: string) => path.resolve(import.meta.dirname, `../../firmware/esp8266/build/${name}.ino.elf`)
 const built = existsSync(image("Blink")) && existsSync(image("D1Pins"))
@@ -95,6 +97,17 @@ describe.each(BOARDS)("$id", ({ id, v33, v5, rst, a0, gnd }) => {
       b.run(0.8)
       const read = Number(b.text().match(/Knob (\d+)/g)!.at(-1)!.slice(5))
       expect(Math.abs(read - code), `${volts} V reads ${read}`).toBeLessThan(12)
+    }
+  })
+  it("comes up in adaptive timing with its program on it, at every precision", () => {
+    const knob = readFileSync(path.resolve(import.meta.dirname, "../../firmware/prebuilt/esp-knob.U1.elf")).toString("base64")
+    for (const [precision, { id: name }] of PRECISIONS.entries()) {
+      const b = builder(GRID)
+      const board = b.place(id, 0, 0, { firmware: "knob.elf", firmwareData: knob })
+      b.doc.parts[partKey(board.id, "USB")] = { on: true }
+      const loop = runThrough(b.doc, 0.002, { mode: "adaptive", precision })
+      expect(loop.snapshot()!.pinVoltage[pinKey(board.id, v33)], name).toBeCloseTo(3.3, 1)
+      loop.dispose()
     }
   })
   it.skipIf(!built)("runs a sketch, prints over USB, and the port's DTR and RTS reset it", () => {

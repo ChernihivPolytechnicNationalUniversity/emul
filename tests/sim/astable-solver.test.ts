@@ -8,6 +8,7 @@ import { pinPartition, wireNets } from "@/schematic/wires/graph"
 import { Engine } from "@/sim/engine"
 import { buildNetlist, GROUND } from "@/sim/netlist"
 import { DT } from "@/sim/speeds"
+import { PRECISIONS } from "@/sim/timing"
 import { canonical } from "../lib/pin-partition"
 
 type Collector = "VT1" | "VT2"
@@ -103,6 +104,27 @@ function fallsOf(trace: ReturnType<typeof run>["trace"], dt: number): Fall[] {
   return falls
 }
 
+/** The same from the solver's own adaptive steps: when each collector falls through the threshold, and the steps that were not solved. */
+function fallsInAdaptiveTiming(precision: number) {
+  const doc = multivibratorWithAnOrthogonalX()
+  const e = new Engine(buildNetlist(doc))
+  e.setPrecision(PRECISIONS[precision])
+  const nodes = (["VT1", "VT2"] as const).map((collector) => ({ collector, at: e.net.pinNet.get(pinKey(byRef(doc, collector).id, "C"))!, was: 0 }))
+  const falls: { collector: Collector; at: number }[] = []
+  let unsolved = 0
+  while (e.time < SIMULATED - 1e-12) {
+    const from = e.time
+    e.step(Math.min(SIMULATED - from, Math.max(e.proposedStep, 1e-12)), () => ({ on: true }), () => null)
+    if (!e.converged) unsolved++
+    for (const n of nodes) {
+      const v = e.v[n.at]
+      if (n.was >= reference.threshold && v < reference.threshold) falls.push({ collector: n.collector, at: from + ((n.was - reference.threshold) / (n.was - v)) * (e.time - from) })
+      n.was = v
+    }
+  }
+  return { falls, unsolved }
+}
+
 const ms = (s: number) => `${(s * 1e3).toFixed(3)} ms`
 
 describe("the transistor astable multivibrator through its regenerative switches, against ngspice 45.2 on the same netlist (tests/data/multivibrator; the X drawn as two orthogonal wires, the pin partition of the reference)", () => {
@@ -148,4 +170,18 @@ describe("the transistor astable multivibrator through its regenerative switches
       expect.soft(stretches, `the charging stretches of ${PERIODS} periods`).toBeGreaterThanOrEqual(2 * PERIODS)
     })
   }
+
+  // The switch gets a step of its own: over the 350 µs one it falls in, it would come up to that much too early or late.
+  it.each(PRECISIONS.map((p, i) => [p.label, i] as const))("in adaptive timing at %s: every step is solved, the collectors fall in turn and every steady half-period is ngspice's", (_, precision) => {
+    const { falls, unsolved } = fallsInAdaptiveTiming(precision)
+    expect.soft(unsolved, "steps not solved").toBe(0)
+    expect.soft(falls.filter((f, i) => i > 0 && f.collector === falls[i - 1].collector), "falls of one collector twice running").toEqual([])
+    const steady = falls.filter((f) => f.at >= reference.steady.from)
+    const halves = steady.slice(1).map((f, i) => ({ off: f.collector, length: f.at - steady[i].at }))
+    expect.soft(halves.length).toBeGreaterThanOrEqual(2 * PERIODS)
+    for (const half of halves) {
+      const want = half.off === "VT1" ? reference.steady.vt1Off : reference.steady.vt2Off
+      expect.soft(half.length, `${half.off} off, ngspice ${(want * 1e3).toFixed(4)} ms`).toBeNear(want, (precision ? 1.5e-3 : 1e-2) * want)
+    }
+  })
 })

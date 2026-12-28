@@ -82,7 +82,10 @@ export interface DigitalPart {
   prime?(levels: Map<string, boolean>, time: number): void
   readonly supply?: { vcc: string; gnd: string }
   senseSupply?(vcc: number, read: (pin: string) => number, time: number): void
-  thresholds?(): [falling: number, rising: number]
+  /** By how many volts a supply of `vcc` is past the one the part next wakes up or goes down at: above zero once it is. */
+  supplyPast?(vcc: number): number
+  /** The voltages its inputs switch at, over its ground pin, on a supply of `vcc`: left out, the one it sensed last. */
+  thresholds?(vcc?: number): [falling: number, rising: number]
 }
 
 // --- I²C slave scaffold ----------------------------------------------------------------------

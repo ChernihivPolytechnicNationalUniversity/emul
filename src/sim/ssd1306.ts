@@ -507,7 +507,8 @@ export class OledI2c extends I2cSlave {
 
   input(pin: string, level: boolean, time: number) {
     this.now = time
-    if (pin === "SCL" && level) {
+    // The bus coming up with the supply is no clock.
+    if (pin === "SCL" && level && this.face.powered) {
       if (time - this.lastScl < SSD1306.i2cPeriod - 1e-9) this.face.warn(`SCL period ${Math.round((time - this.lastScl) * 1e9)} ns: the SSD1306 needs 2.5 µs (400 kHz)`, time)
       this.lastScl = time
     }

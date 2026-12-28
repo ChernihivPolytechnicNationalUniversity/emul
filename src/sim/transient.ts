@@ -74,6 +74,7 @@ export class TransientRun {
       if (this.unsettled) this.unsettled.steps++
       else this.unsettled = { steps: 1, first: time }
     }
+    loop.drawn = curves.map((c) => c.of)
     loop.setTiming({ mode: "adaptive", precision: PRECISION })
     loop.setDoc(circuit)
     loop.setParts(parts)
