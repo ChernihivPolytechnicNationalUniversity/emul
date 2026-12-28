@@ -879,6 +879,8 @@ export class SimLoop {
    * environment (the simulation worker in the browser, a script in node).
    */
   spawnCore: (() => CoreTransport) | null = (globalThis as { __emulSpawnCore?: () => CoreTransport }).__emulSpawnCore ?? null
+  /** What stands behind a digital part on the field: the catalogue's model, or one a bench brings. */
+  createPart = createDigitalPart
   /** Nets on the exact-time path, by net index. */
   private digitalNets = new Map<number, DigitalNet>()
   private pulses: { id: string; net: DigitalNet; node: number; timing: PulseTiming; next: PulseEdge | null }[] = []
@@ -937,6 +939,7 @@ export class SimLoop {
    */
   private timingMode: TimingMode = presetTiming()?.mode ?? "fixed"
   private precision: Precision = precisionAt(presetTiming()?.precision ?? DEFAULT_PRECISION)
+  private everyStep = false
   /** The cores' pad changes the solver has still to reach, in time order, from `analogHead` on (adaptive). */
   private analogEdges: AnalogEdge[] = []
   private analogHead = 0
@@ -1057,7 +1060,7 @@ export class SimLoop {
       const props = obj.props ?? {}
       let part = this.digitalParts.get(obj.id)
       if (!part || this.partDefs.get(obj.id) !== obj.def || part.outdated?.(props)) {
-        const made = createDigitalPart(obj.def, obj.id, props)
+        const made = this.createPart(obj.def, obj.id, props)
         if (!made) continue
         part = made
         this.partDefs.set(obj.id, obj.def)
@@ -1104,6 +1107,12 @@ export class SimLoop {
       this.stale = true
     }
     this.engine?.setPrecision(this.timingMode === "adaptive" ? this.precision : null)
+  }
+
+  /** Solve every step in full, though nothing changed (`Engine.solveEveryStep`); off, a circuit at rest is skipped over. */
+  setSolveEveryStep(on: boolean) {
+    this.everyStep = on
+    if (this.engine) this.engine.solveEveryStep = on
   }
 
   get timing(): TimingSettings {
@@ -1474,7 +1483,8 @@ export class SimLoop {
       }
     // The analyser's probes: their nets travel exactly too. A net with nothing digital on it
     // (an analog source, a gate's output) is thresholded from the solution each step.
-    this.logicLevel = new Uint16Array(this.probes.length).fill(LOGIC_UNKNOWN)
+    // A contact that moved (`relink`) leaves the record going: the level it makes is an edge.
+    if (!relink) this.logicLevel = new Uint16Array(this.probes.length).fill(LOGIC_UNKNOWN)
     if (this.logicOn && engine)
       this.probes.forEach((p, i) => {
         const node = engine.net.pinNet.get(p.a)
@@ -1527,7 +1537,7 @@ export class SimLoop {
       n.lone = n.pads.length === 1 && n.padsOnly()
       // A net already on the digital path has a level, a terminal's TX idles high; any other
       // net gets its level from the first thing seen on it.
-      if (this.digitalNets.has(node) || n.terminal) for (const probe of n.logic) this.logicLevel[probe] = probe * 2 + (n.terminal || n.level ? 1 : 0)
+      if (this.digitalNets.has(node) || n.terminal) for (const probe of n.logic) this.logEdge(probe, n.terminal || n.level, engine?.time ?? 0)
     }
     if (relink && engine) {
       const pulseDrivers = new Set(this.pulses.map((p) => p.id))
@@ -3456,6 +3466,7 @@ export class SimLoop {
     this.pinReaders = []
     const prev = this.engine
     const next = new Engine(buildNetlist(this.doc, this.damage, this.probeKeys()))
+    next.solveEveryStep = this.everyStep
     if (adopt && prev) next.adopt(prev)
     next.setPrecision(this.timingMode === "adaptive" ? this.precision : null)
     this.engine = next
