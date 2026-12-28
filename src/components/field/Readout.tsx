@@ -5,7 +5,7 @@ import { resolvePin } from "@/schematic/geometry"
 import type { PinRef, PlacedObject } from "@/schematic/types"
 import type { ProbeReading } from "@/sim/engine"
 import type { SimReadout } from "@/sim/use-simulation"
-import { formatSI } from "@/sim/units"
+import { formatSI, showReading } from "@/sim/units"
 import type { ProbePoint } from "./use-measure"
 
 /** What the cursor is over. Components have the inspector; these two have nowhere else to show. */
@@ -86,9 +86,9 @@ function pinContent(ref: PinRef, objects: PlacedObject[], sim: SimReadout) {
   if (sim.live) {
     const v = sim.ac ? sim.pinVoltageRms(ref.object, ref.pin) : sim.pinVoltage(ref.object, ref.pin)
     const i = sim.pinCurrent(ref.object, ref.pin)
-    if (v !== undefined) rows.push([sim.ac ? "V (RMS)" : "V", formatSI(v, "V")])
+    if (v !== undefined) rows.push([sim.ac ? "V (RMS)" : "V", showReading(v, "V")])
     // Sign is the current into the component; the magnitude is what a meter in the lead would read.
-    if (i !== undefined) rows.push(["I", formatSI(Math.abs(i), "A")])
+    if (i !== undefined) rows.push(["I", showReading(Math.abs(i), "A")])
     if (v === undefined) rows.push(["V", "not on a live net"])
   }
   const note = [pin.mcu !== pin.label ? pin.mcu : undefined, pin.signal && pin.signal !== pin.label ? pin.signal : undefined, pin.fn, pin.connector ? (pin.connectorPin !== undefined ? `${pin.connector} pin ${pin.connectorPin}` : pin.connector) : undefined, pin.note]
@@ -108,12 +108,12 @@ function wireContent(id: string, runEnds: (runId: string) => RunEnds | null, sim
   if (sim.live) {
     const i = sim.wireCurrent.get(id)
     const v = ref ? (sim.ac ? sim.pinVoltageRms(ref.object, ref.pin) : sim.pinVoltage(ref.object, ref.pin)) : undefined
-    if (i !== undefined) rows.push(["I", formatSI(Math.abs(i), "A")])
-    if (v !== undefined) rows.push([sim.ac ? "V (RMS)" : "V", formatSI(v, "V")])
+    if (i !== undefined) rows.push(["I", showReading(Math.abs(i), "A")])
+    if (v !== undefined) rows.push([sim.ac ? "V (RMS)" : "V", showReading(v, "V")])
     else rows.push(["V", "not on a live net"])
   }
   const i = sim.wireCurrent.get(id) ?? 0
-  const flow = !sim.live || Math.abs(i) < 1e-9 ? `${from} — ${to}` : i > 0 ? `${from} → ${to}` : `${to} → ${from}`
+  const flow = !sim.live || !(Math.abs(i) >= 1e-9) ? `${from} — ${to}` : i > 0 ? `${from} → ${to}` : `${to} → ${from}`
   return { title: "Wire", rows, note: flow }
 }
 
@@ -138,8 +138,10 @@ export function ProbeReadout({
   if (!sim.live) note = "Run the simulation to read the probe."
   else if (!reading?.live) note = "One of the tips is not on a live net."
   else {
-    rows.push(["ΔV", formatSI(reading.v, "V")])
-    if (sim.ac) {
+    rows.push(["ΔV", showReading(reading.v, "V")])
+    if (sim.atRest) {
+      // One value: nothing swings about it.
+    } else if (sim.ac) {
       rows.push(["RMS", formatSI(reading.rms, "V")])
       rows.push(["Average", formatSI(reading.avg, "V")])
       rows.push(["Peak-peak", formatSI(reading.max - reading.min, "V")])

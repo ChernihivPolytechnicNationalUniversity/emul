@@ -231,6 +231,19 @@ after the switch. The control carries over into the next step when a switch land
 end of one. The latch states are part of the switch mask, so the operating-point memo and the settled path see a
 flip as a change of circuit. `onTimer` reports every output transition with its exact time.
 
+An adaptive step ends at the crossing instead (`switchLatches`), and the next one takes the flip as it takes a
+pad's edge, so what the output does to a quick circuit behind it is followed from the flip on. Such a step can be
+far longer than what brings the crossing about, a stray capacitance or the edge it began with. So the crossing is
+refined until it is placed to `precision.gap`, and a step that began with a change is tried at its very start first.
+A latch that switches itself back at once, a 555's output wired to its own inputs, would let no time pass: after
+sixteen flips in a row it is left as it is for a window (`countFlip`), its reading says that it is too fast for the
+solver, and a graph run names it with the time (`Engine.outrun`).
+
+Where a digital part goes by a voltage of the circuit's own, an input that nothing drives digitally or its supply,
+an adaptive step ends as that voltage passes the level the part reacts at, placed like a latch's (`Engine.setCrossings`,
+`findCrossing`), and the part answers from there. A part of no delay that chases its own output through a resistor
+is counted, left alone for a lead and named in the same way (`countCrossing`).
+
 A pad or a switch changing state between steps is the same kind of edge. The θ-method carries the last step's
 current into the next, and a capacitor a 25 Ω pad has just charged carries a large one; when the pad lets go the
 next step — a reset, a power-up — that memory has nothing to flow into but the capacitor and throws the node: a
@@ -342,6 +355,56 @@ half-period and sometimes switched back; an NE555 with TRIG left open held it at
 switch now costs about 250 factorizations, fewer than the six failed steps of 60 iterations it used to take; a
 floating circuit whose failures the fallback cannot cure pays about a tenth more (`tests/parts/diode-bridge.test.ts`, the
 regulator grounded while it runs).
+
+Adaptive timing gives the switch a step to itself. The step it falls in changes a capacitor's current by far more
+than its error allows, and is solved again, shorter ([below](#adaptive-timing)), until the switch costs no more
+charge than any step may. Up to the fold, though, both states solve the equations of a short step, and Newton
+settles into the one it starts from. So every attempt starts from where the step began, not from what a longer
+one came to, nor from the operating point kept of it: the astable flipped as soon as a step could reach the
+switch, up to 0.3 ms early. Only when the start has led nowhere in 15 iterations (`FAR_ITER`) is the far side
+tried, which a longer attempt has found by then (`fromDiscarded`), so that the continuation runs about once a
+switch and not at every length. The half-periods are ngspice's to 0.15 % from Normal on and to 1 % in Draft; they
+were up to 7 and 10 % off.
+
+An adaptive step that is not solved even so is cut shorter, to an eighth at a time (`REDO_LOST`). There too each
+attempt starts from where the step began, its currents and regions included: what the failed one left may be tens
+of volts off, and an attempt begun there fails like the one before.
+A D1 R2 with a program on it never started at Normal that way: its steps went down to 10⁻²⁶ s
+(`tests/boards/esp-boards.test.ts`). Nor is a latch's switching point placed at a length without a solution: the
+crossing is looked for further on (`settleEvent`).
+
+An attempt that fails at 1 ps, the least the loop moves on by, does not fail for its length, and nor does the
+first default step to fail, whose length is fixed. Newton is going round in circles there, between two parts that
+each answer the other's last move. The step is tried once more with each iterate going half the way that Newton
+sends it, then a fifth (`solveEased`). That is slow, and finds most of what there is to find: an NE555 with its
+output on its trigger came up low at 9 V and stayed low, its trigger at 0 V (`tests/parts/ne555.test.ts`), and of
+2,000 circuits put together at random the default step is left with 4 that it does not solve throughout, from 11.
+A solution with voltages beyond all that the sources could add up to is not taken for one unless a coil can have
+made them (`withinReach`).
+
+If that fails too, the circuit keeps the state the last solved step left, for a capacitor would take its charge
+from an iterate that solves nothing, and time moves on in steps four times longer each (`stayPut`). The first to
+be solved is taken whatever its error. Until eight in a row have been, one that is not solved is not cut short
+either, and the circuit goes on from the iterate it came to, if that is within reach: what stands in the way may
+be a state that only a step taken changes, such as a charger's, and would do so for good. The graph's note on
+steps that did not settle counts all of these (`tests/chips/timing.test.ts`: circuits wired wrongly).
+
+Nor may time creep. Where only a picosecond's step has a solution, because next to nothing changes in it, the
+next longer one fails again, and the bench would stand still. After 40 failed attempts within a nanosecond
+(`PATIENCE`) the step is taken as one that fails at any length, and after half as many the next time, until the
+circuit is through (`outOfPatience`).
+
+Two more rules hold in adaptive timing only, whose steps can be that short:
+
+- **Every capacitor has a stray capacitance to ground** at both ends, a hundred-millionth of its own and 10 pF at
+  most (`STRAY_SHARE`), less than a real one has. What else holds a part that nothing ties to ground, as behind a
+  transformer or a bridge that is off, is the solver's leak of 10⁻¹⁰ S. In a picosecond 5000 µF are 5·10⁹ S, and
+  rounding loses the leak beside them: the whole part went up and down by hundreds of volts from one iterate to
+  the next, and no step was solved. It shows only where a coil's current has nowhere else to go, for picoseconds.
+- **A junction that conducts must have settled within a tenth of its thermal voltage** (`junctionsLag`). The
+  iteration ends once every voltage moves by less than a thousandth of itself, which says little where an iterate
+  has thrown a node far off: a MOSFET's drain with nothing on it stood at 117 V in a 3.3 V circuit, its body diode
+  still on the way down by one thermal voltage an iterate.
 
 The same continuation takes a step whose iteration stops on a singular matrix after its first iterate
 (`strayedSingular`). The step's own matrix factorized, but an iterate strayed to where the circuit's does not. A
@@ -513,6 +576,30 @@ moves between its regions. The latch is left out of the switch mask: holding cha
 a step that starts with the mask changed restarts every capacitor the last sub-step's matrix makes
 look stiff, the timing capacitor of an astable among them.
 
+That puts the output right where a step ends and says nothing of the way there. Adaptive steps
+follow it (`Engine.outputsWithin`). To them T is a capacitor of 1 / (2π · GBW) farads, with the time
+constant its loop leaves it (`loopTau`), the trapezoid where a step resolves that, and a part of its
+own in the error estimate.
+
+- **Slewing** has no error on the way, so one step goes all of it. The next lands on the exponential
+  the loop settles with, as far into it as the precision's volts allow. One that comes to a rail ends
+  there.
+- **On positive feedback** the output runs away from the few microvolts it is past its threshold by,
+  e-fold every `loopTau`. A step takes a quarter of that at most (`OA_GROWTH`), and only an output in
+  exact balance is tipped.
+- **Held at a rail** by its feedback, it ends a step as a 555's latch does.
+- **A false solution.** Over a long step the loop may go through more regions than Newton can sort
+  out, and it then settles on an output outside the region it was solved in. Such a step is taken
+  again, shorter (`outputsFit`).
+- **After a change** a node stands, as a rule, where the change put it, from the start of the step. An
+  output that slews does not, nor does what it drives. Probes, a digital input's threshold and a
+  buzzer take those from where they were, less what else the change did to them (`startOf`; the
+  output's own share comes from the unit that measured its loop, `goesWith`).
+- **For the graph**, which draws straight lines from step to step, an output slews in steps short
+  enough for the curve of what hangs on it, a diode for one. One that bends without slewing keeps
+  within 1/2000 of its range of its line, and a step ends where the output comes to its current limit
+  or off it.
+
 The inspector reads the region (linear, slewing, saturated, current limited, held there by its
 positive feedback), IN+ − IN−, a supply outside the specified range and inputs outside the
 common-mode range or past the absolute maximum. The supply past its absolute maximum or the
@@ -646,15 +733,20 @@ steps to the period, made it 60 %. **Adaptive** drops the step:
 - **Windows.** The cores run first, up to `precision.lead` ahead of the solver (what an input they
   read may lag by: an ADC sample, a threshold crossed); the solver then crosses the window landing
   on each edge, and the cores read what it left. A circuit at rest with one core lets the core run
-  on in leads until it changes something (`quietLead`, as `quietSteps` for the fixed step).
-- **Steps between edges** are sized from the local truncation error of every capacitor and
-  inductor (`Engine.adaptiveEstimate`): one the step resolves is trapezoidal (second order), one
+  on in leads until it changes something (`quietLead`, as `quietSteps` for the fixed step). A core
+  looks at its RESET only as a window begins, so the end of the pulse that the PC's DTR gives an UNO,
+  which holds RESET low for less than a millisecond, begins one (`tests/boards/arduino-dtr.test.ts`).
+- **Steps between edges** are sized from the local truncation error of every capacitor, inductor and
+  op amp output (`Engine.adaptiveEstimate`): one the step resolves is trapezoidal (second order), one
   quicker than half the step is backward Euler (it settles within the step and cannot ring), and
   one quicker than `precision.resolve` is backward Euler too and left out of the estimate. Each
-  step may leave `precision.share` of the precision's volts (or amps, for a coil); held so, an RC
+  step may leave `precision.share` of the precision's volts (or amps, for a coil), and ten times that
+  on a pad's own picofarads (`QUICK_ERROR`), which every edge on a bus charges anew; held so, an RC
   behind a 7 kHz square stays within each preset's volts (`tests/chips/timing.test.ts`), and
   a buzzer's coil current and sound are the same at every preset. No integrator is exact on a
-  curve, hence the precision slider; edges need none.
+  curve, hence the precision slider; edges need none. A sine source is followed to the same volts,
+  and in no fewer than `precision.perSine` steps a period: behind an amplifier its microvolts are
+  volts.
 - **Time constants** (`Engine.refreshTaus`). A capacitor's is C/G and an inductor's L·G, against
   what its nodes see, unless that comes out too quick for the step to follow. It takes the nodes
   beside as standing still, so a capacitor behind its ESR or a closed switch, or in parallel with
@@ -663,7 +755,7 @@ steps to the period, made it 60 %. **Adaptive** drops the step:
   capacitor's voltage or a coil's current still has to go (one solve, the capacitors open and the
   coils shorted) over how fast it is going. What moves together has the same one however it is
   wired, and what is moving away from where it will end is not quick at all.
-- **The first step after a change** is backward Euler, cut to `precision.first` of the time constants
+- **The first step after a change**, a latch's flip included, is backward Euler, cut to `precision.first` of the time constants
   near what changed (`firstStepAfter`). Those are the circuit's before the change, so the step is
   then held to the error it shows (`Engine.firstStepWithin`): half the difference between what it moved
   an element by and what a second one as long would, one more solve on the same factorization. More
@@ -673,7 +765,20 @@ steps to the period, made it 60 %. **Adaptive** drops the step:
   into the same state says how far a step can reach with an error under a hundredth of a step's own
   share, and the solve is checked against it. A DS18B20's line under 4.7 kΩ moves a Nano's 100 nF by
   microvolts: one or two steps an edge, no further from Very fine than before
-  (`tests/solver/engine-tail.test.ts`).
+  (`tests/solver/engine-tail.test.ts`). Where a latch or a digital part's level cuts it short, what follows is a
+  first step as well: the trapezoid would carry on a current that belongs to the part before the cut alone.
+- **Every step after it** is held to the error it shows as well (`Engine.within`). One more than 1.5
+  times longer than that allows is solved again (`REDO_SHARE`), because the steps before it have no
+  sign of a transistor about to saturate or to tip over. Taken as it was, it would carry the current it
+  began with to its end: an NPN emptying 100 nF pulled its collector to 4.8 V below ground
+  (`tests/chips/timing.test.ts`).
+- **A converter's mode** (regulating, limited, idle: a regulator, a charger, a boost chip) is chosen
+  anew in the backward Euler step that replaces a trapezoidal one it changed in, not kept from it
+  (`conductionChanged`, `fromStart`). The current carried over had put it there: a boost chip with
+  100 nF at its output idled as soon as it had raised it, every 20 ns. Its modes must also meet, or
+  no step short enough has a solution: current limiting ends where regulating asks for less. And a
+  limit with no headroom left passes nothing whatever the voltage: with the slope it has above that,
+  a charger's step had no solution when its USB was unplugged (`tests/parts/charge-boost.test.ts`).
 - **Ringing.** The trapezoid carries each element's current over from step to step, and nothing
   damps one left going round a loop of capacitors, or on a node that has turned stiff since. It
   flips at every step while the voltages stay smooth, and the estimate shrinks the steps until the
@@ -688,15 +793,17 @@ steps to the period, made it 60 %. **Adaptive** drops the step:
   each step, an MCU's) are a change only when they move by a fifth or more (`LOAD_EDGE`); smaller
   moves are left to the error estimate, as a cut after each would move them again.
 - **At rest** is judged against the precision, not the fixed step's microvolt: once what the
-  capacitors still have to move any node by (`tailUnder`, its factorization kept per switch and
-  pad state, a live load within a tenth of its value counting as the same state) is under a quarter of it, the circuit is settled at once, the step that took the
-  change included. Settled steps cost no solve, so a PWM into an LED costs one solve an edge.
+  capacitors still have to move any node by (`tailUnder`) is under a quarter of it, the circuit is
+  settled at once, the step that took the change included. Settled steps cost no solve, so a PWM
+  into an LED costs one solve an edge. The factorization for it is kept per switch and pad state, a
+  live load within a tenth of its value counting as the same state. A transistor may have come out
+  of saturation since, which hardly shows in the matrix: its answer is put to the circuit as it is
+  now, and counts if that is no more than a tenth off (`solveOpen`).
 - **What samples at a rate** keeps it: a buzzer's filters run on 20 µs, so it is sensed at each
   20 µs point a step crosses, its nodes interpolated along the step (`senseGrid`). Probes and the
   oscilloscope weigh each step by its length, and a trace bucket a step crosses is interpolated;
   a wire's mean current takes from each step what moved the capacitors in it, the mean of the
-  step's two ends for the trapezoid and its end for backward Euler (`Engine.stepStraight`), a step
-  a timer switches in part by part (`Engine.onPart`);
+  step's two ends for the trapezoid and its end for backward Euler (`Engine.stepStraight`);
   the eye's cascade behind an LED's brightness is stepped in closed form (`seeExact`), exact for
   a step of any length.
 - **A long window** (a circuit at rest) ends after the lead in which the core made an edge. A core
@@ -705,40 +812,44 @@ steps to the period, made it 60 %. **Adaptive** drops the step:
   over before the core read the line (`tests/boards/ds18b20-boards.test.ts`).
 - **Digital parts.** A part's clock is read a hair before each step's end, as the fixed step reads
   it at the end (its next event ends the step), and never goes back when the solver cuts a step
-  short. A net no pad drives (a pulse source into a 74HC595, an RC into a Schmitt input) gives its
-  parts the level at the instant the node crossed the threshold, read off the step it crossed in,
-  and while a part listens on one the steps are kept to `precision.lead` as long as that net can
-  move: with the circuit not at rest, after an event a step landed on, and after a change only the
-  engine sees (a switch, a fuse), whose step `Engine.step` cuts to the lead itself. At rest the
-  steps are as long as anywhere else, so a part's supply and strapped pins cost nothing. Reads
+  short. On a net no pad drives (a pulse source into a 74HC595, an RC into a Schmitt input) a step
+  ends as the node passes a level one of its parts switches at, and so it does at the supply a part
+  wakes up at (`SimLoop.mapCrossings`): the part hears it there, to `precision.gap`, and its answer
+  is its propagation delay later in the circuit as in the logic. Between such levels the steps are
+  as long as anywhere else, so a part's supply and strapped pins cost nothing. Reads
   come at uneven times, so a part measures seconds, never reads (`hc595.ts`): it sees its pins
   before the level that crossed in the same step is handed over; a line every part has let
   go of is such a net again (a PING)))'s SIG after its echo), in both timings, once the circuit has
-  reached the level it was let go to. A drive a part has planned (an echo, a 1-Wire slave's hold)
+  reached the level it was let go to, or at once where no core is on it and the solver stands at that
+  instant. A drive a part has planned (an echo, a 1-Wire slave's hold)
   ends a step and reaches the circuit at its own time, however long the window, and so does what a part makes of a
   core's edge inside it (a PWM through a 74LS04), on a net with no pad and with anything but
   digital parts on it; a pulse source driving a part's net ends a window on each edge, since a part
   takes an edge as it comes where a core schedules it. A pad's own net keeps its level from the
   core's edges (a released I²C line is high the instant it lets go) until the release has settled in
-  the circuit; from then until somebody drives it, the pad samples the voltage at a window's end and the
-  parts at its start, each by its own thresholds, as the fixed step does at a step's.
-- **What an adaptive window still blurs.** A crossing of the circuit's own is found once the step
-  it falls in is solved, so what a part answers to it is right in the logic and up to
-  `precision.lead` late in the circuit: a 50 ns pulse from a source into a 74LS04 leaves it 49 ns
-  wide in the logic, 10 µs in the circuit (draft and normal; 5 µs fine, 1 µs very fine), and a
-  74HC595 clocked at 100 kHz by a source moves its outputs 2 µs late (1 µs very fine). A net with only
-  chips on it is drawn once a window, by the shares of `PulsedOutput`: its average holds, its edges are
-  up to a window off. One shared by a core's pad and a part is drawn as the window ends: only its logic
-  is exact.
+  the circuit; from then until somebody drives it, the pad samples the voltage at a window's end by its
+  own thresholds, and the parts hear it as on a net without a pad.
+- **What an adaptive window still blurs.** A net with only chips on it is drawn once a window, by the
+  shares of `PulsedOutput`: its average holds, its edges are up to a window off. One shared by a core's
+  pad and a part is drawn as the window ends. The logic on both is exact, and a graph run draws them
+  exactly where a curve shows them ([below](#the-graph)). A core reads a pin that only the circuit
+  drives up to `precision.lead` late.
+- **A line that a capacitor holds back.** The exact-time path joins the nets on either side of a small
+  series resistor, and what one part drives the others hear at once. With a capacitor behind the
+  resistor, or straight on the output, the circuit follows later. So the nets are joined only while R·C is
+  shorter than may pass unheard (`SimLoop.lagsAllowed`): half a fixed step, or what the precision
+  resolves. Otherwise the parts behind it go by the circuit (`joinNets`, `DigitalNet.slow`). Where a
+  core listens, or answers through a part, it may be a lead: off the circuit the core would hear it a
+  lead late anyway. A resistor to a supply is a pull-up and joins nothing.
 - **Ratings.** The fixed step's 20 µs lets by what is faster than that — the inrush into a rail's
   capacitors through a supply's 0.1 Ω, tens of amps for a microsecond — and the ratings a part
   breaks at at once (a surge, a voltage, a current far past its own) were set against what it
   shows. Adaptive steps resolve it, so such a rating breaks a part once it has been past it for
   20 µs without a break (`Engine.instant`); ratings that heat a part were timed already. The
-  running averages (RMS readings, the eye) start from the circuit after its first 20 µs too, and
-  a tripped polyfuse walks up to its hot branch a step per 20 µs, as the fixed step walks it: each
-  step reads the voltage the last left across it, which the rail behind takes that long to give
-  up.
+  running averages (RMS readings, the eye) start from the circuit after its first 20 µs too, at rest
+  or not, and a tripped polyfuse walks up to its hot branch a step per 20 µs, as the fixed step walks
+  it: each step reads the voltage the last left across it, which the rail behind takes that long to
+  give up.
 - **Determinism.** A tick stops after `ADAPTIVE_STEP_BUDGET` × the fixed step's steps, never on the
   wall clock, so a run is the same on a busy machine; every window and step moves time on by at
   least a picosecond (more where a run is long enough for a picosecond to round away).
@@ -757,7 +868,8 @@ precision, per simulated second, against the fixed step's 50 000): nucleo-pwm, a
 an LED, takes 100 200 steps, 74 300 factorizations against 65 100; nucleo-melody, a piezo's
 resonance resolved to the precision, about 151 000 to 158 000 steps and 300 000 to 314 000
 factorizations: a resonator rings through every step, and an error held to a millivolt takes about
-forty of them a cycle. A Nano reading a DS18B20 takes 24 000 steps. A step's own cost grows with
+forty of them a cycle. A Nano reading a DS18B20 takes 24 000 steps. An UNO's pin 13 lights its LED
+through an op amp, whose 5 µs from rail to rail are followed: sixteen steps an edge. A step's own cost grows with
 the circuit: the Nucleo's solder bridges took its model from 44 unknowns to 57, and each of its
 steps with them. In real time, `pnpm bench <id> 3 --speed=100 --adaptive` on 12th Gen Intel(R)
 Core(TM) i7-12650H under WSL2, Node 26.8.1, one bench at a time with a dev server idling beside
@@ -767,8 +879,12 @@ adaptive (`scripts/lib/adaptive-preload.ts`).
 
 ## The graph
 
-The dock's Graph tab (`src/components/graph/`) shows a circuit's curves from power-on to a chosen
-time, calculated rather than watched: at the solver's own pace, every point it took.
+The dock's Graph tab (`src/components/graph/`) shows curves of a circuit that are calculated rather
+than watched. *Transient* goes from power-on to a chosen time, at the solver's own pace, every point
+it took; it is what this section is about. *DC sweep* is one of the [DC analyses](#dc-analysis), and
+*AC* takes a [small signal](#ac-analysis) through a range of frequencies. Each keeps its curves and
+its view in a store of its own (`graph-store.ts`) while another is shown; what they are of, the
+channels, is one list.
 
 - **A bench of its own.** `TransientRun` (`src/sim/transient.ts`) gives the circuit to a second
   `SimLoop`, firmware and digital parts included, and runs it from power-on (`SimLoop.runTo`) under
@@ -783,24 +899,139 @@ time, calculated rather than watched: at the solver's own pace, every point it t
 - **Nothing breaks** (`SimLoop.partsBreak` off). An element past a rating is named once, with the time
   the bench would have burnt it at, and works on without its ratings (`Engine.spare`). A voltage past
   one counts however short it was (`Engine.peaksCount`): on the bench it must last 20 µs.
-- **Every instant the solver accepts** is a point (`SimLoop.onInstant`), the parts of a step a latch
-  switched in among them. `SimLoop.curveReader` reads a voltage off the nodes, and a current from the
-  terminals' sums the wires are animated by.
+- **Diodes and transistors take time to switch**: they are [SPICE's](#semiconductors-in-the-graph),
+  at the temperature set in the tab.
+- **Every instant the solver accepts** is a point (`SimLoop.onInstant`). `SimLoop.curveReader` reads a
+  voltage off the nodes, and a current from the terminals' sums the wires are animated by.
+- **Every edge on a line it shows.** What a live window draws once, the lines between chips and those a
+  core shares with one, a run draws edge by edge where a curve hangs on them (`SimLoop.drawnNets`): by
+  way of anything that passes a current on, except a supply, and through what the chips that drive a line
+  read off the circuit. The other lines stay as they are on the bench, or every bit of a bus nobody looks
+  at would be solved: at 400 kHz each edge takes some 26 steps.
 - **Jumps stand upright** (`graph-curve.ts`). Where something changes at once, the solver has the value
-  before and the one at the end of the step that took the change (`Engine.jumped`). That step goes at
+  before and the one at the end of the step that took the change (`Engine.stepBroke`). That step goes at
   most a tenth of the way to the next event, and the one after it, carried back over it, tells how
   much of the way was gone at once (`landing`): all of a gate's edge, none of a capacitor's voltage. A
   charge that was over within the step is drawn as a needle (`spent`), and so is the voltage a contact
   gap broke down at (`Engine.strikeVolts`).
+- **What it cannot follow, it names**: a 555, an op amp or a logic chip that switches itself back faster
+  than the precision resolves, with the time from which the curves may be wrong (`TransientNews.outrun`).
 - **Thinned.** A point is left out where the line between its neighbours passes within 1/100,000 of
   what the curve spans, so a rail at rest costs two. A run keeps up to 2,000,000 points in all its
   curves, 32 MB, and stops there and says so.
 - **Drawn** at most four points to a column of pixels (`curve-math.ts`: where the curve enters, its
   lowest, its highest, where it leaves), so a million points cost what a few thousand do and no needle
-  is lost between two pixels. Volts and amps have a pane and a scale each over one time axis. Zoom,
+  is lost between two pixels. Volts and amps have a pane and a scale each over one axis. Zoom,
   cursors and CSV read the same points; nothing is calculated again.
 - **Channels.** Voltages are the scope's own probes; currents are clamps on a pin or a wire
   (`clamp.ts`), which follow their wire through an edit. Both come out of one pool of eight colours.
+
+## DC analysis
+
+The circuit where it stays once everything that takes time is over (`src/sim/dc.ts`): one *operating
+point* shown on the drawing (D), or a *DC sweep*, 501 of them over the range of one setting, in the
+Graph tab. Like a transient run, each is a `SimLoop` of its own in a worker (`dc-worker.ts`), on
+which nothing burns; the bench on the field is not touched.
+
+- **At rest** (`atDc`, `Engine.dc`). A capacitor is open. A coil is a branch with a current of its own
+  and 1 µΩ: as a conductance it would drown the 10 GΩ leak that holds a node with nothing else on it.
+  A sine source stands at its offset and a pulse source at its low level. A battery has its voltage
+  under the load for good, both diffusion pairs charged, and keeps the charge it was given; a
+  resettable fuse has tripped if the load would trip it.
+- **In rounds** (`Engine.restRound`, `SimLoop.settle`). A round solves the circuit with its latches as
+  they are, to 1 µV and a ten-millionth, then switches every latch the solution switches: a 555, a
+  protection, an op amp held at a rail by its feedback. The logic chips answer in between, one gate
+  deep a round. It is over once a round changes nothing.
+- **Never at rest.** An output or a latch that has switched more than 32 times will not stop: a 555
+  left to run, a ring of gates. 48 more rounds are watched then, and what moves in them has no value:
+  NaN, "varies" on the field, a gap in a curve. What stands still beside it is still read.
+- **Hard to find.** Newton gets 200 iterations, the regions freezing after 80, then the
+  pseudo-transient above. Where an op amp's gain throws both from rail to rail, the op amps walk there
+  as they do on the bench (`walkOpamps`): from the last solution in spans from 0.1 µs, each twice as
+  long as the last, slewing. A regulator that is on pulls its own input down and one that is off lets
+  it back up; if that input is also its enable pin, it rests in between (`REG_STARVED`).
+- **What has no DC state is held** (`HeldPins`). A microcontroller's pins are where its firmware has
+  put them, and a counter or a terminal remembers. The analysis asks the bench what each of their pins
+  drives and draws at that instant and solves the circuit around that. Gates and decoders answer from
+  their inputs alone (`DigitalPart.combinational`) and are solved with it. Before the bench has run
+  there is nothing to hold: the chips power up in the analysis, and a board's pins are open.
+- **A sweep** (`SweepRun`) changes the values of the circuit's sources, resistors and batteries and
+  nothing else (`Engine.retune`), so the netlist is built once, and each point starts from the one
+  before. A Schmitt trigger therefore shows the branch it is on; sweeping from the higher value to the
+  lower shows the other. `sweepOptions` (`sweeps.ts`) lists the settings that qualify by trying them: a
+  source's voltage, a resistance, a wiper, a battery's charge. Power symbols that are set the same are
+  one supply and change together.
+- **On the field** (`use-operating-point.ts`) the answer takes the place of the bench's voltages and
+  currents, so the labels beside the wires, the pointer's card, the inspector, the probe and the
+  parts' looks all read it. It is solved again when a part, a wire or a switch changes. Opening it
+  pauses the bench; running the bench closes it.
+
+## AC analysis
+
+How the circuit answers a small signal of one of its sources, by the signal's frequency
+(`src/sim/ac.ts`): *AC* in the Graph tab, a gain and a phase to every curve, worked out in the DC
+analyses' worker.
+
+- **About the circuit at rest.** It is first brought to its DC operating point as above, with the same
+  things held. There every part is replaced by what it is to a signal too small to move it: a diode by
+  its slope, a transistor by the current it gives for a change at its base. That is the matrix Newton
+  solves with, so `Engine.smallSignal` takes it as it stands (*g*) and writes beside it what the rest
+  left out, all that goes with the frequency (*c*): capacitors, coils, the lag of an op amp behind its
+  gain-bandwidth, a battery's two diffusion pairs, a junction's charge. What the DC analysis adds is taken out: a coil's
+  1 µΩ, and the 10 GΩ leak of a node that the circuit holds, which would load a quartz crystal.
+- **One source is the signal** (`acInputs` in `sweeps.ts`), 1 V at a phase of 0 whatever it is set to;
+  power symbols that are set the same are one. The other sources stand still and so do logic levels:
+  an output is the resistance of its driver.
+- **Solved once a frequency**: (g + jωc)·x = b, by complex elimination (`complex-solve.ts`). A current
+  is what an ammeter in the pin's lead reads, a source of 0 V added to the netlist (`metered`).
+- **Points where the curves need them.** Ten a decade and one between each two, and halves of that
+  wherever a straight line would miss a gain by 0.01 dB or a phase by 0.1°. A resonance may be
+  narrower than any spacing and show at neither point beside it. The angle of the determinant turns
+  by half a turn over it, however narrow it is: more than 1.5 rad between two points, and there is one
+  to look for. A watch crystal's is a 46,000th of its frequency wide, and its peak is found.
+- **In decibels and degrees**: of the input's 1 V, a current's of 1 A for each volt of it, and a phase
+  that goes on past ±180° instead of jumping back. On a logarithmic axis the store keeps the logarithm
+  of the frequency; the ticks, the cursors and the CSV have the frequency itself.
+- **What it says besides.** Parts without a bandwidth of their own (regulators, converters, a diode or
+  a transistor whose charges are set to 0) pass any frequency here, so the tab names those the signal
+  goes through. It names curves that nothing of the input arrives at, rather than draw the solver's leak
+  at −200 dB. A circuit that never rests has no answer; what keeps it moving is named.
+
+## Semiconductors in the graph
+
+On the bench a diode, a transistor and a MOSFET are the current they conduct and switch at once, which
+is what lets 20 µs steps keep up with the clock. The graph's analyses and the operating point have
+SPICE's models of them. A temperature is what asks for them (`SimLoop.celsius`): with one,
+`buildNetlist` puts `realDiode`, `realBjt` and `realMos` in place of the bench's
+(`src/sim/semiconductor.ts`), in boards and modules too.
+
+- **The laws** (`src/sim/devices.ts`) are the ones LTspice was measured to have: Berkeley SPICE's diode
+  with its breakdown, recombination and high injection; the Gummel–Poon transistor with avalanche in
+  the collector's junction and a breakdown of the emitter's; and VDMOS, LTspice's power MOSFET, whose
+  body diode is a diode of its own. The fields have SPICE's names.
+- **The figures** come from a `.model` card pasted into the part (`model-card.ts`), which stands for the
+  whole device; what it leaves out is SPICE's default. It reads diodes, bipolar transistors of level 1,
+  VDMOS, and MOSFETs of levels 1 and 3. Without a card they are the bench's own, so that both agree at
+  rest, and what the part adds (`Element.spice`, `spice-figures.ts`): the capacitances, times,
+  breakdown and drift its datasheet gives. A blank field is the typical figure of the part it is drawn
+  as, which the inspector shows in its place, and 0 is none of it.
+- **What is inside a device is in the circuit.** Its series resistances are resistors and its charges
+  capacitors, elements like any other but `hidden`. The device works out its charges at every iteration
+  (`Resolved.charge`, `stampCharge`), and a companion is made of the coulombs, (Q − Q₀)/(θ·dt), so none
+  is lost however far the capacitance moves in a step. A transistor's emitter charge goes by its
+  collector's voltage as well (`crossed`).
+- **Steps** are adaptive timing's, with two things added. Their error is counted in a device's charge
+  too, not in its volts alone (`CHARGE_SHARE`): a junction that conducts holds e times as much 26 mV
+  further up, and how long it takes to be rid of it is what counts. And a device's capacitances are
+  followed 10,000 times further down than the circuit's (`QUICK_RESOLVE`), through the picoseconds in
+  which a power MOSFET's nanofarads fill through its milliohms.
+- **An averaged chip stays averaged.** A bare boost converter's current is that of many cycles, so the
+  diode at its switch pin holds no charge. In its place the chip draws a little more the further its
+  pin stands above its input, and less below (`boostHold`): no jump in the coil's current takes the
+  pin below ground, on the bench either.
+- **One temperature** for all of them, 27 °C unless the Graph tab says otherwise. It moves the thermal
+  voltage, the saturation currents, gains, thresholds, breakdowns and capacitances, as SPICE has it.
+  Resistors, op amps, regulators and logic chips stay as they are.
 
 ## Threads
 

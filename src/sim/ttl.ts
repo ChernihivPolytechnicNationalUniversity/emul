@@ -158,6 +158,10 @@ export abstract class TtlChip implements DigitalPart {
     return LS_THRESHOLDS
   }
 
+  supplyPast(vcc: number): number {
+    return this.powered ? LS_POWER_OFF - vcc : vcc - LS_POWER_ON
+  }
+
   analog(key: string): number | undefined {
     if (key !== "icc") return undefined
     const amps = this.powered ? this.supplyCurrent() : 0
@@ -404,6 +408,7 @@ const WAKE_SPREAD = 1e-9
 const WAKE_STRIDE = 0.6180339887498949
 
 export class LsGates extends TtlChip {
+  readonly combinational = true
   private readonly spec: GateSpec
   private wake: number[] = []
   private skew: number[] = []
@@ -743,6 +748,7 @@ export const DECODER_RBO = { pullUp: 20e3, inputPullUp: 10e3, rated: 3.2e-3, ohm
 const INPUT_DIODE_DROP = 0.4
 
 export class LsDecoder extends TtlChip {
+  readonly combinational = true
   constructor(object: string) {
     super(
       object,

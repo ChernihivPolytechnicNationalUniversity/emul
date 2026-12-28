@@ -70,6 +70,10 @@ describe("switching a variant", () => {
     const gainKey = npn.fields!.find((f) => f.label.startsWith("Current gain"))!.key
     expect(npn.defaults?.[partKey]).not.toBe(pnp.defaults?.[partKey])
     expect(keptProps({ ref: "Q1", [partKey]: "2N2222", [gainKey]: "150" }, npn, pnp)).toEqual({ ref: "Q1", [gainKey]: "150" })
+    // A model card is of one kind of transistor; another part that takes that kind keeps it.
+    const card = { ref: "Q1", model: ".model Q NPN(Bf=150)" }
+    expect(keptProps(card, npn, pnp)).toEqual({ ref: "Q1" })
+    expect(keptProps(card, npn, { ...npn, id: "npn-other" })).toEqual(card)
   })
 
   it("drops what only the old variant had", () => {

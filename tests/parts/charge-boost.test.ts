@@ -3,6 +3,10 @@ import { builder, rewire } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey, type PartState, type Schematic } from "@/schematic/types"
 import { SimLoop, type Snapshot } from "@/sim/loop"
+import { DEFAULT_TIMING, PRECISIONS } from "@/sim/timing"
+import { engineOn } from "../lib/core-on"
+import { amps, graphRun, valueAt, volts as voltsOf } from "../lib/graph-run"
+import { runThrough } from "../lib/loop-trace"
 
 function start(doc: Schematic) {
   const loop = new SimLoop()
@@ -154,22 +158,28 @@ describe("LX-LCBST: TP4056 + DW03 + MT3608", () => {
     expect.soft(volts(snap, mod.id, "VO+") - volts(snap, mod.id, "VO-"), "output while charging (V)").toBeNear(5, 0.05)
   })
 
-  it("plugging and unplugging the USB leaves every step converged", { tags: ["slow"] }, () => {
+  // The TP4056's limit has no headroom left once its supply is gone.
+  it.each(["default", ...PRECISIONS.map((p) => p.id)])("plugging and unplugging the USB leaves every step converged: %s timing", { tags: ["slow"] }, (id) => {
     const { doc, mod } = bench({ soc: "50" }, "100 Ω")
     const loop = new SimLoop()
+    const precision = PRECISIONS.findIndex((p) => p.id === id)
+    loop.setTiming(precision < 0 ? DEFAULT_TIMING : { mode: "adaptive", precision })
     loop.setDoc(doc)
     loop.setParts(doc.parts)
     loop.setRunning(true)
     let clock = 0
     loop.advance(0)
-    let stuck = 0
+    let unsolved = 0
+    const engine = engineOn(loop)
+    const step = engine.step.bind(engine)
+    engine.step = (...args) => {
+      const took = step(...args)
+      if (!engine.converged) unsolved++
+      return took
+    }
     const run = (ms: number) => {
       const end = clock + ms
-      while (clock < end) {
-        clock += 10
-        loop.advance(clock)
-        if (!loop.snapshot()!.converged) stuck++
-      }
+      while (clock < end) loop.advance((clock += 10))
     }
     for (const ms of [300, 700, 1500, 3000]) {
       loop.setParts({ ...doc.parts, [partKey(mod.id, "USB")]: { on: true } })
@@ -177,7 +187,7 @@ describe("LX-LCBST: TP4056 + DW03 + MT3608", () => {
       loop.setParts({ ...doc.parts, [partKey(mod.id, "USB")]: { on: false } })
       run(300)
     }
-    expect.soft(stuck, "ticks ending on an unconverged step").toBe(0)
+    expect.soft(unsolved, "steps without a solution").toBe(0)
     expect.soft(kindReading(loop.snapshot()!, mod.id, "CHG").extra?.State).toBe("no input")
   })
 
@@ -235,7 +245,8 @@ describe("bare power ICs", () => {
     expect.soft(Math.abs(kindReading(snap, bat.id, "BAT").current), "cell cut off (A)").toBeLessThan(0.01)
   })
 
-  it("MT3608 with an inductor, a Schottky and a 75k/10k divider boosts 3.7 V to 5.1 V", () => {
+  /** From a cell through 22 µH and an SS34 into 51 Ω, by a 75k/10k divider. */
+  function boosted(ohms = "51 Ω", output?: string) {
     const { doc, place, wire } = builder(GRID)
     const u = place("mt3608", 10, 10)
     const bat = place("battery", 0, 10, { chem: "li-ion", capacity: "2 Ah", soc: "60" })
@@ -243,7 +254,7 @@ describe("bare power ICs", () => {
     const d = place("diode", 18, 4, { value: "SS34", vf: "0.3", imax: "3 A", vrev: "40 V" })
     const r1 = place("resistor", 24, 10, { value: "75 kΩ" })
     const r2 = place("resistor", 24, 16, { value: "10 kΩ" })
-    const load = place("resistor", 30, 4, { value: "51 Ω", power: "1" })
+    const load = place("resistor", 30, 4, { value: ohms, power: "5" })
     const gnd = place("ground", 10, 30)
     wire(bat, "+", u, "IN")
     wire(u, "IN", u, "EN")
@@ -258,11 +269,56 @@ describe("bare power ICs", () => {
     wire(load, "2", gnd, "GND")
     wire(u, "GND", gnd, "GND")
     wire(bat, "-", gnd, "GND")
+    if (output) {
+      const c = place("capacitor", 36, 4, { value: output })
+      wire(d, "2", c, "1")
+      wire(c, "2", gnd, "GND")
+    }
+    return { doc, u, bat, l, d, r1, load }
+  }
+
+  it("MT3608 with an inductor, a Schottky and a 75k/10k divider boosts 3.7 V to 5.1 V", () => {
+    const { doc, u, l, d } = boosted()
     const snap = start(doc).run(0.05)
     expect.soft(JSON.stringify(snap.damage), "nothing burnt").toBe("{}")
     expect.soft(volts(snap, d.id, "2"), "output (V)").toBeNear(5.1, 0.05)
     expect.soft(kindReading(snap, u.id, "BOOST").extra?.mode).toBe("regulating")
     expect.soft(Math.abs(kindReading(snap, l.id, "L").current), "inductor carries the input current (A)").toBeNear(5.1 * 0.1 / 0.9 / 3.8, 0.02)
+  })
+
+  it.each([
+    ["51 Ω", undefined],
+    ["10 Ω", "10 µF"],
+  ])("MT3608 in the graph boosts into %s and %s to 5.1 V, its switch pin between ground and the output", (ohms, output) => {
+    const { doc, bat, l, d } = boosted(ohms, output)
+    const began = performance.now()
+    const run = graphRun(doc, { sw: voltsOf(d, "1"), out: voltsOf(d, "2"), cell: voltsOf(bat, "+"), coil: amps(l, "1") }, 5e-3)
+    const took = performance.now() - began
+    const { sw, out, cell, coil } = run.curves
+    expect([run.state, run.unsettled, run.warnings]).toEqual(["done", null, []])
+    expect.soft(valueAt(out, 5e-3), "output (V)").toBeNear(5.1, 0.05)
+    expect.soft(valueAt(sw, 5e-3), "averaged over the switching, the pin is at the cell's voltage (V)").toBeNear(valueAt(cell, 5e-3), 0.02)
+    expect.soft(valueAt(coil, 5e-3), "the coil carries the input's current (A)").toBeNearRel(5.1 ** 2 / Number.parseFloat(ohms) / 0.9 / 3.8, 0.1)
+    // It once swung from -48 V to 989 V, and a millisecond of it took 23 s. The chip's own diode holds it at ground.
+    expect.soft(Math.min(...sw.v)).toBeGreaterThan(-1)
+    expect.soft(Math.max(...sw.v), "the output's overshoot, and the Schottky's drop").toBeLessThan(8)
+    expect.soft(took, "milliseconds").toBeLessThan(3000)
+  })
+
+  // Between its limit and its set point no step shorter than some was solved, and with 100 nF it went idle and back every
+  // 20 ns: 770 000 steps at Normal.
+  it.each(["100 nF", "10 µF", "100 µF"])("MT3608 comes up in adaptive timing into 100 Ω and %s, every step solved and none wasted", (output) => {
+    const { doc, d } = boosted("100 Ω", output)
+    for (const [precision, { id }] of PRECISIONS.entries()) {
+      let steps = 0
+      let unsolved = 0
+      const loop = runThrough(doc, 0.01, { mode: "adaptive", precision }, { each: (l) => (steps++, l.snapshot()!.converged || unsolved++) })
+      const out = volts(loop.snapshot()!, d.id, "2")
+      loop.dispose()
+      expect.soft(unsolved, `${id}: unsolved steps`).toBe(0)
+      expect.soft(steps, `${id}: steps`).toBeLessThan(20_000)
+      expect.soft(out, `${id}: output (V)`).toBeNear(5.1, 0.05)
+    }
   })
 })
 

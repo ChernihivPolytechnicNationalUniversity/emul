@@ -3,7 +3,7 @@ import { builder } from "@/schematic/builder"
 import { circuit } from "@/schematic/code/circuit"
 import { draw } from "@/schematic/code/draw"
 import { GRID } from "@/schematic/geometry"
-import { partKey, type Schematic } from "@/schematic/types"
+import { partKey, pinKey, type Schematic } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
 import type { TimingMode } from "@/sim/timing"
 
@@ -104,6 +104,38 @@ describe.each(["fixed", "adaptive"] as const)("a value of zero, %s steps", (mode
     expect.soft(Math.abs(coil.link!.current), "0 H, on its card").toBeNearRel(LINKED_AMPS, 1e-3)
     expect.soft(inSeries("inductor", { value: "10 µH" }, undefined, mode).load, "control: 10 µH").toBeNearRel(LINKED_AMPS, 1e-3)
     expect.soft(inSeries("capacitor", { value: "0 F" }, undefined, mode).load, "0 F").toBeLessThan(1e-7)
+  })
+})
+
+describe.each(["fixed", "adaptive"] as const)("next to nothing inside a part, %s steps", (mode) => {
+  it("is a wire link: a capacitor's ESR, a coil's winding, a transistor's collector", () => {
+    const parts = (ohms: string) => {
+      const { doc, place, wire } = builder(GRID)
+      const source = place("dc-source", 0, 0, { value: `${SUPPLY_VOLTS} V`, rint: "1 mΩ" })
+      const ground = place("ground", 4, 40)
+      const behind = (x: number, def: string, props: Record<string, string>, top: string, bottom: string) => {
+        const load = place("resistor", x, 0, { value: "1 kΩ" })
+        const part = place(def, x, 20, props)
+        wire(source, "+", load, "1")
+        wire(load, "2", part, top)
+        wire(part, bottom, ground, "GND")
+        return part
+      }
+      const capacitor = behind(20, "capacitor", { value: "1 µF", esr: ohms }, "1", "2")
+      const coil = behind(40, "inductor", { value: "10 µH", dcr: ohms }, "1", "2")
+      const transistor = behind(60, "npn", { rc: ohms }, "C", "E")
+      const base = place("resistor", 80, 0, { value: "10 kΩ" })
+      wire(source, "+", base, "1")
+      wire(base, "2", transistor, "B")
+      wire(source, "-", ground, "GND")
+      const { pinVoltage } = run(doc, mode)
+      return { capacitor: pinVoltage[pinKey(capacitor.id, "1")], coil: pinVoltage[pinKey(coil.id, "1")], collector: pinVoltage[pinKey(transistor.id, "C")] }
+    }
+    const [none, little] = [parts("0 Ω"), parts("1e-12 Ω")]
+    expect.soft(little.capacitor, "charged through 1 kΩ for 300 time constants").toBeNear(SUPPLY_VOLTS, 1e-3)
+    expect.soft(little.coil, "across the coil").toBeNear(0, 1e-3)
+    expect.soft(little.collector, "saturated, as with 0 Ω").toBeNear(none.collector, 1e-6)
+    expect.soft(none.collector, "control: Ebers–Moll with β 200 and 3 at 5 mA and 0.43 mA").toBeNear(0.0440, 1e-3)
   })
 })
 

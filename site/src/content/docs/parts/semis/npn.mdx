@@ -3,7 +3,7 @@ title: "NPN transistor"
 description: "NPN transistor in εmul: an Ebers-Moll model with fixed current gain, a collector resistance that sets V_CE(sat), and ratings that break it short."
 part: npn
 notParts: [switch]
-verified: 2026-12-26
+verified: 2026-12-28
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -64,7 +64,24 @@ with $I_S = 10^{-14}\ \text{A}$ and $V_T = 25.852\ \text{mV}$. The forward base 
 - **Collector resistance.** The *Collector resistance (sets Vce sat)* field, 5 Ω by default, puts a resistor in series with the collector. It sets $V_{CE(sat)}$: the drop is the 5 Ω times the collector current plus the junction's own few tens of millivolts.
 - **Readings.** Select the transistor while the circuit runs to read $V_{BE}$, the base current and the region. The region reads *cut-off* below 0.5 V of $V_{BE}$, *saturation* when the junction's own $V_{CE}$ (without the collector resistance) is under 0.3 V, and *active* otherwise; *reverse* shows when the collector junction conducts without the transistor being saturated.
 - **Ratings.** *Max collector current* is 100 mA, *Max Vce* is 45 V and *Max dissipation* is 500 mW. Past the current or power rating the part heats with a 35 ms time constant and breaks once the heat passes its rating; at 20 times the rating it breaks at once. A $V_{CE}$ above the voltage rating breaks it at once. A broken transistor becomes a short of about 0.01 Ω between collector and emitter.
-- **Not modelled.** There is no Early effect (the collector current in the active region does not depend on $V_{CE}$), no junction capacitance (so no switching time and no frequency limit), no temperature dependence and no emitter–base breakdown.
+- **Not modelled.** There is no Early effect (the collector current in the active region does not depend on $V_{CE}$). On the running bench there is also no junction capacitance (so no switching time and no frequency limit), no temperature dependence and no emitter–base breakdown. The Graph tab has these, see below.
+
+### In the Graph tab
+
+On the running bench the transistor switches at once. The Graph tab and the DC operating point calculate with SPICE's Gummel–Poon model, which has the charge in the junctions and the base, the breakdown and the temperature. A blank field under *Graph model* in the inspector shows the typical figure that is used, a BC547's, and 0 takes the effect away.
+
+| Field | Blank | What it sets |
+| --- | --- | --- |
+| Transition frequency (fT) | 300 MHz | Gain at high frequency |
+| Collector–base capacitance | 1.7 pF at 10 V | Edges and bandwidth |
+| Emitter–base capacitance | 10 pF at 0.5 V | Delay before it turns on |
+| Storage time (IC = 10 IB) | 400 ns | Delay before it turns off |
+| SPICE model card | none | Replaces all the figures |
+
+- **Switching off.** A transistor driven into saturation with a tenth of its collector current stays on for the storage time after the base current is reversed. The BC547 datasheets do not give one, so the 400 ns are those of the Zetex BCX70, a small-signal transistor of the same class.
+- **Breakdown.** With the base open the collector conducts from 1.2 times *Max Vce*, and the emitter–base junction conducts backwards from 7.2 V.
+- **Temperature.** It is set in the Graph tab, 27 °C unless you change it. At 125 °C the gain is 1.6 times that at 25 °C, and the base–emitter voltage falls by about 2.2 mV per kelvin.
+- **Model card.** Paste the maker's `.model` line and the graph calculates with it instead of the part's own figures. The running bench does not use it. With it come effects the part's own figures do not have, such as the Early effect and a gain that falls at high current.
 
 ### Model and datasheets
 
@@ -77,13 +94,13 @@ The defaults are set for a BC547, and the part lists the Diotec BC546...BC549 an
 | $V_{CE(sat)}$, 10 mA/0.5 mA | 0.11 V | typ. 0.08–0.09 V, max 0.25 V |
 | $V_{CE(sat)}$, 95 mA/5 mA | 0.53 V | 0.2 V typ., 0.6 V max at 100 mA |
 | Limits | 100 mA, 45 V, 500 mW | 100 mA, 45 V, 500 or 625 mW |
-| $V_{EBO}$ | no breakdown | 5 V (Diotec), 6 V (onsemi) |
+| $V_{EBO}$ | 7.2 V, Graph tab only | 5 V (Diotec), 6 V (onsemi) |
 
 Where they disagree:
 
 - **Gain.** The default 200 is the lower end of the BC547B group (200–450 at 2 mA; group A 110–220, group C 420–800). A real transistor of the same type may come in anywhere between 110 and 800 at 2 mA, and Figure 1 of the onsemi datasheet shows the gain falling at high collector current. εmul keeps the one value you set, which is why a design that works at gain 200 in εmul still needs a base current with margin.
 - **Saturation.** At 10 mA the model is within the datasheet range. At about 100 mA it gives 0.53 V, well above the typical 0.2 V and only just under the maximum of 0.6 V, because the fixed 5 Ω collector resistance alone drops about 0.5 V. For a transistor with a lower saturation resistance, lower the collector resistance in the inspector.
-- **Emitter–base voltage.** A reverse voltage of 10 V across the base and emitter changes nothing in εmul. A real BC547 is rated for only 5 to 6 V there, so do not reverse bias the base in your own designs.
+- **Emitter–base voltage.** A reverse voltage of 10 V across the base and emitter changes nothing on the running bench. A real BC547 is rated for only 5 to 6 V there, so do not reverse bias the base in your own designs.
 - **Dissipation.** The default 500 mW is the Diotec value; onsemi gives 625 mW at an ambient of 25 °C. The limits row shows both.
 
 ## Examples

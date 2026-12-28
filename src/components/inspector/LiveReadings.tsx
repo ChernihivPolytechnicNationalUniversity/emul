@@ -8,7 +8,7 @@ import { elementTerminals, terminalName } from "@/schematic/terminals"
 import type { PinDef, PlacedObject } from "@/schematic/types"
 import type { Reading } from "@/sim/engine"
 import type { SimReadout } from "@/sim/use-simulation"
-import { formatSI } from "@/sim/units"
+import { showReading } from "@/sim/units"
 
 type LiveReadingsProps = React.ComponentProps<"div"> & {
   object: PlacedObject
@@ -54,7 +54,7 @@ export function LiveReadings({ object, sim, className, ...props }: LiveReadingsP
   const all = def ? sim.readings(object.id).filter((r) => !r.hidden) : []
   // A board has dozens of internal elements; only the ones doing something are worth a card,
   // and its ground pins all read 0 V.
-  const busy = (r: Reading) => Math.abs(r.rms ? r.rms.current : r.current) >= IDLE_CURRENT
+  const busy = (r: Reading) => !(Math.abs(r.rms ? r.rms.current : r.current) < IDLE_CURRENT)
   const fresh = def?.hideIdle ? all.filter((r) => busy(r) && !known.has(r.element)).map((r) => r.element) : []
   // Adjusting state while rendering, as React documents for "information from previous renders".
   if (fresh.length) setActive({ object: object.id, elements: new Set([...known, ...fresh]) })
@@ -86,7 +86,7 @@ export function LiveReadings({ object, sim, className, ...props }: LiveReadingsP
               {pins.map(({ pin, v }) => (
                 <TableRow key={pin.id} className="hover:bg-transparent">
                   <TableCell className="h-6 py-0 font-mono text-muted-foreground">{pin.label || pin.id}</TableCell>
-                  <TableCell className="h-6 py-0 text-right font-mono tabular-nums">{formatSI(v!, "V")}</TableCell>
+                  <TableCell className="h-6 py-0 text-right font-mono tabular-nums">{showReading(v!, "V")}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -104,19 +104,19 @@ function ElementReading({ reading: r, terminals, title }: { reading: Reading; te
   const vName = r.kind === "Q" ? "Vce" : r.kind === "M" ? "Vds" : r.kind === "D" ? "Vf" : "Voltage"
   const rows: [string, string][] = rms
     ? [
-        [`${iName} (RMS)`, formatSI(rms.current, "A")],
-        [`${vName} (RMS)`, formatSI(rms.voltage, "V")],
+        [`${iName} (RMS)`, showReading(rms.current, "A")],
+        [`${vName} (RMS)`, showReading(rms.voltage, "V")],
       ]
     : terminals
       ? [
-          [`${iName} ${terminalName(terminals[0])} → ${terminalName(terminals[1])}`, formatSI(r.current, "A")],
-          [`${vName} ${terminalName(terminals[0])} − ${terminalName(terminals[1])}`, formatSI(r.voltage, "V")],
+          [`${iName} ${terminalName(terminals[0])} → ${terminalName(terminals[1])}`, showReading(r.current, "A")],
+          [`${vName} ${terminalName(terminals[0])} − ${terminalName(terminals[1])}`, showReading(r.voltage, "V")],
         ]
       : [
-          [iName, formatSI(Math.abs(r.current), "A")],
-          [vName, formatSI(r.voltage, "V")],
+          [iName, showReading(Math.abs(r.current), "A")],
+          [vName, showReading(r.voltage, "V")],
         ]
-  if (r.kind !== "C" && r.kind !== "L") rows.push([rms ? "Power (avg)" : "Power", formatSI(rms ? rms.power : r.power, "W")])
+  if (r.kind !== "C" && r.kind !== "L") rows.push([rms ? "Power (avg)" : "Power", showReading(rms ? rms.power : r.power, "W")])
   for (const [k, v] of Object.entries(r.extra ?? {})) rows.push([k, v])
   const charge = r.charge
 

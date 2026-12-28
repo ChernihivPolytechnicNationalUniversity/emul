@@ -37,8 +37,8 @@ The price is a low ceiling. The datasheet specifies 1.8 V to 6 V and gives 7.0 V
 εmul draws a single-pole model of the amplifier. The input stage amplifies $V_+ - V_- + V_{OS}$ and moves an internal target at $2\pi \cdot \text{GBW}$ volts a second per volt of input, never faster than the slew rate, settling at the open-loop gain times the input. The target stays a fixed distance short of each rail, and the output stage drives it through an output resistance, up to a current limit. The figures are the datasheet's typical values at 25 °C:
 
 - **Gain and bandwidth.** Open-loop gain 398 V/mV (112 dB), gain-bandwidth 1 MHz. A circuit with gain 100 is therefore 3 dB down at about 10 kHz.
-- **Slew rate.** 0.6 V/µs. εmul steps time in 20 µs, so the limit is 12 V a step: it never matters on a supply of 6 V or less.
-- **Time resolution.** With 20 µs steps a 7 kHz signal gets about 7 steps a cycle, so a response near its corner comes out a few percent low.
+- **Slew rate.** 0.6 V/µs. εmul steps time in 20 µs, so the limit is 12 V a step: it never matters on a supply of 6 V or less. With *Adaptive* timing and in the Graph tab the output is followed on its way: 5 V take 8.3 µs.
+- **Time resolution.** With 20 µs steps a 7 kHz signal gets about 7 steps a cycle, so a response near its corner comes out a few percent low. *Adaptive* timing and the Graph tab take steps as short as the signal needs.
 - **Offset and bias.** The model has no input offset, so a follower reads exactly what it is fed. Each input draws 1 pA, flowing into the pin. There is no input resistance between the inputs.
 - **Output swing.** Unloaded, the output reaches the rail. A 75 Ω output resistance makes it sag under load, by about 20 mV into 10 kΩ to half the supply, inside the datasheet's 25 mV.
 - **Current limit.** The output sources and sinks up to 6 mA on a 1.8 V supply and 23 mA on 5.5 V, between them along a straight line; beyond that it holds that current and its voltage gives way. An output shorted to a rail does not break the part.

@@ -27122,6 +27122,22 @@
      "title": "1N4148 small signal fast switching diode",
      "rev": "Rev. 1.6, 07-Nov-2024",
      "url": "https://www.vishay.com/docs/81857/1n4148.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Vishay",
+     "id": "88504",
+     "title": "1N4001GP to 1N4007GP glass passivated junction rectifiers",
+     "rev": "26-Jan-2022",
+     "url": "https://www.vishay.com/docs/88504/1n4001gp.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "onsemi",
+     "id": "1N5817/D",
+     "title": "1N5817, 1N5818, 1N5819 axial lead rectifiers (Fig. 7 forward curve)",
+     "url": "https://www.onsemi.com/download/data-sheet/pdf/1n5817-d.pdf",
+     "archive": "https://web.archive.org/web/20261003202513/https://www.onsemi.com/download/data-sheet/pdf/1n5817-d.pdf"
     }
    ],
    "noDatasheet": {
@@ -27250,6 +27266,23 @@
      "rev": "Rev. 8, August 2021",
      "url": "https://www.onsemi.com/download/data-sheet/pdf/bc546-d.pdf",
      "archive": "https://web.archive.org/web/20250623212706/https://www.onsemi.com/download/data-sheet/pdf/bc546-d.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "onsemi",
+     "id": "2N3904/D",
+     "title": "2N3903, 2N3904 general purpose transistors NPN (Fig. 1 gain over temperature)",
+     "rev": "Rev. 3, October 2024",
+     "url": "https://www.onsemi.com/download/data-sheet/pdf/2n3904-d.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Zetex",
+     "id": "BCX70",
+     "title": "BCX70G, H, J, K SOT23 NPN silicon planar small signal transistors (storage time)",
+     "rev": "Issue 2, February 95",
+     "url": "https://web.archive.org/web/20071025144418if_/http://www.zetex.com/3.0/pdf/bcx70.pdf",
+     "archive": "https://web.archive.org/web/20071025144418/http://www.zetex.com/3.0/pdf/bcx70.pdf"
     }
    ],
    "noDatasheet": {

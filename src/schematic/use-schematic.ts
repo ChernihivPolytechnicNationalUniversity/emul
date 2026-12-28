@@ -675,15 +675,22 @@ export function useSchematic(grid: number) {
 
 /**
  * The props a part keeps when it becomes `to`: its designator, its firmware if `to` runs one, a
- * choice `to` offers too, and a value typed into a setting both variants start alike (a gain, not
- * a part number). The rest falls back to `to`'s defaults.
+ * choice `to` offers too, a model card if `to` takes one of its kind, and a value typed into a
+ * setting both variants start alike (a gain, not a part number). The rest falls back to `to`'s
+ * defaults.
  */
 export function keptProps(props: Record<string, string> | undefined, from: ComponentDef | undefined, to: ComponentDef): Record<string, string> | undefined {
   if (!props) return props
   const kept: Record<string, string> = {}
   for (const [key, value] of Object.entries(props)) {
     const field = to.fields?.find((f) => f.key === key)
-    const same = field && (field.type === "select" ? field.options.some((o) => o.value === value) : from?.defaults?.[key] === to.defaults?.[key])
+    const same =
+      field &&
+      (field.type === "select"
+        ? field.options.some((o) => o.value === value)
+        : field.type === "model"
+          ? from?.fields?.some((f) => f.type === "model" && f.key === key && f.card === field.card)
+          : from?.defaults?.[key] === to.defaults?.[key])
     if (key === "ref" || (to.chip !== undefined && key.startsWith("firmware")) || same) kept[key] = value
   }
   return kept

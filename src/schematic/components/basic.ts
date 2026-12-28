@@ -28,6 +28,24 @@ import {
 } from "../icons"
 import { CHEMISTRIES, chemistryById, DEFAULT_CHEMISTRY } from "@/sim/battery"
 import { formatSI, parseValue } from "@/sim/units"
+import {
+  BC547,
+  BC557,
+  bodyFigures,
+  DIODE_GRAPH_FIELDS,
+  diodeFigures,
+  IRF9540N,
+  IRLZ44N,
+  LED_GRAPH_FIELDS,
+  ledFigures,
+  mosfetFields,
+  mosfetFigures,
+  OVER_RATED,
+  transistorFields,
+  transistorFigures,
+  ZENER_GRAPH_FIELDS,
+  zenerFigures,
+} from "./spice-figures"
 import type { BodyShape, ComponentDef, PinDef, PinKind, PropField } from "../types"
 
 const POWER_RATINGS = ["0.125", "0.25", "0.5", "1", "2", "5"].map((w) => ({ value: w, label: `${w} W` }))
@@ -123,9 +141,9 @@ export const capacitor = base({
   icon: CapacitorIcon,
   prefix: "C",
   defaults: { value: "100 nF", vmax: "50 V" },
-  fields: [VALUE_FIELD("Capacitance", "F"), { key: "vmax", label: "Voltage rating", type: "quantity", unit: "V" }],
+  fields: [VALUE_FIELD("Capacitance", "F"), { key: "vmax", label: "Voltage rating", type: "quantity", unit: "V" }, { key: "esr", label: "ESR", type: "quantity", unit: "Ω", placeholder: "none" }],
   body: [{ type: "path", d: "M0 1 H1.8 M2.2 1 H4 M1.8 0.4 V1.6 M2.2 0.4 V1.6" }, ...labels()],
-  model: [{ kind: "C", a: "1", b: "2", value: "{value}", limits: { voltage: "{vmax}", fail: "short" } }],
+  model: [{ kind: "C", a: "1", b: "2", value: "{value}", rs: "{esr}", limits: { voltage: "{vmax}", fail: "short" } }],
 })
 
 /**
@@ -192,7 +210,7 @@ export const inductor = base({
   icon: InductorIcon,
   prefix: "L",
   defaults: { value: "10 µH", imax: "1 A" },
-  fields: [VALUE_FIELD("Inductance", "H"), { key: "imax", label: "Rated current", type: "quantity", unit: "A" }],
+  fields: [VALUE_FIELD("Inductance", "H"), { key: "imax", label: "Rated current", type: "quantity", unit: "A" }, { key: "dcr", label: "Winding resistance (DCR)", type: "quantity", unit: "Ω", placeholder: "none" }],
   body: [
     {
       type: "path",
@@ -200,7 +218,7 @@ export const inductor = base({
     },
     ...labels(),
   ],
-  model: [{ kind: "L", a: "1", b: "2", value: "{value}", limits: { current: "{imax}" } }],
+  model: [{ kind: "L", a: "1", b: "2", value: "{value}", rs: "{dcr}", limits: { current: "{imax}" } }],
 })
 
 const DIODE_PINS = twoPin({ label: "A" }, { label: "K" })
@@ -221,11 +239,12 @@ export const diode = base({
     { key: "imax", label: "Max average forward current", type: "quantity", unit: "A" },
     { key: "ifsm", label: "Surge current (IFSM)", type: "quantity", unit: "A" },
     { key: "vrev", label: "Max reverse voltage", type: "quantity", unit: "V" },
+    ...DIODE_GRAPH_FIELDS,
   ],
   pins: DIODE_PINS,
   body: [{ type: "path", d: `${DIODE_LEADS} M2.4 0.5 V1.5` }, DIODE_TRIANGLE, ...labels()],
   // A junction pushed past its current or reverse voltage punches through and stays a short.
-  model: [{ kind: "D", anode: "1", cathode: "2", vf: (p) => Number(p.vf) || 0.7, limits: { current: "{imax}", surge: "{ifsm}", voltage: "{vrev}", tau: 3, fail: "short" } }],
+  model: [{ kind: "D", anode: "1", cathode: "2", vf: (p) => Number(p.vf) || 0.7, limits: { current: "{imax}", surge: "{ifsm}", voltage: "{vrev}", tau: 3, fail: "short" }, spice: diodeFigures, card: "D" }],
 })
 
 export const zener = base({
@@ -236,12 +255,13 @@ export const zener = base({
   icon: ZenerDiodeIcon,
   prefix: "D",
   defaults: { value: "5.1 V", power: "0.5" },
-  fields: [VALUE_FIELD("Zener voltage", "V"), { key: "power", label: "Power rating", type: "select", options: POWER_RATINGS }],
+  fields: [VALUE_FIELD("Zener voltage", "V"), { key: "power", label: "Power rating", type: "select", options: POWER_RATINGS }, ...ZENER_GRAPH_FIELDS],
   pins: DIODE_PINS,
   body: [{ type: "path", d: `${DIODE_LEADS} M2.55 0.4 L2.4 0.5 V1.5 L2.25 1.6` }, DIODE_TRIANGLE, ...labels()],
-  model: [{ kind: "D", anode: "1", cathode: "2", vf: 0.7, zener: (p) => parseValue(p.value) || 5.1, limits: { power: "{power}", tau: 3, fail: "short" } }],
+  model: [{ kind: "D", anode: "1", cathode: "2", vf: 0.7, zener: (p) => parseValue(p.value) || 5.1, limits: { power: "{power}", tau: 3, fail: "short" }, spice: zenerFigures, card: "D" }],
 })
 
+const ledReverse = (p: Record<string, string>) => LED_COLORS[p.value]?.vr ?? 5
 export const led = base({
   id: "led",
   name: "LED",
@@ -258,6 +278,7 @@ export const led = base({
       options: Object.keys(LED_COLORS).map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) })),
     },
     { key: "imax", label: "Max current", type: "quantity", unit: "A" },
+    ...LED_GRAPH_FIELDS,
   ],
   pins: DIODE_PINS,
   body: [
@@ -268,7 +289,7 @@ export const led = base({
     ...labels(1.5, "end"),
   ],
   parts: [{ type: "led", id: "LED", label: "", x: 2, y: 1, color: "{value}", style: "glow" }],
-  model: [{ kind: "D", anode: "1", cathode: "2", vf: (p) => LED_COLORS[p.value]?.vf ?? 2, part: "LED", limits: { current: "{imax}", voltage: (p) => LED_COLORS[p.value]?.vr ?? 5 } }],
+  model: [{ kind: "D", anode: "1", cathode: "2", vf: (p) => LED_COLORS[p.value]?.vf ?? 2, part: "LED", limits: { current: "{imax}", voltage: ledReverse }, spice: ledFigures(ledReverse), card: "D" }],
 })
 
 const TRANSISTOR_PINS: PinDef[] = [
@@ -300,13 +321,14 @@ export const npn: ComponentDef = {
     { key: "icmax", label: "Max collector current", type: "quantity", unit: "A" },
     { key: "vcemax", label: "Max Vce", type: "quantity", unit: "V" },
     { key: "pmax", label: "Max dissipation", type: "quantity", unit: "W" },
+    ...transistorFields(BC547, "NPN"),
   ],
   width: 4,
   height: 4,
   pins: TRANSISTOR_PINS,
   parts: [],
   body: [...TRANSISTOR_BODY, { type: "path", d: "M3 3.2 L2.355 3.119 L2.603 2.685 Z", fill: "foreground" }],
-  model: [{ kind: "Q", polarity: "npn", b: "B", c: "C", e: "E", beta: (p) => Number(p.beta) || 200, rc: "{rc}", limits: Q_LIMITS }],
+  model: [{ kind: "Q", polarity: "npn", b: "B", c: "C", e: "E", beta: (p) => Number(p.beta) || 200, rc: "{rc}", limits: Q_LIMITS, spice: transistorFigures(BC547), card: true }],
 }
 
 export const pnp: ComponentDef = {
@@ -324,13 +346,14 @@ export const pnp: ComponentDef = {
     { key: "icmax", label: "Max collector current", type: "quantity", unit: "A" },
     { key: "vcemax", label: "Max Vce", type: "quantity", unit: "V" },
     { key: "pmax", label: "Max dissipation", type: "quantity", unit: "W" },
+    ...transistorFields(BC557, "PNP"),
   ],
   width: 4,
   height: 4,
   pins: TRANSISTOR_PINS,
   parts: [],
   body: [...TRANSISTOR_BODY, { type: "path", d: "M1.6 2.4 L1.997 2.915 L2.245 2.481 Z", fill: "foreground" }],
-  model: [{ kind: "Q", polarity: "pnp", b: "B", c: "C", e: "E", beta: (p) => Number(p.beta) || 200, rc: "{rc}", limits: Q_LIMITS }],
+  model: [{ kind: "Q", polarity: "pnp", b: "B", c: "C", e: "E", beta: (p) => Number(p.beta) || 200, rc: "{rc}", limits: Q_LIMITS, spice: transistorFigures(BC557), card: true }],
 }
 
 const MOSFET_PINS: PinDef[] = [
@@ -354,7 +377,6 @@ const MOSFET_BODY: BodyShape[] = [
 ]
 /** A MOSFET that avalanches or overheats fails drain-to-source short. */
 const M_LIMITS = { current: "{idmax}", power: "{pmax}", fail: "short" } as const
-const AVALANCHE_OVER_RATED_VDS = 1.2
 const UNRATED_AVALANCHE_SECONDS = 1e-3
 const totalDissipation = (p: Record<string, string>) => parseValue(p.pmax) || 1
 const avalancheEnergy = (p: Record<string, string>) => {
@@ -363,7 +385,7 @@ const avalancheEnergy = (p: Record<string, string>) => {
 }
 /** Heat alone breaks it: a pulse by its energy (EAS), whatever its power. */
 const BODY_DIODE_LIMITS = { current: "{idmax}", power: totalDissipation, tau: (p: Record<string, string>) => avalancheEnergy(p) / totalDissipation(p), slow: true, fail: "short" } as const
-const avalancheVolts = (p: Record<string, string>) => AVALANCHE_OVER_RATED_VDS * (parseValue(p.vdsmax) || 60)
+const avalancheVolts = (p: Record<string, string>) => OVER_RATED * (parseValue(p.vdsmax) || 60)
 const MOSFET_FIELDS: PropField[] = [
   { key: "value", label: "Part", type: "text", placeholder: "e.g. IRLZ44N" },
   { key: "vth", label: "Gate threshold |Vgs(th)|", type: "quantity", unit: "V" },
@@ -400,15 +422,15 @@ export const nmos: ComponentDef = {
   icon: NmosIcon,
   prefix: "Q",
   defaults: { value: "IRLZ44N", vth: "2 V", rdson: "22 mΩ", idon: "25 A", idmax: "47 A", vdsmax: "55 V", pmax: "110 W", eas: "210 mJ" },
-  fields: MOSFET_FIELDS,
+  fields: [...MOSFET_FIELDS, ...mosfetFields(IRLZ44N, "NMOS")],
   width: 4,
   height: 4,
   pins: MOSFET_PINS,
   parts: [],
   body: [...MOSFET_BODY, { type: "path", d: "M1.85 2 L2.4 1.75 V2.25 Z", fill: "foreground" }],
   model: [
-    { kind: "M", polarity: "nmos", g: "G", d: "D", s: "S", vth: "{vth}", k: mosK, lambda: CHANNEL_LENGTH_MODULATION, limits: M_LIMITS },
-    { kind: "D", anode: "S", cathode: "D", vf: 0.8, zener: avalancheVolts, label: "Body diode", limits: BODY_DIODE_LIMITS },
+    { kind: "M", polarity: "nmos", g: "G", d: "D", s: "S", vth: "{vth}", k: mosK, lambda: CHANNEL_LENGTH_MODULATION, limits: M_LIMITS, spice: mosfetFigures(IRLZ44N), card: true },
+    { kind: "D", anode: "S", cathode: "D", vf: 0.8, zener: avalancheVolts, label: "Body diode", limits: BODY_DIODE_LIMITS, spice: bodyFigures(IRLZ44N), card: "NMOS" },
   ],
 }
 
@@ -421,7 +443,7 @@ export const pmos: ComponentDef = {
   icon: PmosIcon,
   prefix: "Q",
   defaults: { value: "IRF9540N", vth: "3.7 V", rdson: "117 mΩ", idon: "11 A", idmax: "23 A", vdsmax: "100 V", pmax: "140 W", eas: "430 mJ" },
-  fields: MOSFET_FIELDS,
+  fields: [...MOSFET_FIELDS, ...mosfetFields(IRF9540N, "PMOS")],
   width: 4,
   height: 4,
   pins: PMOS_PINS,
@@ -432,8 +454,8 @@ export const pmos: ComponentDef = {
     { type: "path", d: "M2.6 2 L2.05 1.75 V2.25 Z", fill: "foreground" },
   ],
   model: [
-    { kind: "M", polarity: "pmos", g: "G", d: "D", s: "S", vth: "{vth}", k: mosK, lambda: CHANNEL_LENGTH_MODULATION, limits: M_LIMITS },
-    { kind: "D", anode: "D", cathode: "S", vf: 0.8, zener: avalancheVolts, label: "Body diode", limits: BODY_DIODE_LIMITS },
+    { kind: "M", polarity: "pmos", g: "G", d: "D", s: "S", vth: "{vth}", k: mosK, lambda: CHANNEL_LENGTH_MODULATION, limits: M_LIMITS, spice: mosfetFigures(IRF9540N), card: true },
+    { kind: "D", anode: "D", cathode: "S", vf: 0.8, zener: avalancheVolts, label: "Body diode", limits: BODY_DIODE_LIMITS, spice: bodyFigures(IRF9540N), card: "PMOS" },
   ],
 }
 

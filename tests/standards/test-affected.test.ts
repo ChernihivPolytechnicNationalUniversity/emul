@@ -4,7 +4,7 @@ import type { BoardLayout } from "@/schematic/boards/layout"
 import { partsBuiltFrom } from "../../scripts/test-affected.mjs"
 
 const layouts = import.meta.glob<BoardLayout>("../../src/schematic/boards/**/*.ts", { import: "default" })
-const files = globSync("src/schematic/boards/**/*.ts").filter((file) => /export default readLayout\(/.test(readFileSync(file, "utf8")))
+const files = globSync("src/schematic/boards/**/*.ts").map((file) => file.replaceAll("\\", "/")).filter((file) => /export default readLayout\(/.test(readFileSync(file, "utf8")))
 
 describe("the tests an edited layout selects", () => {
   it("are those of every part the layout draws", async () => {

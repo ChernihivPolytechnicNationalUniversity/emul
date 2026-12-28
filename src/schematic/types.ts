@@ -11,6 +11,8 @@ import type { Icon } from "./icons"
 import type { WireColorKey } from "./wire-colors"
 import type { WireSegment } from "./wires/segment"
 import type { NetDoc } from "@/net/doc"
+import type { BjtModel, DiodeModel, MosModel } from "@/sim/devices"
+import type { CardKind } from "@/sim/model-card"
 
 /** Direction pointing outward from the component; wires leave the pin this way. */
 export type Side = "left" | "right" | "top" | "bottom"
@@ -336,6 +338,9 @@ export type NodeRef = string
 /** Numeric value, an SI string ("4.7 kΩ", "{value}"), or a function of the object's props. */
 export type Value = number | string | ((props: Record<string, string>) => number)
 
+/** Parameters of a semiconductor's SPICE model, by SPICE's names, from the object's props. */
+export type Spice<T> = (props: Record<string, string>) => Partial<T>
+
 /**
  * Absolute maximum ratings. Exceeding `voltage` breaks the element at once; exceeding
  * `current` or `power` heats it and breaks it after a short overload. `fail` says what is
@@ -359,8 +364,9 @@ export type Element =
    * watts in it; unpowered, it cools the same way and resets back at Ihold's heat.
    */
   | { kind: "R"; a: NodeRef; b: NodeRef; value: Value; live?: string; limits?: Limits; hidden?: boolean; supply?: boolean; ptc?: { hold: Value; trip: Value; at: Value; within: Value; pd: Value } }
-  | { kind: "C"; a: NodeRef; b: NodeRef; value: Value; limits?: Limits; hidden?: boolean; euler?: boolean }
-  | { kind: "L"; a: NodeRef; b: NodeRef; value: Value; limits?: Limits; hidden?: boolean }
+  /** `rs`: a capacitor's ESR, a coil's winding: in series, and none of it when it is not above zero. */
+  | { kind: "C"; a: NodeRef; b: NodeRef; value: Value; rs?: Value; limits?: Limits; hidden?: boolean; euler?: boolean }
+  | { kind: "L"; a: NodeRef; b: NodeRef; value: Value; rs?: Value; limits?: Limits; hidden?: boolean }
   /**
    * Ideal voltage source, plus relative to minus. `value` is the DC level; with `amplitude`
    * and `frequency` a sine of that peak rides on it: v(t) = value + amplitude·sin(2πft + phase).
@@ -409,20 +415,27 @@ export type Element =
     }
   /** Ideal transformer: V(s1, s2) = ratio · V(p1, p2), no losses or magnetising current. */
   | { kind: "XFMR"; p1: NodeRef; p2: NodeRef; s1: NodeRef; s2: NodeRef; ratio: Value; limits?: Limits }
-  /** Shockley diode. `vf` is the forward drop at 10 mA; `zener` the reverse breakdown voltage. */
-  | { kind: "D"; anode: NodeRef; cathode: NodeRef; vf?: Value; emission?: Value; zener?: Value; rs?: Value; part?: string; hidden?: boolean; limits?: Limits }
+  /**
+   * Shockley diode. `vf` is the forward drop at 10 mA; `zener` the reverse breakdown voltage.
+   *
+   * `spice`, here and for the transistors below: what SPICE's model has besides, for the graph's
+   * analyses (`src/sim/semiconductor.ts`); the live bench goes without. `card`: a `.model` card
+   * pasted into the property `model` stands for all of it there: one of a diode, or of the
+   * MOSFET whose body diode this is.
+   */
+  | { kind: "D"; anode: NodeRef; cathode: NodeRef; vf?: Value; emission?: Value; zener?: Value; rs?: Value; part?: string; hidden?: boolean; limits?: Limits; spice?: Spice<DiodeModel>; card?: "D" | "NMOS" | "PMOS" }
   /**
    * `limits.voltage` is Vce max, `current` Ic max, `power` total dissipation. `rc` is the ohmic
    * collector resistance in series with the junction model, which sets Vce(sat) above the
    * few tens of millivolts an ideal Ebers–Moll transistor saturates at.
    */
-  | { kind: "Q"; polarity: "npn" | "pnp"; b: NodeRef; c: NodeRef; e: NodeRef; beta?: Value; rc?: Value; limits?: Limits }
+  | { kind: "Q"; polarity: "npn" | "pnp"; b: NodeRef; c: NodeRef; e: NodeRef; beta?: Value; rc?: Value; limits?: Limits; spice?: Spice<BjtModel>; card?: true }
   /**
    * Enhancement MOSFET, Shichman–Hodges: `vth` is the threshold magnitude, `k` the
    * transconductance parameter in A/V², `lambda` channel-length modulation in 1/V.
    * `limits.voltage` is Vds max, `current` Id max, `power` total dissipation.
    */
-  | { kind: "M"; polarity: "nmos" | "pmos"; g: NodeRef; d: NodeRef; s: NodeRef; vth: Value; k: Value; lambda?: Value; limits?: Limits }
+  | { kind: "M"; polarity: "nmos" | "pmos"; g: NodeRef; d: NodeRef; s: NodeRef; vth: Value; k: Value; lambda?: Value; limits?: Limits; spice?: Spice<MosModel>; card?: true }
   /**
    * Switch driven by a part: closed while the part is `on`, `pressed`, (`off`) not on, or at one of its positions, through
    * `ron` of contact resistance. Open, the gap arcs over when the voltage across it reaches
@@ -482,8 +495,15 @@ export type PadClamp = { injection: Value; rail?: NodeRef }
 /** An editable per-instance property shown in the inspector. */
 export type PropField =
   | { key: string; label: string; type: "text"; placeholder?: string }
-  /** A number with an SI prefix in a fixed unit, stored as "4.7 kΩ". `placeholder` is shown when empty (a value the model derives). */
-  | { key: string; label: string; type: "quantity"; unit: string; placeholder?: string }
+  /**
+   * A number with an SI prefix in a fixed unit, stored as "4.7 kΩ". One with a `placeholder` may be
+   * empty, and that says what stands for it then: a value ("8 ns", which may depend on the part's
+   * other settings), or words. `graph`, here and below: only the graph's analyses use it, and the
+   * inspector keeps it apart.
+   */
+  | { key: string; label: string; type: "quantity"; unit: string; placeholder?: string | ((props: Record<string, string>) => string); graph?: true }
+  /** A SPICE `.model` card of the kind it takes (`src/sim/model-card.ts`), pasted as text. */
+  | { key: string; label: string; type: "model"; card: CardKind; graph: true }
   | { key: string; label: string; type: "select"; options: { value: string; label: string }[] }
   | {
       key: string

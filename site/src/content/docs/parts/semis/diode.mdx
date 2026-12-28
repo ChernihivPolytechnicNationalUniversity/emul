@@ -3,7 +3,7 @@ title: "Diode"
 description: "Diode in εmul: a Shockley junction with an adjustable forward voltage, a constant leakage, and ratings that short it when passed."
 part: diode
 notParts: [switch, capacitor]
-verified: 2026-12-26
+verified: 2026-12-28
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -62,8 +62,23 @@ At the default 0.7 V the drop rises by $n V_T \ln 10 \approx 107\ \text{mV}$ for
 - **Surge.** A current above *Surge current* breaks the part at once, with a surge-current message. A 5 V source with its 0.5 Ω internal resistance, through a further 0.1 Ω, pushes 6.7 A and breaks it.
 - **Reverse voltage.** A reverse voltage above *Max reverse voltage* breaks it at once; a forward voltage never counts. At 99 V the part holds, at 120 V it breaks.
 - **How it fails.** Always short: the part becomes 0.01 Ω between the pins and εmul draws it as burnt out.
-- **Not modelled.** The forward voltage does not change with temperature, there is no series resistance, no junction capacitance, no reverse recovery and no breakdown conduction. A diode in εmul switches off instantly.
+- **Not modelled.** There is no series resistance. On the running bench the forward voltage does not change with temperature either, and there is no junction capacitance, no reverse recovery and no breakdown conduction: the diode switches off instantly. The Graph tab has these, see below.
 - **Readings.** Select the diode while the circuit runs to read its voltage, current and the share of its rating in use.
+
+### In the Graph tab
+
+The Graph tab and the DC operating point calculate with SPICE's diode model, which has the charge a junction holds, its breakdown and its temperature. What it needs besides the fields above is in the inspector under *Graph model*. A blank field shows the typical figure that is used, and 0 takes the effect away.
+
+| Field | Blank | What it does |
+| --- | --- | --- |
+| Capacitance at 0 V | 4 pF | Falls with reverse voltage |
+| Reverse recovery (IF = IR) | 8 ns | Time it conducts backwards |
+| SPICE model card | none | Replaces all the figures |
+
+- **Typical figures.** They follow the kind of diode you have set up. Those above are a 1N4148's, the capacitance scaled with the rated current. From 0.5 A of average current the part is a rectifier, with the 1N4007's 18 pF per ampere and 3.4 µs, and below a forward voltage of 0.45 V it is a Schottky, with the 1N5819's 160 pF per ampere and no recovery.
+- **Breakdown.** From 1.2 times *Max reverse voltage* the diode conducts backwards.
+- **Temperature.** It is set in the Graph tab, 27 °C unless you change it. The drop falls by about 1.5 mV per kelvin at 10 mA and by 2.2 mV at 0.1 mA, as in Vishay's Fig. 1.
+- **Model card.** Paste the maker's `.model` line and the graph calculates with it instead of the part's own figures. The running bench does not use it.
 
 ### Model and datasheets
 
@@ -83,7 +98,7 @@ Where they disagree:
 - **Surge.** εmul's 4 A is onsemi's figure for a 1 µs pulse; Vishay allows 2 A. The model does not look at pulse length, so a current of 2 to 4 A is allowed for as long as the heating rule lets it live, a few tenths of a second, while onsemi allows only 1 A for a second.
 - **Reverse voltage.** εmul breaks at 100 V, the repetitive peak; Vishay's continuous reverse voltage is 75 V.
 - **Leakage.** Real leakage grows with the voltage and with temperature: both datasheets allow 5 µA at 75 V and 50 µA at 150 °C and 20 V. εmul's is a fixed 2.9 nA.
-- **Switching.** Reverse recovery and junction capacitance are in both datasheets and not in the model.
+- **Switching.** Reverse recovery and junction capacitance are in both datasheets. In εmul only the Graph tab has them.
 
 ## Examples
 

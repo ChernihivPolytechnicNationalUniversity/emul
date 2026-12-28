@@ -19,6 +19,8 @@ export class SparseLU {
   private readonly rowCount: Int32Array
   private readonly colCount: Int32Array
   private readonly entries: Int32Array
+  /** Where each row's entries start. */
+  private readonly rowStart: Int32Array
   private entryCount = 0
   private ordered = false
   private grew = false
@@ -41,6 +43,7 @@ export class SparseLU {
     this.rowCount = new Int32Array(n)
     this.colCount = new Int32Array(n)
     this.entries = new Int32Array(n * n)
+    this.rowStart = new Int32Array(n + 1)
   }
 
   touch(cell: number) {
@@ -78,6 +81,16 @@ export class SparseLU {
       x[pivotCol[k]] = s / lu[row + pivotCol[k]]
     }
     return true
+  }
+
+  /** Takes A·x off `out`, A having no entries but those of the matrices factorized so far. */
+  takeProduct(A: Float64Array, x: Float64Array, out: Float64Array) {
+    const { n, entries, rowStart } = this
+    for (let r = 0; r < n; r++) {
+      let sum = 0
+      for (let k = rowStart[r]; k < rowStart[r + 1]; k++) sum += A[entries[k]] * x[entries[k] - r * n]
+      out[r] -= sum
+    }
   }
 
   private refactor(A: Float64Array): boolean {
@@ -133,7 +146,11 @@ export class SparseLU {
       this.eliminate(k, lu[bestRow * n + bestCol])
     }
     this.entryCount = 0
-    for (let i = 0; i < fill.length; i++) if (fill[i]) this.entries[this.entryCount++] = i
+    for (let r = 0; r < n; r++) {
+      this.rowStart[r] = this.entryCount
+      for (let i = r * n; i < (r + 1) * n; i++) if (fill[i]) this.entries[this.entryCount++] = i
+    }
+    this.rowStart[n] = this.entryCount
     this.ordered = true
     return true
   }

@@ -12,16 +12,18 @@ import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { partKey } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
+import { DEFAULT_TIMING, type TimingSettings } from "@/sim/timing"
 import { ticking } from "../lib/run-bench"
 import { exampleBase64 } from "../lib/firmware"
 
-function uno(resetEn = true, def = "arduino-uno") {
+function uno(resetEn = true, def = "arduino-uno", timing: TimingSettings = DEFAULT_TIMING) {
   const { doc, place } = builder(GRID)
   const board = place(def, 10, 10, { firmware: "avr-blink.elf", firmwareData: exampleBase64("avr-blink.elf") })
   doc.parts[partKey(board.id, "USB")] = { on: true }
   doc.parts[partKey(board.id, "RESET-EN")] = { on: resetEn }
   const port = `${board.id}:VCP-RX`
   const loop = new SimLoop()
+  loop.setTiming(timing)
   loop.setDoc(doc)
   loop.setParts(doc.parts)
   loop.setRunning(true)
@@ -64,8 +66,12 @@ describe("the PC's DTR on an Arduino Uno", () => {
     expect(b.ticks()[0]).toBeGreaterThanOrEqual(2)
   })
 
-  it("a DTR pulse (\"Reset board\") resets it while the port stays open", () => {
-    const b = uno()
+  // Adaptive timing takes a bench at rest in steps far longer than RESET stays low.
+  it.each<[string, TimingSettings]>([
+    ["default", DEFAULT_TIMING],
+    ["adaptive", { mode: "adaptive", precision: 1 }],
+  ])("a DTR pulse (\"Reset board\") resets it while the port stays open: %s timing", (_, timing) => {
+    const b = uno(true, "arduino-uno", timing)
     b.loop.setPortLines(b.port, { open: true, dtr: true })
     b.run(3.3)
     expect(b.ticks().at(-1)).toBeGreaterThanOrEqual(2)

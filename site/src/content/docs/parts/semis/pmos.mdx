@@ -3,7 +3,7 @@ title: "P-channel MOSFET"
 description: "P-channel MOSFET in εmul: a voltage-controlled switch for the positive side, turned on by pulling the gate below the source, with a body diode and the limits that break it."
 part: pmos
 notParts: [switch, battery]
-verified: 2026-12-27
+verified: 2026-12-28
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -55,10 +55,28 @@ $$
 
 With the defaults $k$ is about 0.746 A/V². At a small current and 12 V from source to gate the channel measures 81 mΩ, at 5 V it measures 0.52 Ω, and at 3.7 V or less it is off.
 - **Either way round.** If the drain goes above the source, εmul swaps the roles of the two, so the channel conducts in reverse as well when the gate is far enough below the higher end.
-- **Gate.** The gate takes no current and has no capacitance. An unconnected gate sits at 0 V, and with the source on a 12 V rail that is 12 V below the source: the part is on. Gate charge and switching times are not modelled, and nor is the rise of $R_{DS(on)}$ with temperature.
+- **Gate.** The gate takes no current and has no capacitance. An unconnected gate sits at 0 V, and with the source on a 12 V rail that is 12 V below the source: the part is on. Gate charge, switching times and the rise of $R_{DS(on)}$ with temperature are only in the Graph tab, see below.
 - **Body diode.** A [diode](part:diode) from drain to source with a 0.8 V forward setting sits across the channel. It carries current whenever the drain goes above the source and the gate is off. It breaks down at 1.2 times *Max Vds*.
 - **Ratings.** Above *Max drain current* or *Max dissipation* the part fails short, drain to source. The body diode has its own limits on current, power and avalanche energy; with *Avalanche energy, single pulse (EAS)* empty it gets *Max dissipation* for 1 ms. In an avalanche the energy decides, however high the power is for that moment.
 - **Not checked.** The gate-source voltage is not limited: with the source on 12 V, a gate at −20 V, 32 V below it, did not damage the part in the model. The datasheet limit is ±20 V.
+
+### In the Graph tab
+
+On the running bench the channel follows the gate at once. The Graph tab and the DC operating point calculate with SPICE's VDMOS model, which adds the capacitances of the gate, the recovery of the body diode and the temperature. A blank field under *Graph model* in the inspector shows the typical figure that is used, and 0 takes the effect away.
+
+| Field | Blank | What it sets |
+| --- | --- | --- |
+| Input capacitance (Ciss) | 1300 pF | Delay before it switches |
+| Output capacitance (Coss) | 400 pF | Drain's edge once it is off |
+| Reverse capacitance (Crss) | 240 pF | Length of the edges |
+| Internal gate resistance | 2 Ω | Limit to the gate's speed |
+| Body diode recovery (trr) | 150 ns | Time it conducts backwards |
+| SPICE model card | none | Replaces all the figures |
+
+- **Typical figures.** They are the IRF9540N's, the capacitances measured at 25 V. They are scaled with the size of the chip, which the on-resistance tells: half the resistance, twice the capacitance.
+- **High currents.** The channel keeps the law above, so that the bench and the graph agree at rest. At high current it asks for more gate voltage than the datasheet's curves do, so the part switches on more slowly than a real one. For such currents paste a model card.
+- **Temperature.** It is set in the Graph tab, 27 °C unless you change it. The on-resistance at 125 °C is 1.7 times that at 25 °C.
+- **Model card.** Paste the maker's `.model` card, of type VDMOS or a level 1 or 3 PMOS, and the graph calculates with it instead of the part's own figures. The running bench does not use it.
 
 ### Model and datasheets
 
@@ -71,7 +89,7 @@ The datasheet listed for the part is the Infineon IRF9540NPbF, a TO-220 power pa
 | $I_D$ at $V_{GS}$ = −5 V | about 4 A | 1.58 A |
 | $I_D$ at $V_{GS}$ = −4 V | about 0.4 A | 0.084 A |
 | Body diode drop | max 1.6 V at 11 A | 0.8 V setting |
-| Gate leakage, capacitance | ±100 nA max, 1300 pF | none |
+| Gate leakage, capacitance | ±100 nA max, 1300 pF | none; 1300 pF in Graph tab |
 
 Where they disagree:
 

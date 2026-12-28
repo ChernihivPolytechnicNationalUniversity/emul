@@ -59,6 +59,7 @@ import { contactCheck, designatorRects, footprint, freeSpot, landingOffset, plac
 import { toast } from "sonner"
 import { REROUTE_REFUSED } from "@/schematic/wires/router"
 import { DT } from "@/sim/speeds"
+import { SimStore } from "@/sim/sim-store"
 import { useSimulation } from "@/sim/use-simulation"
 import type { BenchMark, UsbLogLine } from "@/sim/loop"
 import { analyserChannels } from "@/components/logic/analyser-parts"
@@ -71,7 +72,7 @@ import type { BuildRecord } from "@/debug/sources"
 import { graphChannels as channelsOf } from "@/components/graph/channels"
 import { clampRound, isOnWire, readTheSame, type ClampOn } from "@/components/graph/clamp"
 import { Graph } from "@/components/graph/Graph"
-import { useTransient } from "@/components/graph/use-transient"
+import { useGraph } from "@/components/graph/use-graph"
 import { Scope, type ScopeMode } from "@/components/scope/Scope"
 import { SCOPE_COLUMNS, TIMEBASES } from "@/components/scope/timebase"
 import { TraceStore } from "@/components/scope/trace-store"
@@ -121,6 +122,10 @@ import { SelectionLayer } from "./SelectionLayer"
 import { wirePlates as platesOf, type Axis as PlateAxis } from "./wire-plate"
 import { BodyMask } from "./BodyMask"
 import { MeasureLayer, type ClampMark } from "./MeasureLayer"
+import { NetVoltageLayer } from "./NetVoltageLayer"
+import { netVoltages, placeLabels } from "./net-voltages"
+import { OperatingPointCard } from "./OperatingPointCard"
+import { useOperatingPoint } from "./use-operating-point"
 import { DEFAULT_PIN_NUMBERS } from "./package-number"
 import { boardLayoutOf } from "@/schematic/boards/seal"
 import { PinLayer } from "./PinLayer"
@@ -212,8 +217,10 @@ export type DotFieldHandle = {
   toggleProbe: () => void
   toggleScope: () => void
   toggleLogic: () => void
-  /** The Graph tab: the circuit calculated from power-on. */
+  /** The Graph tab: the circuit calculated from power-on, or at rest over one of its settings. */
   toggleGraph: () => void
+  /** The DC operating point over the field: every net's voltage with the circuit at rest. */
+  toggleOperatingPoint: () => void
   openTab: (tab: DockTab) => void
   /** The Computer tab: the PC's serial ports. */
   toggleComputer: () => void
@@ -261,6 +268,7 @@ export type FieldState = {
   logic: boolean
   bus: boolean
   graph: boolean
+  operatingPoint: boolean
   computer: boolean
   code: boolean
 }
@@ -647,8 +655,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     setKeptPage(null)
     setBrowseFrom(null)
   }
-  const graph = useTransient({ circuit: committedField.circuit, parts: schParts })
-  const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug: debugApi } = useSimulation(sch.doc, committedField.circuit, simRunning && (!netBoards.length || !!network), {
+  const { sim, heldPins, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug: debugApi } = useSimulation(sch.doc, committedField.circuit, simRunning && (!netBoards.length || !!network), {
     speed,
     air,
     probes: simProbes,
@@ -666,6 +673,22 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onSecond,
   })
   React.useLayoutEffect(() => debug.attach(debugApi), [debug, debugApi])
+  const graph = useGraph({ circuit: committedField.circuit, parts: schParts }, heldPins)
+  const atRest = useOperatingPoint(graph.bench, sim, simProbes, heldPins)
+  /** The bench as the field shows it: as it runs or was paused, or at its operating point. */
+  const { shown } = atRest
+  const [simStore] = React.useState(() => new SimStore())
+  React.useLayoutEffect(() => simStore.push(shown), [simStore, shown])
+  const { show: showAtRest, hide: hideAtRest } = atRest
+  React.useEffect(() => {
+    if (simRunning) hideAtRest()
+  }, [simRunning, hideAtRest])
+  const toggleAtRest = useEvent(() => {
+    if (atRest.open) return hideAtRest()
+    if (!docObjects.length) return
+    setSimRunning(false)
+    showAtRest()
+  })
   React.useEffect(() => {
     if (!sim.live) network?.unplugBoards()
   }, [sim.live, network])
@@ -811,8 +834,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const [flow] = React.useState(() => new WireFlow())
   React.useEffect(() => () => flow.dispose(), [flow])
   React.useEffect(() => {
-    flow.push(sim.wireCurrentAbs, sim.wirePhase, sim.live, sim.paused)
-  }, [flow, sim])
+    flow.push(shown.wireCurrentAbs, shown.wirePhase, shown.live, shown.paused)
+  }, [flow, shown])
 
   const hasSelection = sch.selectedObjects.size > 0 || sch.selectedWires.size > 0
   const hasObjects = sch.selectedObjects.size > 0
@@ -976,10 +999,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         logic: logicOpen,
         bus: isVisible(dock, "bus"),
         graph: isVisible(dock, "graph"),
+        operatingPoint: atRest.open,
         computer: isVisible(dock, "computer"),
         code: codeOpen,
       }),
-    [onStateChange, hasSelection, hasObjects, isEmpty, canUndo, canRedo, clip, simRunning, started, speed, textScale, showPinNumbers, measure.active, benchHidden, scopeOpen, logicOpen, dock, codeOpen],
+    [onStateChange, hasSelection, hasObjects, isEmpty, canUndo, canRedo, clip, simRunning, started, speed, textScale, showPinNumbers, measure.active, benchHidden, scopeOpen, logicOpen, dock, codeOpen, atRest.open],
   )
 
   /** The net under the last right-click, if it was on a wire or a pin: "Watch bus…" offers to watch it. */
@@ -1126,6 +1150,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           trace.clear()
           logic.clear()
           clearGraph()
+          hideAtRest()
           // Another bench: its buses come with it (B1), and the logs of this one mean nothing there.
           dropBenchLogs()
           dropProbes(next)
@@ -1152,6 +1177,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         trace.clear()
         logic.clear()
         clearGraph()
+        hideAtRest()
         dropBenchLogs()
         sch.clear()
       },
@@ -1196,6 +1222,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       },
       toggleBus: () => toggleTab("bus"),
       toggleGraph: () => toggleTab("graph"),
+      toggleOperatingPoint: toggleAtRest,
       toggleComputer: () => toggleTab("computer"),
       resetDock: () => setDock((l) => ({ ...DEFAULT_LAYOUT, open: l.open, active: [l.active[0], null] })),
       toggleCode: () => setCodeOpen((o) => !o),
@@ -1220,7 +1247,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       find: () => explorerKeys.current?.find(),
       nextProblem: () => explorerKeys.current?.nextProblem(),
     }),
-    [addFreeLoaded, inOrder, inTurn, settled, placed, load, viewCenter, fitTo, fieldInSheet, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, restartBench, trace, logic, clearGraph, toggleProbe, exportImage, newHdl, dropBenchLogs, dropProbes, toggleTab, setDock, turn, mirror],
+    [addFreeLoaded, inOrder, inTurn, settled, placed, load, viewCenter, fitTo, fieldInSheet, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, restartBench, trace, logic, clearGraph, hideAtRest, toggleAtRest, toggleProbe, exportImage, newHdl, dropBenchLogs, dropProbes, toggleTab, setDock, turn, mirror],
   )
 
   // --- moving objects -------------------------------------------------------
@@ -1454,6 +1481,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   React.useEffect(() => () => void (cueFrame.current && cancelAnimationFrame(cueFrame.current)), [])
   const showContinueCue = (cue: ContinueCue | null) =>
     setContinueCue((prev) => (prev === cue || (prev && cue && samePoint(prev.at, cue.at) && prev.color === cue.color) ? prev : cue))
+  const voltages = React.useMemo(() => (atRest.point ? netVoltages(nets, atRest.point) : []), [nets, atRest.point])
+  // By the names of the nets alone: a label stays where it is while its value changes.
+  const labelled = voltages.map((v) => v.net).join("\n")
+  const voltagePlaces = React.useMemo(() => placeLabels(labelled ? labelled.split("\n") : [], wiring, docObjects, grid, textScale), [labelled, wiring, docObjects, grid, textScale])
+
   const probeHover = useEvent(() => {
     hoverFrame.current = 0
     const at = hoverAt.current
@@ -2203,6 +2235,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       { keys: KEYMAP.computer, run: () => toggleTab("computer") },
       { keys: KEYMAP.bus, run: () => toggleTab("bus") },
       { keys: KEYMAP.graph, run: () => toggleTab("graph") },
+      { keys: KEYMAP.operatingPoint, run: toggleAtRest },
       { keys: KEYMAP.rotate, when: turnable, run: () => turn(1) },
       { keys: KEYMAP.rotateBack, when: turnable, run: () => turn(-1) },
       { keys: KEYMAP.flipHorizontal, when: turnable, run: () => mirror("horizontal") },
@@ -2265,7 +2298,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const wireHint = `${toolSpec("wire").hint} · / which leg first · Backspace takes a corner back · Enter finishes · 0–9, C, M colour · Esc stops`
   const toolHint = armed ? null : tool === "wire" || pending || wireArmed ? wireHint : measure.picking ? PICK_HINT[measure.picking] : measure.active ? hintOf("probe") : tool === "hand" ? hintOf("hand") : null
   const cursor = panning ? "cursor-grabbing" : spaceHeld || tool === "hand" ? "cursor-grab" : armed ? "cursor-copy" : "cursor-precise"
-  const probeReading = sim.probe(PROBE_ID)
+  const probeReading = shown.probe(PROBE_ID)
   const { selectedObjects, selectedWires, setPart } = sch
   const selectedObjectList = React.useMemo(
     () => docObjects.filter((o) => selectedObjects.has(o.id)),
@@ -2892,7 +2925,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         return (
           <Graph
             store={graph.store}
+            onAnalysis={graph.setAnalysis}
+            options={graph.options}
+            inputs={graph.inputs}
+            celsius={graph.celsius}
+            onCelsius={graph.setCelsius}
             channels={graphChannels}
+            objects={docObjects}
             stale={graph.stale}
             picking={measure.picking}
             onPick={pickForGraph}
@@ -2903,7 +2942,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             onRelease={measure.release}
             onTurn={(id) => {
               measure.turnClamp(id)
-              graph.store.turn(id)
+              graph.turn(id)
             }}
           />
         )
@@ -3102,8 +3141,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onReach={fieldDocked ? undefined : setInspectorReach}
     className={fieldDocked ? "max-h-none w-full gap-3 rounded-none border-0 py-3 shadow-none ring-0" : cn("absolute top-12 right-3 max-h-[calc(100%-3.75rem)] max-md:top-3 max-md:left-[4.75rem] max-md:[@media(max-height:460px)]:left-[13.5rem] max-md:w-auto max-md:max-h-[max(45%,min(17rem,calc(100%-6.5rem)))]", !fieldInSheet && "max-md:right-12")}
     selected={selectedObjectList}
-    damage={sim.damage}
-    sim={sim}
+    damage={shown.damage}
+    sim={shown}
     onChange={sch.setProps}
     parts={sch.doc.parts}
     onPart={sch.setPart}
@@ -3321,6 +3360,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
               {ghosts && ghosts.length > 0 && (
                 <GhostLayer ghosts={ghosts} objects={docObjects} parts={drawnParts} grid={grid} scale={scale} colorOf={colorOf} raster={symbolRaster} />
               )}
+              {voltages.length > 0 && detail.labels && <NetVoltageLayer voltages={voltages} places={voltagePlaces} grid={grid} textScale={textScale} />}
               <MeasureLayer tips={tips} held={heldTips} clamps={clampMarks} grid={grid} taps={busTaps} />
               <BodyMask objects={visibleObjects} grid={grid} />
               <div
@@ -3333,15 +3373,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             {tool === "hand" && <div data-slot="hand-overlay" aria-hidden className={cn("absolute inset-0 z-[5]", panning ? "cursor-grabbing" : "cursor-grab")} />}
           </div>
 
-          <ProbeReadout
-            className="absolute bottom-16 left-4 max-md:bottom-24"
-            tips={tips}
-            reading={probeReading}
-            sim={sim}
-            onClear={measure.clear}
-            onPointerDown={(e) => e.stopPropagation()}
-            onTouchStart={(e) => e.stopPropagation()}
-          />
+          <div className="pointer-events-none absolute bottom-16 left-4 flex flex-col items-start gap-2 *:pointer-events-auto max-md:bottom-24">
+            {atRest.open && <OperatingPointCard answer={atRest.answer} objects={docObjects} onClose={hideAtRest} onPointerDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()} />}
+            <ProbeReadout tips={tips} reading={probeReading} sim={shown} onClear={measure.clear} onPointerDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()} />
+          </div>
           <SimControls
             className="absolute bottom-4 left-4"
             sim={sim}
@@ -3388,7 +3423,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
           <ScaleBar className={cn("absolute right-4 bottom-14 pointer-coarse:bottom-16", inspectorFloats && "md:right-[19.5rem]")} scale={scale} grid={grid} />
           <ZoomControls className={cn("absolute right-4 bottom-4", inspectorFloats && "md:right-[19.5rem]")} scale={scale} onZoomIn={zoomIn} onZoomOut={zoomOut} onReset={reset} />
-          {hover && !pending && <FieldReadout target={hover.target} x={hover.x} y={hover.y} objects={sch.doc.objects} runEnds={runEnds} sim={sim} />}
+          {hover && !pending && <FieldReadout target={hover.target} x={hover.x} y={hover.y} objects={sch.doc.objects} runEnds={runEnds} sim={shown} />}
         </div>
         <Dock
           layout={dock}

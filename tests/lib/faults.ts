@@ -1,5 +1,6 @@
 import type * as Room from "@/collab/room"
 import type * as Migrate from "@/schematic/migrate"
+import { Engine } from "@/sim/engine"
 
 /**
  * Faults of our own code that no input we know brings about, for a test of how the page takes them. The only
@@ -30,4 +31,21 @@ export async function room(original: () => Promise<unknown>) {
   const real = (await original()) as typeof Room
   const whatChanges: typeof real.whatChanges = (upgrade) => (faults.wiringChanges ? "changes the wiring: check R1" : real.whatChanges(upgrade))
   return { ...real, whatChanges }
+}
+
+/** `run` with a solver that finds no solution in any step longer than `longest` seconds, as in a circuit too stiff for it; how often it was tried. */
+export function solvingNothingOver(longest: number, run: () => void): number {
+  const solveFrom = Engine.prototype["solveFrom"]
+  let attempts = 0
+  Engine.prototype["solveFrom"] = function (dt, parts) {
+    attempts++
+    solveFrom.call(this, dt, parts)
+    if (dt > longest) this.converged = false
+  }
+  try {
+    run()
+  } finally {
+    Engine.prototype["solveFrom"] = solveFrom
+  }
+  return attempts
 }

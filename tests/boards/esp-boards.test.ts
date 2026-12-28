@@ -8,6 +8,8 @@ import { getDef } from "@/schematic/registry"
 import { partKey, pinKey } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
 import { DT } from "@/sim/speeds"
+import { PRECISIONS } from "@/sim/timing"
+import { runThrough } from "../lib/loop-trace"
 
 const image = (name: string) => path.resolve(import.meta.dirname, `../../firmware/esp8266/build/${name}.ino.elf`)
 const prebuilt = (name: string) => readFileSync(path.resolve(import.meta.dirname, `../../firmware/prebuilt/${name}.U1.elf`)).toString("base64")
@@ -93,6 +95,18 @@ describe.each(BOARDS)("esp-boards: $id", ({ id, v33, v5, rst, a0, gnd }) => {
       expect(Math.abs(read - code), `${volts} V reads ${read}`).toBeLessThan(12)
     }
   })
+  it("comes up in adaptive timing with its program on it, at every precision", () => {
+    const knob = readFileSync(path.resolve(import.meta.dirname, "../../firmware/prebuilt/esp-knob.U1.elf")).toString("base64")
+    for (const [precision, { id: name }] of PRECISIONS.entries()) {
+      const b = builder(GRID)
+      const board = b.place(id, 0, 0, { firmware: "knob.elf", firmwareData: knob })
+      b.doc.parts[partKey(board.id, "USB")] = { on: true }
+      const loop = runThrough(b.doc, 0.002, { mode: "adaptive", precision })
+      expect(loop.snapshot()!.pinVoltage[pinKey(board.id, v33)], name).toBeCloseTo(3.3, 1)
+      loop.dispose()
+    }
+  })
+
   it("opening the port leaves the sketch running, and an uploader's RTS alone resets it", () => {
     const b = bench(id, readFileSync(image("Blink")).toString("base64"))
     const starts = () => b.text().match(/setup\r\n/g)?.length ?? 0

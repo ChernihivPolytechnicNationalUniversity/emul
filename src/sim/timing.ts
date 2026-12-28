@@ -32,6 +32,8 @@ export type Precision = {
   readonly share: number
   /** Current tolerance for inductors (A), against the same relative share. */
   readonly amps: number
+  /** How many steps a sine source's period takes at least, however few millivolts it has: behind an amplifier they may be volts. */
+  readonly perSine: number
   /**
    * Fastest time constant resolved (s). Anything quicker — a pin's picofarads behind its driver —
    * settles within a step, taken by backward Euler so it cannot ring, and does not hold the step back.
@@ -49,10 +51,10 @@ export type Precision = {
 }
 
 export const PRECISIONS: readonly Precision[] = [
-  { id: "draft", label: "Draft", hint: "about ±10 mV, inputs within 50 µs", volts: 10e-3, relative: 2e-3, share: 0.25, amps: 10e-6, resolve: 1e-6, first: 0.04, lead: 50e-6, gap: 100e-9 },
-  { id: "normal", label: "Normal", hint: "about ±1 mV, inputs within 20 µs", volts: 1e-3, relative: 2e-4, share: 0.25, amps: 1e-6, resolve: 100e-9, first: 0.012, lead: 20e-6, gap: 10e-9 },
-  { id: "fine", label: "Fine", hint: "about ±0.1 mV, inputs within 5 µs", volts: 100e-6, relative: 2e-5, share: 0.15, amps: 100e-9, resolve: 10e-9, first: 0.004, lead: 5e-6, gap: 1e-9 },
-  { id: "very-fine", label: "Very fine", hint: "about ±10 µV, inputs within 1 µs", volts: 10e-6, relative: 2e-6, share: 0.05, amps: 10e-9, resolve: 1e-9, first: 0.0012, lead: 1e-6, gap: 100e-12 },
+  { id: "draft", label: "Draft", hint: "about ±10 mV, inputs within 50 µs", volts: 10e-3, relative: 2e-3, share: 0.25, amps: 10e-6, perSine: 10, resolve: 1e-6, first: 0.04, lead: 50e-6, gap: 100e-9 },
+  { id: "normal", label: "Normal", hint: "about ±1 mV, inputs within 20 µs", volts: 1e-3, relative: 2e-4, share: 0.25, amps: 1e-6, perSine: 20, resolve: 100e-9, first: 0.012, lead: 20e-6, gap: 10e-9 },
+  { id: "fine", label: "Fine", hint: "about ±0.1 mV, inputs within 5 µs", volts: 100e-6, relative: 2e-5, share: 0.15, amps: 100e-9, perSine: 40, resolve: 10e-9, first: 0.004, lead: 5e-6, gap: 1e-9 },
+  { id: "very-fine", label: "Very fine", hint: "about ±10 µV, inputs within 1 µs", volts: 10e-6, relative: 2e-6, share: 0.05, amps: 10e-9, perSine: 100, resolve: 1e-9, first: 0.0012, lead: 1e-6, gap: 100e-12 },
 ]
 
 export const DEFAULT_PRECISION = 1

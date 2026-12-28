@@ -159,6 +159,7 @@ describe("tools that are not parts", () => {
     expect(toolHints("oscilloscope").map((t) => t.where)).toEqual(["Simulate → Oscilloscope"])
     expect(toolHints("scope").map((t) => t.where)).toEqual(["Simulate → Oscilloscope"])
     expect(toolHints("logic analyzer").map((t) => t.where)).toEqual(["Simulate → Logic analyser"])
+    for (const query of ["transient", "dc sweep", "ac analysis", "bode"]) expect(toolHints(query).map((t) => t.where), query).toEqual(["Simulate → Graph"])
     expect(toolHints("resistor")).toEqual([])
   })
 })

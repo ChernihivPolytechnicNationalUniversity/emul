@@ -18,6 +18,8 @@ export type PartBusEvent = { kind: "stretch"; pin: string; from: number; to: num
 
 export interface DigitalPart {
   readonly object: string
+  /** Its outputs follow from its inputs alone, with no memory and no clock: a gate, a decoder. A DC analysis works those out and holds every other part as the bench has it. */
+  readonly combinational?: boolean
   /** Model node names the part listens on and drives. */
   readonly pins: readonly string[]
   /** What the part drives on a pin right now: true/false push-pull, null released. */
@@ -83,7 +85,10 @@ export interface DigitalPart {
   readonly ethernet?: EthernetMac
   readonly supply?: { vcc: string; gnd: string }
   senseSupply?(vcc: number, read: (pin: string) => number, time: number): void
-  thresholds?(): [falling: number, rising: number]
+  /** By how many volts a supply of `vcc` is past the one the part next wakes up or goes down at: above zero once it is. */
+  supplyPast?(vcc: number): number
+  /** The voltages its inputs switch at, over its ground pin, on a supply of `vcc`: left out, the one it sensed last. */
+  thresholds?(vcc?: number): [falling: number, rising: number]
 }
 
 // --- I²C slave scaffold ----------------------------------------------------------------------

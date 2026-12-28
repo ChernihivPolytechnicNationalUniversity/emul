@@ -27,7 +27,7 @@ const sources: Sources = new Map((readdirSync("src",{ recursive: true }) as stri
 
 const roles: Record<Role, string[]> = {
   piece: ["DisplayGlass","FixedLink","HeaderLegend","LedLens","PartLabel","PartShapes","Silkscreen"],
-  editor: ["BodyMask","ComponentFrame","ComponentView","DotField","FieldCanvas","FieldToolbar","IcSymbol","MeasureLayer","NameVeils","PinLayer","SelectionLayer","SoonEditor","TextCanvas","WireLayer"],
+  editor: ["BodyMask","ComponentFrame","ComponentView","DotField","FieldCanvas","FieldToolbar","IcSymbol","MeasureLayer","NameVeils","NetVoltageLayer","PinLayer","SelectionLayer","SoonEditor","TextCanvas","WireLayer"],
   page: ["ConnectorPreview","PCBPreview","PinPreview","PrintPreview","PrintSample"],
   picture: ["board/board-picture"],
 }

@@ -2,7 +2,7 @@
 title: "LED"
 description: "LED in εmul: how the diode model sets current and forward voltage, how brightness is drawn, and the limits that break it."
 part: led
-verified: 2026-12-26
+verified: 2026-12-28
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -48,13 +48,21 @@ $I_S$ is chosen so that the diode carries exactly 10 mA at the forward voltage o
 | blue | 3.0 V | 5 V |
 | white | 3.0 V | 5 V |
 
-Every doubling of the current adds $n V_T \ln 2$, about 32 mV, to the voltage, so a red LED at 20 mA drops 1.93 V. The model has no series resistance and no temperature dependence: $V_F$ stays the same however warm the part runs.
+Every doubling of the current adds $n V_T \ln 2$, about 32 mV, to the voltage, so a red LED at 20 mA drops 1.93 V. The model has no series resistance, and on the running bench no temperature dependence: $V_F$ stays the same however warm the part runs.
 
 - **Brightness.** εmul draws the light from the current, relative to the light the same LED gives at 20 mA. The current is first passed through a model of the eye, a chain of nine low-pass stages of 4.94 ms each, so a fast PWM signal or AC reads as a steady glow. Red, yellow and green (below 2.4 V) use the AlGaInP curve of the OSRAM LS Q976; blue and white use the InGaN curve of the OSRAM LB Q39G. The brightness is the square root of the relative light, so a quarter of the light looks half as bright.
 - **When it counts as on.** The LED is shown lit from about 44 µA for red, yellow and green, and from about 15 µA for blue and white.
 - **Current limit.** *Max current* is 30 mA unless you change it. Above it the part heats with a 35 ms time constant and fails open once the heat passes its rating: at twice the rating that takes about 24 ms. Twenty times the rating breaks it at once.
 - **Reverse limit.** A reverse voltage above the rating in the table breaks the LED at once, and it fails open.
 - **Readings.** Select the LED while the circuit runs to read its current and $V_F$.
+
+### In the Graph tab
+
+The Graph tab and the DC operating point calculate with SPICE's diode model, which adds the junction's capacitance, its breakdown and its temperature. The inspector has two fields for it under *Graph model*: *Capacitance at 0 V*, where a blank field stands for the 50 pF of the Vishay TLHR540., and *SPICE model card*.
+
+- **Breakdown.** At the reverse rating in the table the LED lets 10 µA through backwards.
+- **Temperature.** It is set in the Graph tab, 27 °C unless you change it. $V_F$ falls by about 2 mV per kelvin.
+- **Model card.** Paste the maker's `.model` line and the graph calculates with it instead of the part's own figures. The running bench does not use it.
 
 ### Model and datasheets
 
@@ -71,7 +79,7 @@ Where they disagree:
 
 - **Reverse voltage of red, yellow and green.** εmul lets them take 15 V in reverse. The absolute maximum ratings of the red parts listed are 5 V, 6 V and 12 V. Vishay gives 15 V only as the *typical* reverse voltage at 10 µA of leakage, with a minimum of 6 V. The OSRAM datasheets also say that any continuous reverse bias should be avoided. A red LED in εmul therefore survives reverse voltages that would be out of rating for a real one: keep reverse voltage off the LED in your own designs.
 - **Current of blue.** The default 30 mA limit is twice the 15 mA of the LB Q39G. For a blue LED of that kind, set *Max current* to 15 mA.
-- **Temperature.** The datasheets give $V_F$ falling with temperature (about 2 mV per kelvin for the Kingbright and LS Q976); εmul keeps $V_F$ fixed.
+- **Temperature.** The datasheets give $V_F$ falling with temperature (about 2 mV per kelvin for the Kingbright and LS Q976); εmul keeps $V_F$ fixed on the running bench and lets it fall only in the Graph tab.
 - The LS Q976 and LB Q39G datasheets are marked discontinued; they are used here for their curves of light against current.
 
 ## Examples

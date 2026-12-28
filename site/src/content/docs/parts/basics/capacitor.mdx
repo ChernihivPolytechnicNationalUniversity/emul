@@ -1,9 +1,9 @@
 ---
 title: "Capacitor"
-description: "Capacitor in εmul: an ideal capacitance that charges through a resistor with time constant RC, has no ESR or leakage, and fails short above its voltage rating."
+description: "Capacitor in εmul: a capacitance that charges through a resistor with time constant RC, with an ESR if you set one, no leakage, and a short above its voltage rating."
 part: capacitor
 notParts: [switch]
-verified: 2026-12-26
+verified: 2026-12-28
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -41,7 +41,7 @@ The KEMET C1002 X7R datasheet that εmul lists describes a typical ceramic part:
 
 ## In the simulator
 
-εmul's capacitor is one ideal element between pins 1 and 2 that obeys $i = C\,dV/dt$, with the value you type as *Capacitance* (100 nF unless you change it). Nothing else is in the model: no series resistance (ESR), no series inductance, no leakage, no tolerance, and no change of capacitance with temperature, voltage or age.
+εmul's capacitor is one ideal element between pins 1 and 2 that obeys $i = C\,dV/dt$, with the value you type as *Capacitance* (100 nF unless you change it). A series resistance is there only if you type one as *ESR*. Nothing else is in the model: no series inductance, no leakage, no tolerance, and no change of capacitance with temperature, voltage or age.
 
 - **Start.** When the simulation starts, every capacitor is empty: 0 V across it.
 - **Voltage rating.** *Voltage rating* is 50 V unless you change it. The moment the voltage across the part goes above it, in either direction, the capacitor breaks and fails short: it becomes a 0.01 Ω resistor between its pins, and the current that the dielectric used to block now flows straight through.
@@ -54,7 +54,7 @@ The KEMET C1002 X7R datasheet that εmul lists describes a typical ceramic part:
 | Capacitance | exactly the value set | ±5, ±10 or ±20 % |
 | Over temperature | fixed | ±15 % from −55 to +125 °C |
 | With DC voltage and age | fixed | changes (Class II dielectric) |
-| Losses | none, no ESR | DF up to 2.5–10 % |
+| Losses | only the ESR you type | DF up to 2.5–10 % |
 | Leakage | none | insulation resistance limit |
 | Above rated voltage | shorts at once | withstands 250 % for 5 s |
 
@@ -62,7 +62,7 @@ Where they disagree:
 
 - **Breakdown.** εmul breaks the capacitor as soon as the voltage passes its rating. KEMET tests every X7R part at 250 % of its rated voltage for 5 s (the dielectric withstanding voltage test) without breakdown. A real capacitor therefore survives a short overvoltage that kills it in εmul; the rating is still the voltage to design for.
 - **Capacitance is not constant.** The datasheet calls X7R a Class II dielectric whose capacitance changes predictably with time and with applied voltage, and by up to ±15 % over temperature. εmul keeps the value you set under every condition, so the time constant of a real RC circuit built with X7R can differ from the one εmul shows.
-- **Losses and leakage.** The datasheet limits the dissipation factor (2.5 % to 10 %, depending on size and rating) and sets a minimum insulation resistance, 500 or 1000 MΩ·µF depending on case size and rating: a 100 nF part has at least 5 GΩ, so at 50 V it leaks no more than 10 nA. εmul models neither: its capacitor holds its charge for ever when nothing is connected.
+- **Losses and leakage.** The datasheet limits the dissipation factor (2.5 % to 10 %, depending on size and rating) and sets a minimum insulation resistance, 500 or 1000 MΩ·µF depending on case size and rating: a 100 nF part has at least 5 GΩ, so at 50 V it leaks no more than 10 nA. εmul has losses only if you type an *ESR*, and no leakage: its capacitor holds its charge for ever when nothing is connected.
 - **Range.** The KEMET series ends at 47 µF. εmul accepts any value, so larger ceramic values in the simulator stand for parts this datasheet does not cover.
 
 ## Examples

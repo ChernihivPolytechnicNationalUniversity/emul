@@ -152,7 +152,7 @@ describe.each(TIMINGS)("deferred part drives, $mode timing", (timing) => {
   it("a first drive planned 50 µs ahead onto a low line sinks its share from then on, not before", async () => {
     const { doc, a, b } = pulledUpLine()
     const sinks = standing({ [a.id]: new SinkPlannedAtOneMillisecond(a.id, 0), [b.id]: new SinkPlannedAtOneMillisecond(b.id, 50e-6) })
-    const { x, ys } = await runLoop(doc, [pinKey(a.id, "SDA")], 1.2e-3, timing, timing.mode === "fixed" ? 20e-6 : 1e-6, sinks)
+    const { x, ys } = await runLoop(doc, [pinKey(a.id, "SDA")], 1.2e-3, timing, timing.mode === "fixed" ? 20e-6 : 1e-6, { createPart: sinks })
     const at = (t: number) => ys[0][x.findIndex((v) => v > t)]
     const one = at(1.021e-3)
     expect(one * 1e3, "one open drain holds the 4.7 kΩ line low (mV)").toBeLessThan(50)
