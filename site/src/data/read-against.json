@@ -115,7 +115,7 @@
  "oled-ssd1306-i2c": "955ab52c4617",
  "oled-ssd1306-i2c-32": "1da9b56681f9",
  "oled-ssd1306-spi": "abe3a50e3de2",
- "olimex-stm32-e407": "f41ee61a1dc9",
+ "olimex-stm32-e407": "abdca8f65e12",
  "olimex-stm32-h405": "51325fd299b9",
  "opamp-generic": "18586389d5fa",
  "opamp-lm358": "5952a6313b67",
