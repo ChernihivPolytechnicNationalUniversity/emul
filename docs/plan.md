@@ -21,7 +21,7 @@ a firmware or circuit test, and its row in `docs/coverage.md` flipped; then it l
     camera, W25QXX flash, 10 DOF IMU, SN65HVD230 CAN, Analog Test Board — each with its firmware and a scenario;
   - USB OTG data lines (device/host, MIC2025 VBUS switch on PE2/PE3, VBUS LED); CP2102 CTS/RTS and flow control;
   - the 4.3" LCD with XPT2046 touch on P14; JTAG/SWD.
-- [ ] **MCU long tail** — CAN, USB OTG, Ethernet, SDIO/SDMMC, SAI, QSPI, CRC, RNG, as a lab needs one: register model
+- [ ] **MCU long tail** — CAN, USB OTG, SDIO/SDMMC, SAI, QSPI, CRC, RNG, as a lab needs one: register model
   in `src/mcu/periph/`, attached in `Stm32`, clocked from its bus, pins through the GPIO alternate-function hook,
   interrupts through the NVIC; reported by name in the inspector until then.
 - [ ] **SD card (SPI mode)** — later, if a lab needs it.
@@ -37,4 +37,4 @@ a firmware or circuit test, and its row in `docs/coverage.md` flipped; then it l
 - Anything detectable at run time (unmodelled block, unclaimed AF pin, unsupported instruction) is reported in
   the inspector, never swallowed.
 - `pnpm test` stays green after every step.
-- Test the bench, not just the palette: a part's readout and rating say nothing about what happens when a switch opens on a coil, a supply is reversed, or an output is shorted. `tests/sim/physics.test.ts` holds those scenarios; every new part gets one.
+- Test the bench, not just the palette: a part's readout and rating say nothing about what happens when a switch opens on a coil, a supply is reversed, or an output is shorted. `tests/parts` holds those scenarios; every new part gets one.

@@ -130,8 +130,8 @@ A document has no list of connections. What is connected follows from where wire
 
 ## What holds it in place
 
-- [`circuit-code.test.ts`](../tests/sim/circuit-code.test.ts) breaks each rule once and covers the calls above.
-- [`circuit-source.test.ts`](../tests/sim/circuit-source.test.ts) reads the source of `src/`. Only `draw.ts` may import `builder`. A document, a placed part or an example written as a literal is refused outside a short list of files, each with its reason. It also passes every example through the rules, and checks that neither the examples nor the page as a whole load a part file, a board or a layout at the start.
-- [`example-drawings.test.ts`](../tests/sim/example-drawings.test.ts) keeps the wires of every example off the board's connectors, their plugs and the printed pin names. A wire may cross its own header only straight out of its pin.
+- [`circuit-code.test.ts`](../tests/projects/circuit-code.test.ts) breaks each rule once and covers the calls above.
+- [`circuit-source.test.ts`](../tests/standards/circuit-source.test.ts) reads the source of `src/`. Only `draw.ts` may import `builder`. A document, a placed part or an example written as a literal is refused outside a short list of files, each with its reason. It also passes every example through the rules, and checks that neither the examples nor the page as a whole load a part file, a board or a layout at the start.
+- [`example-drawings.test.ts`](../tests/projects/example-drawings.test.ts) keeps the wires of every example off the board's connectors, their plugs and the printed pin names. A wire may cross its own header only straight out of its pin.
 
 Tests may still use `builder` for a bench of their own.

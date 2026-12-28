@@ -2,7 +2,8 @@
 title: "Nucleo-F429ZI"
 description: "在 εmul 中找到 Nucleo-F429ZI 板上共用的引脚，用四盏灯显示按键次数，收发串口消息，并观察 PWM 占空比和 DAC 波形。"
 part: nucleo-f429zi
-verified: 2026-12-24
+notParts: [switch]
+verified: 2026-12-27
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -134,9 +135,17 @@ Nucleo-F429ZI 开发板上有一颗 [STM32F429ZI](part:stm32f429zi) 单片机、
 
 下方的 CN13 是单片机自己的 USB 接口，不能给板子供电。使用实物时，要先给板子供电，再接入 CN13 的 USB 线（[UM1974 第 7.10 节](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=28)）。
 
-引脚表列出了四组 Zio 排针，还有仿真器为 ST-LINK 虚拟串口引出的 TX 和 RX 两个接点。表中有四个名称与板上印字不同：+3V3 印作 3V3，+5V 印作 5V，CN8 的 RESET 印作 NRST，CN7 的 AREF 印作 AVDD。**AF** 编号用于选择芯片引脚的复用功能。完整列表见 [DS9405 表 12](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf#page=75)，其中一些功能仅能在实物上使用。εmul 模拟虚拟串口和 USB 设备模式，未模拟 ST-LINK 调试接口和存储盘、以太网或 USB 主机模式。
+引脚表列出了四组 Zio 排针，还有仿真器为 ST-LINK 虚拟串口引出的 TX 和 RX 两个接点。表中有四个名称与板上印字不同：+3V3 印作 3V3，+5V 印作 5V，CN8 的 RESET 印作 NRST，CN7 的 AREF 印作 AVDD。**AF** 编号用于选择芯片引脚的复用功能。完整列表见 [DS9405 表 12](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf#page=75)，其中一些功能仅能在实物上使用。εmul 模拟虚拟串口、USB 设备模式和以太网，未模拟 ST-LINK 调试接口和存储盘，也未模拟 USB 主机模式。
 
 模型中的焊桥和跳线采用固定配置。LD1 接 PB0，USER 接 PC13，D11 与 D71 共用 PA7。实物板上，D71 是否与 PA7 相连取决于 JP6。各排针的接线和其他配置见 [UM1974 第 11 版表 17](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=53)。
+
+### 连接以太网
+
+打开 *Network* 面板，从开发板带编号的端口拖一根线到路由器、交换机或另一块开发板。灰色插头随即插入 CN14。程序启动以太网控制器后，两端会协商速率，大约需要 1.5 秒。
+
+网口上的绿灯在链路接通后亮起，每收发一帧闪一下。速率为 100 Mbit/s 时黄灯亮。如果另一端是 [Netduino Plus 2](part:netduino-plus-2)，黄灯不亮，因为那块板只支持 10 Mbit/s。*Packets* 会列出网线上的数据包。
+
+两块开发板用一根网线直接相连时，没有路由器分配地址，地址要由程序自己选定。
 
 ## 示例
 

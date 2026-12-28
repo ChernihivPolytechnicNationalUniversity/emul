@@ -1,12 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { commands, page, userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 import { builder } from "@/schematic/builder"
 import { resolvePin, type Point } from "@/schematic/geometry"
 import { GRID } from "@/schematic/grid"
 import type { PlacedObject } from "@/schematic/types"
-import { closeDrawing, openDrawing } from "./drawing"
-
-afterEach(closeDrawing)
+import { clickAt, closeDrawing, openDrawing } from "./drawing"
 
 /** 5 V behind 1 kΩ charges 2.2 µF, all in one row. */
 function charging() {
@@ -25,17 +23,13 @@ const TAU = 2.2e-3
 
 type Field = Awaited<ReturnType<typeof openDrawing>>
 
-async function click(f: Field, world: Point) {
-  const { x, y } = f.onScreen(world)
-  await commands.mouse("move", x, y)
-  await commands.mouse("down", x, y)
-  await commands.mouse("up", x, y)
-}
+const click = (f: Field, world: Point) => clickAt(f.onScreen(world))
 const pinOf = (f: Field, part: PlacedObject, pin: string) => resolvePin(f.now().objects, { object: part.id, pin }, GRID)!.point
 const body = (f: Field, part: PlacedObject) => ({ x: (pinOf(f, part, "1").x + pinOf(f, part, "2").x) / 2, y: pinOf(f, part, "1").y })
 const tab = (f: Field) => f.host.querySelector<HTMLElement>("[data-slot=graph]")!
 const button = (f: Field, name: string) => page.elementLocator(tab(f)).getByRole("button", { name, exact: true })
 const press = (f: Field, name: string) => button(f, name).click({ timeout: 5000 })
+const field = (f: Field, name: string) => page.elementLocator(tab(f)).getByRole("textbox", { name, exact: true })
 /** The curves the tab lists. */
 const curves = (f: Field) => [...tab(f).querySelectorAll("button[aria-pressed] .font-mono")].map((e) => e.textContent)
 const notes = (f: Field) => tab(f).querySelector("[data-slot=graph-notes]")?.textContent ?? ""
@@ -69,6 +63,8 @@ async function run(f: Field) {
 }
 
 describe("the Graph tab", () => {
+  afterEach(closeDrawing)
+
   it("adds what is clicked on the field while it is armed to, and leaves the drawing and the bench alone", async () => {
     const { f, onWire, r } = await withCurves()
     const before = f.now()
@@ -155,149 +151,147 @@ describe("the Graph tab", () => {
     expect(notes(f)).toBe("")
     expect(tab(f).textContent).toContain("Add a voltage or a current")
   })
-})
 
-const field = (f: Field, name: string) => page.elementLocator(tab(f)).getByRole("textbox", { name, exact: true })
+  describe("its DC sweep", () => {
+    const swept = (f: Field) => page.elementLocator(tab(f)).getByRole("combobox", { name: "Swept setting" })
 
-describe("the DC sweep in the Graph tab", () => {
-  const swept = (f: Field) => page.elementLocator(tab(f)).getByRole("combobox", { name: "Swept setting" })
-
-  /** 5 V over 1 kΩ and 4 kΩ, the voltage between them in the tab, and its sweep chosen. */
-  async function withDivider() {
-    const { doc, place, wire } = builder(GRID)
-    const source = place("dc-source", 0, 0, { ref: "G1", value: "5 V", rint: "1 mΩ" })
-    const r1 = place("resistor", 8, 0, { ref: "R1", value: "1 kΩ" })
-    const r2 = place("resistor", 16, 0, { ref: "R2", value: "4 kΩ" })
-    const ground = place("ground", 0, 8)
-    wire(source, "+", r1, "1")
-    wire(r1, "2", r2, "1")
-    wire(r2, "2", ground, "GND")
-    wire(source, "-", ground, "GND")
-    const f = await openDrawing(doc, false)
-    if (!tab(f)) f.field.toggleGraph()
-    await vi.waitFor(() => expect(tab(f)).not.toBeNull())
-    await press(f, "Voltage")
-    await click(f, pinOf(f, r2, "1"))
-    await userEvent.keyboard("{Escape}")
-    await vi.waitFor(() => expect(curves(f)).toEqual(["R2.1 → ground"]))
-    await press(f, "DC sweep")
-    await vi.waitFor(() => expect(swept(f).element().textContent).toContain("G1 voltage"))
-    return { f, r1, r2 }
-  }
-
-  it("takes the source through its range, and then the resistor picked from the list through a typed one", async () => {
-    const { f, r2 } = await withDivider()
-    expect([field(f, "Sweep from").element(), field(f, "Sweep to").element()].map((e) => (e as HTMLInputElement).value)).toEqual(["0 V", "5 V"])
-    await run(f)
-    await press(f, "Cursors")
-    const table = (axis: string) => vi.waitFor(() => (expect(Object.keys(atCursors(f))).toEqual([axis, "R2.1"]), atCursors(f)))
-    let read = await table("G1 voltage")
-    expect(read["G1 voltage"].slice(0, 2)).toEqual(["1.500 V", "3.500 V"])
-    expect(read["R2.1"].slice(0, 2)).toEqual(["1.200 V", "2.800 V"])
-
-    await swept(f).click()
-    await page.getByRole("option", { name: "R2 resistance", exact: true }).click()
-    await field(f, "Sweep from").fill("0")
-    await field(f, "Sweep to").fill("4k")
-    await userEvent.keyboard("{Enter}")
-    await vi.waitFor(() => expect(button(f, "Cursors").element(), "they stood on another axis").toHaveAttribute("aria-pressed", "false"))
-    await ran(f)
-    await press(f, "Cursors")
-    read = await table("R2 resistance")
-    for (const [i, ohms] of [1200, 2800].entries()) {
-      expect(Number.parseFloat(read["R2 resistance"][i]!)).toBeCloseTo(ohms / 1000, 3)
-      expect(Number.parseFloat(read["R2.1"][i]!), `at ${ohms} Ω`).toBeCloseTo((5 * ohms) / (ohms + 1000), 2)
+    /** 5 V over 1 kΩ and 4 kΩ, the voltage between them in the tab, and its sweep chosen. */
+    async function withDivider() {
+      const { doc, place, wire } = builder(GRID)
+      const source = place("dc-source", 0, 0, { ref: "G1", value: "5 V", rint: "1 mΩ" })
+      const r1 = place("resistor", 8, 0, { ref: "R1", value: "1 kΩ" })
+      const r2 = place("resistor", 16, 0, { ref: "R2", value: "4 kΩ" })
+      const ground = place("ground", 0, 8)
+      wire(source, "+", r1, "1")
+      wire(r1, "2", r2, "1")
+      wire(r2, "2", ground, "GND")
+      wire(source, "-", ground, "GND")
+      const f = await openDrawing(doc, false)
+      if (!tab(f)) f.field.toggleGraph()
+      await vi.waitFor(() => expect(tab(f)).not.toBeNull())
+      await press(f, "Voltage")
+      await click(f, pinOf(f, r2, "1"))
+      await userEvent.keyboard("{Escape}")
+      await vi.waitFor(() => expect(curves(f)).toEqual(["R2.1 → ground"]))
+      await press(f, "DC sweep")
+      await vi.waitFor(() => expect(swept(f).element().textContent).toContain("G1 voltage"))
+      return { f, r1, r2 }
     }
-    expect(notes(f)).toBe("")
 
-    // What it is set to makes no difference to the sweep of it; another part does.
-    await click(f, body(f, r2))
-    await vi.waitFor(() => expect(f.menu().hasObjects).toBe(true))
-    await userEvent.keyboard("{Delete}")
-    await vi.waitFor(() => expect(notes(f)).toContain("The circuit has changed since this run."))
+    it("takes the source through its range, and then the resistor picked from the list through a typed one", async () => {
+      const { f, r2 } = await withDivider()
+      expect([field(f, "Sweep from").element(), field(f, "Sweep to").element()].map((e) => (e as HTMLInputElement).value)).toEqual(["0 V", "5 V"])
+      await run(f)
+      await press(f, "Cursors")
+      const table = (axis: string) => vi.waitFor(() => (expect(Object.keys(atCursors(f))).toEqual([axis, "R2.1"]), atCursors(f)))
+      let read = await table("G1 voltage")
+      expect(read["G1 voltage"].slice(0, 2)).toEqual(["1.500 V", "3.500 V"])
+      expect(read["R2.1"].slice(0, 2)).toEqual(["1.200 V", "2.800 V"])
+
+      await swept(f).click()
+      await page.getByRole("option", { name: "R2 resistance", exact: true }).click()
+      await field(f, "Sweep from").fill("0")
+      await field(f, "Sweep to").fill("4k")
+      await userEvent.keyboard("{Enter}")
+      await vi.waitFor(() => expect(button(f, "Cursors").element(), "they stood on another axis").toHaveAttribute("aria-pressed", "false"))
+      await ran(f)
+      await press(f, "Cursors")
+      read = await table("R2 resistance")
+      for (const [i, ohms] of [1200, 2800].entries()) {
+        expect(Number.parseFloat(read["R2 resistance"][i]!)).toBeCloseTo(ohms / 1000, 3)
+        expect(Number.parseFloat(read["R2.1"][i]!), `at ${ohms} Ω`).toBeCloseTo((5 * ohms) / (ohms + 1000), 2)
+      }
+      expect(notes(f)).toBe("")
+
+      // What it is set to makes no difference to the sweep of it; another part does.
+      await click(f, body(f, r2))
+      await vi.waitFor(() => expect(f.menu().hasObjects).toBe(true))
+      await userEvent.keyboard("{Delete}")
+      await vi.waitFor(() => expect(notes(f)).toContain("The circuit has changed since this run."))
+    })
+
+    it("keeps each analysis with its curves while the other is shown", async () => {
+      const { f } = await withDivider()
+      await run(f)
+      await press(f, "Transient")
+      await vi.waitFor(() => expect(tab(f).textContent).toContain("Press Run."))
+      await run(f)
+      await press(f, "Cursors")
+      await vi.waitFor(() => expect(Object.keys(atCursors(f))[0]).toBe("Time"))
+      await press(f, "DC sweep")
+      await vi.waitFor(() => expect(button(f, "Export CSV").element()).toBeEnabled())
+      expect(button(f, "Cursors").element()).toHaveAttribute("aria-pressed", "false")
+    })
+
+    it("does not run over no range at all, and does from the moment there is one", async () => {
+      const { f } = await withDivider()
+      await field(f, "Sweep to").fill("0")
+      await vi.waitFor(() => expect(button(f, "Run").element()).toBeDisabled())
+      await field(f, "Sweep to").fill("-2")
+      await vi.waitFor(() => expect(button(f, "Run").element(), "while it is typed still").toBeEnabled())
+      await run(f)
+      await press(f, "Cursors")
+      await vi.waitFor(() => expect(atCursors(f)["G1 voltage"]?.slice(0, 2)).toEqual(["-1.400 V", "-0.600 V"]))
+    })
   })
 
-  it("keeps each analysis with its curves while the other is shown", async () => {
-    const { f } = await withDivider()
-    await run(f)
-    await press(f, "Transient")
-    await vi.waitFor(() => expect(tab(f).textContent).toContain("Press Run."))
-    await run(f)
-    await press(f, "Cursors")
-    await vi.waitFor(() => expect(Object.keys(atCursors(f))[0]).toBe("Time"))
-    await press(f, "DC sweep")
-    await vi.waitFor(() => expect(button(f, "Export CSV").element()).toBeEnabled())
-    expect(button(f, "Cursors").element()).toHaveAttribute("aria-pressed", "false")
-  })
+  describe("its AC analysis", () => {
+    const input = (f: Field) => page.elementLocator(tab(f)).getByRole("combobox", { name: "Input" })
 
-  it("does not run over no range at all, and does from the moment there is one", async () => {
-    const { f } = await withDivider()
-    await field(f, "Sweep to").fill("0")
-    await vi.waitFor(() => expect(button(f, "Run").element()).toBeDisabled())
-    await field(f, "Sweep to").fill("-2")
-    await vi.waitFor(() => expect(button(f, "Run").element(), "while it is typed still").toBeEnabled())
-    await run(f)
-    await press(f, "Cursors")
-    await vi.waitFor(() => expect(atCursors(f)["G1 voltage"]?.slice(0, 2)).toEqual(["-1.400 V", "-0.600 V"]))
-  })
-})
-
-describe("the AC analysis in the Graph tab", () => {
-  const input = (f: Field) => page.elementLocator(tab(f)).getByRole("combobox", { name: "Input" })
-
-  /** A sine behind 1 kΩ and 159.155 nF, a low-pass with its corner at 1 kHz, and 5 V over a resistor of its own. */
-  async function withLowPass() {
-    const { doc, place, wire } = builder(GRID)
-    const [sine, r, c] = [place("ac-source", 0, 0, { ref: "G1", value: "2 V", freq: "50 Hz", rint: "1 mΩ" }), place("resistor", 8, 0, { value: "1 kΩ" }), place("capacitor", 16, 0, { value: "159.155 nF" })]
-    const [rail, load] = [place("dc-source", 30, 0, { ref: "G2", value: "5 V" }), place("resistor", 38, 0, { value: "1 kΩ" })]
-    const ground = place("ground", 0, 8)
-    wire(sine, "+", r, "1")
-    wire(r, "2", c, "1")
-    wire(rail, "+", load, "1")
-    for (const [part, pin] of [[c, "2"], [sine, "-"], [load, "2"], [rail, "-"]] as const) wire(part, pin, ground, "GND")
-    const f = await openDrawing(doc, false)
-    if (!tab(f)) f.field.toggleGraph()
-    await vi.waitFor(() => expect(tab(f)).not.toBeNull())
-    await press(f, "Voltage")
-    await click(f, pinOf(f, c, "1"))
-    await userEvent.keyboard("{Escape}")
-    await vi.waitFor(() => expect(curves(f)).toEqual(["C1.1 → ground"]))
-    await press(f, "AC")
-    await vi.waitFor(() => expect(input(f).element().textContent).toContain("G1"))
-    return f
-  }
-
-  it("has a gain and a phase for a curve, over the frequencies typed", async () => {
-    const f = await withLowPass()
-    expect([field(f, "From frequency").element(), field(f, "To frequency").element()].map((e) => (e as HTMLInputElement).value)).toEqual(["10 Hz", "1 MHz"])
-    await field(f, "From frequency").fill("100")
-    await field(f, "To frequency").fill("10k")
-    await run(f)
-    expect(f.menu().running, "the bench stands still beside it").toBe(false)
-    expect(notes(f)).toBe("")
-    await press(f, "Cursors")
-    await vi.waitFor(() => expect(Object.keys(atCursors(f))).toEqual(["Frequency", "B / A", "C1.1", "C1.1 phase"]))
-    const read = atCursors(f)
-    // The cursors come up at three and seven tenths of the two decades.
-    expect(read["B / A"][2]).toBe("×6.31")
-    for (const [i, hz] of [398.107, 2511.886].entries()) {
-      const at = read.Frequency[i]!
-      expect(Number.parseFloat(at) * (at.endsWith("kHz") ? 1000 : 1)).toBeCloseTo(hz, -1)
-      expect(Number.parseFloat(read["C1.1"][i]!), `gain at ${at}`).toBeCloseTo(-10 * Math.log10(1 + (hz / 1000) ** 2), 1)
-      expect(Number.parseFloat(read["C1.1 phase"][i]!), `phase at ${at}`).toBeCloseTo((-Math.atan(hz / 1000) * 180) / Math.PI, 0)
+    /** A sine behind 1 kΩ and 159.155 nF, a low-pass with its corner at 1 kHz, and 5 V over a resistor of its own. */
+    async function withLowPass() {
+      const { doc, place, wire } = builder(GRID)
+      const [sine, r, c] = [place("ac-source", 0, 0, { ref: "G1", value: "2 V", freq: "50 Hz", rint: "1 mΩ" }), place("resistor", 8, 0, { value: "1 kΩ" }), place("capacitor", 16, 0, { value: "159.155 nF" })]
+      const [rail, load] = [place("dc-source", 30, 0, { ref: "G2", value: "5 V" }), place("resistor", 38, 0, { value: "1 kΩ" })]
+      const ground = place("ground", 0, 8)
+      wire(sine, "+", r, "1")
+      wire(r, "2", c, "1")
+      wire(rail, "+", load, "1")
+      for (const [part, pin] of [[c, "2"], [sine, "-"], [load, "2"], [rail, "-"]] as const) wire(part, pin, ground, "GND")
+      const f = await openDrawing(doc, false)
+      if (!tab(f)) f.field.toggleGraph()
+      await vi.waitFor(() => expect(tab(f)).not.toBeNull())
+      await press(f, "Voltage")
+      await click(f, pinOf(f, c, "1"))
+      await userEvent.keyboard("{Escape}")
+      await vi.waitFor(() => expect(curves(f)).toEqual(["C1.1 → ground"]))
+      await press(f, "AC")
+      await vi.waitFor(() => expect(input(f).element().textContent).toContain("G1"))
+      return f
     }
-  })
 
-  it("takes another source for its input, and says when nothing of that arrives", async () => {
-    const f = await withLowPass()
-    await run(f)
-    await input(f).click()
-    await vi.waitFor(() => expect(page.getByRole("option").elements().map((e) => e.textContent)).toEqual(["G1AC source", "G2DC source"]))
-    await page.getByRole("option", { name: /^G2/ }).click()
-    await vi.waitFor(() => expect(button(f, "Run").element()).toBeEnabled())
-    await press(f, "Run")
-    await solved(() => expect(notes(f)).toBe("Nothing of G2 arrives at C1.1 with the circuit at rest."))
-    expect(tab(f).textContent).toContain("This run has no curves to show.")
-    expect(button(f, "Export CSV").element()).toBeDisabled()
+    it("has a gain and a phase for a curve, over the frequencies typed", async () => {
+      const f = await withLowPass()
+      expect([field(f, "From frequency").element(), field(f, "To frequency").element()].map((e) => (e as HTMLInputElement).value)).toEqual(["10 Hz", "1 MHz"])
+      await field(f, "From frequency").fill("100")
+      await field(f, "To frequency").fill("10k")
+      await run(f)
+      expect(f.menu().running, "the bench stands still beside it").toBe(false)
+      expect(notes(f)).toBe("")
+      await press(f, "Cursors")
+      await vi.waitFor(() => expect(Object.keys(atCursors(f))).toEqual(["Frequency", "B / A", "C1.1", "C1.1 phase"]))
+      const read = atCursors(f)
+      // The cursors come up at three and seven tenths of the two decades.
+      expect(read["B / A"][2]).toBe("×6.31")
+      for (const [i, hz] of [398.107, 2511.886].entries()) {
+        const at = read.Frequency[i]!
+        expect(Number.parseFloat(at) * (at.endsWith("kHz") ? 1000 : 1)).toBeCloseTo(hz, -1)
+        expect(Number.parseFloat(read["C1.1"][i]!), `gain at ${at}`).toBeCloseTo(-10 * Math.log10(1 + (hz / 1000) ** 2), 1)
+        expect(Number.parseFloat(read["C1.1 phase"][i]!), `phase at ${at}`).toBeCloseTo((-Math.atan(hz / 1000) * 180) / Math.PI, 0)
+      }
+    })
+
+    it("takes another source for its input, and says when nothing of that arrives", async () => {
+      const f = await withLowPass()
+      await run(f)
+      await input(f).click()
+      await vi.waitFor(() => expect(page.getByRole("option").elements().map((e) => e.textContent)).toEqual(["G1AC source", "G2DC source"]))
+      await page.getByRole("option", { name: /^G2/ }).click()
+      await vi.waitFor(() => expect(button(f, "Run").element()).toBeEnabled())
+      await press(f, "Run")
+      await solved(() => expect(notes(f)).toBe("Nothing of G2 arrives at C1.1 with the circuit at rest."))
+      expect(tab(f).textContent).toContain("This run has no curves to show.")
+      expect(button(f, "Export CSV").element()).toBeDisabled()
+    })
   })
 })

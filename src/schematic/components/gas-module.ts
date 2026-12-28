@@ -27,7 +27,7 @@ import type { Cite, Claim, ComponentDef, Datasheet, DocRecord, ModelElement, Pro
 import { LED_COLORS } from "./basic"
 import { gasFields, sheets } from "./gas-sensor"
 
-const TEST = "tests/sim/gas-modules.test.ts"
+const TEST = "tests/parts/gas-sensor-modules.test.ts"
 
 type Side = "left" | "right"
 type Board = {

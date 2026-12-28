@@ -206,6 +206,10 @@ const STRAY_MOST = 10e-12
 const MODE_FREEZE = 20
 const ABS_TOL = 1e-6
 const REL_TOL = 1e-3
+/** How far a junction in breakdown may still move on the last iterate, in thermal voltages: its current is then within 0.1 % of the tangent's. */
+const JUNCTION_TOL = 0.045
+/** A junction under this current is off, wherever its voltage is. */
+const JUNCTION_OFF = 1e-6
 /** …and where semiconductors hold charges: what an iteration leaves of a voltage is a current through them, and the shorter the step the more. */
 const CHARGE_REL_TOL = 1e-5
 /** …and what an adaptive step may leave a junction that conducts off the voltage it was solved at, as a share of its thermal voltage (`junctionsLag`). */
@@ -799,6 +803,8 @@ export class Engine {
   /** Switch/pad hash of the current step, and how many steps in a row ended at a fixed point. */
   private stepMask = 0
   private settledRun = 0
+  /** Solve every step in full, though nothing changed: slower, and what the skipped steps are measured against. */
+  solveEveryStep = false
   /**
    * Leaf nodes: only resistors, capacitors and pads on them, every other end on ground or a node
    * that is not a leaf (a pad into an LCD's input with its pull-up and the pin's capacitance).
@@ -2839,7 +2845,7 @@ export class Engine {
    */
   private settledAfter(dt: number, leaves: boolean): boolean {
     // A pulse source between its edges is a DC one: its edge changes the switch mask, which ends the run.
-    if (!this.converged || this.struck || this.sine || this.drifting || this.eventful) return false
+    if (this.solveEveryStep || !this.converged || this.struck || this.sine || this.drifting || this.eventful) return false
     const n = this.net.nodes
     const tail = this.tailPath
     // Within the strict rule: nodes still to a microvolt, capacitors under SETTLED_DRIFT.
@@ -3095,7 +3101,7 @@ export class Engine {
    * An op amp's output that slews is not at rest, nor one that runs away, however slowly yet.
    */
   private settledWithin(dt: number, leaves: boolean): boolean {
-    if (!this.converged || this.struck || this.sine || this.drifting || this.eventful || !(dt > 0)) return false
+    if (this.solveEveryStep || !this.converged || this.struck || this.sine || this.drifting || this.eventful || !(dt > 0)) return false
     const elements = this.net.elements
     let moving = false
     for (let i = 0; i < elements.length; i++) {
@@ -4490,7 +4496,7 @@ export class Engine {
     // A pulse source holds its level between edges, so its points recur: its voltage is matched as a live value.
     // A DC sweep changes values no mask or live value tells of, and starts from the point before.
     // A device's charges are a matter of the step before, not of an earlier one in the same state.
-    const memo = this.linear || this.sine || this.dc || this.modelled.length ? undefined : this.memo.get(mask)
+    const memo = this.linear || this.sine || this.solveEveryStep || this.dc || this.modelled.length ? undefined : this.memo.get(mask)
     if (memo !== undefined && this.memoMatches(memo)) {
       if (this.stateless) {
         this.v.set(memo.v)
@@ -4531,7 +4537,7 @@ export class Engine {
 
     this.v.set(guess.subarray(0, n))
     if (this.linear) for (let i = 0; i < n; i++) this.v[i] = x[i]
-    if (converged && !this.linear && !this.sine && !this.dc && !this.modelled.length) this.remember(mask)
+    if (converged && !this.linear && !this.sine && !this.solveEveryStep && !this.dc && !this.modelled.length) this.remember(mask)
     return converged
   }
 
@@ -4549,9 +4555,7 @@ export class Engine {
       const el = this.net.elements[i]
       if (el.kind === "D") {
         const { model } = el
-        const across = this.vol(el.anode, guess) - this.vol(el.cathode, guess)
-        // A Zener's curve goes on as a straight line from a volt past its breakdown.
-        const now = !model && el.zener ? Math.max(across, -el.zener - 1) : across
+        const now = this.vol(el.anode, guess) - this.vol(el.cathode, guess)
         const nvt = model ? model.n * model.vt : el.n * VT
         if (lags(now, jA[i], nvt, model ? model.is : el.is)) return true
         const breaks = model ? model.bv : (el.zener ?? Infinity)
@@ -4605,7 +4609,8 @@ export class Engine {
           const nvt = el.n * VT
           const vcrit = nvt * Math.log(nvt / (Math.SQRT2 * el.is))
           let vd = limit(g(el.anode) - g(el.cathode), this.jA[i], nvt, vcrit)
-          if (el.zener) vd = Math.max(vd, -el.zener - 1)
+          // The breakdown is a junction of its own, mirrored and offset by Vz, and is limited as one.
+          if (el.zener) vd = -limit(-vd - el.zener, -this.jA[i] - el.zener, nvt, vcrit) - el.zener
           this.jA[i] = vd
           const ef = Math.exp(Math.min(vd / nvt, diodeExpCap(vcrit / nvt)))
           let id = el.is * (ef - 1)
@@ -4679,7 +4684,7 @@ export class Engine {
       }
       if (this.easing < 1 && (maxErr > 0 || clamped)) for (let i = 0; i < x.length; i++) x[i] += (1 - this.easing) * ((i < n ? guess[i] : this.xBefore[i]) - x[i])
       for (let i = 0; i < n; i++) guess[i] = x[i]
-      if ((maxErr <= 0 && !clamped && !(this.precision && (this.outputsLag() || this.junctionsLag()))) || this.linear) {
+      if ((maxErr <= 0 && !clamped && this.breakdownsHeld() && !(this.precision && (this.outputsLag() || this.junctionsLag()))) || this.linear) {
         converged = true
         break
       }
@@ -4693,6 +4698,26 @@ export class Engine {
       guess.set(this.best.subarray(0, n))
     }
     return converged
+  }
+
+  /**
+   * Whether every junction in breakdown stands where its tangent was drawn. The node test is a share
+   * of the node's volts: at 66 V it lets a breaking-down diode be 66 mV off, and its current, an
+   * exponential of 26 mV, thirteen times what the circuit gives it.
+   */
+  private breakdownsHeld(): boolean {
+    for (const i of this.junctionElements) {
+      const el = this.net.elements[i]
+      if (el.kind !== "D") continue
+      const { model } = el
+      const breaks = model ? model.bv : (el.zener ?? Infinity)
+      if (breaks === Infinity) continue
+      const [nvt, amps] = model ? [model.nbv * model.vt, model.ibv] : [el.n * VT, el.is]
+      const now = this.vol(el.cathode, this.guess) - this.vol(el.anode, this.guess) - breaks
+      const then = -this.jA[i] - breaks
+      if (Math.abs(now - then) > JUNCTION_TOL * nvt && amps * Math.exp(Math.min(Math.max(now, then) / nvt, 80)) >= JUNCTION_OFF) return false
+    }
+    return true
   }
 
   /**

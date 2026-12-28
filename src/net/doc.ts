@@ -52,22 +52,41 @@ export function freeSpot(taken: readonly { x: number; y: number }[], x: number, 
   return best
 }
 
+/** A board's end of a cable: the boards are on the field, so the network only names them. */
+const BOARD_END = "board:"
+export const boardEnd = (board: string) => BOARD_END + board
+export const boardAt = (end: string): string | null => (end.startsWith(BOARD_END) && end.length > BOARD_END.length ? end.slice(BOARD_END.length) : null)
+export const BOARD_PORTS = 1
+const portsOf = (net: NetDoc, end: string) => {
+  const device = net.devices.find((d) => d.id === end)
+  return device ? PORTS[device.kind] : boardAt(end) ? BOARD_PORTS : null
+}
+/** The boards with an Ethernet cable in. */
+export const cabledBoards = (net: Pick<NetDoc, "cables">): string[] => net.cables.flatMap((c) => [c.a, c.b]).flatMap((end) => boardAt(end) ?? [])
+/** Without the cables of boards that are no longer on the field: their other ends are free again. */
+export function onField(net: NetDoc, boards: ReadonlySet<string>): NetDoc {
+  const present = (end: string) => {
+    const board = boardAt(end)
+    return board === null || boards.has(board)
+  }
+  const cables = net.cables.filter((c) => present(c.a) && present(c.b))
+  return cables.length === net.cables.length ? net : { ...net, cables }
+}
+
 export const cableAt = (net: NetDoc, id: string, port: number) => net.cables.find((c) => (c.a === id && c.aPort === port) || (c.b === id && c.bPort === port))
 export function freePort(net: NetDoc, id: string, wanted?: number): number | null {
-  const device = net.devices.find((d) => d.id === id)
-  if (!device) return null
-  const count = PORTS[device.kind]
+  const count = portsOf(net, id)
+  if (count === null) return null
   if (wanted !== undefined && Number.isInteger(wanted) && wanted >= 1 && wanted <= count && !cableAt(net, id, wanted)) return wanted
   for (let port = 1; port <= count; port++) if (!cableAt(net, id, port)) return port
   return null
 }
 
 export function cableRefusal(net: NetDoc, a: string, b: string): string | null {
-  const from = net.devices.find((d) => d.id === a)
-  const to = net.devices.find((d) => d.id === b)
-  if (!from || !to || a === b) return "Pick two different devices."
-  for (const d of [from, to]) if (freePort(net, d.id) === null) return `${d.name} has no free port.`
-  if (reachable(net, a).has(b)) return `${from.name} and ${to.name} are already connected. A second path would make a loop.`
+  if (portsOf(net, a) === null || portsOf(net, b) === null || a === b) return "Pick two different devices."
+  const nameOf = (end: string) => net.devices.find((d) => d.id === end)?.name ?? "The board"
+  for (const end of [a, b]) if (freePort(net, end) === null) return `${nameOf(end)} has no free port.`
+  if (reachable(net, a).has(b)) return `${nameOf(a)} and ${nameOf(b)} are already connected. A second path would make a loop.`
   return null
 }
 export function reachable(net: NetDoc, from: string): Set<string> {

@@ -35,11 +35,11 @@ To reproduce [JMP5 on Open746I-C](http://localhost:6006/?path=/story/field-assem
 |---|---|---|---|---|---|---|
 | Circuit | PB8 | PB9 | A5 | A4 | PF6 | PF7 |
 
-The [Waveshare schematic, sheet 4](https://files.waveshare.com/upload/1/12/Open746I-C-Schematic.pdf#page=4) and the [simulated switches](../src/schematic/components/open746i-c.ts) connect A5 to PF6 or PB8, and A4 to PF7 or PB9. The photographed baseboard prints A4 beside PF6 and A5 beside PF7. The preview follows the circuit. Electrical continuity on that physical sample remains unverified. The [model test](../tests/sim/jumper.test.ts) checks the four switch routes. The [browser test](../tests/storybook/jumper.test.ts) checks both caps, every post label and the complete rotation and reset sequence.
+The [Waveshare schematic, sheet 4](https://files.waveshare.com/upload/1/12/Open746I-C-Schematic.pdf#page=4) and the [simulated switches](../src/schematic/components/open746i-c.ts) connect A5 to PF6 or PB8, and A4 to PF7 or PB9. The photographed baseboard prints A4 beside PF6 and A5 beside PF7. The preview follows the circuit. Electrical continuity on that physical sample remains unverified. The [model test](../tests/looks/jumper.test.ts) checks the four switch routes.
 
 ## Inline SWD links
 
-The [Nucleo-144 CN4](https://www.st.com/resource/en/user_manual/dm00244518-stm32-nucleo144-boardsstmicroelectronics.pdf) and [STM32F4 Discovery CN3](https://mail.joe-c.de/media/files/stm32f4discovery-board.pdf#page=32) examples use the studio's four-post Inline placement at 90° with a 2.54 mm pitch. The [browser test](../tests/storybook/jumper.test.ts) uses the screen positions of the first and last posts to check that the upper and lower cap can each be removed with a mouse and restored by touch. These are preview states. They do not simulate SWD.
+The [Nucleo-144 CN4](https://www.st.com/resource/en/user_manual/dm00244518-stm32-nucleo144-boardsstmicroelectronics.pdf) and [STM32F4 Discovery CN3](https://mail.joe-c.de/media/files/stm32f4discovery-board.pdf#page=32) examples use the studio's four-post Inline placement at 90° with a 2.54 mm pitch. These are preview states. They do not simulate SWD.
 
 ## Scale and scope
 

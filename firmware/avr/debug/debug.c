@@ -1,5 +1,5 @@
 /*
- * The debugger's test program for the AVR (tests/firmware/avr-debugger.test.ts): the kinds of
+ * The debugger's test program for the AVR (tests/chips/avr-debugger.test.ts): the kinds of
  * data and control flow a debugger has to show on an 8-bit core — structs within structs,
  * arrays of them, a union, an enum, bit-fields, a string in RAM and one in flash, a float, a
  * 64-bit integer, data and function pointers, a recursion, a static local, and an interrupt

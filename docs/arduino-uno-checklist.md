@@ -84,7 +84,7 @@ missing document.
 | # | Fact | Source | Status |
 |---|---|---|---|
 | T1 | Compile as `uno`: `-DARDUINO_AVR_UNO`, variant `standard`, F_CPU 16 MHz | BT | todo |
-| T2 | The 16 popular sketches (`pnpm firmware-arduino`) run on the Uno as on the Nano | tests/sim/nano-popular.test.ts | todo |
+| T2 | The 16 popular sketches (`pnpm firmware-arduino`) run on the Uno as on the Nano | tests/boards/nano-popular.test.ts | todo |
 
 ## Questions
 

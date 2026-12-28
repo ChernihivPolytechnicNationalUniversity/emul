@@ -4,6 +4,7 @@
  * module can extend these without importing the registry of parts.
  */
 import type { PartState } from "@/schematic/types"
+import type { EthernetMac } from "@/net/wire"
 import { I2cFramer } from "./i2c-bus"
 
 export type DigitalEdge = { pin: string; level: boolean | null; time: number }
@@ -80,6 +81,8 @@ export interface DigitalPart {
   /** The part as built no longer matches the object's props (another part number): build a new one. */
   outdated?(props: Record<string, string>): boolean
   prime?(levels: Map<string, boolean>, time: number): void
+  /** The Ethernet controller behind the board's socket: `BoardWires` carries its frames. */
+  readonly ethernet?: EthernetMac
   readonly supply?: { vcc: string; gnd: string }
   senseSupply?(vcc: number, read: (pin: string) => number, time: number): void
   /** By how many volts a supply of `vcc` is past the one the part next wakes up or goes down at: above zero once it is. */

@@ -75,10 +75,10 @@ export function espBoardModel(c: Circuit): ModelElement[] {
 }
 
 export const espClaims = (doc: string, test: string): Claim[] => [
-  { what: "Sketch runs through vendor SDK", test: "tests/firmware/esp8266.test.ts" },
+  { what: "Sketch runs through vendor SDK", test: "tests/chips/esp8266.test.ts" },
   { what: "Boot pins and RST", cite: { doc }, test },
   { what: "USB serial, DTR/RTS reset", cite: { doc }, test },
-  { what: "Watchdog, restart and deep sleep", test: "tests/firmware/esp8266.test.ts" },
+  { what: "Watchdog, restart and deep sleep", test: "tests/chips/esp8266.test.ts" },
   { what: "A0 through its divider", cite: { doc }, test },
 ]
 export const ESP_NOT_MODELLED: Claim[] = [{ what: "No uploads over USB" }, { what: "Instruction timing is approximate" }]

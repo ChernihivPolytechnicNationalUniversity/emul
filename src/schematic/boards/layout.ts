@@ -53,7 +53,7 @@ export type Placement = Location & { angle?: number } & (
   | { kind: "ZeroOhmSelector" } & Bound & ZeroPrinted & Link
   | { kind: "SmdLed"; color: SmdLedColor; length: number } & Bound & Labelled
   | { kind: "AddressableLed"; package: AddressableLedPackage } & Bound & Labelled & Mirrored
-  | { kind: "UsbConnector" | "DcConnector" } & Bound
+  | { kind: "UsbConnector" | "DcConnector" | "EthernetConnector" } & Bound
   | { kind: "UltrasonicTransducer"; package: TransducerSize } & Labelled
   | { kind: "GasSensor"; package: GasSensorSize; plastic?: GasSensorPlastic } & Labelled
   | { kind: "Trimmer"; package: TrimmerPackage } & Bound & Labelled
@@ -101,7 +101,7 @@ const keys = {
   Jumper: ["links","pattern","posts","postLabels","postLabelSize","label","mirror"],
   SolderBridge: [...dimensions,"bind","pads","label","mirror"],
   ZeroOhmLink: [...dimensions,"bind","print","label"], ZeroOhmSelector: [...dimensions,"bind","print","label","mirror"],
-  SmdLed: ["bind","length","color","label"], AddressableLed: ["bind","package","label","mirror"], UsbConnector: ["bind"], DcConnector: ["bind"],
+  SmdLed: ["bind","length","color","label"], AddressableLed: ["bind","package","label","mirror"], UsbConnector: ["bind"], DcConnector: ["bind"], EthernetConnector: ["bind"],
   UltrasonicTransducer: ["package","label"], GasSensor: ["package","plastic","label"], Trimmer: ["bind","package","label"], PushEncoder: ["bind","push","shaft","detents","label"], DisplayPanel: ["bind","package","label"], FfcTail: ["cable","label"],
   SealedProbe: ["cable","socket","label"], Membrane: ["package","cable","label"], MembraneKey: [...dimensions,"bind","legend","label"],
   InstrumentCase: [...dimensions,"channels","print","label","mirror"],
@@ -117,7 +117,7 @@ export function placementFields(kind: string): readonly string[] | undefined {
   if (Object.hasOwn(keys,kind)) return keys[kind as keyof typeof keys]
   if (isMounted(kind)) return mountedFields(kind)
 }
-export const upright: ReadonlySet<string> = new Set(["PinHeader","TemporaryRibbon","Pin","UsbConnector","DcConnector","Joystick","DisplayPanel","FfcTail","SealedProbe","Membrane","MembraneKey","InstrumentCase"])
+export const upright: ReadonlySet<string> = new Set(["PinHeader","TemporaryRibbon","Pin","UsbConnector","DcConnector","EthernetConnector","Joystick","DisplayPanel","FfcTail","SealedProbe","Membrane","MembraneKey","InstrumentCase"])
 const common = ["ref","x","y","angle"]
 const within = (n: number, min: number, max: number) => Number.isFinite(n) && n >= min && n <= max
 const angle = (n: number | undefined) => n === undefined || within(n,0,360) && n < 360
@@ -285,6 +285,7 @@ function checkPart(part: Placement, models: readonly string[]) {
     case "TemporaryRibbon":
     case "UsbConnector":
     case "DcConnector":
+    case "EthernetConnector":
       break
     default:
       mountedSize(part.kind, { width: part.width, height: part.height, form: part.form, core: part.core, pins: part.pins,
@@ -408,7 +409,7 @@ export function readLayout(input: unknown): BoardLayout {
   const refs = new Set<string>()
   for (const p of [...data.parts,...data.soon]) {
     const tab = "kind" in p && p.kind === "TemporaryRibbon"
-    const socket = "kind" in p && (p.kind === "UsbConnector" || p.kind === "DcConnector")
+    const socket = "kind" in p && (p.kind === "UsbConnector" || p.kind === "DcConnector" || p.kind === "EthernetConnector")
     const inside = within(p.x,0,data.width) && within(p.y,0,tab ? data.height-ribbonBounds.top : data.height) &&
       p.x !== 0 && p.y !== 0 && p.x !== data.width && p.y !== data.height
     const beside = (socket || "kind" in p && (p.kind === "FfcTail" || p.kind === "SealedProbe" || standsOnCable(data.parts,p))) && within(p.x,-overhang,data.width+overhang) && within(p.y,-overhang,data.height+overhang)

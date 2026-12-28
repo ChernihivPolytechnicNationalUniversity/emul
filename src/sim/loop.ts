@@ -30,6 +30,8 @@ import type { PartBusEvent } from "./digital-part"
 import { PanelInstance } from "./display"
 import { isAdcPad } from "@/mcu/periph/adc"
 import { AIR_PROP, EXACT_PROP, OBJECT_PROP } from "@/net/air-props"
+import { BoardWires, type EthernetMac } from "@/net/wire"
+import { CoreEthernet } from "./core-ethernet"
 import { makeCore, PAD_KEYS, RemoteCore, type CoreHost, type CoreStatus, type CoreTransport, type PanelWiring } from "./core-host"
 import { NO_READBACK, PadRelease, releaseKind, Surroundings } from "./readback"
 import { ledLight } from "./led-light"
@@ -949,6 +951,8 @@ export class SimLoop {
    * environment (the simulation worker in the browser, a script in node).
    */
   spawnCore: (() => CoreTransport) | null = (globalThis as { __emulSpawnCore?: () => CoreTransport }).__emulSpawnCore ?? null
+  /** What stands behind a digital part on the field: the catalogue's model, or one a bench brings. */
+  createPart = createDigitalPart
   /** Nets on the exact-time path, by net index. */
   private digitalNets = new Map<number, DigitalNet>()
   private pulses: { id: string; net: DigitalNet; node: number; timing: PulseTiming; next: PulseEdge | null }[] = []
@@ -1010,6 +1014,7 @@ export class SimLoop {
    */
   private timingMode: TimingMode = presetTiming()?.mode ?? "fixed"
   private precision: Precision = precisionAt(presetTiming()?.precision ?? DEFAULT_PRECISION)
+  private everyStep = false
   /** The cores' pad changes the solver has still to reach, in time order, from `analogHead` on (adaptive). */
   private analogEdges: AnalogEdge[] = []
   private analogHead = 0
@@ -1052,7 +1057,34 @@ export class SimLoop {
   drawn: readonly CurveSource[] = []
   /** Called when cores stop for the debugger; the bench is paused by then. */
   onDebugStop: ((stops: { object: string; stop: DebugStop }[]) => void) | null = null
-  air: string | null = null
+  private airName: string | null = null
+  private wires: BoardWires | null = null
+  private readonly coreMacs = new Map<string, CoreEthernet>()
+  get air() {
+    return this.airName
+  }
+  set air(name: string | null) {
+    if (name === this.airName) return
+    this.airName = name
+    this.wires?.close()
+    this.wires = null
+    this.syncWires()
+  }
+  /** The network's line opens with the first board that has an Ethernet controller. */
+  private syncWires() {
+    const macs = new Map<string, EthernetMac>()
+    for (const [id, part] of this.digitalParts) if (part.ethernet) macs.set(id, part.ethernet)
+    for (const inst of this.mcus.values()) {
+      const pads = getDef(inst.defId)?.ethernet?.pads
+      if (!pads || !inst.mcu.ethCommand) continue
+      let mac = this.coreMacs.get(inst.object)
+      if (mac?.core !== inst.mcu) this.coreMacs.set(inst.object, (mac = new CoreEthernet(inst.mcu, pads)))
+      macs.set(inst.object, mac)
+    }
+    for (const id of [...this.coreMacs.keys()]) if (!macs.has(id)) this.coreMacs.delete(id)
+    if (!this.wires && this.airName && macs.size) this.wires = new BoardWires(this.airName)
+    this.wires?.sync(macs, this.engine?.time ?? 0)
+  }
   /** Debug settings by board, for boards whose core does not exist yet (the document has not arrived). */
   private debugConfig = new Map<string, { breakpoints: BreakpointSpec[]; faults: boolean }>()
 
@@ -1115,7 +1147,7 @@ export class SimLoop {
       const props = obj.props ?? {}
       let part = this.digitalParts.get(obj.id)
       if (!part || this.partDefs.get(obj.id) !== obj.def || part.outdated?.(props)) {
-        const made = createDigitalPart(obj.def, obj.id, props)
+        const made = this.createPart(obj.def, obj.id, props)
         if (!made) continue
         part = made
         this.partDefs.set(obj.id, obj.def)
@@ -1130,6 +1162,7 @@ export class SimLoop {
     }
     this.soundParts = [...this.digitalParts.values()].filter((part) => part.pressure)
     this.gridParts = [...this.digitalParts.values()].filter((part) => part.sense && part.senseRate !== undefined)
+    this.syncWires()
   }
 
   setAudio(on: boolean) {
@@ -1164,6 +1197,12 @@ export class SimLoop {
     this.engine?.setPrecision(this.timingMode === "adaptive" ? this.precision : null)
     // Which lines pass for one goes by the precision (`joinNets`).
     if (this.engine && !this.stale && this.timingMode === "adaptive" && this.precision !== before) this.mapInputs(true)
+  }
+
+  /** Solve every step in full, though nothing changed (`Engine.solveEveryStep`); off, a circuit at rest is skipped over. */
+  setSolveEveryStep(on: boolean) {
+    this.everyStep = on
+    if (this.engine) this.engine.solveEveryStep = on
   }
 
   get timing(): TimingSettings {
@@ -1291,7 +1330,7 @@ export class SimLoop {
           this.mapInputs()
         }
       }
-      inst.settings = { ...getDef(obj.def)?.defaults, ...obj.props, ...(this.observed && { [EXACT_PROP]: "1" }), ...(this.air && inst.mcu.chip.family === "esp8266" && { [AIR_PROP]: this.air, [OBJECT_PROP]: obj.id }) }
+      inst.settings = { ...getDef(obj.def)?.defaults, ...obj.props, ...(this.observed && { [EXACT_PROP]: "1" }), ...("factory" in inst.mcu.chip && { [OBJECT_PROP]: obj.id }), ...(this.air && inst.mcu.chip.family === "esp8266" && { [AIR_PROP]: this.air, [OBJECT_PROP]: obj.id }) }
       const ranFor = inst.mcu.time
       inst.mcu.configure?.(inst.settings)
       if (inst.mcu.time < ranFor) {
@@ -1304,6 +1343,7 @@ export class SimLoop {
         this.mcus.get(id)!.mcu.dispose()
         this.mcus.delete(id)
       }
+    this.syncWires()
   }
 
   /**
@@ -1534,7 +1574,8 @@ export class SimLoop {
       }
     // The analyser's probes: their nets travel exactly too. A net with nothing digital on it
     // (an analog source, a gate's output) is thresholded from the solution each step.
-    this.logicLevel = new Uint16Array(this.probes.length).fill(LOGIC_UNKNOWN)
+    // A contact that moved (`relink`) leaves the record going: the level it makes is an edge.
+    if (!relink) this.logicLevel = new Uint16Array(this.probes.length).fill(LOGIC_UNKNOWN)
     if (this.logicOn && engine)
       this.probes.forEach((p, i) => {
         const node = engine.net.pinNet.get(p.a)
@@ -1588,7 +1629,7 @@ export class SimLoop {
       n.slow = this.slowNets.has(node)
       // A net already on the digital path has a level, a terminal's TX idles high; any other
       // net gets its level from the first thing seen on it.
-      if (this.digitalNets.has(node) || n.terminal) for (const probe of n.logic) this.logicLevel[probe] = probe * 2 + (n.terminal || n.level ? 1 : 0)
+      if (this.digitalNets.has(node) || n.terminal) for (const probe of n.logic) this.logEdge(probe, n.terminal || n.level, engine?.time ?? 0)
     }
     if (relink && engine) {
       const pulseDrivers = new Set(this.pulses.map((p) => p.id))
@@ -3658,6 +3699,7 @@ export class SimLoop {
 
   /** Stop the workers the cores live in (a script that is done with the loop). */
   dispose() {
+    this.air = null
     for (const inst of this.mcus.values()) inst.mcu.dispose()
     this.mcus.clear()
   }
@@ -3680,6 +3722,7 @@ export class SimLoop {
     }
     this.marks = []
     for (const part of this.digitalParts.values()) part.reset()
+    this.wires?.reset()
     this.partLevels.clear()
     this.pendingEdges.length = 0
     this.deferred.length = 0
@@ -3717,6 +3760,7 @@ export class SimLoop {
     const prev = this.engine
     const net = buildNetlist(this.doc, this.damage, this.probeKeys(), this.celsius)
     const next = this.dc ? new Engine(atDc(net), true) : new Engine(net)
+    next.solveEveryStep = this.everyStep
     if (adopt && prev) next.adopt(prev)
     next.setPrecision(this.timingMode === "adaptive" ? this.precision : null)
     this.engine = next
@@ -3876,6 +3920,14 @@ export class SimLoop {
    * can tell a busy tick from an idle one.
    */
   advance(now: number): number {
+    const wires = this.wires
+    if (!wires || !this.engine || !this.running) return this.advanceBench(now)
+    wires.deliver(this.engine.time, (board) => { const part = this.digitalParts.get(board); if (part) this.drainPart(part) })
+    const steps = this.advanceBench(now)
+    wires.collect(this.engine.time)
+    return steps
+  }
+  private advanceBench(now: number): number {
     if (this.timingMode === "adaptive") return this.advanceAdaptive(now)
     if (this.stale) this.rebuild(this.engine !== null)
     const engine = this.engine
@@ -4800,6 +4852,12 @@ export class SimLoop {
     for (const part of this.digitalParts.values()) {
       const lit = part.parts?.()
       if (lit) for (const id in lit) parts[partKey(part.object, id)] = lit[id]
+    }
+    for (const [id, mac] of this.coreMacs) {
+      const socket = getDef(this.mcus.get(id)?.defId ?? "")?.ethernet?.part
+      const { link, speed } = mac.lights()
+      const lamp = (on: boolean) => ({ on, level: on ? 1 : 0 })
+      if (socket) Object.assign(parts, { [partKey(id, `${socket}-LINK`)]: lamp(link), [partKey(id, `${socket}-SPEED`)]: lamp(speed) })
     }
     const terminals = engine.terminalCurrents()
     const wireCurrent: Record<string, number> = {}

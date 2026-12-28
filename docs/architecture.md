@@ -248,7 +248,7 @@ A pad or a switch changing state between steps is the same kind of edge. The θ-
 current into the next, and a capacitor a 25 Ω pad has just charged carries a large one; when the pad lets go the
 next step — a reset, a power-up — that memory has nothing to flow into but the capacitor and throws the node: a
 piezo's 5 nF on a Nucleo pin, charged as the USB came back and released by the reset, jumped to 6.2 V and burnt
-the pin (`tests/sim/physics.test.ts`, a capacitor on a PWM pin through USB replugs). A capacitor still charging
+the pin (`tests/parts/nucleo-f429zi-pin-faults.test.ts`, a capacitor on a PWM pin through USB replugs). A capacitor still charging
 needs its memory: without it every change on the bench costs it half a step's charge. So the fixed step asks the
 circuit as it was before the change (`restartStiffCapacitors`). A capacitor quicker than a step by its
 capacitance over what its nodes see on the last matrix (as above) is only a candidate, because one in parallel
@@ -257,8 +257,8 @@ a solve each on the factorization at hand, show where a candidate's current was 
 bends over the two by no more than one settling with a time constant of a step (`SMOOTH_BEND`), as a resonance's
 does from ten steps a period. A leftover, which turns round at every step, is replaced by the mean current of its
 next step, so the memory never moves a node further than the old drive would have. Just after a timer's flip the
-matrix at hand is of a shorter step, and both are scaled to it (`tests/sim/engine-restart.test.ts`, and a 555
-beside a square wave in `tests/sim/ne555.test.ts`). An adaptive step takes a change by backward Euler, which
+matrix at hand is of a shorter step, and both are scaled to it (`tests/solver/engine-restart.test.ts`, and a 555
+beside a square wave in `tests/parts/ne555.test.ts`). An adaptive step takes a change by backward Euler, which
 remembers no current.
 
 Digital parts with a supply of their own (the 74HC595) declare its model nodes (`supply`) and get `sense` called
@@ -302,7 +302,7 @@ its own thresholds can float where the part and the net disagree: an open TTL in
 below the loop's generic high, so the net keeps its old low. Such a net is marked `sampled`, as a microcontroller
 pad's floating net is, so the first drive on it reaches the part even when the net's level stays the same.
 Otherwise the latch's first low drive went unheard, and fixed timing held both outputs low
-(`tests/sim/ttl.test.ts`, "an SR latch of two 74LS00 gates").
+(`tests/parts/ttl.test.ts`, "an SR latch of two 74LS00 gates").
 
 An MCU pad on a net nobody else drives on the exact-time path reads its own drive change at
 once, inside the core's run, rather than a solver step later: its driven level, or, released, the
@@ -350,10 +350,10 @@ which places the edge to within a step, and a step Newton settles is not touched
 
 Before, such a step kept the iterate that had moved least, which is no solution: the capacitors took their charge
 and current from it, the next step started from the last operating point that had settled (the memo, from before
-the switch), and the transistor astable of `tests/sim/astable-solver.test.ts` drifted by +19…+405 µs a
+the switch), and the transistor astable of `tests/parts/engine-multivibrator.test.ts` drifted by +19…+405 µs a
 half-period and sometimes switched back; an NE555 with TRIG left open held it at 5000 V (0.5 µA into GMIN). A
 switch now costs about 250 factorizations, fewer than the six failed steps of 60 iterations it used to take; a
-floating circuit whose failures the fallback cannot cure pays about a tenth more (`tests/sim/physics.test.ts`, the
+floating circuit whose failures the fallback cannot cure pays about a tenth more (`tests/parts/diode-bridge.test.ts`, the
 regulator grounded while it runs).
 
 Adaptive timing gives the switch a step to itself. The step it falls in changes a capacitor's current by far more
@@ -370,14 +370,14 @@ An adaptive step that is not solved even so is cut shorter, to an eighth at a ti
 attempt starts from where the step began, its currents and regions included: what the failed one left may be tens
 of volts off, and an attempt begun there fails like the one before.
 A D1 R2 with a program on it never started at Normal that way: its steps went down to 10⁻²⁶ s
-(`tests/sim/esp-boards.test.ts`). Nor is a latch's switching point placed at a length without a solution: the
+(`tests/boards/esp-boards.test.ts`). Nor is a latch's switching point placed at a length without a solution: the
 crossing is looked for further on (`settleEvent`).
 
 An attempt that fails at 1 ps, the least the loop moves on by, does not fail for its length, and nor does the
 first default step to fail, whose length is fixed. Newton is going round in circles there, between two parts that
 each answer the other's last move. The step is tried once more with each iterate going half the way that Newton
 sends it, then a fifth (`solveEased`). That is slow, and finds most of what there is to find: an NE555 with its
-output on its trigger came up low at 9 V and stayed low, its trigger at 0 V (`tests/sim/ne555.test.ts`), and of
+output on its trigger came up low at 9 V and stayed low, its trigger at 0 V (`tests/parts/ne555.test.ts`), and of
 2,000 circuits put together at random the default step is left with 4 that it does not solve throughout, from 11.
 A solution with voltages beyond all that the sources could add up to is not taken for one unless a coil can have
 made them (`withinReach`).
@@ -387,7 +387,7 @@ from an iterate that solves nothing, and time moves on in steps four times longe
 be solved is taken whatever its error. Until eight in a row have been, one that is not solved is not cut short
 either, and the circuit goes on from the iterate it came to, if that is within reach: what stands in the way may
 be a state that only a step taken changes, such as a charger's, and would do so for good. The graph's note on
-steps that did not settle counts all of these (`tests/sim/adaptive-timing.test.ts`: circuits wired wrongly).
+steps that did not settle counts all of these (`tests/chips/timing.test.ts`: circuits wired wrongly).
 
 Nor may time creep. Where only a picosecond's step has a solution, because next to nothing changes in it, the
 next longer one fails again, and the bench would stand still. After 40 failed attempts within a nanosecond
@@ -419,7 +419,7 @@ factorize, and the first two steps kept non-solutions: NOR's output at 0.74 V wh
 −62 V on a 5 V circuit. Adaptive timing held the wrong state for 3 ms. Now the first step takes 23 pseudo-steps,
 about a hundred factorizations, none of which fails, with no guess past 12 V where the free iteration had reached
 37 V (19 ms, once: the steps after it reuse its operating point), and every output is at its logic level
-from the first sample (`tests/sim/logic-power-up.test.ts`). Across the examples' first
+from the first sample (`tests/parts/logic-power-up.test.ts`). Across the examples' first
 hundred steps and the example's 128 input combinations, no other step takes this path.
 
 ## Buzzers
@@ -529,7 +529,10 @@ speaker sets a volume (squared, as loudness goes) and mute, kept per browser in 
 The palette's MOSFETs avalanche: the body diode breaks down at 1.2 × the rated Vds (V(BR)DSS is a
 minimum; parts break down above it), and its heating time constant is EAS / Pmax, so a pulse
 shorter than that fails it once its energy passes the datasheet's single-pulse avalanche energy,
-and a longer one is held against Pmax. A coil let go without a flyback diode is clamped instead of
+and a longer one is held against Pmax. No instantaneous power breaks it: 25 A at 66 V is 1.6 kW, and the IRLZ44N
+is rated for it. The breakdown is limited in Newton as a junction of its own, and a step is taken only once
+every conducting junction stands within 0.045 of a thermal voltage of its tangent (`junctionsHeld`): the node
+test alone, 0.1 % of 66 V, leaves the current thirteen times off. A coil let go without a flyback diode is clamped instead of
 killing the part on its Vds rating. A buzzer coil's kick lasts L·I / (V(BR) − Vdd) ≈ 2 µs, inside
 one step: the step's share of it is what the solver sees.
 
@@ -625,7 +628,7 @@ step, folded into two 32-bit lanes (FNV-1a and a multiply-xorshift) and joined i
 resistance goes in as its float's 64 bits, not rounded to whole ohms. The pads' share is rehashed only
 when a pad's state or drive step was written. A base-31 sum, which this replaced, took
 `(pad low, 1 Ω)` and `(pad high, 32 Ω)` for one circuit and solved the second on the first's factors
-(`tests/sim/engine-lu-key.test.ts`).
+(`tests/solver/engine-lu-key.test.ts`).
 
 The dense factorization this replaced cost O(n³) every step. On the metronome (53 unknowns, 115 elements) a 20 µs
 step took 113 µs in Node, 46 of them in the factorization; it now takes about 45. Measured in headless
@@ -646,7 +649,7 @@ is not done within 5 % of the step, or an element on it that would fail, decline
 after that keeps the circuit settled as soon as what is left of the leaves' load step (node changes,
 and a capacitor's current by the resistance it sees) is within the same millivolt. Against the same
 circuit solved in full every step, nodes agree within 1.5 mV and currents within 1 % + 40 µA, with a
-fifth of the factorizations (`tests/sim/engine-leaf.test.ts`); a Nano writing a parallel 1602 runs
+fifth of the factorizations (`tests/solver/engine-leaf.test.ts`); a Nano writing a parallel 1602 runs
 2.4 times as fast (0.54× → 1.3× real time in Node, one thread).
 
 Capacitors still easing off a load step settle the circuit too, once what they have left to move
@@ -660,7 +663,7 @@ strict rule alone (every node within 1 µV a step, every capacitor drifting unde
 pin's 10 pF to 10 fA and waited out a Nano's DTR-to-RESET 100 nF for some sixteen steps after every
 PWM edge. A leaf-settled circuit uses the same solve with `LEAF_DV`. Against the strict rule, nodes
 agree within 50 µV and currents within 1 % + 5 µA, a 1 s RC is never frozen on its way, and a Nano's
-rail under a 490 Hz LED takes under a third of the factorizations (`tests/sim/engine-tail.test.ts`).
+rail under a 490 Hz LED takes under a third of the factorizations (`tests/solver/engine-tail.test.ts`).
 With the AVR's supply current no longer moving with the rail (it was scaled with VCC and then drawn
 through a resistor, VCC² and a new resistor every step), the Nano dimmer went from 0.86× to 1.47×.
 
@@ -683,7 +686,7 @@ two more sections of a worker's command bank). The volts of each level are still
 the level the step's solve was for as solved, the other the source's swing away from it through
 the net's driving-point resistance over the source's own, which is all a level no step ends at
 ever gets. A slower net, and a pad the core drives itself (an output, an alternate function, the
-DAC), keep the solve's voltage (`tests/sim/adc-pulse-edges.test.ts`).
+DAC), keep the solve's voltage (`tests/chips/adc-pulse-edges.test.ts`).
 
 ## Busy-waits
 
@@ -701,7 +704,7 @@ and cost the same cycles will repeat exactly until something outside the loop mo
 slice — since only events change memory or raise an exception, so the passes up to just before
 it are counted (cycles, instructions) without running them, and the pass that reaches it runs as
 usual: the interrupt finds the core at the same instruction and cycle as without the skip
-(`tests/sim/mcu-spin.test.ts`, against the interpreter after every slice of uneven length).
+(`tests/chips/stm32-busy-wait.test.ts`, against the interpreter after every slice of uneven length).
 A loop polling a peripheral (a UART flag, `DWT->CYCCNT`) is run pass by pass. In Node the
 Nucleo blink went from 0.98× to 6–7× real time, the serial example from 0.85× to 5×, I²C and
 ADC from about 0.7× to 2.1–2.5×, the PWM example from 0.39× to 0.9× (a core alone in a lockstep
@@ -732,14 +735,14 @@ steps to the period, made it 60 %. **Adaptive** drops the step:
   on each edge, and the cores read what it left. A circuit at rest with one core lets the core run
   on in leads until it changes something (`quietLead`, as `quietSteps` for the fixed step). A core
   looks at its RESET only as a window begins, so the end of the pulse that the PC's DTR gives an UNO,
-  which holds RESET low for less than a millisecond, begins one (`tests/sim/dtr-reset.test.ts`).
+  which holds RESET low for less than a millisecond, begins one (`tests/boards/arduino-dtr.test.ts`).
 - **Steps between edges** are sized from the local truncation error of every capacitor, inductor and
   op amp output (`Engine.adaptiveEstimate`): one the step resolves is trapezoidal (second order), one
   quicker than half the step is backward Euler (it settles within the step and cannot ring), and
   one quicker than `precision.resolve` is backward Euler too and left out of the estimate. Each
   step may leave `precision.share` of the precision's volts (or amps, for a coil), and ten times that
   on a pad's own picofarads (`QUICK_ERROR`), which every edge on a bus charges anew; held so, an RC
-  behind a 7 kHz square stays within each preset's volts (`tests/sim/adaptive-timing.test.ts`), and
+  behind a 7 kHz square stays within each preset's volts (`tests/chips/timing.test.ts`), and
   a buzzer's coil current and sound are the same at every preset. No integrator is exact on a
   curve, hence the precision slider; edges need none. A sine source is followed to the same volts,
   and in no fewer than `precision.perSine` steps a period: behind an amplifier its microvolts are
@@ -762,20 +765,20 @@ steps to the period, made it 60 %. **Adaptive** drops the step:
   into the same state says how far a step can reach with an error under a hundredth of a step's own
   share, and the solve is checked against it. A DS18B20's line under 4.7 kΩ moves a Nano's 100 nF by
   microvolts: one or two steps an edge, no further from Very fine than before
-  (`tests/sim/engine-tail.test.ts`). Where a latch or a digital part's level cuts it short, what follows is a
+  (`tests/solver/engine-tail.test.ts`). Where a latch or a digital part's level cuts it short, what follows is a
   first step as well: the trapezoid would carry on a current that belongs to the part before the cut alone.
 - **Every step after it** is held to the error it shows as well (`Engine.within`). One more than 1.5
   times longer than that allows is solved again (`REDO_SHARE`), because the steps before it have no
   sign of a transistor about to saturate or to tip over. Taken as it was, it would carry the current it
   began with to its end: an NPN emptying 100 nF pulled its collector to 4.8 V below ground
-  (`tests/sim/adaptive-timing.test.ts`).
+  (`tests/chips/timing.test.ts`).
 - **A converter's mode** (regulating, limited, idle: a regulator, a charger, a boost chip) is chosen
   anew in the backward Euler step that replaces a trapezoidal one it changed in, not kept from it
   (`conductionChanged`, `fromStart`). The current carried over had put it there: a boost chip with
   100 nF at its output idled as soon as it had raised it, every 20 ns. Its modes must also meet, or
   no step short enough has a solution: current limiting ends where regulating asks for less. And a
   limit with no headroom left passes nothing whatever the voltage: with the slope it has above that,
-  a charger's step had no solution when its USB was unplugged (`tests/sim/charge-boost.test.ts`).
+  a charger's step had no solution when its USB was unplugged (`tests/parts/charge-boost.test.ts`).
 - **Ringing.** The trapezoid carries each element's current over from step to step, and nothing
   damps one left going round a loop of capacitors, or on a node that has turned stiff since. It
   flips at every step while the voltages stay smooth, and the estimate shrinks the steps until the
@@ -806,7 +809,7 @@ steps to the period, made it 60 %. **Adaptive** drops the step:
 - **A long window** (a circuit at rest) ends after the lead in which the core made an edge. A core
   with a digital part on its nets stops at the edge itself, so it is run on to the window's end:
   behind the solver, its next edge would reach a part late, and a DS18B20's 30 µs answer would be
-  over before the core read the line (`tests/sim/ds18b20-boards.test.ts`).
+  over before the core read the line (`tests/boards/ds18b20-boards.test.ts`).
 - **Digital parts.** A part's clock is read a hair before each step's end, as the fixed step reads
   it at the end (its next event ends the step), and never goes back when the solver cuts a step
   short. On a net no pad drives (a pulse source into a 74HC595, an RC into a Schmitt input) a step
@@ -1044,7 +1047,7 @@ its own pads on one net. A worker in step waits on the loop every step and measu
 slower than the same core in the simulation worker (Chrome: nucleo-pwm 0.16× against 0.49×,
 open746-lcd 0.82× against 1.67×), so such a core runs in the simulation worker from the start;
 one already running in its worker when the part is wired stays there, in step, since a move
-reloads it (`tests/sim/core-placement.test.ts`). Two cores sharing a net stay in the solver's
+reloads it (`tests/chips/core-placement.test.ts`). Two cores sharing a net stay in the solver's
 thread in lockstep. Without isolation everything runs in the simulation worker.
 
 The loop waits on a worker's answer with `Atomics.wait`, so a worker that never answers would
@@ -1053,7 +1056,7 @@ An error inside a run — the emulator's own, not the firmware's — halts that 
 "emulator error: …" as its reason, in a worker or in this thread, and the worker answers as
 usual. And a worker that still does not answer within 10 s is given up on: its core halts as
 "the core's worker stopped answering" and stays halted, and the bench runs on without it
-(`tests/sim/core-failure.test.ts`). A core is not run at all until its worker has started
+(`tests/chips/core-failure.test.ts`). A core is not run at all until its worker has started
 (`ready`): a browser cannot start a nested worker while its parent is blocked, which is how
 Compile on a running board deadlocked before.
 

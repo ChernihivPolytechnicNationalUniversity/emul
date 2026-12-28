@@ -1,0 +1,119 @@
+/** The DAC's output levels, buffer and wave generators (RM0385 §16.3.8–16.3.9, DS10916 Table 74). */
+import { describe, expect, it } from "vitest"
+import { STM32F429ZI, STM32F746IG } from "@/mcu/chip"
+import { bareStm32 } from "../lib/bare-stm32"
+
+const FULL = 4095
+const LFSR_PRELOAD = 0xaaa
+const DAC = { CR: 0x40007400, SWTRIGR: 0x40007404, DHR12R1: 0x40007408, DOR1: 0x4000742c }
+const TIM6 = 0x40001000
+const RCC_APB1ENR = 0x40023840
+const TIM6EN = 1 << 4
+const DS10916_TABLE_74 = { buffered: { lowest: 0.2, headroom: 0.2 }, offsetLsb: 12, midCode: 0x800 }
+
+describe("STM32 DAC", () => {
+  it("stops its buffered output short of the rails, inside DS10916 Table 74's swing", () => {
+    const chip = bareStm32(STM32F746IG)
+    chip.write(DAC.CR, 1)
+    const at = (code: number) => {
+      chip.write(DAC.DHR12R1, code)
+      return chip.mcu.dac.volts(0)!
+    }
+    const vdda = chip.mcu.dac.vref
+    expect(at(0), "code 0").toBeGreaterThan(0.02)
+    expect(at(0), "code 0").toBeLessThanOrEqual(DS10916_TABLE_74.buffered.lowest)
+    expect(at(FULL), "code 4095").toBeLessThan(vdda - 0.02)
+    expect(at(FULL), "code 4095").toBeGreaterThanOrEqual(vdda - DS10916_TABLE_74.buffered.headroom)
+    expect((at(DS10916_TABLE_74.midCode) / vdda) * FULL - DS10916_TABLE_74.midCode, "offset at mid-scale, LSB").toBeLessThanOrEqual(DS10916_TABLE_74.offsetLsb)
+  })
+
+  it("spans 0 to VREF+ with BOFF1 = 1, and reports the 15 kΩ it does not model", () => {
+    const chip = bareStm32(STM32F746IG)
+    chip.write(DAC.CR, 1 | 2)
+    chip.write(DAC.DHR12R1, 0)
+    expect(chip.mcu.dac.volts(0)).toBe(0)
+    chip.write(DAC.DHR12R1, FULL)
+    expect(chip.mcu.dac.volts(0)).toBeNear(chip.mcu.dac.vref, 1e-12)
+    expect([...chip.mcu.unmodelled.features.keys()].join("\n")).toMatch(/DAC1 with its output buffer off/)
+  })
+
+  it("keeps the ideal transfer on the F429, which has no bench fit", () => {
+    const chip = bareStm32(STM32F429ZI)
+    chip.write(DAC.CR, 1)
+    chip.write(DAC.DHR12R1, 0)
+    expect(chip.mcu.dac.volts(0)).toBe(0)
+  })
+
+  const NOISE_WAVE = (mamp: number) => 1 | (1 << 2) | (7 << 3) | (1 << 6) | (mamp << 8)
+  const TRIANGLE_WAVE = (mamp: number, tsel: number) => 1 | (1 << 2) | (tsel << 3) | (2 << 6) | (mamp << 8)
+
+  it("runs its noise from 0xAAA through all 4095 non-zero LFSR states and back", () => {
+    const chip = bareStm32(STM32F746IG)
+    chip.write(DAC.DHR12R1, 0)
+    chip.write(DAC.CR, NOISE_WAVE(11))
+    const seen: number[] = []
+    for (let i = 0; i <= 4095; i++) {
+      chip.write(DAC.SWTRIGR, 1)
+      seen.push(chip.read(DAC.DOR1))
+    }
+    expect(seen.slice(0, 2)).toEqual([LFSR_PRELOAD, 0xd55])
+    expect(new Set(seen.slice(0, 4095)).size).toBe(4095)
+    expect(seen[4095], "period 4095").toBe(LFSR_PRELOAD)
+    expect(seen.includes(0), "the all-zero state never occurs").toBe(false)
+    // x^12 + x^6 + x^4 + x + 1 (§16.3.8): the XOR of bits 0, 1, 4 and 6 shifts in at bit 11.
+    const next = (x: number) => (x >> 1) | (((x ^ (x >> 1) ^ (x >> 4) ^ (x >> 6)) & 1) << 11)
+    expect(seen.findIndex((x, i) => i > 0 && x !== next(seen[i - 1])), "the first step off the polynomial").toBe(-1)
+  })
+
+  it("adds LFSR bits 3:0 to DHR with MAMP = 3, and saturates at 4095 instead of wrapping", () => {
+    const chip = bareStm32(STM32F746IG)
+    chip.write(DAC.DHR12R1, 2000)
+    chip.write(DAC.CR, NOISE_WAVE(3))
+    const low: number[] = []
+    for (let i = 0; i < 64; i++) {
+      chip.write(DAC.SWTRIGR, 1)
+      low.push(chip.read(DAC.DOR1))
+    }
+    expect(Math.min(...low)).toBeGreaterThanOrEqual(2000)
+    expect(Math.max(...low)).toBeLessThanOrEqual(2015)
+    expect(new Set(low).size, "uses the masked range").toBeGreaterThan(8)
+    chip.write(DAC.DHR12R1, 4090)
+    for (let i = 0; i < 64; i++) {
+      chip.write(DAC.SWTRIGR, 1)
+      expect(chip.read(DAC.DOR1), `${i}`).toBeLessThanOrEqual(FULL)
+    }
+  })
+
+  it("resets the LFSR to 0xAAA when WAVE1 is cleared", () => {
+    const chip = bareStm32(STM32F746IG)
+    chip.write(DAC.CR, NOISE_WAVE(11))
+    for (let i = 0; i < 5; i++) chip.write(DAC.SWTRIGR, 1)
+    chip.write(DAC.CR, 1 | (1 << 2) | (7 << 3))
+    chip.write(DAC.CR, NOISE_WAVE(11))
+    chip.write(DAC.SWTRIGR, 1)
+    expect(chip.read(DAC.DOR1)).toBe(LFSR_PRELOAD)
+  })
+
+  it("steps a triangle of MAMP = 2 up 7 and down 7 on TIM6 TRGO", () => {
+    const chip = bareStm32(STM32F746IG)
+    chip.write(DAC.DHR12R1, 100)
+    chip.write(DAC.CR, TRIANGLE_WAVE(2, 0))
+    const dor: number[] = []
+    const forward = chip.mcu.dac.onOutput
+    chip.mcu.dac.onOutput = (ch, v) => {
+      if (ch === 0 && v !== null) dor.push(chip.mcu.dac.output(0))
+      forward(ch, v)
+    }
+    chip.write(RCC_APB1ENR, chip.read(RCC_APB1ENR) | TIM6EN)
+    chip.write(TIM6 + 0x28, 15)
+    chip.write(TIM6 + 0x2c, 99)
+    chip.write(TIM6 + 0x14, 1)
+    chip.write(TIM6 + 0x04, 2 << 4)
+    chip.write(TIM6 + 0x00, 1)
+    chip.mcu.run(0.0028 + 50e-6)
+    expect(dor.slice(0, 14)).toEqual([101, 102, 103, 104, 105, 106, 107, 106, 105, 104, 103, 102, 101, 100])
+    expect(dor.slice(14, 28), "and again").toEqual(dor.slice(0, 14))
+    expect(dor, "one step per TRGO: the UG that loads PSC (MMS = 000 puts UG on TRGO), then 28 updates in 2.8 ms — 10 kHz / 14 = 714 Hz").toHaveLength(1 + 28)
+  })
+})
+

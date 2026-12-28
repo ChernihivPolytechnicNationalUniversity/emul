@@ -28,14 +28,14 @@ export type BoardPin = Omit<PinDef, "x" | "y">
 type Device<T extends PartDef["type"], Placed extends string = never> = Omit<Extract<PartDef, { type: T }>, "x" | "y" | Placed>
 export type BoardPart =
   | Device<"led", "style" | "smd" | "d" | "mix"> | Device<"button", "size" | "face"> | Device<"switch", "span" | "vertical" | "throws">
-  | Device<"usb"> | Device<"dc"> | Device<"link", "w" | "h">
+  | Device<"usb"> | Device<"dc"> | Device<"ethernet"> | Device<"link", "w" | "h">
   | Device<"display", "w" | "h"> | Device<"screen", "w" | "h"> | Device<"trimmer"> | Device<"knob", "r"> | Device<"pixel", "size">
 
 export type Footprint = { orientation: "Horizontal" | "Vertical"; rows: readonly (readonly (number | string)[])[]; ribbon?: true }
 
 const electricalKeys = [
   "id","name","retired","description","category","keywords","icon","prefix","defaults","noCopy","derive","fields","bounces","model","hideIdle",
-  "pinsAreSockets","chip","onboardBuses","analyser","nativeUsb","mcuPower","mcuReset","mcuEnable","mcuBoot0","mcuProgramBoot","mcuVbat","mcuVref","mcuVdda",
+  "pinsAreSockets","chip","onboardBuses","analyser","nativeUsb","ethernet","mcuPower","mcuReset","mcuEnable","mcuBoot0","mcuProgramBoot","mcuVbat","mcuVref","mcuVdda",
   "mcuClocks","mcuMemory","panel","info","datasheet",
 ] as const satisfies readonly (keyof ComponentDef)[]
 
@@ -210,10 +210,11 @@ export function placeBoard(layout: BoardLayout, spec: BoardSpec): Pick<Component
       }
       case "Jumper": jumper(p); break
       case "UsbConnector":
-      case "DcConnector": {
+      case "DcConnector":
+      case "EthernetConnector": {
         const { x,y } = centeredSocket(spec,p.bind)
         onTheBoard(p)
-        claim(p.bind,p.kind === "UsbConnector" ? "usb" : "dc",{ x: cells(p.x+x*pitch), y: cells(p.y+y*pitch) })
+        claim(p.bind,p.kind === "UsbConnector" ? "usb" : p.kind === "DcConnector" ? "dc" : "ethernet",{ x: cells(p.x+x*pitch), y: cells(p.y+y*pitch) })
         break
       }
       case "AddressableLed": claim(p.bind,"pixel",{ ...at, size: cells(addressableLeds[p.package].body) }); break

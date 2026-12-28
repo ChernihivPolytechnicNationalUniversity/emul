@@ -1,0 +1,262 @@
+/**
+ * Where the STM32F4 lines and the F746 differ from one another: RM0090 Rev 22 (F405/F407, F429), RM0368 Rev 6 (F401),
+ * RM0383 Rev 4 (F411), RM0385 Rev 9 (F746). The L476 has its own tables in stm32l476-registers.test.ts.
+ */
+import { describe, expect, it } from "vitest"
+import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F411CE, STM32F429ZI, STM32F746IG, type ChipProfile } from "@/mcu/chip"
+import { F401_DMA1_REQUESTS, F401_DMA2_REQUESTS, F411_DMA1_REQUESTS, F411_DMA2_REQUESTS } from "@/mcu/periph/dma"
+import { bareStm32, type BareStm32 } from "../lib/bare-stm32"
+
+const RCC = 0x40023800
+const FLASH = 0x40023c00
+const PWR = 0x40007000
+const SYSCFG = 0x40013800
+const ADC1 = 0x40012000
+const ADC_CCR = 0x40012304
+const IDCODE = 0xe0042000
+const ICTR = 0xe000e004
+const STIR = 0xe000ef00
+const F40X = [STM32F405RG, STM32F407VG]
+const F401 = [STM32F401CC, STM32F401CE]
+const KB = 1024
+
+const each = <T extends { chips: ChipProfile[] }>(table: T[], check: (chip: BareStm32, row: T, name: string, profile: ChipProfile) => void) => {
+  for (const row of table) for (const profile of row.chips) check(bareStm32(profile), row, profile.name, profile)
+}
+const hex = (values: number[]) => values.map((v) => (v >>> 0).toString(16))
+
+describe("STM32 identity and memory", () => {
+  it("answers DBGMCU_IDCODE with the part's DEV_ID and a revision its errata sheet lists", () => {
+    each([
+      { chips: F40X, dev: 0x413, revisions: [0x1001, 0x1003, 0x1007, 0x100f, 0x101f] }, // §38.6.1, ES0182 Table 2
+      { chips: [STM32F401CC], dev: 0x423, revisions: [0x1001] }, // RM0368 §23.6.1, ES0222 Table 2
+      { chips: [STM32F401CE], dev: 0x433, revisions: [0x1001] }, // RM0368 §23.6.1, ES0299 Table 2
+      { chips: [STM32F411CE], dev: 0x431, revisions: [0x1000] }, // RM0383 §23.6.1
+    ], ({ read }, { dev, revisions }, name) => {
+      expect.soft(read(IDCODE) & 0xffff, name).toBe(dev)
+      expect.soft(revisions, name).toContain(read(IDCODE) >>> 16)
+    })
+  })
+
+  it("has the NVIC lines of its vector table and none after the last", () => {
+    each([
+      { chips: F40X, last: 81 }, // FPU, RM0090 Table 62
+      { chips: [STM32F429ZI], last: 90 }, // DMA2D, RM0090 §12.1.2
+      { chips: F401, last: 84 }, // SPI4, RM0368 Table 38
+      { chips: [STM32F411CE], last: 85 }, // SPI5, RM0383 Table 37
+      { chips: [STM32F746IG], last: 97 }, // SPDIFRX, RM0385 Table 44
+    ], (chip, { last }, name) => {
+      for (const irq of [last, last + 1]) {
+        chip.write(STIR, irq)
+        expect.soft(chip.pending(irq), `${name}: line ${irq}`).toBe(irq === last)
+      }
+      expect.soft(chip.read(ICTR), `${name}: ICTR counts them in 32s`).toBe(last >> 5)
+    })
+  })
+
+  it("has its own SRAM, CCM and flash sectors", () => {
+    const flash = (big: number) => [16, 16, 16, 16, 64, ...Array<number>(big).fill(128)]
+    each([
+      { chips: F40X, ram: [[0x20000000, 128], [0x10000000, 64]], sectors: flash(7) }, // §2.3.1, Tables 3, 5
+      { chips: [STM32F401CC], ram: [[0x20000000, 64]], sectors: flash(1) }, // RM0368 Tables 3, 5
+      { chips: [STM32F401CE], ram: [[0x20000000, 96]], sectors: flash(3) }, // RM0368 Tables 4, 5
+      { chips: [STM32F411CE], ram: [[0x20000000, 128]], sectors: flash(3) }, // RM0383 §2.3.1, Table 4
+    ], ({ read, write }, { ram, sectors }, name, { memory, flash }) => {
+      expect.soft(memory.filter((m) => m.kind === "ram").map((m) => [m.base, m.size / KB]), name).toEqual(ram)
+      expect.soft([flash.banks, flash.sectors.map((s) => s / KB)], name).toEqual([1, sectors])
+      expect.soft(memory.find((m) => m.kind === "flash")!.size / KB, name).toBe(sectors.reduce((a, b) => a + b))
+      const last = ram[0][0] + ram[0][1] * KB - 4
+      write(last, 0x12345678)
+      expect.soft(read(last), `${name}: the last word of SRAM`).toBe(0x12345678)
+    })
+  })
+
+  it("has the USARTs, SPIs, I²Cs and timers of its memory map", () => {
+    const numbers = (name: string, ...n: number[]) => n.map((i) => `${name}${i}`)
+    const six = ["USART1", "USART2", "USART3", "UART4", "UART5", "USART6"]
+    const small = { usart: numbers("USART", 1, 2, 6), i2c: numbers("I2C", 1, 2, 3), tim: numbers("TIM", 1, 2, 3, 4, 5, 9, 10, 11) }
+    each<{ chips: ChipProfile[]; usart?: string[]; spi?: string[]; i2c: string[]; tim?: string[] }>([
+      { chips: F40X, usart: six, spi: numbers("SPI", 1, 2, 3), i2c: numbers("I2C", 1, 2, 3) }, // RM0090 Table 1
+      { chips: [STM32F429ZI], i2c: numbers("I2C", 1, 2, 3) }, // RM0090 Table 1
+      { chips: F401, spi: numbers("SPI", 1, 2, 3, 4), ...small }, // RM0368 Table 1
+      { chips: [STM32F411CE], spi: numbers("SPI", 1, 2, 3, 4, 5), ...small }, // RM0383 Table 1
+      { chips: [STM32F746IG], i2c: numbers("I2C", 1, 2, 3, 4) }, // RM0385 Table 1
+    ], ({ mcu }, { chips: _, ...want }, name) => {
+      const have = { usart: mcu.usart.map((x) => x.name), spi: mcu.spi.map((x) => x.name), i2c: mcu.i2c.map((x) => x.name), tim: mcu.tim.map((x) => x.spec.name) }
+      expect.soft(have, name).toMatchObject(want)
+    })
+    expect(bareStm32(STM32F411CE).mcu.adc).toHaveLength(1)
+  })
+
+  it("has no ports, displays, DAC or memories the line lacks", () => {
+    const at = ({ mcu }: BareStm32) => (addr: number) => mcu.bus.peripheralAt(addr)?.name ?? ""
+    each([{ chips: F40X }], (chip, _, name) => {
+      expect.soft(chip.mcu.gpio, `${name}: GPIOA–I`).toHaveLength(9)
+      expect.soft([0x40016800, 0x4002b000, 0x40015800].map(at(chip)).join(), name).not.toMatch(/LTDC|DMA2D|SAI/)
+      expect.soft(chip.mcu.fmc.def(0x00), `${name}: FSMC_BCR1`).toBeDefined()
+      expect.soft(chip.mcu.fmc.def(0x140), `${name}: no SDRAM registers, §36.6.9`).toBeUndefined()
+    })
+    const f411 = bareStm32(STM32F411CE)
+    for (const port of [0, 1, 2, 3, 4, 7]) expect.soft(at(f411)(0x40020000 + 0x400 * port), `F411 port ${port}`).toMatch(/GPIO/)
+    expect.soft([0x40021400, 0x40021800, 0x40007400, 0xa0000000, 0x40024000, 0x40016800, 0x4002b000].map(at(f411)).join(), "F411").not.toMatch(/GPIO|DAC|FMC|FSMC|BKPSRAM|LTDC|DMA2D/)
+    expect.soft(f411.mcu.bkpsram, "F411").toBeNull()
+  })
+})
+
+describe("STM32 flash interface", () => {
+  it("keeps three LATENCY bits on the F40x (RM0090 §3.9.1) and four on the others", () => {
+    each([{ chips: F40X, kept: 7 }, { chips: [STM32F429ZI, STM32F411CE, ...F401], kept: 15 }], ({ mcu, read, write }, { kept }, name) => {
+      write(FLASH, 0xf)
+      expect.soft([read(FLASH) & 0xf, mcu.cpu.flashTiming.latency], name).toEqual([kept, kept])
+    })
+  })
+
+  it("answers an erase of a sector it does not have with WRPERR, not PGSERR (RM0090 §3.7.4, RM0383 §3.6.4)", () => {
+    each([{ chips: [...F40X, STM32F429ZI], sector: 12 }, { chips: [STM32F411CE], sector: 8 }], ({ read, write }, { sector }, name) => {
+      write(FLASH + 0x04, 0x45670123)
+      write(FLASH + 0x04, 0xcdef89ab)
+      const erase = (1 << 1) | (sector << 3) | (2 << 8)
+      write(FLASH + 0x10, erase)
+      write(FLASH + 0x10, erase | (1 << 16))
+      expect.soft(read(FLASH + 0x0c) & ((1 << 4) | (1 << 7)), name).toBe(1 << 4)
+    })
+  })
+
+  it("has RDERR and SPRMOD on the F401 and F411 (RM0383 §3.8.4, §3.8.6), OPTCR1 only on the F42x", () => {
+    for (const chip of [...F401, STM32F411CE]) {
+      const { flash } = bareStm32(chip).mcu
+      expect.soft(flash.def(0x0c)!.w1c! & (1 << 8), `${chip.name}: RDERR`).toBe(1 << 8)
+      expect.soft(flash.def(0x14)!.rw! & (1 << 31), `${chip.name}: SPRMOD`).toBe(1 << 31)
+    }
+    expect.soft(bareStm32(STM32F411CE).read(FLASH + 0x14) & ~1, "F411 OPTCR reset").toBe(0x0fffaaec)
+    for (const chip of [...F40X, STM32F411CE]) expect.soft(bareStm32(chip).mcu.flash.def(0x18), chip.name).toBeUndefined()
+  })
+})
+
+describe("STM32 power, clock and system registers", () => {
+  it("resets RCC's LPENR and PLLI2SCFGR and PWR_CR to the manual's values", () => {
+    each<{ chips: ChipProfile[]; resets: [addr: number, value: number][] }>([
+      { chips: F40X, resets: [[RCC + 0x50, 0x7e6791ff], [RCC + 0x60, 0x36fec9ff], [RCC + 0x64, 0x00075f33], [RCC + 0x84, 0x20003000], [PWR, 0x4000]] }, // RM0090 §7.3, §5.4.1
+      { chips: [STM32F429ZI], resets: [[RCC + 0x50, 0x7eef97ff]] }, // RM0090 §6.3.15
+      { chips: [...F401, STM32F411CE], resets: [[RCC + 0x50, 0x0061900f], [RCC + 0x60, 0x10e2c80f], [RCC + 0x64, 0x00077930], [RCC + 0x84, 0x24003000], [PWR, 0x8000]] }, // RM0383 §6.3.13–20, §5.4.1
+    ], ({ read }, { resets }, name) => {
+      expect.soft(hex(resets.map(([addr]) => read(addr))), name).toEqual(hex(resets.map(([, value]) => value)))
+    })
+  })
+
+  it("has no over-drive in PWR below the F42x, and FMSSR and FISSR on the F411 alone (§5.4.1)", () => {
+    const ODEN_ODSWEN_UDEN = (1 << 16) | (1 << 17) | (3 << 18)
+    const CLEARS_ITSELF = 0xc
+    each([
+      { chips: F40X, written: 0x4000 | ODEN_ODSWEN_UDEN | (1 << 15) | (1 << 13), kept: 0x4000 },
+      { chips: F401, written: 0xffffffff, kept: 0xefff },
+      { chips: [STM32F411CE], written: 0xffffffff, kept: 0x30efff },
+    ], ({ read, write }, { written, kept }, name) => {
+      write(PWR, written)
+      expect.soft(hex([read(PWR) & ~CLEARS_ITSELF]), `${name}: PWR_CR`).toEqual(hex([kept & ~CLEARS_ITSELF]))
+      expect.soft(read(PWR + 4) & (3 << 16), `${name}: ODRDY, ODSWRDY`).toBe(0)
+    })
+  })
+
+  it("has no PLLSAI below the F42x, and DCKCFGR with TIMPRE alone on the F401 and F411 (RM0383 §6.3.21)", () => {
+    each([{ chips: F40X, timpre: false }, { chips: [...F401, STM32F411CE], timpre: true }], ({ mcu, read, write, set }, { timpre }, name) => {
+      expect.soft(mcu.rcc.def(0x88), `${name}: PLLSAICFGR`).toBeUndefined()
+      set(RCC, 1 << 28)
+      expect.soft(read(RCC) & (3 << 28), `${name}: PLLSAION, PLLSAIRDY`).toBe(0)
+      expect.soft(mcu.rcc.def(0x8c) !== undefined, `${name}: DCKCFGR`).toBe(timpre)
+      write(RCC + 0x8c, 0xffffffff)
+      expect.soft(read(RCC + 0x8c), `${name}: DCKCFGR bits`).toBe(timpre ? 1 << 24 : 0)
+    })
+  })
+
+  it("clocks the F411's timers at HCLK with TIMPRE set and APB1 halved (RM0383 §6.2)", () => {
+    const { mcu, write } = bareStm32(STM32F411CE)
+    write(RCC + 0x08, 4 << 10)
+    expect(mcu.rcc.clocks().timclk1).toBe(2 * mcu.rcc.clocks().pclk1)
+    write(RCC + 0x8c, 1 << 24)
+    expect(mcu.rcc.clocks().timclk1).toBe(mcu.rcc.clocks().hclk)
+  })
+
+  it("divides the PLLI2S input by its own PLLI2SM on the F411 and by PLLM on the F401 (§6.3.20)", () => {
+    // 16 MHz HSI / 8 × 192 / 2 = 192 MHz, the 8 in the register each part uses and another number in the other.
+    each([
+      { chips: [STM32F411CE], pllm: 16, plli2sm: 8, kept: 8 },
+      { chips: F401, pllm: 8, plli2sm: 63, kept: 0 },
+    ], ({ mcu, read, write, set, run }, { pllm, plli2sm, kept }, name) => {
+      write(RCC + 0x04, pllm | (192 << 6))
+      write(RCC + 0x84, (2 << 28) | (192 << 6) | plli2sm)
+      expect.soft(read(RCC + 0x84) & 0x3f, `${name}: PLLI2SCFGR bits 5:0`).toBe(kept)
+      set(RCC, 1 << 26)
+      run(1e-3)
+      expect.soft(mcu.rcc.i2sHz(), name).toBe(192e6)
+    })
+  })
+
+  it("keeps MEM_MODE[1:0] in SYSCFG_MEMRMP, and in PMC only what the line has", () => {
+    each([
+      { chips: F40X, pmc: 1 << 23 }, // MII_RMII_SEL, RM0090 §9.2.2
+      { chips: [STM32F411CE], pmc: 1 << 16 }, // ADC1DC2, RM0383 §7.2.2
+    ], ({ read, write }, { pmc }, name) => {
+      write(SYSCFG, 0xffffffff)
+      expect.soft(read(SYSCFG), `${name}: MEMRMP`).toBe(3)
+      write(SYSCFG, 0)
+      write(SYSCFG + 4, 0xffffffff)
+      expect.soft(read(SYSCFG + 4), `${name}: PMC`).toBe(pmc)
+    })
+  })
+
+  it("has I2C_FLTR on the F411 (RM0383 §18.6.10) and not on the F40x (RM0090 §27.6.10)", () => {
+    each([{ chips: F40X, has: false }, { chips: [STM32F411CE], has: true }], ({ mcu }, { has }, name) => {
+      expect.soft(mcu.i2c[0].def(0x24) !== undefined, name).toBe(has)
+    })
+  })
+
+  it("puts the temperature sensor and the divided VBAT on the line's own ADC1 channels", () => {
+    const TSVREFE = 1 << 23
+    const VBATE = 1 << 22
+    each([
+      { chips: F40X, on: TSVREFE, channel: 16, volts: 0.76, tolerance: 0.036 }, // V25, DS8626 Table 69
+      { chips: F40X, on: VBATE, channel: 18, volts: 3.0 / 2, tolerance: 0.032 }, // RM0090 §13.11, DS8626 Table 71
+      { chips: [STM32F411CE], on: TSVREFE, channel: 18, volts: 0.76, tolerance: 0.036 }, // RM0383 §11.9, V25 of DS10314
+      { chips: [STM32F411CE], on: TSVREFE | VBATE, channel: 18, volts: 3.0 / 4, tolerance: 0.024 }, // VBAT first, RM0383 §11.10
+      { chips: [STM32F411CE], on: VBATE, channel: 18, volts: 3.0 / 4, tolerance: 0.024 }, // RM0383 §11.10
+    ], ({ mcu, read, write, run }, { on, channel, volts, tolerance }, name) => {
+      write(ADC_CCR, on)
+      mcu.setBattery(3.0)
+      write(ADC1 + 0x0c, 7 << ((channel % 10) * 3))
+      write(ADC1 + 0x34, channel)
+      write(ADC1 + 0x08, 1)
+      write(ADC1 + 0x08, 1 | (1 << 30))
+      run(2e-4)
+      expect.soft((read(ADC1 + 0x4c) / 4095) * 3.3, `${name}: IN${channel}, volts`).toBeNear(volts, tolerance)
+    })
+  })
+})
+
+describe("STM32F401 and F411 request tables", () => {
+  it("maps the F411's DMA requests as RM0383 Tables 27 and 28", () => {
+    expect(F411_DMA1_REQUESTS[0][0]).toBe("SPI3_RX")
+    expect(F411_DMA1_REQUESTS[6][4]).toBe("USART2_TX")
+    expect(F411_DMA1_REQUESTS[7][6]).toBe("USART2_RX")
+    expect(F411_DMA2_REQUESTS[3][2]).toBe("SPI5_RX")
+    expect(F411_DMA2_REQUESTS[7][4]).toBe("USART1_TX")
+    expect(F411_DMA2_REQUESTS[6][0]).toBe("TIM1_CH1/TIM1_CH2/TIM1_CH3")
+    expect([F411_DMA1_REQUESTS, F411_DMA2_REQUESTS].flat(2).filter((s) => /USART3|UART[45]|TIM[678]_|DAC|DCMI|CRYP|HASH|SPI6/.test(s))).toEqual([])
+  })
+
+  it("leaves nine of those requests out on the F401 (RM0368 Tables 28 and 29)", () => {
+    const gone: string[] = []
+    for (const [n, f411, f401] of [[1, F411_DMA1_REQUESTS, F401_DMA1_REQUESTS], [2, F411_DMA2_REQUESTS, F401_DMA2_REQUESTS]] as const)
+      f411.forEach((stream, s) => stream.forEach((source, c) => source !== f401[s][c] && gone.push(`DMA${n} S${s} ch${c} ${source}→${f401[s][c] || "–"}`)))
+    expect(gone).toEqual([
+      "DMA1 S1 ch0 I2C1_TX→–", "DMA1 S7 ch6 USART2_RX→–", "DMA2 S2 ch2 SPI1_TX→–", "DMA2 S3 ch2 SPI5_RX→–", "DMA2 S4 ch2 SPI5_TX→–",
+      "DMA2 S4 ch4 SPI4_RX→–", "DMA2 S5 ch5 SPI5_TX→–", "DMA2 S5 ch7 SPI5_RX→–", "DMA2 S6 ch7 SPI5_TX→–",
+    ])
+  })
+
+  it("reserves the F411's TIM8 trigger codes of the ADC (RM0383 §11.12.3)", () => {
+    const { regularTriggers, injectedTriggers } = STM32F411CE.adc
+    expect([13, 14].map((code) => regularTriggers[code])).toEqual([null, null])
+    expect([12, 13, 14].map((code) => injectedTriggers[code])).toEqual([null, null, null])
+  })
+})

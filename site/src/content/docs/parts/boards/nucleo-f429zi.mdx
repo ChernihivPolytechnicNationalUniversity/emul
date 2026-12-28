@@ -2,7 +2,8 @@
 title: "Nucleo-F429ZI"
 description: "Trace the Nucleo-F429ZI headers, count button presses in binary, exchange serial messages and compare PWM with a DAC waveform in εmul."
 part: nucleo-f429zi
-verified: 2026-12-24
+notParts: [switch]
+verified: 2026-12-27
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -134,9 +135,17 @@ Leave the upper USB cable at CN1 connected for these lessons. εmul supplies the
 
 The lower USB connector, CN13, belongs to the target chip. It cannot power the board. On real hardware, power the board before plugging in CN13 ([UM1974, §7.10](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=28)).
 
-The table covers the four Zio headers and two simulator contacts, TX and RX, for the ST-LINK virtual serial port. The board prints four names differently: 3V3 for +3V3, 5V for +5V, NRST for RESET on CN8, and AVDD for AREF on CN7. An **AF** number selects a peripheral function on a chip pin. See [DS9405, Table 12](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf#page=75) for the full list. Some functions are available only on hardware. εmul models the virtual serial port and USB device operation. It omits the ST-LINK debug link and storage drive, Ethernet and USB host operation.
+The table covers the four Zio headers and two simulator contacts, TX and RX, for the ST-LINK virtual serial port. The board prints four names differently: 3V3 for +3V3, 5V for +5V, NRST for RESET on CN8, and AVDD for AREF on CN7. An **AF** number selects a peripheral function on a chip pin. See [DS9405, Table 12](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf#page=75) for the full list. Some functions are available only on hardware. εmul models the virtual serial port, USB device operation and Ethernet. It omits the ST-LINK debug link and storage drive and USB host operation.
 
 The model fixes the solder bridges and jumpers in one configuration. LD1 uses PB0, USER uses PC13, and D11 shares PA7 with D71. On a physical board JP6 controls the D71 connection. For the header map and the alternatives, see [UM1974 Rev 11, Table 17](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=53).
+
+### Connect Ethernet
+
+Open the *Network* panel and drag from the numbered port of the board to a router, a switch or another board. The grey plug slides into CN14. Once the program starts the Ethernet controller, the two ends agree on a speed. That takes about 1.5 s.
+
+The green light in the socket is on while the link is up and blinks with every frame. The amber light is on at 100 Mbit/s. It stays dark with a [Netduino Plus 2](part:netduino-plus-2) at the other end, because that board has 10 Mbit/s only. *Packets* lists what passes through the cable.
+
+Two boards on one cable have no router to give them addresses. Their programs must choose addresses themselves.
 
 ## Examples
 

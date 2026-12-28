@@ -222,10 +222,10 @@ function avrCharacteristics(chip: AvrProfile): Characteristic[] {
   ]
 }
 
-const claim = (what: string, test: string): Claim => ({ what, test: `tests/firmware/${test}.test.ts` })
+const claim = (what: string, test: string): Claim => ({ what, test: `tests/chips/${test}.test.ts` })
 const AVR_MODELLED: Claim[] = [
   claim("AVR core, full instruction set", "avr-core"),
-  { what: "Runs Arduino firmware from ELF", test: "tests/sim/avr-bench.test.ts" },
+  { what: "Runs Arduino firmware from ELF", test: "tests/boards/avr-bench.test.ts" },
   claim("Fuses select clock and start-up", "avr-soc"),
   claim("Three timers with PWM", "avr-timers"),
   claim("USART serial port", "avr-usart"),
@@ -235,7 +235,7 @@ const AVR_MODELLED: Claim[] = [
   claim("External and pin-change interrupts", "avr-extint"),
   claim("Watchdog, EEPROM and sleep", "avr-system"),
   claim("Silicon errata by revision", "avr-errata"),
-  { what: "Supply current follows the core", test: "tests/sim/core-supply-load.test.ts" },
+  { what: "Supply current follows the core", test: "tests/chips/core-supply-load.test.ts" },
 ]
 const AVR_NOT_MODELLED: Claim[] = [
   { what: "ISP serial downloading", cite: { page: 303, at: "§28.8 Serial Downloading" } },

@@ -7,11 +7,10 @@ import { cellsIn, roomOf } from "@/collab/room"
 import { FILE_FORMAT, readProjectFile } from "@/project/project-store"
 import { SCHEMATIC_VERSION } from "@/schematic/migrate"
 import type { Schematic } from "@/schematic/types"
+import { atRest } from "./at-rest"
 import { newTab, releasedStorage, savedProject, wipe } from "./browser-store"
 import { service } from "./collab-service"
 
-export const AUTOSAVE_MS = 700
-export const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 export const resistor = (id: string): Schematic => ({ objects: [{ id, def: "resistor", x: 240, y: 240, props: { ref: "R1" } }], wires: [], parts: {} })
 export const textOf = (id: string) => JSON.stringify({ ...resistor(id), version: SCHEMATIC_VERSION })
 
@@ -37,10 +36,9 @@ export function closeTab() {
 }
 
 export async function clearPage() {
-  await pause(100)
   closeTab()
   toast.dismiss()
-  await pause(100)
+  await atRest()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   history.replaceState(null, "", home)

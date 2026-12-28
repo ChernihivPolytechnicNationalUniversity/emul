@@ -6,7 +6,7 @@
  * carries no licence at all, so nothing here is redistributed, only fetched. Every source is
  * pinned to a commit or a release tag, or is this repository's own.
  *
- * Sources and wiring: tests/sim/nano-popular.test.ts.
+ * Sources and wiring: tests/boards/nano-popular.test.ts.
  */
 import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
@@ -54,11 +54,18 @@ const SKETCHES: Sketch[] = [
 /** LiquidCrystal_I2C has no licence, so the image does not carry it: fetched for this build only. */
 const EXTRA_LIBRARIES = [{ repo: "johnrickman/LiquidCrystal_I2C", tag: "1.1.3", as: "LiquidCrystal_I2C" }]
 
+/** GitHub answers 503 now and then: four tries, a second, two and four apart. */
+async function download(url: string, tries = 4): Promise<string> {
+  const res = await fetch(url).catch((error: Error) => error)
+  if (res instanceof Response && res.ok) return res.text()
+  if (tries === 1 || (res instanceof Response && res.status < 500 && res.status !== 429)) throw new Error(`${url}: ${res instanceof Response ? res.status : res.message}`)
+  await new Promise((next) => setTimeout(next, 2 ** (4 - tries) * 1000))
+  return download(url, tries - 1)
+}
+
 async function fetchSource(s: Source): Promise<string> {
   if (s.local) return readFileSync(path.join(import.meta.dirname, s.url), "utf8")
-  const res = await fetch(s.url)
-  if (!res.ok) throw new Error(`${s.url}: ${res.status}`)
-  const text = await res.text()
+  const text = await download(s.url)
   if (s.extract === "first-arduino-block") return /```arduino\n([\s\S]*?)```/.exec(text)![1]
   return text
 }

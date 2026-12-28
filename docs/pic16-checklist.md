@@ -16,7 +16,7 @@ Documents (text copies are kept outside the repository):
 | DS80073F | PIC16F62X (PIC16F627/628) Rev. A Silicon/Data Sheet Errata (2002) |
 | DS33023A | PICmicro Mid-Range MCU Family Reference Manual (1997), the sections the data sheet refers to |
 
-Status: **done (core)** — modelled and tested (`tests/firmware/pic-core.test.ts`, `pic-flags.test.ts`);
+Status: **done (core)** — modelled and tested (`tests/chips/pic-core.test.ts`, `pic-flags.test.ts`);
 **fix** — modelled wrongly, to be corrected; **todo** — documented, to be modelled with a test;
 **D*n*** — decided below; **decide** — the documents contradict themselves or leave it open,
 to be settled with the user before the block is written; **check PDF** — the text copy lost a

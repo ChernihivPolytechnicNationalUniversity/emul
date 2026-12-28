@@ -195,6 +195,8 @@ export type ChipProfile = {
   backupSram: { base: number; size: number } | null
   blocks?: ChipBlocks
   lptim?: LptimProfile
+  /** The Ethernet MAC (RM0090 §33, RM0385 §38). Absent on the F401, F405, F411 and L476. */
+  ethernet?: true
   lptim2?: LptimProfile
   factory?: FactoryBytes
   adc: AdcProfile
@@ -307,6 +309,7 @@ const DS10198_TABLE_82_DAC_BUFFER = { gain: 1, offsetCodes: 0, floorVolts: 0.2, 
 
 /** STM32F429ZIT6 (NUCLEO-F429ZI): 2 MB flash, 192 KB SRAM + 64 KB CCM. RM0090 §2.3.1. */
 export const STM32F429ZI: ChipProfile = {
+  ethernet: true,
   line: "f42x",
   id: "stm32f429zi",
   name: "STM32F429ZIT6",
@@ -418,7 +421,7 @@ const F40X_DIE = {
 } satisfies Omit<ChipProfile, "id" | "name">
 
 /** STM32F407VGT6 (STM32F4-Discovery): LQFP100, PA–PE + PH0/PH1 bonded (DS8626 Table 2, Table 7). */
-export const STM32F407VG: ChipProfile = { ...F40X_DIE, id: "stm32f407vg", name: "STM32F407VGT6" }
+export const STM32F407VG: ChipProfile = { ...F40X_DIE, id: "stm32f407vg", name: "STM32F407VGT6", ethernet: true }
 
 /** STM32F405RGT6 (Olimex STM32-H405, Netduino Plus 2): LQFP64, PA–PC + PD2 + PH0/PH1 bonded, no ETH/DCMI. */
 export const STM32F405RG: ChipProfile = { ...F40X_DIE, id: "stm32f405rg", name: "STM32F405RGT6", notBonded: ["ETH_MAC", "DCMI"] }
@@ -607,6 +610,7 @@ export const STM32F401CE: ChipProfile = {
  * block (DTCM 64 KB, SRAM1 240 KB, SRAM2 16 KB back to back). RM0385 §2.3.1.
  */
 export const STM32F746IG: ChipProfile = {
+  ethernet: true,
   line: "f7",
   id: "stm32f746ig",
   name: "STM32F746IGT6",

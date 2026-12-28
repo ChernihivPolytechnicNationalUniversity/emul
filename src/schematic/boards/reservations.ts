@@ -22,20 +22,6 @@ function header(columns: number,rows: number,shrouded = false): Drawing {
   return { shapes,sockets:{ columns,rows,...shrouded ? { inset:.11,depth:.82 } : { inset:.02 } } }
 }
 
-const ethernet = [
-  rect(black,3,8,97,97),rect(metal,0,6,100,89),rect(light,4,4,96,85),
-  ...comb(8,18,0,9,3.8,9),
-  rect(dark,12,18,19,38),rect(dark,81,18,88,38),rect(metal,27,23,73,29),
-  rect(black,20,81,80,100),rect(dark,34,76,66,92),
-  rect(light,4,89,16,97),rect(light,84,89,96,97),
-]
-
-const plasticJack = [
-  rect(black,0,2,100,94),rect(dark,4,6,96,70),...comb(8,20,0,8,3.4,6),
-  rect(metal,30,72,70,92),rect(black,34,76,66,100),
-  ...[8,86].flatMap(x => [rect(light,x,20,x+6,34),rect(light,x,48,x+6,62)]),
-]
-
 const shunt = [rect(black,0,4,100,96),rect(dark,10,20,90,80),rect(light,34,40,66,60)]
 
 function upright(shapes: SoonShape[],x1: number,y1: number,x2: number,y2: number): SoonShape[] {
@@ -97,7 +83,6 @@ const drawings: Record<string,Record<string,Drawing>> = {
   },
   "netduino-plus-2": {
     J7: header(5,2),
-    J9: { shapes: plasticJack },
     J8: { shapes: [
       rect(black,4,5,96,97),rect(metal,0,8,100,90),rect(light,3,5,97,88),
       ...comb(8,13,0,10,5,12),
@@ -135,7 +120,6 @@ const drawings: Record<string,Record<string,Drawing>> = {
       ...[18,50,82].flatMap(x => [hole(light,x,61,6,6),hole(light,x,85,6,6)]),
     ] },
     JP4: { shapes:shunt }, JP5: { shapes:shunt }, JP6: { shapes:shunt }, JP7: { shapes:shunt },
-    CN14: { shapes:ethernet },
     SB4: across(fittedLink), SB7: across(fittedLink), SB13: { shapes:fittedLink },
     SB8: across(openBridge), SB9: across(openBridge), SB16: across(openBridge), SB17: across(openBridge),
   },

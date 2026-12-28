@@ -38,7 +38,7 @@ const IO = (node: string, p: SonarProfile, name: string): ModelElement => ({ kin
 
 const CLASSIC = SONARS["hc-sr04"]!
 
-const TEST = "tests/sim/hc-sr04.test.ts"
+const TEST = "tests/parts/hc-sr04.test.ts"
 
 export const HC_SR04 = sonar("hc-sr04", fourPin(CLASSIC), {
   id: "hc-sr04",

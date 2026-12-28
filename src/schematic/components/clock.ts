@@ -44,7 +44,7 @@ export const crystal: ComponentDef = {
     none: "A generic crystal: its frequency is set in the inspector, not taken from one product's datasheet.",
     // Start-up times from the MCU's datasheet (DS9405 Tables 33 and 35), not the crystal's.
     sources: [DOCS["st-ds9405"]],
-    modelled: [{ what: "HSE/LSE ready after start-up time" }, { what: "2 ms for MHz crystals" }, { what: "2 s for 32.768 kHz" }, { what: "Clock runs at marked frequency" }],
+    modelled: [{ what: "HSE/LSE ready after start-up time", test: "tests/chips/chip-clock.test.ts" }, { what: "2 ms for MHz crystals", test: "tests/chips/chip-clock.test.ts" }, { what: "2 s for 32.768 kHz", test: "tests/chips/chip-clock.test.ts" }, { what: "Clock runs at marked frequency" }],
     notModelled: [{ what: "Oscillation waveform" }, { what: "Analog engine steps 20 µs" }, { what: "Load caps, drive level, tolerance" }],
   },
 }
@@ -132,7 +132,7 @@ export const oscillator: ComponentDef = {
     basis: "generic",
     none: "A generic oscillator module: its frequency and supply rating are set in the inspector, not taken from one product's datasheet.",
     sources: [DOCS["sitime-sit8008b"]],
-    modelled: [{ what: "HSE or LSE bypass clock" }, { what: "Runs at marked frequency" }, { what: "A few milliamps from VCC" }, { what: "Dead past its supply rating" }],
+    modelled: [{ what: "HSE or LSE bypass clock", test: "tests/chips/chip-clock.test.ts" }, { what: "Runs at marked frequency", test: "tests/chips/chip-clock.test.ts" }, { what: "A few milliamps from VCC" }, { what: "Dead past its supply rating" }],
     notModelled: [{ what: "OUT waveform invisible to analog" }, { what: "Frequency tolerance and jitter" }],
   },
 }
@@ -156,10 +156,10 @@ const RECORDS: Record<string, Datasheet> = {
       { kind: "capacitance", value: { typ: 15e-12 }, cite: { doc: "murata-p16e", page: 5, at: "Part numbering, load capacity" } },
     ],
     modelled: [
-      { what: "MCU runs at 16 MHz", cite: { doc: "murata-p16e", page: 26, at: "CSTCE_V specifications" }, test: "tests/sim/resonator.test.ts" },
-      { what: "Works either way round", test: "tests/sim/resonator.test.ts" },
-      { what: "Deviation shifts the clock", cite: { doc: "murata-p16e", page: 26, at: "CSTCE_V specifications" }, test: "tests/sim/resonator.test.ts" },
-      { what: "Outer pins on XTAL needed", test: "tests/sim/resonator.test.ts" },
+      { what: "MCU runs at 16 MHz", cite: { doc: "murata-p16e", page: 26, at: "CSTCE_V specifications" }, test: "tests/looks/resonator.test.ts" },
+      { what: "Works either way round", test: "tests/looks/resonator.test.ts" },
+      { what: "Deviation shifts the clock", cite: { doc: "murata-p16e", page: 26, at: "CSTCE_V specifications" }, test: "tests/looks/resonator.test.ts" },
+      { what: "Outer pins on XTAL needed", test: "tests/looks/resonator.test.ts" },
       { what: "Ready after 0.5 ms, assumed" },
     ],
     notModelled: [

@@ -77,7 +77,7 @@ function onTheWrongPart(released: SchematicCode, current: SchematicCode, was: Op
   return [...missing, ...keptElsewhere, ...renamed]
 }
 
-export async function checkDamaged(released: SchematicCode, current: SchematicCode, text: string): Promise<Finding[]> {
+export async function damageFindings(released: SchematicCode, current: SchematicCode, text: string): Promise<Finding[]> {
   const [was, is] = [await opening(released, text), await opening(current, text)]
   if (was.said !== "opened") return []
   if (is.said !== "opened") return [{ property: "damaged document no longer opens", detail: is.said === "threw" ? is.error : "refused" }]

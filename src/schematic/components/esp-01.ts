@@ -28,7 +28,7 @@ type Module = {
 const WIDTH = 9
 const PULL = 12e3
 const EN_LEAK_OHMS = 10e6
-const TEST = "tests/sim/esp-01.test.ts"
+const TEST = "tests/boards/esp-01.test.ts"
 const led = (id: string, label: string, color: "blue" | "red", x: number, pin?: string, mcu?: string): PartDef => smdLed({ id, label, color, x, y: 1, angle: 90, pin, mcu })
 
 function esp01(m: Module): ComponentDef {
@@ -91,11 +91,11 @@ function esp01(m: Module): ComponentDef {
         { kind: "pinCurrent", value: { max: e.pinCurrentMax }, per: "pin", cite: { doc: "espressif-esp8266ex", page: 24, at: "Table 5-1" } },
       ],
       modelled: [
-        { what: "Sketch runs through vendor SDK", test: "tests/firmware/esp8266.test.ts" },
+        { what: "Sketch runs through vendor SDK", test: "tests/chips/esp8266.test.ts" },
         { what: "1 MB flash limit", cite: { doc: m.doc }, test: TEST },
         { what: "EN, RST, IO0 at reset", cite: { doc: m.circuit }, test: TEST },
-        { what: "Wi-Fi joins the bench router", test: "tests/firmware/esp8266-wifi.test.ts" },
-        { what: "Watchdog, restart and deep sleep", test: "tests/firmware/esp8266.test.ts" },
+        { what: "Wi-Fi joins the bench router", test: "tests/chips/esp8266-wifi.test.ts" },
+        { what: "Watchdog, restart and deep sleep", test: "tests/chips/esp8266.test.ts" },
         ...m.modelled,
       ],
       notModelled: [{ what: "No serial bootloader" }, { what: "No factory AT firmware" }, { what: "Instruction timing is approximate" }, ...m.notModelled],

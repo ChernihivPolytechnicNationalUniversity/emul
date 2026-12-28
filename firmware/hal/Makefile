@@ -34,7 +34,7 @@ build/blink.elf: Src/main.c $(COMMON) Src/startup_stm32f429xx.s Inc/*.h STM32F42
 build/%.elf: Src/%.c $(COMMON) Src/startup_stm32f429xx.s Inc/*.h STM32F429ZITX_FLASH.ld
 	$(CC) $(CFLAGS) Src/$*.c $(COMMON) Src/startup_stm32f429xx.s -o $@ $(LDFLAGS)
 
-# Third-party libraries run unmodified (tests/sim/third-party-libraries.test.ts), checked out
+# Third-party libraries run unmodified (tests/boards/nucleo-libraries.test.ts), checked out
 # under ~/tools/thirdparty at these commits:
 #   git clone https://github.com/afiskon/stm32-ssd1306 && git -C stm32-ssd1306 checkout 25bd2e9
 #   git clone https://github.com/olikraus/u8g2 && git -C u8g2 checkout d6c8499

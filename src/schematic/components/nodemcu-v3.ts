@@ -77,7 +77,7 @@ const V33 = "L-11"
 const VU = "L-3"
 const RST = "L-13"
 const e = ESP8266EX.electrical
-const TEST = "tests/sim/esp-boards.test.ts"
+const TEST = "tests/boards/esp-boards.test.ts"
 
 export const nodemcuV3: ComponentDef = boardDef(layout, {
   id: "nodemcu-v3",

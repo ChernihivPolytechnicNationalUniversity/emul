@@ -29,6 +29,7 @@ export const cellRules = {
   GasSensor: socket,
   UsbConnector: socket,
   DcConnector: socket,
+  EthernetConnector: socket,
   Soon: socket,
   ChipResistor: chip,
   ChipCapacitor: chip,

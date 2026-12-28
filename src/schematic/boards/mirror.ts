@@ -5,7 +5,7 @@ import type { Reading } from "./controls"
 
 const swapped = { left: "right", right: "left", top: "top", bottom: "bottom" } as const
 const opposite = (angle: number | undefined) => angle ? 360-angle : angle
-const symmetric = new Set<Placement["kind"]>(["RadioModule","PrintedAntenna","PinHeader","TemporaryRibbon","Pin","Joystick","PushButton","SmdLed","ZeroOhmLink","UsbConnector","DcConnector","UltrasonicTransducer","GasSensor","Trimmer","PushEncoder","DisplayPanel","FfcTail","SealedProbe","Membrane","MembraneKey"])
+const symmetric = new Set<Placement["kind"]>(["RadioModule","PrintedAntenna","PinHeader","TemporaryRibbon","Pin","Joystick","PushButton","SmdLed","ZeroOhmLink","UsbConnector","DcConnector","EthernetConnector","UltrasonicTransducer","GasSensor","Trimmer","PushEncoder","DisplayPanel","FfcTail","SealedProbe","Membrane","MembraneKey"])
 
 function mirrorLabel<T extends { side?: keyof typeof swapped; offset?: number; angle?: number }>(label: T): T {
   const side = label.side ?? "bottom"
@@ -45,7 +45,7 @@ export function mirrorSource(source: ComponentDef): ComponentDef {
   return {
     ...source,
     pins: source.pins.map(pin => pin.labelAt ? { ...pin,labelAt: swapped[pin.labelAt] } : pin),
-    parts: source.parts.map(part => part.type === "usb" || part.type === "dc" ? { ...part,side: swapped[part.side] } : part),
+    parts: source.parts.map(part => part.type === "usb" || part.type === "dc" || part.type === "ethernet" ? { ...part,side: swapped[part.side] } : part),
   }
 }
 

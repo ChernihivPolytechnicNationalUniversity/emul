@@ -11,7 +11,7 @@ import manifest from "../../firmware/prebuilt/manifest.json"
  * The examples' firmware, built ahead of time: every board an example hands sources to comes
  * with the image the build service makes of them, so an example opens programmed and Run is
  * all it takes. The images are made by `pnpm example-firmware` with the service's own code and
- * live in firmware/prebuilt/, each with what it was built from; tests/firmware/prebuilt.test.ts
+ * live in firmware/prebuilt/, each with what it was built from; tests/projects/prebuilt.test.ts
  * fails once an example's sources move on without them. Editing the code afterwards is the
  * usual Compile, which replaces the image like any build.
  */

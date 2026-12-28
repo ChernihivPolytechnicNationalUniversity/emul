@@ -4,7 +4,7 @@ import type { Cite } from "./types"
  * A part's characteristics as a closed, typed system: what kind of number it is (KINDS), in what
  * quantity (QUANTITIES), its value as numbers (never text), the conditions it holds under, its page.
  * Nothing is written outside it: a new kind, quantity or condition is added here first, and the
- * tests (tests/sim/characteristics.test.ts) hold every record to it. Values are base SI; the unit
+ * tests (tests/standards/characteristics.test.ts) hold every record to it. Values are base SI; the unit
  * and prefix are the renderer's choice. One row each in the inspector (glyph · label · visual ·
  * number), drawn by the kind's visual; the abs-max limit rides in the same row as a red mark.
  */

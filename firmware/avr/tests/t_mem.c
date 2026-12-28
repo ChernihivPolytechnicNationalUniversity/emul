@@ -63,7 +63,8 @@ int16_t run_test(volatile uint32_t *out) {
   acc = 0;
   for (uint8_t i = 0; i < 64; i++) acc = acc * 31u + tmp[i];
   out[++n] = acc;
-  out[++n] = (uint32_t)(int32_t)memcmp(buf, buf + 1, 20);
+  /* C fixes only the sign of memcmp: avr-libc returns the difference, glibc on arm64 returns 1. */
+  out[++n] = memcmp(buf, buf + 1, 20) > 0;
   char s[40];
   strcpy(s, "Hello, ATmega328P");
   strcat(s, "!");

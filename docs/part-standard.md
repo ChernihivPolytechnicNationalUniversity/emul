@@ -34,6 +34,7 @@ For every row, specify what the author changes, what the hardware fixes and what
 | [IcPackage](ic-package.md) | Package, or custom layout, dimensions and pins, case colour, orientation, mirror, two-line print with an optional maker's mark, label and view | Preserve the physical count and the pitch of the package. Draw up to 16 marks per edge in Four sides. Projected spacing controls detail. Keep IcSymbol in Symbols. |
 | [Jumper](jumper.md) | Pattern, pitch, orientation, mirror, fitted caps, one exposed contact, post labels, external caption and view | Toggle valid pairs. Exclusive choices displace a cap. Independent columns retain theirs. |
 | [USB](../src/schematic/usb-connectors.ts) and [DC](../src/schematic/dc-jack.ts) | Kind, edge, cable, zoom, USB marking and serial pins | Socket and plug dimensions follow the selected kind. The DC choice is the 5.5 or 3.5 mm barrel. The 2.1 and 2.5 mm bores look the same from above. Plug and unplug in place. |
+| [EthernetConnector](ethernet-connector.md) | Housing, edge, starting connection, zoom and detail | Use the marked lid. Plug and unplug in place. Compare contact layouts and play simulated traffic in separate examples. |
 | [TemporaryRibbon](board-assembly.md#board-details) | Quarter turns and the board viewer’s 5–600% zoom | Only Open746I-C P15 uses this temporary component with 40 Pin contacts. The board fixes their order and signal assignments. Selection is local to the preview. |
 | [PushButton](push-button.md) | Case, mount, leads, orientation, cap geometry and colour, held override, movable print, fixed caption and view | The cap fits the case. A momentary press ends on release, cancellation or focus loss. |
 | [Joystick](joystick.md) | Starting contact, cap, hit radius, rotation, arrows, names, label size and placement, view | Four directions and centre. Screen directions follow rotation. Traces, bounce settings and board routing belong to examples. |
@@ -66,7 +67,7 @@ An IC case marking normally uses the automatic fit. Where the package axis is kn
 
 ### Shared vocabulary
 
-A parameter that means the same thing has the same name, input, range and step on every page. The [vocabulary](../tests/storybook/parameters.ts) lists them and the [test](../tests/storybook/parameters.test.ts) refuses a deviation.
+A parameter that means the same thing has the same name, input, range and step on every page.
 
 | Parameter | Control |
 |---|---|
@@ -78,15 +79,15 @@ A parameter that means the same thing has the same name, input, range and step o
 | Detail | Auto, full, simple or silhouette |
 | Label size, Gap and Along edge | 0.25 to 5 mm, 0 to 10 mm and −30 to 30 mm, in steps of 0.05 mm |
 
-Every number names its unit and has limits and a step. A choice has at least two different options. A dependent control appears only when it has an effect. Its condition names a control that is always visible, because Docs and the manager resolve a chain of conditions differently. Every field a board layout may set has a control here. The page lists exactly the controls that exist. A [second test](../tests/storybook/controls.test.ts) changes every control and fails when the drawing stays the same, disappears or two options draw the same. It repeats the check in every state a switch or a choice opens. The few controls that may stay quiet are listed there with a reason.
+Every number names its unit and has limits and a step. A choice has at least two different options. A dependent control appears only when it has an effect. Its condition names a control that is always visible, because Docs and the manager resolve a chain of conditions differently. Every field a board layout may set has a control here. The page lists exactly the controls that exist.
 
 A control stands above the ones it reveals and stays in place when they appear. Docs lists the story's arguments first and then the properties it reads from the component's own type, so the switch comes first in both.
 
 Storybook drops an argument whose condition is false, so a preview must draw without it. When a control depends on two others, the story keeps a hidden argument for the combined condition, as [Pin](../src/components/field/Pin.stories.tsx) and [PCB](../src/components/field/PCB.stories.tsx) do.
 
-The [parameter table](../tests/storybook/parameter-table.test.ts) is built from the component types, the layout fields, the board layouts and the published controls. It fails when a property or a field has no control, a control sets nothing a board can set, one parameter has two names, or a board uses a value outside the control or between its steps. It also tries the ends and the choices of every control on the [layout reader](../src/schematic/boards/layout.ts), so both keep the same limits, and it asks for a reason for every choice no board uses. The [register](../tests/storybook/parameter-purposes.ts) gives the reason for each exception. Set `PARAMETER_TABLE` to a path to write the table as TSV. A [sim test](../tests/sim/layout-fields.test.ts) changes every field a layout may store and fails when the board stays the same.
+A control and the [layout reader](../src/schematic/boards/layout.ts) keep the same limits. A [sim test](../tests/looks/layout-fields.test.ts) changes every field a layout may store and fails when the board stays the same.
 
-Every control in an [assembly](../tests/storybook/control-names.test.ts) has its own accessible name, which includes the reference of the part.
+
 
 Defaults come from the existing field examples. New caption controls use the [shared label settings](../src/components/field/label-controls.ts) from the button and jumper. The joystick label gap uses the same clearance range. The connector preview keeps its existing 42 pixels per cell at 100% and uses the jumper preview’s 10–200% zoom range. The USB label follows [socket clearance](../src/schematic/usb-connectors.ts) automatically. Its position is fixed by the connector geometry. The three print pages inherit the [original sample’s placement ranges](../src/components/field/print-controls.ts). These are local editing conventions.
 
@@ -102,7 +103,7 @@ Mouse and touch operate PushButton and Joystick without a surrounding highlight,
 
 The same rule applies to switches, links, sockets and interactive LED previews through [caseInput](../src/components/field/case-input.ts). A pin in a bank, on a ribbon or under a removable cap uses the same small ring as a single pin. Disable the browser outline for both focus modes on SVG controls. A pointer can focus an SVG group without matching `:focus-visible`, and the native outline scales with its coordinate system.
 
-[W3C technique C45](https://www.w3.org/WAI/WCAG22/Techniques/css/C45) describes keyboard focus indication with `:focus-visible`. Chromium can retain that match when the same element receives a click after a key press. The input handlers record pointer use until the next key or blur. εmul uses the existing case, the foreground token and a [two-pixel non-scaling stroke](../src/index.css). The [browser tests](../tests/storybook/part-actions.test.ts) exercise both input orders in both themes.
+[W3C technique C45](https://www.w3.org/WAI/WCAG22/Techniques/css/C45) describes keyboard focus indication with `:focus-visible`. Chromium can retain that match when the same element receives a click after a key press. The input handlers record pointer use until the next key or blur. εmul uses the existing case, the foreground token and a [two-pixel non-scaling stroke](../src/index.css).
 
 ## Admission
 
@@ -110,7 +111,7 @@ The [part policies](../src/schematic/part-library.ts) declare dependency names a
 
 ## Case sources
 
-Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here, and every row has a case. A [test](../tests/sim/part-standard.test.ts) compares the two in both directions, sizes and leads included. Sizes are the case with its terminals, width first, as drawn at 0°. Add the maker's sheet before adding a case.
+Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here, and every row has a case. A [test](../tests/standards/part-standard.test.ts) compares the two in both directions, sizes and leads included. Sizes are the case with its terminals, width first, as drawn at 0°. Add the maker's sheet before adding a case.
 
 | Parts | Case | Size, mm | Leads | Source |
 |---|---|---|---|---|

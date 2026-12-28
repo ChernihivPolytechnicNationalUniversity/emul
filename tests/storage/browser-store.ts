@@ -1,6 +1,6 @@
 import { vi } from "vitest"
 import type * as Storage from "@/project/storage"
-import type { ProjectMeta } from "@/project/storage"
+import { STORAGE_VERSION, type ProjectMeta } from "@/project/storage"
 
 export const RELEASED_VERSION = 2
 
@@ -37,8 +37,14 @@ export type Saved = { meta: ProjectMeta; text: string }
 
 export const savedProject = (name: string, text: string, at = 1000): Saved => ({ meta: { id: crypto.randomUUID(), name, created: 1, at }, text })
 
-export async function releasedStorage(projects: readonly Saved[], last?: string) {
-  const db = await openRaw(RELEASED_VERSION, layReleasedStores)
+/** The storage as the last released εmul left it: this one waits a while before it takes it over. */
+export const releasedStorage = async (projects: readonly Saved[], last?: string) => fill(await openRaw(RELEASED_VERSION, layReleasedStores), projects, last)
+
+/** The storage as this εmul leaves it. */
+export const currentStorage = async (projects: readonly Saved[], last?: string) =>
+  fill(await openRaw(STORAGE_VERSION, (db) => { layReleasedStores(db); db.createObjectStore("originals") }), projects, last)
+
+async function fill(db: IDBDatabase, projects: readonly Saved[], last?: string) {
   const tx = db.transaction(["projects", "docs", "prefs"], "readwrite")
   for (const { meta, text } of projects) {
     tx.objectStore("projects").put(meta)

@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Splitter } from "@/components/ui/splitter"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
-import { cableAt, changed, CHANNELS, DEFAULT_CHANNEL, distanceBetween, placedApart, securityOf, checkedNetwork, DEVICE_HEIGHT, DEVICE_WIDTH, freeSpot, hostProblem, maskOf, MAX_DEVICES, MAX_POOL, NET_LABELS, newDevice, parseMask, passwordProblem, plugged, poolOf, poolProblem, PORTS, ssidOf, ssidProblem, withDevice, without, type NetDevice, type NetDoc, type NetKind } from "@/net/doc"
+import { boardEnd, cableAt, changed, CHANNELS, DEFAULT_CHANNEL, distanceBetween, placedApart, securityOf, checkedNetwork, DEVICE_HEIGHT, DEVICE_WIDTH, freeSpot, hostProblem, maskOf, MAX_DEVICES, MAX_POOL, NET_LABELS, newDevice, parseMask, passwordProblem, plugged, poolOf, poolProblem, PORTS, ssidOf, ssidProblem, withDevice, without, type NetDevice, type NetDoc, type NetKind } from "@/net/doc"
 import { EVERYONE, hops, phoneId, wirelessId, type Network, type PacketRow } from "@/net/network"
 import { formatIp } from "@/net/packet"
 import { BAND_LABELS, bandOf, DEFAULT_GENERATION, GENERATIONS, generationOf, has24, type Band, type Generation } from "@/net/generations"
@@ -73,16 +73,18 @@ function portsOn(kind: NetKind, side: Position): number[] {
 }
 
 type Tone = "quiet" | "warning"
-type BoardNode = Node<{ name: string; status: string; tone: Tone; phone?: boolean }, "board">
+type BoardNode = Node<{ name: string; status: string; tone: Tone; phone?: boolean; wired?: boolean; taken?: number[] }, "board">
 type DeviceNode = Node<{ kind: NetKind; name: string; address: string | null; taken: number[]; locked: boolean }, "device">
 type CableEdge = Edge<{ flying?: PacketRow; ms?: number; wireless?: boolean }, "cable">
 type AnyNode = DeviceNode | BoardNode
-export type WirelessBoard = { id: string; name: string; ref?: string; flash: EspFlash }
+/** A board with a radio (`flash` is what an update over the air fits in) or an Ethernet socket. */
+export type NetBoard = { id: string; name: string; ref?: string; flash?: EspFlash; wired?: boolean }
+const nodeOf = (b: NetBoard) => (b.wired ? boardEnd(b.id) : b.id)
 type Props = {
   doc: NetDoc
   network: Network
   version: number
-  boards: WirelessBoard[]
+  boards: NetBoard[]
   onChange: (fn: (net: NetDoc) => NetDoc, merge?: string) => void
   history: { undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean }
   running: boolean
@@ -183,11 +185,19 @@ function usePlayback(network: Network) {
   return { flying: current ?? NOTHING, ms, play }
 }
 
+const BOARD_SIDES = [Position.Top]
+
 function BoardCard({ data, selected }: NodeProps<BoardNode>) {
   return (
     <NodeCard icon={data.phone ? SmartphoneIcon : CpuIcon} name={data.name} status={data.status} tone={data.tone} selected={selected} dashed>
-      <Handle id={WIFI} type="source" position={Position.Left} isConnectable={false} className="opacity-0" />
-      <Handle id={AIR} type="source" position={Position.Right} isConnectable={false} className="opacity-0" />
+      {data.wired ? (
+        BOARD_SIDES.map((side) => <Ports key={side} kind="computer" side={side} taken={data.taken ?? []} name={data.name} />)
+      ) : (
+        <>
+          <Handle id={WIFI} type="source" position={Position.Left} isConnectable={false} className="opacity-0" />
+          <Handle id={AIR} type="source" position={Position.Right} isConnectable={false} className="opacity-0" />
+        </>
+      )}
     </NodeCard>
   )
 }
@@ -219,7 +229,12 @@ function useSize(ref: React.RefObject<HTMLElement | null>) {
   return size
 }
 
-function boardStatus(network: Network, id: string, running: boolean): { status: string; tone: Tone } {
+function boardStatus(network: Network, { id, wired }: NetBoard, running: boolean): { status: string; tone: Tone } {
+  if (wired) {
+    const cable = network.wiredOf(id)
+    if (!cable) return { status: "no cable", tone: "quiet" }
+    return { status: running ? (cable.ip ?? "no address yet") : "not running", tone: "quiet" }
+  }
   const joined = network.boardOf(id)
   const spot = network.hotspotOf(id)
   if (joined) return { status: joined.ip ?? "getting an address", tone: "quiet" }
@@ -275,20 +290,20 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
         selected: fresh ? d.id === fresh : !!kept.get(d.id)?.selected,
       }))
       const wireless = boards.map((b, i): AnyNode => {
-        const before = kept.get(b.id) as BoardNode | undefined
+        const before = kept.get(nodeOf(b)) as BoardNode | undefined
         return {
           ...before,
-          id: b.id,
+          id: nodeOf(b),
           type: "board",
           deletable: false,
           position: before?.position ?? { x: right, y: (Number.isFinite(top) ? top : 0) + i * (DEVICE_HEIGHT + BOARD_GAP) },
-          data: { name: b.name, ...boardStatus(network, b.id, running) },
+          data: { name: b.name, ...boardStatus(network, b, running), wired: b.wired, taken: portsTaken(doc, nodeOf(b)) },
           selected: !fresh && !!before?.selected,
         }
       })
       const phones = boards.flatMap((b): AnyNode[] => {
         const spot = network.hotspotOf(b.id)
-        const by = wireless.find((n) => n.id === b.id)!
+        const by = wireless.find((n) => n.id === nodeOf(b))!
         const before = kept.get(phoneId(b.id)) as BoardNode | undefined
         return spot?.expectsPhone ? [{ ...before, id: phoneId(b.id), type: "board", deletable: false, position: before?.position ?? { x: by.position.x + DEVICE_WIDTH + BOARD_GAP * 2, y: by.position.y }, data: { name: "Phone", status: spot.phone ?? "joining", tone: "quiet", phone: true }, selected: !fresh && !!before?.selected }] : []
       })
@@ -316,8 +331,9 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
   const single = pickedNodes.length + pickedEdges.length === 1
   const device = single ? doc.devices.find((d) => d.id === pickedNodes[0]?.id) : undefined
   const cable = single ? doc.cables.find((c) => c.id === pickedEdges[0]?.id) : undefined
-  const board = single ? boards.find((b) => b.id === pickedNodes[0]?.id) : undefined
-  const nameOf = (id: string) => (id === EVERYONE ? "Everyone" : (doc.devices.find((d) => d.id === id)?.name ?? boards.find((b) => b.id === id)?.name ?? (boards.some((b) => phoneId(b.id) === id) ? "Phone" : "?")))
+  const board = single ? boards.find((b) => nodeOf(b) === pickedNodes[0]?.id) : undefined
+  const cabledNode = device?.id ?? (board?.wired ? nodeOf(board) : undefined)
+  const nameOf = (id: string) => (id === EVERYONE ? "Everyone" : (doc.devices.find((d) => d.id === id)?.name ?? boards.find((b) => b.id === id || nodeOf(b) === id)?.name ?? (boards.some((b) => phoneId(b.id) === id) ? "Phone" : "?")))
 
   const nodeBox = (id: string) => [...(canvas.current?.querySelectorAll<HTMLElement>(".react-flow__node") ?? [])].find((el) => el.dataset.id === id)?.getBoundingClientRect()
   const showNode = (id: string) =>
@@ -415,12 +431,14 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
     if (state.isValid || !state.fromNode || !state.fromHandle) return
     const at = "changedTouches" in event ? event.changedTouches[0] : event
     const card = document.elementFromPoint(at.clientX, at.clientY)?.closest<HTMLElement>(".react-flow__node")
-    const to = doc.devices.find((d) => d.id === card?.dataset.id)
-    if (!to) return
-    const facing = state.fromNode.position.y > to.y ? [Position.Bottom, Position.Top] : [Position.Top, Position.Bottom]
-    const taken = portsTaken(doc, to.id)
-    const port = facing.flatMap((side) => portsOn(to.kind, side)).find((p) => !taken.includes(p))
-    connect(state.fromNode.id, Number(state.fromHandle.id), to.id, port)
+    const id = card?.dataset.id
+    const kind = doc.devices.find((d) => d.id === id)?.kind ?? (boards.some((b) => b.wired && nodeOf(b) === id) ? "computer" : undefined)
+    const y = nodes.find((n) => n.id === id)?.position.y
+    if (!id || !kind || y === undefined) return
+    const facing = state.fromNode.position.y > y ? [Position.Bottom, Position.Top] : [Position.Top, Position.Bottom]
+    const taken = portsTaken(doc, id)
+    const port = facing.flatMap((side) => portsOn(kind, side)).find((p) => !taken.includes(p))
+    connect(state.fromNode.id, Number(state.fromHandle.id), id, port)
   }
 
   const viewer = browsingComputer(doc, network)
@@ -492,8 +510,8 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
               <ContextMenuSeparator />
             </>
           )}
-          {device && (
-            <ContextMenuItem disabled={!portsTaken(doc, device.id).length} onClick={() => remove(doc.cables.filter((c) => c.a === device.id || c.b === device.id).map((c) => c.id))}>
+          {cabledNode && (
+            <ContextMenuItem disabled={!portsTaken(doc, cabledNode).length} onClick={() => remove(doc.cables.filter((c) => c.a === cabledNode || c.b === cabledNode).map((c) => c.id))}>
               <CableIcon /> Unplug all cables
             </ContextMenuItem>
           )}
@@ -507,7 +525,7 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
                 </ContextMenuItem>
               )
             })}
-          {(device || !(pickedNodes.length + pickedEdges.length)) && <ContextMenuSeparator />}
+          {(cabledNode || !(pickedNodes.length + pickedEdges.length)) && <ContextMenuSeparator />}
           <ContextMenuItem disabled={!history.canUndo} onClick={history.undo}>
             Undo
             <ContextMenuShortcut>{labelFor(KEYMAP.undo)}</ContextMenuShortcut>
@@ -562,7 +580,7 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
               ) : board ? (
                 <>
                   <BoardInfo board={board} doc={doc} network={network} running={running} onUpdate={viewer ? (image, password, onProgress) => network.updateBoard(viewer.id, board.id, image, password, onProgress) : undefined} onProblem={() => onProblem(board.id)} onOpen={viewer ? (address) => onBrowse(viewer.id, address) : undefined} onPhone={(address) => onBrowse(phoneId(board.id), address)} nameOf={nameOf} />
-                  <BoardDistances board={board} boards={boards} doc={doc} onChange={onChange} />
+                  <BoardDistances board={board} boards={boards.filter((b) => !b.wired)} doc={doc} onChange={onChange} />
                 </>
               ) : cable ? (
                 <ul className="flex flex-col gap-1">
@@ -598,12 +616,12 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
           <PacketTable rows={network.log} flying={flying} nameOf={nameOf} narrow={narrow} onClear={() => (network.clearLog(), refresh())} />
         </div>
       )}
-      {terminal && <Terminal key={terminal} name={nameOf(terminal)} narrow={narrow} devices={boards.flatMap((b) => { const ip = network.boardOf(b.id)?.ip; return ip ? [{ id: b.id, name: b.name, ip }] : [] })} open={(request, on) => network.openLine(terminal, request, on)} onClose={() => setTerminal(null)} />}
+      {terminal && <Terminal key={terminal} name={nameOf(terminal)} narrow={narrow} devices={boards.flatMap((b) => { const ip = network.addressOfBoard(b.id); return ip ? [{ id: b.id, name: b.name, ip }] : [] })} open={(request, on) => network.openLine(terminal, request, on)} onClose={() => setTerminal(null)} />}
     </div>
   )
 }
 
-type SettingsProps = { device: NetDevice; doc: NetDoc; network: Network; onPatch: (patch: Partial<NetDevice>) => void; onBrowse: () => void; onTerminal: () => void; boards: WirelessBoard[]; busy: boolean; onPinged: (first: boolean) => void }
+type SettingsProps = { device: NetDevice; doc: NetDoc; network: Network; onPatch: (patch: Partial<NetDevice>) => void; onBrowse: () => void; onTerminal: () => void; boards: NetBoard[]; busy: boolean; onPinged: (first: boolean) => void }
 
 function DeviceSettings({ device, doc, network, onPatch, onBrowse, onTerminal, boards, busy, onPinged }: SettingsProps) {
   const [, redraw] = React.useReducer((n: number) => n + 1, 0)
@@ -611,7 +629,7 @@ function DeviceSettings({ device, doc, network, onPatch, onBrowse, onTerminal, b
   const id = React.useId()
   const address = network.addressOf(device.id)
   const others = [...doc.devices, ...boards].flatMap((d) => {
-    const ip = d.id === device.id ? null : (network.addressOf(d.id) ?? network.boardOf(d.id)?.ip)
+    const ip = d.id === device.id ? null : (network.addressOf(d.id) ?? network.addressOfBoard(d.id))
     return ip ? [{ id: d.id, name: d.name, ip }] : []
   })
   const ping = async (ip: string) => {
@@ -758,7 +776,7 @@ function DeviceSettings({ device, doc, network, onPatch, onBrowse, onTerminal, b
           </div>
         </>
       )}
-      {device.kind !== "computer" && <PortList device={device} doc={doc} />}
+      {device.kind !== "computer" && <PortList device={device} doc={doc} boards={boards} />}
     </>
   )
 }
@@ -808,7 +826,8 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
   )
 }
 
-function BoardInfo({ board, doc, network, running, onUpdate, onOpen, onPhone, onProblem, nameOf }: { onUpdate?: Update; onPhone: (address: string) => void; nameOf: (id: string) => string; onProblem: () => void; board: WirelessBoard; doc: NetDoc; network: Network; running: boolean; onOpen?: (address: string) => void }) {
+function BoardInfo({ board, doc, network, running, onUpdate, onOpen, onPhone, onProblem, nameOf }: { onUpdate?: Update; onPhone: (address: string) => void; nameOf: (id: string) => string; onProblem: () => void; board: NetBoard; doc: NetDoc; network: Network; running: boolean; onOpen?: (address: string) => void }) {
+  if (board.wired) return <WiredInfo board={board} doc={doc} network={network} onOpen={onOpen} nameOf={nameOf} />
   const ip = network.boardOf(board.id)?.ip
   const joined = network.boardOf(board.id)
   const signal = network.signalOf(board.id)
@@ -826,7 +845,7 @@ function BoardInfo({ board, doc, network, running, onUpdate, onOpen, onPhone, on
             <GlobeIcon /> Open its page
           </Button>
         )}
-        {ip && onUpdate && <BoardUpdate key={board.id} flash={board.flash} update={onUpdate} />}
+        {ip && onUpdate && board.flash && <BoardUpdate key={board.id} flash={board.flash} update={onUpdate} />}
       </>
     )
   const spot = network.hotspotOf(board.id)
@@ -872,11 +891,33 @@ function BoardInfo({ board, doc, network, running, onUpdate, onOpen, onPhone, on
   )
 }
 
+function WiredInfo({ board, doc, network, onOpen, nameOf }: { board: NetBoard; doc: NetDoc; network: Network; onOpen?: (address: string) => void; nameOf: (id: string) => string }) {
+  const end = nodeOf(board)
+  const cable = cableAt(doc, end, 1)
+  if (!cable) return <p className="text-muted-foreground">No cable. Drag from its port to a router, a switch or another board.</p>
+  const wired = network.wiredOf(board.id)
+  const name = network.nameOf(board.id)
+  const ip = wired?.ip
+  return (
+    <>
+      <Row label="Cable to">{nameOf(cable.a === end ? cable.b : cable.a)}</Row>
+      <Row label="Address">{ip ?? "none yet"}</Row>
+      {name && <Row label="Name">{name}</Row>}
+      {wired?.mac && <Row label="MAC">{wired.mac}</Row>}
+      {ip && onOpen && (
+        <Button variant="outline" size="xs" className={cn(CONTROL, "max-md:h-8")} onClick={() => onOpen(ip)}>
+          <GlobeIcon /> Open its page
+        </Button>
+      )}
+    </>
+  )
+}
+
 const distanceProblem = (text: string) => (/^\d+(\.\d+)?$/.test(text) && Number(text) >= 1 && Number(text) <= MAX_DISTANCE ? null : `1 to ${MAX_DISTANCE} metres.`)
 
-function BoardDistances({ board, boards, doc, onChange }: { board: WirelessBoard; boards: WirelessBoard[]; doc: NetDoc; onChange: (fn: (net: NetDoc) => NetDoc) => void }) {
+function BoardDistances({ board, boards, doc, onChange }: { board: NetBoard; boards: NetBoard[]; doc: NetDoc; onChange: (fn: (net: NetDoc) => NetDoc) => void }) {
   const others = boards.filter((b) => b.id !== board.id)
-  if (!others.length) return null
+  if (board.wired || !others.length) return null
   return (
     <div className="flex flex-col gap-1.5 border-t pt-2">
       <p className="text-muted-foreground">Metres to the other boards</p>
@@ -889,12 +930,13 @@ function BoardDistances({ board, boards, doc, onChange }: { board: WirelessBoard
   )
 }
 
-function PortList({ device, doc }: { device: NetDevice; doc: NetDoc }) {
+function PortList({ device, doc, boards }: { device: NetDevice; doc: NetDoc; boards: NetBoard[] }) {
   return (
     <ul className="flex flex-col gap-1 border-t pt-2">
       {Array.from({ length: PORTS[device.kind] }, (_, i) => i + 1).map((port) => {
         const cable = cableAt(doc, device.id, port)
-        const other = cable && doc.devices.find((d) => d.id === (cable.a === device.id ? cable.b : cable.a))
+        const end = cable && (cable.a === device.id ? cable.b : cable.a)
+        const other = doc.devices.find((d) => d.id === end) ?? boards.find((b) => nodeOf(b) === end)
         return (
           <li key={port}>
             <Row label={`Port ${port}`}>

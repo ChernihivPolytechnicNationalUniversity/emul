@@ -97,7 +97,7 @@ function board(r: Revision): ComponentDef {
     ...(gpio === undefined ? {} : { pin: pins.find((p) => p.mcu === `GPIO${gpio}`)!.id, mcu: `GPIO${gpio}` }),
   })
   const e = ESP8266EX.electrical
-  const TEST = "tests/sim/esp-boards.test.ts"
+  const TEST = "tests/boards/esp-boards.test.ts"
   const sckPin = pins.find((p) => p.mcu === "GPIO14")!.id
   return boardDef(r.layout, {
     id: r.id,

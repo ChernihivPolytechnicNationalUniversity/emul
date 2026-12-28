@@ -49,4 +49,4 @@ const sample = icSymbol({
 
 Keep IDs, terminal coordinates, array order, model and part IDs stable. Use `at` for a fixed row or column. For unusual packages supply `pins` with explicit coordinates in place of the side lists. A legacy `footprint` preserves mechanical and routing clearances while the visible frame reaches the terminals. Use `contentAt` to preserve a live surface's existing origin.
 
-The [layout tests](../tests/sim/ic-symbol.test.ts) cover the whole catalogue. The [stories](../src/components/field/IcSymbol.stories.tsx) use the field renderer and sample simulation frames. Check **Connections** for wired pins and **Custom** for drawing in the content area.
+The [layout tests](../tests/looks/ic-symbol.test.ts) cover the whole catalogue. The [stories](../src/components/field/IcSymbol.stories.tsx) use the field renderer and sample simulation frames. Check **Connections** for wired pins and **Custom** for drawing in the content area.

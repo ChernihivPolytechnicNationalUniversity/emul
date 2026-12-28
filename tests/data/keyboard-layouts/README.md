@@ -14,7 +14,7 @@ Generated on 2026-11-04 with libxkbcommon 1.13.1 and xkeyboard-config (xkb-data)
 python3 tests/data/keyboard-layouts/layouts.py us us:dvorak us:colemak ru ua by bg kz de fr ch be gr tr cz sk pl lt il ara ge am > tests/data/keyboard-layouts/layouts.json
 ```
 
-`tests/sim/keyboard-layouts.test.ts` builds key presses from this table the way browsers send them.
+`tests/editor/keyboard-layouts.test.ts` builds key presses from this table the way browsers send them.
 
 - **Windows and Linux.** With Ctrl held, `key` is the layout's character. The Russian rows were
   checked against real Chrome and Edge on Windows (`я`/`KeyZ`/90, `ф`/`KeyA`/65, `ы`/`KeyS`/83).

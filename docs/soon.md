@@ -1,6 +1,6 @@
 # Soon
 
-[Soon](../src/components/field/Soon.tsx) marks a reserved drawing area on a board. Its full name is available to screen readers even when only a clock fits. The displayed marker has no terminals, action, background animation or simulation state. The status refers to the artwork. The simulator already models some of the underlying signals, including the [Discovery microphone](../tests/sim/discovery-audio.test.ts).
+[Soon](../src/components/field/Soon.tsx) marks a reserved drawing area on a board. Its full name is available to screen readers even when only a clock fits. The displayed marker has no terminals, action, background animation or simulation state. The status refers to the artwork. The simulator already models some of the underlying signals, including the [Discovery microphone](../tests/boards/discovery-audio.test.ts).
 
 The product owner selected B on 2026-12-22 for its footprint and upright device name. A reservation cannot admit an unregistered part to a board or module. Placed boards and modules draw it through [BoardFace](../src/components/field/board/BoardFace.tsx).
 
@@ -28,9 +28,9 @@ The limit of 40 shapes is a local editor choice. The editor uses tenths of a per
 
 ## Assembly drawings
 
-The [26 reserved areas](../src/schematic/boards/reservations.ts) use the field palette. Rectangles and ellipses describe the housings, openings, latches, chips and shunts. A bounded socket array draws at most 80 hollow marks in a single path. They have no hit targets. The default assembly badge shows only the clock and status. A reservation has a separate optional caption. Its full service name is still available through the accessible image name.
+The [24 reserved areas](../src/schematic/boards/reservations.ts) use the field palette. Rectangles and ellipses describe the housings, openings, latches, chips and shunts. A bounded socket array draws at most 80 hollow marks in a single path. They have no hit targets. The default assembly badge shows only the clock and status. A reservation has a separate optional caption. Its full service name is still available through the accessible image name.
 
-The assembly limits blur to 0.32 drawing units, 0.19 for sockets, and one fourteenth of the short side for small details. Long strips are drawn at a reduced internal scale and enlarged as a group. The standalone editor keeps its original blur and four neutral colour choices. [Assembly tests](../tests/sim/board-reservations.test.ts) cover shape bounds, rotations, contact counts and the independent caption. In the Open assembly the [temporary P15](board-assembly.md) replaces the standalone review rectangle below.
+The assembly limits blur to 0.32 drawing units, 0.19 for sockets, and one fourteenth of the short side for small details. Long strips are drawn at a reduced internal scale and enlarged as a group. The standalone editor keeps its original blur and four neutral colour choices. [Assembly tests](../tests/looks/board-reservations.test.ts) cover shape bounds, rotations, contact counts and the independent caption. In the Open assembly the [temporary P15](board-assembly.md) replaces the standalone review rectangle below.
 
 ## Reference layouts
 
@@ -38,8 +38,6 @@ Each size comes from the corresponding review layout, in millimetres before rota
 
 | Board | Area | Width × height | Angle | Hardware evidence |
 |---|---|---|---|---|
-| Nucleo F429ZI | CN14 Ethernet | 16.3 × 15.4 | 0° | [MB1137 B-01 schematic, archived copy](https://github.com/DutchEngineer/STM32F429_NUCLEO_LWIP_FREERTOS/blob/master/MB1137.pdf) |
-| Netduino Plus 2 | J9 Ethernet | 14.6 × 20.2 | 90° | [Netduino Plus 2 hardware](https://github.com/WildernessLabs/Netduino_Hardware/tree/master/N2_Plus) |
 | Netduino Plus 2 | J8 microSD | 14.2 × 15.9 | 0° | [Netduino Plus 2 hardware](https://github.com/WildernessLabs/Netduino_Hardware/tree/master/N2_Plus) |
 | Open746I-C | P15 LCD ribbon | 23.5 × 6.3 | 0° | [Waveshare schematic](https://files.waveshare.com/upload/1/12/Open746I-C-Schematic.pdf) |
 | STM32F4 Discovery | CN4 audio output | 8.3 × 14.5 | 0° | [UM1472 Rev 2, p. 34, archived copy](https://mail.joe-c.de/media/files/stm32f4discovery-board.pdf#page=34) |
@@ -53,4 +51,4 @@ The [24 px grid](../src/schematic/grid.ts) corresponds to [2.54 mm](../src/schem
 
 The marker communicates status through shape and text as described in [WCAG 1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html). Check the clock against [3:1 for meaningful graphics](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) and the text against [4.5:1 for normal text](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html). The badge border is decorative. A very small silhouette communicates only the reserved space. Zoom in to read its status.
 
-[Model and rendering tests](../tests/sim/soon.test.ts) cover screen projections, rejection of obsolete designs, all six positions, editor bounds, text escaping and reduced detail. [Story tests](../src/components/field/Soon.stories.tsx) verify the single passive image, the examples and zoom transitions.
+[Model and rendering tests](../tests/looks/soon.test.ts) cover screen projections, rejection of obsolete designs, all six positions, editor bounds, text escaping and reduced detail. [Story tests](../src/components/field/Soon.stories.tsx) verify the single passive image, the examples and zoom transitions.

@@ -2,7 +2,7 @@
 
 The individual pin and the pin header were approved separately on 2026-12-20.
 
-[Field / Contacts / Pin](http://localhost:6006/?path=/docs/field-contacts-pin--docs) compares the markers, connections, electrical roles, label positions, zoom levels, module layouts and Uno sockets. The [component template](../src/docs/ComponentDocs.tsx) shows Playground once, followed by Controls, Usage and links to examples. The [Field Docs test](../tests/storybook/field-docs.test.ts) checks the built pages.
+[Field / Contacts / Pin](http://localhost:6006/?path=/docs/field-contacts-pin--docs) compares the markers, connections, electrical roles, label positions, zoom levels, module layouts and Uno sockets. The [component template](../src/docs/ComponentDocs.tsx) shows Playground once, followed by Controls, Usage and links to examples.
 
 Choose **Contact type** and **Connection** in Controls. The single marker starts at 400% field zoom. [Scale comparison](http://localhost:6006/?path=/story/field-contacts-pin--comparison) displays 400% beside a configurable 100% view. These scales are εmul examples.
 
@@ -49,7 +49,7 @@ The [KiCad 9 default theme](https://github.com/KiCad/kicad-source-mirror/blob/9.
 
 The [Olimex STM32-H405 schematic, revision C](https://www.olimex.com/Products/ARM/ST/STM32-H405/resources/STM32-H405_sch.pdf) shows JTAG pins 11 and 17 connected to ground through separate 10 kΩ resistors R24 and R2. Neither has a GPIO connection. The model uses `node` for those contacts even though 17 carries the label NC. A passive terminal has the same hollow marker as a digital pin, on the field and in Storybook, and a second line under its name says what it connects to. NC keeps its crossed circle.
 
-The [H405 pin definitions](../src/schematic/components/olimex-stm32-h405.ts) specify `10k→GND` below RTCK and NC. The [board test](../tests/sim/olimex-h405.test.ts) checks each caption against the simulator’s netlist. Each pin must connect to just one fixed 10 kΩ resistor with its other end at ground. Add a board test for each new caption that describes a circuit.
+The [H405 pin definitions](../src/schematic/components/olimex-stm32-h405.ts) specify `10k→GND` below RTCK and NC. The [board test](../tests/boards/olimex-h405.test.ts) checks each caption against the simulator’s netlist. Each pin must connect to just one fixed 10 kΩ resistor with its other end at ground. Add a board test for each new caption that describes a circuit.
 
 Storybook shows the approved hollow marker and two-line H405 example. The simulator still uses a sky blue marker and the board's printed labels until the H405 layout is migrated.
 

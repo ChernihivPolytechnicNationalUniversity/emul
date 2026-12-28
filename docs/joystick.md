@@ -32,7 +32,7 @@ The [Bounce example](http://localhost:6006/?path=/story/field-controls-joystick-
 
 The preview starts at a 6 ms upper bound. Change the limit from 0.1 to 50 ms and choose press 1 through 100. These are display settings. Each plotted burst begins with the requested transition. A pair of additional edges represents each re-strike. At 6 ms the generator fits three to nine re-strikes. The shortest interval is three solver steps, or 60 µs. Smaller time limits can fit fewer re-strikes or none.
 
-Each plot starts at its own transition. The charts omit hold time, solver stepping, pull-up voltage and firmware filtering. The [simulation loop](../src/sim/loop.ts) holds short presses for at least 50 ms of simulated time. The [firmware tests](../tests/sim/joystick-bounce.test.ts) check this separately against the running-light lab's 20 ms debounce window.
+Each plot starts at its own transition. The charts omit hold time, solver stepping, pull-up voltage and firmware filtering. The [simulation loop](../src/sim/loop.ts) holds short presses for at least 50 ms of simulated time. The [firmware tests](../tests/parts/bounce-joystick.test.ts) check this separately against the running-light lab's 20 ms debounce window.
 
 ## Board example
 
@@ -48,6 +48,6 @@ Each plot starts at its own transition. The charts omit hold time, solver steppi
 
 The [Waveshare schematic, sheet 2](https://files.waveshare.com/upload/1/12/Open746I-C-Schematic.pdf#page=2) connects common terminal 5 to ground. Terminals 7 and 8 are shield connections. A fitted JMP4 link lets a closed switch ground its GPIO. A released switch leaves the input undriven, so the firmware needs a pull-up. Removing the selected link isolates that GPIO. The contact can still bounce. The chart shows the switch contact independently of the link or firmware.
 
-The [adapter](../src/components/field/joystick-open746.ts) resolves the button, GPIO, pin, jumper and bounce defaults from the [board definition](../src/schematic/components/open746i-c.ts). [Tests](../tests/sim/joystick.test.ts) check each against an independent table and verify both switches in series.
+The [adapter](../src/components/field/joystick-open746.ts) resolves the button, GPIO, pin, jumper and bounce defaults from the [board definition](../src/schematic/components/open746i-c.ts). [Tests](../tests/looks/joystick-input.test.ts) check each against an independent table and verify both switches in series.
 
 This example seeds its two traces with the board reference U1 and each schematic contact ID. The upper bound of 6 ms comes from the board definition. It is an estimate based on [Ganssle's switch survey](https://www.eng.utah.edu/~cs5780/debouncing.pdf). The fitted S1 part number and its actual bounce time remain unconfirmed.

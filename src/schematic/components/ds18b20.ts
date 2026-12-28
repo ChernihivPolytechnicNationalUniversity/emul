@@ -35,8 +35,8 @@ function bodyPath(): string {
   return `M ${n(CX - r)} ${FLAT_Y} L ${n(CX + r)} ${FLAT_Y} L ${n(CX + r)} ${n(side)} A ${n(r)} ${n(r)} 0 0 0 ${n(CX - r)} ${n(side)} Z`
 }
 
-const TEST = "tests/sim/ds18b20.test.ts"
-const BOARDS = "tests/sim/ds18b20-boards.test.ts"
+const TEST = "tests/parts/ds18b20.test.ts"
+const BOARDS = "tests/boards/ds18b20-boards.test.ts"
 
 export const DS18B20: ComponentDef = {
   id: "ds18b20",

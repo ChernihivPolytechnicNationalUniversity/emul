@@ -1,0 +1,48 @@
+name: "Firmware images"
+description: "The firmware the tests run: from the cache, or built once when its sources change."
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: firmware
+      with:
+        path: |
+          firmware/build
+          firmware/*/build
+        # Installed packages and built images would make every job's key its own.
+        key: firmware-${{ hashFiles('firmware/**', 'backend/worker/**', 'backend/shared/**', '.github/actions/firmware/action.yml', '!**/node_modules/**', '!firmware/build/**', '!firmware/*/build/**') }}
+    - if: steps.firmware.outputs.cache-hit != 'true'
+      uses: ./.github/actions/setup
+    - if: steps.firmware.outputs.cache-hit != 'true'
+      uses: ./.github/actions/arm-toolchain
+    - if: steps.firmware.outputs.cache-hit != 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: images
+      with:
+        path: ${{ runner.temp }}/images
+        key: images-${{ hashFiles('firmware/*/Dockerfile', 'backend/worker/toolchain/**', 'backend/worker/targets/**') }}
+    - if: steps.firmware.outputs.cache-hit != 'true' && steps.images.outputs.cache-hit == 'true'
+      shell: bash
+      run: docker load -i "$RUNNER_TEMP/images/images.tar"
+    - if: steps.firmware.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        make -C firmware -j"$(nproc)" all expect TOOL="$TOOL" &
+        make -C firmware/hal -j"$(nproc)" TOOL="$TOOL" HAL="$ST/f4/hal" CMSIS_DEV="$ST/f4/cmsis" CMSIS_CORE="$ST/core" &
+        pnpm firmware-avr &
+        pnpm firmware-arduino &
+        pnpm firmware-pic &
+        pnpm firmware-stm32 &
+        pnpm firmware-stm32duino &
+        for job in $(jobs -p); do wait "$job"; done
+        pnpm firmware-esp8266
+    - if: steps.firmware.outputs.cache-hit != 'true' && steps.images.outputs.cache-hit != 'true'
+      shell: bash
+      run: mkdir -p "$RUNNER_TEMP/images" && docker save emul-avr emul-arduino emul-pic emul-stm32 emul-stm32duino emul-esp8266 -o "$RUNNER_TEMP/images/images.tar"
+    - shell: bash
+      run: |
+        for sketch in firmware/esp8266/examples/*/; do
+          image="firmware/esp8266/build/$(basename "$sketch").ino"
+          test -s "$image.elf" && test -s "$image.bin" || { echo "Missing ESP8266 fixtures for $sketch"; exit 1; }
+        done

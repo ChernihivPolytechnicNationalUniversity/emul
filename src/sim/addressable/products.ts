@@ -161,6 +161,12 @@ const us = 1e-6
 const mA = 1e-3
 const nm = 1e-9
 const DIN_DO = ["DIN", "DO"] as const
+/** The model's own figures where the sheet and the model are one number: idle, and all three colours full on. */
+const idle = (part: string) => parts(part)[0].quiescent
+const lit = (part: string) => {
+  const { light } = parts(part)[0]
+  return +(["R", "G", "B"] as const).reduce((sum, c) => sum + (light.current[c] ?? 0), 0).toFixed(6)
+}
 
 /** WS2812B (2013), the sheet the modules' default part comes from. */
 const WS2812B_2013: SheetNumbers = {
@@ -217,7 +223,7 @@ export const SHEETS: Record<string, SheetNumbers> = {
     vih: { times: 0.7, rail: "VDD", page: 3 },
     temperature: { min: -25, max: 85, page: 2 },
     delay: { max: 300 * ns, path: DIN_DO, page: 3 },
-    quiescent: { typ: 0.7 * mA, page: 3 },
+    quiescent: { typ: idle("WS2812S"), page: 3 },
     intensity: { page: 3 },
     switching: { page: 3 },
   },
@@ -333,7 +339,7 @@ export const SHEETS: Record<string, SheetNumbers> = {
     vih: { times: 0.7, rail: "VDD", page: 3 },
     temperature: { min: -25, max: 85, page: 2 },
     delay: { max: 300 * ns, path: DIN_DO, page: 3 },
-    quiescent: { max: 0.6 * mA, page: 3 },
+    quiescent: { max: idle("WS2813B-RGBW"), page: 3 },
     intensity: { page: 3 },
     switching: { page: 3 },
     left: [{ what: "White colour temperature", page: 3 }],
@@ -369,7 +375,7 @@ export const SHEETS: Record<string, SheetNumbers> = {
   },
   ws2816: {
     supply: { min: 3.3, max: 5.5, page: 2 },
-    current: { typ: 20 * mA, per: "package", page: 3 },
+    current: { typ: lit("WS2816B"), per: "package", page: 3 },
     wavelength: { R: { min: 620 * nm, max: 625 * nm }, G: { min: 520 * nm, max: 525 * nm }, B: { min: 467 * nm, max: 472 * nm }, page: 3 },
     reset: { min: 280 * us, page: 4 },
     vih: { times: 0.7, rail: "VDD", page: 3 },
@@ -385,7 +391,7 @@ export const SHEETS: Record<string, SheetNumbers> = {
   },
   ws2916: {
     supply: { min: 3.7, max: 5.3, page: 3 },
-    current: { typ: 16 * mA, per: "package", page: 3 },
+    current: { typ: +(lit("WS2916A") / 3).toFixed(6), page: 6 },
     wavelength: { R: { min: 620 * nm, max: 630 * nm }, G: { min: 525 * nm, max: 530 * nm }, B: { min: 465 * nm, max: 475 * nm }, page: 4 },
     reset: { min: 280 * us, page: 4 },
     vih: { times: 0.55, rail: "VDD", page: 3 },

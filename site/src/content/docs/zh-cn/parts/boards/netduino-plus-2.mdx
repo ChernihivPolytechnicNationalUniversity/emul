@@ -2,7 +2,8 @@
 title: "Netduino Plus 2"
 description: "在 εmul 中找出开发板运行时 3V3 和 5V 引脚电压为零的原因，用 A0 驱动两颗 LED，通过串口读取 A2 的电压，再识别板载以太网芯片的版本。"
 part: netduino-plus-2
-verified: 2026-12-24
+notParts: [switch]
+verified: 2026-12-27
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -73,9 +74,15 @@ PA10 接有一只 10 kΩ 上拉电阻，所以程序还没开始执行，蓝色 
 
 实物板通过比较器在 VIN 和 USB 之间选择电源。εmul 中两路都可以向板内的 5 V 电源线供电，电压较高的一路起作用。这几个实验每次只用一路电源。
 
-实物板上的 PA8 为以太网控制器提供 25 MHz 时钟。εmul 假定芯片通电后就有这个时钟。可以通过 SPI 读取芯片寄存器，但网线另一端没有可通信的主机。模型也没有模拟 microSD 卡、MiniJTAG 和 USB 引导程序。
+实物板上的 PA8 为以太网控制器提供 25 MHz 时钟。εmul 假定芯片通电后就有这个时钟。模型没有模拟 microSD 卡、MiniJTAG 和 USB 引导程序。
 
-最后一个示例中，处理器主频为 16 MHz，SPI1 的时钟频率为 2 MHz。做寄存器读取实验时请保留这个分频设置。在 εmul 中把 SPI1 的时钟调到 8 MHz，同一程序就会读取失败，三颗灯都不亮。实物芯片的数据手册允许的最高频率是 20 MHz（[DS39662E](https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/39662e.pdf)）。
+### 连接以太网
+
+打开 *Network* 面板，从开发板带编号的端口拖一根线到路由器、交换机或另一块开发板。灰色插头随即插入网口。程序启动 ENC28J60 后，网络才能工作。这时每收发一帧，**ACT** 就闪一下，*Packets* 会列出网线上的数据包。这款芯片只支持 10 Mbit/s 以太网。
+
+两块开发板用一根网线直接相连时，没有路由器分配地址，地址要由程序自己选定。
+
+最后一个示例中，处理器主频为 16 MHz，SPI1 的时钟频率为 2 MHz。可以试着减小分频系数：SPI1 的时钟为 8 MHz 时，程序读到的数字相同。实物芯片的数据手册允许的最高频率是 20 MHz（[DS39662E](https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/39662e.pdf)）。
 
 ## 示例
 

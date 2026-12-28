@@ -1,4 +1,5 @@
 /** A drawing run through the app's own loop, its pins' voltages over the run, and where a trace crosses a level. */
+import { vi } from "vitest"
 import type { Schematic } from "@/schematic/types"
 import { Engine } from "@/sim/engine"
 import { SimLoop } from "@/sim/loop"
@@ -6,8 +7,9 @@ import { DT } from "@/sim/speeds"
 import type { TimingSettings } from "@/sim/timing"
 
 /** The probes `keys` over `end` seconds from power-on: `x` the times, `ys[p]` probe p's volts, both at each trace bucket's end. From `then.at` on, or up to 20 ms after, it runs with `then.timing`. */
-export async function runLoop(doc: Schematic, keys: readonly string[], end: number, timing: TimingSettings, bucket = DT, then?: { at: number; timing: TimingSettings }): Promise<{ x: Float64Array; ys: Float64Array[] }> {
+export async function runLoop(doc: Schematic, keys: readonly string[], end: number, timing: TimingSettings, bucket = DT, { then, createPart }: { then?: { at: number; timing: TimingSettings }; createPart?: SimLoop["createPart"] } = {}): Promise<{ x: Float64Array; ys: Float64Array[] }> {
   const loop = new SimLoop()
+  if (createPart) loop.createPart = createPart
   loop.setTiming(timing)
   loop.setTraceBucket(bucket)
   loop.setDoc(doc)
@@ -15,7 +17,7 @@ export async function runLoop(doc: Schematic, keys: readonly string[], end: numb
   loop.setProbes(keys.map((a, i) => ({ id: `p${i}`, a, b: null })))
   loop.speed = 1
   loop.setRunning(true)
-  while (loop.booting) await new Promise((r) => setTimeout(r, 10))
+  await vi.waitUntil(() => !loop.booting, { interval: 10, timeout: 60_000 })
   let clock = 0
   loop.advance(clock)
   const x: number[] = []

@@ -1,3 +1,4 @@
+import { ethernetFootprint } from "./ethernet-connector"
 import type { BodyShape, ComponentDef, Fill, PartDef, PinDef, Point } from "./types"
 import { dcFootprint } from "./dc-jack"
 import { smdLedBox, isSmdLed } from "./smd-led"
@@ -306,6 +307,8 @@ export function partBox(part: PartDef): Box | null {
       return usbDrawingBox(part)
     case "dc":
       return boxOfPoints(dcFootprint(part))
+    case "ethernet":
+      return boxOfPoints(ethernetFootprint(part))
     case "link":
       return { x: part.x - part.w / 2, y: part.y - part.h / 2, w: part.w, h: part.h }
     default:

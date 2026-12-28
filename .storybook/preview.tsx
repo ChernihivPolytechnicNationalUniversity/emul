@@ -120,7 +120,4 @@ export default definePreview({
       return <Story args={{ ...args, ...defaults }} />
     },
   ],
-  afterEach: ({ globals, canvasElement }) => {
-    if (globals.visual === true) canvasElement.dataset.visualCanvas = ''
-  },
 })

@@ -2,7 +2,7 @@
 title: "WS2816"
 description: "在 εmul 中用 Arduino Nano 驱动 WS2816 灯珠。读懂每通道 16 位的 GRB 数据，核对平均电流，测试两颗灯珠之间的备用数据线。"
 part: ws2816
-verified: 2026-12-24
+verified: 2026-12-27
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -39,7 +39,7 @@ WS2816 把 RGB [LED](part:led) 和控制器封装在一起，三个颜色通道�
 
 在 *Properties → Part* 中选择型号。下面的示例使用默认的 **WS2816B**。打开 *LEDs*，其中 *Input* 一栏用 `DIN` 表示 DI，用 `BIN` 表示 BI。两种型号的输入高电平都至少要达到 $0.7 V_{\mathrm{DD}}$，供电为 5 V 时门限为 3.5 V。
 
-| 型号 | 封装 | VDD | 模型中单通道全亮电流 |
+| 型号 | 封装 | VDD | 三个通道全亮的总电流 |
 | --- | --- | --- | --- |
 | WS2816B | 5050 | 3.3–5.5 V | 20 mA |
 | WS2816C-2121 | 2121 | 3.7–5.5 V | 10.5 mA |
@@ -48,7 +48,7 @@ WS2816 把 RGB [LED](part:led) 和控制器封装在一起，三个颜色通道�
 
 ### 模型与数据手册
 
-[WS2816B 数据手册](https://datasheet.lcsc.com/datasheet/pdf/33bcf57fa38933354736aabd35a09e83.pdf?productCode=C22371534#page=3)和 [WS2816C-2121 数据手册存档](https://web.archive.org/web/20260213034704id_/http://www.world-semi.com/web/userfiles/productfile/WS2816C_21Datasheet_EN_V1.1.pdf#page=3)在输出电流一栏都标注了 `OUTR+OUTG+OUTB`。εmul 将这个数值用作**每个通道**全亮时的电流，另加控制器消耗的 0.8 mA。*Supply* 显示的是这样算出的一个 PWM 周期内的平均电流。两份手册都注明静态电流低于 0.8 mA，芯片内置 4 位伽马校正。εmul 省略了这项校正。为实物选择电源前，请先核实实际电流。
+[WS2816B 数据手册](https://datasheet.lcsc.com/datasheet/pdf/33bcf57fa38933354736aabd35a09e83.pdf?productCode=C22371534#page=3)和 [WS2816C-2121 数据手册存档](https://web.archive.org/web/20260213034704id_/http://www.world-semi.com/web/userfiles/productfile/WS2816C_21Datasheet_EN_V1.1.pdf#page=3)在输出电流一栏都标注了 `OUTR+OUTG+OUTB`。εmul 把它当作三路之和，每个通道取三分之一，所以 WS2816B 三个通道全亮时共 20 mA。这与手册给出的 5 V 下 100 mW 相符。控制器另外消耗 0.8 mA。*Supply* 显示的是这样算出的一个 PWM 周期内的平均电流。两份手册都注明静态电流低于 0.8 mA，芯片内置 4 位伽马校正。εmul 省略了这项校正。为实物选择电源前，请先核实实际电流。
 
 εmul 分别检查高、低电平的持续时间。还要自行核对每位的总时长是否达到 1.25 µs。数据输入电压也要遵守手册规定的上限 $V_{\mathrm{DD}} + 0.7\,\mathrm{V}$。模型采用固定的 6.2 V 损坏门限。
 
@@ -57,7 +57,7 @@ WS2816 把 RGB [LED](part:led) 和控制器封装在一起，三个颜色通道�
 <Example id="ws2816-half" title="为什么 80 00 让绿色通道的占空比约为一半？">
 把 [Arduino Nano](part:arduino-nano) 的 5V 接到 VDD，GND 同时接到灯珠的 GND 和 BI，D7 接到 DI。开发板连续发送四帧 `80 00 00 00 00 00`，帧间保持低电平约 0.5 ms。每位占 1.25 µs，零的高电平持续 250 ns，一的高电平持续 625 ns。
 
-选中亮绿光的灯珠，检查器会显示 `G 8000 R 0000 B 0000`。前两个字节合起来是十进制的 32,768，约为满量程 65,535 的一半。绿色通道在每个 PWM 周期内约有一半时间导通，平均电流为 10 mA。再加上控制器的 0.8 mA，就得到 *Supply* 显示的 10.8 mA。
+选中亮绿光的灯珠，检查器会显示 `G 8000 R 0000 B 0000`。前两个字节合起来是十进制的 32,768，约为满量程 65,535 的一半。绿色通道在每个 PWM 周期内约有一半时间导通，单通道全亮为 6.67 mA，所以绿色通道平均为 3.33 mA。再加上控制器的 0.8 mA，就得到 *Supply* 显示的 4.13 mA。
 </Example>
 
 <Example id="ws2816-pair" title="哪根线让第二颗灯珠继续亮蓝光？">

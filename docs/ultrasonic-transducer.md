@@ -42,4 +42,4 @@ The author chooses the package, angle and [caption](../src/components/field/labe
 | 5 to below 12 | Can, rim, cone and disc |
 | Below 5 | Can |
 
-The [tests](../tests/sim/ultrasonic-transducer.test.ts) check the sizes, the nesting, the mesh and the three levels.
+The [tests](../tests/looks/ultrasonic-transducer.test.ts) check the sizes, the nesting, the mesh and the three levels.

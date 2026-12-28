@@ -104,6 +104,9 @@ export class NetduinoParts extends OnboardParts {
   get enc() {
     return this.chips.enc as Enc28j60
   }
+  get ethernet() {
+    return this.enc
+  }
   sense(volts: (pin: string) => number, time: number) {
     this.enc.setPower(volts("$3v3eth") >= NetduinoParts.MIN_VDD, time)
   }

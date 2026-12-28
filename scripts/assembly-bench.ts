@@ -1,5 +1,5 @@
 import { chromium } from "playwright"
-import { openPage, visit } from "../tests/storybook/library.ts"
+import { openPage, visit } from "./lib/storybook-page.ts"
 
 const browser = await chromium.launch()
 try {

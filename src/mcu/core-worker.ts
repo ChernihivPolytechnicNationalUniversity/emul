@@ -145,6 +145,9 @@ function handle(msg: ToCore) {
     case "debug":
       core?.debug(msg.cmd)
       break
+    case "eth":
+      core?.ethCommand?.(msg.cmd)
+      break
     case "usb":
       core?.usbCommand?.(msg.cmd)
       break
@@ -370,6 +373,8 @@ function serve() {
   if (!core) return
   const events = core.drainBusEvents?.()
   if (events?.length) p.post({ t: "busEvents", events })
+  const eth = core.drainEthEvents?.()
+  if (eth?.length) p.post({ t: "ethEvents", events: eth })
   const usb = core.drainUsbEvents?.()
   if (usb?.length) p.post({ t: "usbEvents", events: usb })
   if (statusWanted) {

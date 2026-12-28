@@ -140,7 +140,7 @@ function adapter(b: Bridge): ComponentDef {
   })
 }
 
-const TEST = "tests/sim/usb-uart.test.ts"
+const TEST = "tests/boards/usb-uart.test.ts"
 const modelled = (io: string, dtr: boolean): Claim[] => [
   { what: "A PC port when plugged", test: TEST },
   { what: "Silent with the plug out", test: TEST },

@@ -338,8 +338,8 @@ export const nucleoL476rg: ComponentDef = boardDef(layout, {
 
 export const defs: ComponentDef[] = [nucleoL476rg]
 
-const test = "tests/sim/nucleo-l476rg.test.ts"
-const peripheralTest = "tests/firmware/stm32l476.test.ts"
+const test = "tests/boards/nucleo-l476rg.test.ts"
+const peripheralTest = "tests/chips/stm32l476-peripherals.test.ts"
 const RECORDS: Record<string, Datasheet> = {
   "nucleo-l476rg": {
     maker: "STMicroelectronics",

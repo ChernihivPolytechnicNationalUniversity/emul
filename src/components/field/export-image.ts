@@ -19,6 +19,8 @@ const MAX_SIDE_PX = 8192
 const MAX_SYMBOL_PX = 4000
 const MARGIN_CELLS = 2
 
+type MountedBoard = Pick<StagedBoard, "at" | "paint" | "remove">
+
 type ExportImage = {
   host: Element
   theme: string
@@ -33,6 +35,8 @@ type ExportImage = {
   marks?: WireMarks
   live: LiveBoards
   terminals?: BoardTerminals
+  /** What draws a board for the picture; a real page needs its DOM. */
+  mountBoard?: (...args: Parameters<typeof StagedBoard.mount>) => MountedBoard | undefined
 }
 
 const ALIGN = { start: "left", middle: "center", end: "right" } as const
@@ -83,7 +87,7 @@ function paintLabels(context: CanvasRenderingContext2D, host: Element, objects: 
   }
 }
 
-function bounds(objects: readonly PlacedObject[], routes: readonly RoutedWire[], boards: readonly StagedBoard[], grid: number): Rect | null {
+function bounds(objects: readonly PlacedObject[], routes: readonly RoutedWire[], boards: readonly MountedBoard[], grid: number): Rect | null {
   const boxes = [...objects.map((o) => objectRect(o, grid)), ...routes.map(routeBox), ...boards.map((b) => b.at)]
   if (!boxes.length) return null
   const x = Math.min(...boxes.map((r) => r.x)) - MARGIN_CELLS * grid
@@ -95,13 +99,13 @@ function bounds(objects: readonly PlacedObject[], routes: readonly RoutedWire[],
 
 export async function exportPng(picture: ExportImage): Promise<Blob | null> {
   await document.fonts?.ready
-  const { host, objects, grid, live } = picture
+  const { host, objects, grid, live, mountBoard = StagedBoard.mount } = picture
   const contacts = picture.terminals?.contacts ?? pinContacts(objects, grid).groups
   const terminals = { ...picture.terminals, contacts, routes: picture.routes }
-  const boards = new Map<string, StagedBoard>()
+  const boards = new Map<string, MountedBoard>()
   try {
     for (const object of objects) {
-      const board = StagedBoard.mount(host, object, grid, live, terminals)
+      const board = mountBoard(host, object, grid, live, terminals)
       if (board) boards.set(object.id, board)
     }
     return await paintPng(picture, boards, contacts)
@@ -110,7 +114,7 @@ export async function exportPng(picture: ExportImage): Promise<Blob | null> {
   }
 }
 
-async function paintPng({ host, theme, objects, live, routes, grid, colorOf, symbols, texts, textScale, showPinNumbers = DEFAULT_PIN_NUMBERS, marks }: ExportImage, boards: ReadonlyMap<string, StagedBoard>, contacts: ReadonlyMap<string, string>): Promise<Blob | null> {
+async function paintPng({ host, theme, objects, live, routes, grid, colorOf, symbols, texts, textScale, showPinNumbers = DEFAULT_PIN_NUMBERS, marks }: ExportImage, boards: ReadonlyMap<string, MountedBoard>, contacts: ReadonlyMap<string, string>): Promise<Blob | null> {
   const view = bounds(objects, routes, [...boards.values()], grid)
   if (!view) return null
   const largest = Math.max(...objects.map((o) => Math.max(objectRect(o, grid).w, objectRect(o, grid).h)), 1)

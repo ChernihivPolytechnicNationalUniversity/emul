@@ -141,12 +141,12 @@ const RECORD: Datasheet = {
     { kind: "temperature", value: { min: -40, max: 125 }, cite: { doc: "ai-thinker-esp-12e", page: 14, at: "Table 8" } },
   ],
   modelled: [
-    { what: "Sketch runs through vendor SDK", test: "tests/firmware/esp8266.test.ts" },
-    { what: "EN and boot pins", cite: { doc: "ai-thinker-esp-12e", page: 8, at: "Table 4" }, test: "tests/sim/esp-12e.test.ts" },
-    { what: "GPIO, interrupts, PWM and ADC", test: "tests/firmware/esp8266.test.ts" },
-    { what: "UART, SPI and software I²C", test: "tests/firmware/esp8266.test.ts" },
-    { what: "Watchdog, restart and deep sleep", test: "tests/firmware/esp8266.test.ts" },
-    { what: "LED on IO2", test: "tests/sim/esp-12e.test.ts" },
+    { what: "Sketch runs through vendor SDK", test: "tests/chips/esp8266.test.ts" },
+    { what: "EN and boot pins", cite: { doc: "ai-thinker-esp-12e", page: 8, at: "Table 4" }, test: "tests/boards/esp-12e.test.ts" },
+    { what: "GPIO, interrupts, PWM and ADC", test: "tests/chips/esp8266.test.ts" },
+    { what: "UART, SPI and software I²C", test: "tests/chips/esp8266.test.ts" },
+    { what: "Watchdog, restart and deep sleep", test: "tests/chips/esp8266.test.ts" },
+    { what: "LED on IO2", test: "tests/boards/esp-12e.test.ts" },
   ],
   notModelled: [{ what: "No serial bootloader" }, { what: "No external flash bus" }, { what: "Instruction timing is approximate" }, { what: "No I²S slave mode" }],
 }

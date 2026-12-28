@@ -865,10 +865,13 @@ export class Spi extends RegBlock implements Clocked {
     }
     if (!this.frame || !this.master()) return
     this.due -= cycles
-    while (this.frame && this.due <= 0) {
-      this.masterEdge()
-      if (this.frame) this.due += this.halfCycles()
-    }
+    if (this.due > 0) return
+    // One edge at a time: an instruction may outlast half a bit, and what is on the bus answers each
+    // edge before the next. Edges that are already due follow at once, each stamped with its own time.
+    this.lag = -this.due / this.hclkHz
+    this.masterEdge()
+    this.lag = 0
+    if (this.frame) this.due += this.halfCycles()
   }
 
   cyclesUntilEvent(): number {

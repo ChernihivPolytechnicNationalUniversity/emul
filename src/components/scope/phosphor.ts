@@ -92,6 +92,11 @@ export class Phosphor {
   private width = 0
   private height = 0
 
+  /** `surface`: what it draws on, for one that has its own. */
+  constructor(surface?: BeamSurface) {
+    this.surface = surface
+  }
+
   get backend() {
     return this.gpu ? "WebGL 2" : "Canvas 2D"
   }

@@ -65,12 +65,12 @@ Or run it locally:
 pnpm install && pnpm dev     # http://localhost:5173
 pnpm test                    # everything but the slow tests: bench physics, batteries, wires, reflash
 pnpm test:affected           # only what your edits can break
-pnpm test:all                # with the slow tests, as CI does
+pnpm test:all                # with the slow tests, as the nightly run does
 ```
 
 ## Contributing
 
-15 releases in two weeks, so PRs land fast. Start with a
+15 releases in two weeks, so PRs land fast. Read [how we write tests](CONTRIBUTING.md), then start with a
 [**good first issue**](https://github.com/ChernihivPolytechnicNationalUniversity/emul/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
 
 ---

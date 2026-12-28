@@ -1,0 +1,21 @@
+name: "Arm toolchain"
+description: "GNU Arm 14.2 and ST's HAL, from the cache when there is one. Sets TOOL and ST."
+
+runs:
+  using: "composite"
+  steps:
+    - shell: bash
+      run: |
+        echo "TOOL=$GITHUB_WORKSPACE/../tools/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-" >> "$GITHUB_ENV"
+        echo "ST=$GITHUB_WORKSPACE/../tools/st" >> "$GITHUB_ENV"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: tools
+      with:
+        path: ${{ github.workspace }}/../tools
+        key: tools-arm-gnu-14.2.rel1-${{ hashFiles('backend/worker/toolchain/stage-st.sh') }}
+    - if: steps.tools.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        mkdir -p ../tools
+        curl -fsSL https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi.tar.xz | tar -xJ -C ../tools
+        sh backend/worker/toolchain/stage-st.sh "$ST"

@@ -1,0 +1,140 @@
+/** @module-tag needs-stm32 */
+/**
+ * USB OTG FS in device mode against the PC's host, under the CDC device STM32CubeMX generates with ST's USB device
+ * library v2.11.6 on HAL PCD: firmware/stm32/usb-cdc on a Black Pill F411, usb-cdc-f746 on the Open746I-C's F746. At
+ * 200 MHz no PLLQ divides the F746's 400 MHz VCO to 48 MHz, so its 48 MHz comes from PLLSAI's P output through
+ * RCC_DCKCFGR2.CK48MSEL (RM0385 §5.3.25).
+ */
+import { describe, expect, it } from "vitest"
+import { STM32F411CE, STM32F746IG } from "@/mcu/chip"
+import { usbDevice } from "../lib/usb-device"
+
+const blackPill = (image: string, plugged = true) => usbDevice(STM32F411CE, 25e6, `${image}.elf`, plugged)
+const core746 = (image: string, plugged = true) => usbDevice(STM32F746IG, 8e6, `${image}.elf`, plugged)
+const PANGRAM = "the quick brown fox jumps over the lazy dog ".repeat(8)
+
+describe("USB OTG FS device under ST's CDC library", () => {
+  it("enumerates as Linux sees it: STM32 Virtual ComPort, 0483:5740, cdc_acm bound", () => {
+    for (const [name, b] of [["F411", blackPill("usb-cdc")], ["F746", core746("usb-cdc-f746")]] as const) {
+      b.run(0.6)
+      const { device, time } = b.enumerated()
+      expect.soft(device, name).toMatchObject({
+        vid: 0x0483, pid: 0x5740, manufacturer: "STMicroelectronics", product: "STM32 Virtual ComPort", maxPacket0: 64,
+        functions: [{ kind: "cdc", in: { bEndpointAddress: 0x81 }, out: { bEndpointAddress: 0x01 }, notify: { bEndpointAddress: 0x82 } }],
+      })
+      expect.soft(device.functions, name).toHaveLength(1)
+      expect.soft(device.serial, name).toMatch(/^[0-9A-F]{12}$/)
+      // The attach debounce, two 50 ms resets and their recoveries come first: about 0.23 s after plugging.
+      expect.soft(time, name).toBeGreaterThan(0.22)
+      expect.soft(time, name).toBeLessThan(0.3)
+      expect.soft(b.events.filter((e) => e.kind === "failed"), name).toEqual([])
+    }
+  })
+
+  it("is asked in Linux's order: 64 bytes at address 0, a reset, SET_ADDRESS, the rest at the address", () => {
+    const b = blackPill("usb-cdc")
+    b.run(0.5)
+    const order = ["GET_DESCRIPTOR DEVICE len 64 → 18 B 12 01 00 02 02 02 00 40 83 04 40 57 00 02 01 02 03 01", "SET_ADDRESS 1 → ok", "GET_DESCRIPTOR DEVICE len 18 →", "GET_DESCRIPTOR CONFIGURATION #0 len 9 →", "GET_DESCRIPTOR CONFIGURATION #0 len 67 →", "GET_DESCRIPTOR DEVICE_QUALIFIER len 10 → -32 (STALL)", "SET_CONFIGURATION 1 → ok"]
+    const found = b.mcu.usbHost.transcript.flatMap((line) => order.filter((request) => line.includes(request)))
+    expect(found, b.transcript()).toEqual(order)
+  })
+
+  it("prints only while the PC holds DTR, and echoes what it is sent", () => {
+    const b = blackPill("usb-cdc")
+    b.run(0.5)
+    expect.soft(b.text(), "port closed: nothing read").toBe("")
+    b.open(true, true)
+    b.run(0.5)
+    expect.soft(b.text()).toMatch(/^tick 0\r\ntick 1\r\n/)
+    b.send("hello?")
+    b.run(0.05)
+    expect.soft(b.text()).toContain("HELLObaud 115200 dtr 1 rts 1\r\n")
+    b.lines(false, false)
+    b.run(0.05)
+    const before = b.text().length
+    b.run(0.6)
+    expect.soft(b.text().length, "no ticks without DTR").toBe(before)
+    b.mcu.usbCommand({ kind: "cdc-coding", fn: 0, coding: { baud: 9600, stopBits: 0, parity: 0, dataBits: 8 } })
+    b.send("?")
+    b.run(0.05)
+    expect.soft(b.text()).toContain("baud 9600 dtr 0 rts 0\r\n")
+  })
+
+  it("carries a long write through in 64-byte packets, in order", () => {
+    for (const [name, b] of [["F411", blackPill("usb-cdc")], ["F746", core746("usb-cdc-f746")]] as const) {
+      b.run(0.5)
+      b.open(false, false)
+      b.run(0.02)
+      b.send(`${PANGRAM}?`)
+      b.run(0.3)
+      expect.soft(b.text(), name).toBe(`${PANGRAM.toUpperCase()}baud 115200 dtr 0 rts 0\r\n`)
+    }
+  })
+
+  it("is seen to go when unplugged, and enumerates again when plugged back, power-on reset or not", () => {
+    const b = blackPill("usb-cdc")
+    b.run(0.4)
+    expect(b.mcu.usbHost.state).toBe("configured")
+    b.plug(false)
+    b.run(0.05)
+    expect.soft(b.events.some((e) => e.kind === "detached")).toBe(true)
+    expect.soft(b.mcu.usbHost.state).toBe("unpowered")
+    b.plug(true)
+    b.run(0.4)
+    expect.soft(b.mcu.usbHost.state).toBe("configured")
+    // Where the cable is the board's supply, the core's clock starts at 0 again.
+    b.plug(false)
+    b.run(0.2)
+    b.mcu.reset("por")
+    b.plug(true)
+    b.run(0.6)
+    expect.soft(b.mcu.usbHost.state, b.transcript()).toBe("configured")
+    expect.soft(b.events.filter((e) => e.kind === "enumerated")).toHaveLength(3)
+  })
+
+  it("stays off the bus with VBUS sensing on until PA9 has the cable's 5 V, and says so", () => {
+    for (const [name, make] of [["F411", (plugged: boolean) => blackPill("usb-cdc-vbus", plugged)], ["F746", (plugged: boolean) => core746("usb-cdc-f746-vbus", plugged)]] as const) {
+      const free = make(true)
+      free.run(0.5)
+      expect.soft(free.events, `${name}, PA9 free`).toEqual([])
+      expect.soft(free.mcu.otg.attached(), `${name}, PA9 free`).toBe(false)
+      expect.soft(free.mcu.otg.status().problems.join(" "), name).toMatch(/VBUS sensing is on but PA9 is at 0\.0 V/)
+      const wired = make(false)
+      wired.mcu.analogRead = (pad) => (pad.port === 0 && pad.pin === 9 ? 5 : null)
+      wired.plug(true)
+      wired.run(0.6)
+      expect.soft(wired.events.some((e) => e.kind === "enumerated"), `${name}, PA9 at 5 V: ${wired.transcript()}`).toBe(true)
+    }
+  })
+})
+
+describe("USB OTG FS 48 MHz clock", () => {
+  it("runs the F746 at 200 MHz with PLL48CLK from PLLSAI P, and its HAL touches nothing unmodelled", () => {
+    const b = core746("usb-cdc-f746")
+    b.run(0.4)
+    const { rcc, clocks, otg, unmodelled } = b.mcu
+    expect.soft([clocks.sysclk, rcc.pll48Source(), rcc.pll48Hz()]).toEqual([200e6, "PLLSAI P", 48e6])
+    expect.soft(rcc.pllOutput().q, "PLLQ is off 48 MHz: the reason for the mux").toBe(50e6)
+    expect.soft([otg.status().problems, unmodelled.summary()]).toEqual([[], []])
+  })
+
+  it("lets nothing through when it is off, and names its source and the way out", () => {
+    for (const [name, b, problem] of [
+      ["F411, PLLQ 50 MHz", blackPill("usb-cdc-50mhz"), /PLL48CLK is 50\.000 MHz \(4\.17 %\).*nothing gets through/],
+      ["F746, PLLQ 50 MHz", core746("usb-cdc-f746-pllq"), /PLL48CLK from PLLQ is 50\.000 MHz \(4\.17 %\).*nothing gets through; PLLSAI P can give 48 MHz instead \(RCC_DCKCFGR2\.CK48MSEL = 1\)/],
+      ["F746, PLLSAI P 42 MHz", core746("usb-cdc-f746-42mhz"), /PLL48CLK from PLLSAI P is 42\.000 MHz \(-12\.50 %\).*nothing gets through$/],
+    ] as const) {
+      b.run(1)
+      expect.soft(b.failed(), name).toMatchObject({ linux: "device descriptor read/64, error -71", windows: expect.stringMatching(/Device Descriptor Request Failed/) })
+      expect.soft(b.mcu.otg.status().problems.join(" "), name).toMatch(problem)
+    }
+  })
+
+  it("passes the 18-byte descriptors 1 % off, and fails the CRC of the configuration's 64-byte packet", () => {
+    const b = blackPill("usb-cdc-48m5")
+    b.run(1)
+    expect(b.failed().linux).toBe("unable to read config index 0 descriptor/all, error -71")
+    expect.soft(b.transcript()).toContain("new full-speed USB device number 1, idVendor=0483, idProduct=5740")
+    expect.soft(b.mcu.otg.status().problems.join(" ")).toMatch(/long packets fail CRC/)
+  })
+})

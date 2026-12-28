@@ -24,15 +24,15 @@ const controls = {
   run: <SimControls sim={sim} speed={1} started onToggle={nothing} onRestart={nothing} onSpeedChange={nothing} />,
 }
 
-let unmount = nothing
-afterEach(() => {
-  unmount()
-  document.documentElement.classList.remove("dark")
-})
+describe("the controls that float over the field", () => {
+  let unmount = nothing
+  afterEach(() => {
+    unmount()
+    document.documentElement.classList.remove("dark")
+  })
 
-describe.each(["light", "dark"])("%s theme", (theme) => {
-  describe.each([["desk", 1200], ["phone", 390]] as const)("%s", (_, width) => {
-    it.each(Object.entries(controls))("%s buttons keep their own ground, whatever part lies under them", async (_, control) => {
+  it.each(Object.entries(controls))("%s buttons keep their own ground, whatever part lies under them", async (_, control) => {
+    for (const theme of ["light", "dark"]) for (const width of [1200, 390]) {
       await page.viewport(width, 700)
       document.documentElement.classList.toggle("dark", theme === "dark")
       const host = document.body.appendChild(document.createElement("div"))
@@ -40,12 +40,14 @@ describe.each(["light", "dark"])("%s theme", (theme) => {
       unmount = () => { root.unmount(); host.remove() }
       flushSync(() => root.render(<TooltipProvider>{control}</TooltipProvider>))
       const buttons = [...host.querySelectorAll("button")].filter((button) => button.checkVisibility())
-      expect(buttons.length).toBeGreaterThan(0)
+      expect(buttons.length, `${theme} ${width}`).toBeGreaterThan(0)
       for (const button of buttons) {
         const grounds: string[] = []
         for (let node: Element | null = button; node && node !== host; node = node.parentElement) grounds.push(getComputedStyle(node).backgroundColor)
-        expect.soft(grounds.some(opaque), `${button.getAttribute("aria-label") ?? button.textContent}: ${grounds.join(" < ")}`).toBe(true)
+        expect.soft(grounds.some(opaque), `${theme}, ${width} px, ${button.getAttribute("aria-label") ?? button.textContent}: ${grounds.join(" < ")}`).toBe(true)
       }
-    })
+      unmount()
+      unmount = nothing
+    }
   })
 })

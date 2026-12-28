@@ -65,7 +65,7 @@ function model(): ModelElement[] {
   return els
 }
 
-const TEST = "tests/sim/logic-analyser-part.test.ts"
+const TEST = "tests/parts/logic-analyser-channels.test.ts"
 
 export const LOGIC_ANALYSER: ComponentDef = boardDef(moduleLayouts["logic-analyser-8ch"], {
   id: "logic-analyser-8ch",

@@ -10,7 +10,7 @@ import { DOCS } from "../datasheets/docs"
 import { GasSensorIcon } from "../icons"
 import type { Claim, ComponentDef, Datasheet, ModelElement, PropField } from "../types"
 
-const TEST = "tests/sim/gas-sensors.test.ts"
+const TEST = "tests/parts/gas-sensor-sheets.test.ts"
 
 type Sheet = {
   doc: keyof typeof DOCS
