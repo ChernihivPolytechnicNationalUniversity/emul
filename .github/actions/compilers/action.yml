@@ -1,5 +1,5 @@
 name: "Compilers"
-description: "Projects built by the real STM32 and PIC compilers, then run on the bench."
+description: "Projects built by the real STM32, PIC and ESP8266 compilers, then run on the bench."
 
 runs:
   using: "composite"
@@ -17,5 +17,17 @@ runs:
         if [ "$CACHED" = true ]; then docker load -i "$RUNNER_TEMP/pic/pic.tar"; exit; fi
         docker build -q -t emul-pic firmware/pic
         mkdir -p "$RUNNER_TEMP/pic" && docker save emul-pic -o "$RUNNER_TEMP/pic/pic.tar"
+    - shell: bash
+      run: sudo install -d -o "$(id -un)" /opt/esp8266
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: esp8266
+      with:
+        path: /opt/esp8266
+        key: sdk-esp8266-${{ hashFiles('backend/worker/Dockerfile', 'backend/worker/toolchain/stage-esp8266.sh', 'backend/worker/scripts/prepare-esp8266.ts', 'backend/worker/src/esp8266.ts', 'backend/worker/src/arduino.ts') }}
+    - if: steps.esp8266.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        docker build -q -t emul-esp8266-sdk --target esp8266 -f backend/worker/Dockerfile .
+        docker cp "$(docker create emul-esp8266-sdk)":/opt/esp8266/. /opt/esp8266
     - shell: bash
       run: pnpm test:compilers

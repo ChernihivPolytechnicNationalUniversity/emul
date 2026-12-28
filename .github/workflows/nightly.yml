@@ -13,6 +13,7 @@ jobs:
   firmware:
     name: Firmware
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       - uses: ./.github/actions/firmware
@@ -21,6 +22,7 @@ jobs:
     name: Simulator ${{ matrix.part }}/8
     needs: firmware
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -31,11 +33,12 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/firmware
-      - run: pnpm exec vitest run --project sim --project firmware --shard=${{ matrix.part }}/8
+      - run: pnpm exec vitest run --project sim --project standards --shard=${{ matrix.part }}/8 --sequence.shuffle.tests # no test may lean on the one before it; the seed is printed
 
   compilers:
     name: Compilers
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       - uses: ./.github/actions/setup
