@@ -191,6 +191,7 @@
   "tests/chips/usb-tinyusb.test.ts": [],
   "tests/compilers/cubeide-build.test.ts": ["nucleo-l476rg","open746i-c"],
   "tests/compilers/cubemx-build.test.ts": ["nucleo-l476rg","open746i-c"],
+  "tests/compilers/esp8266-build.test.ts": ["esp-01","nodemcu-devkit"],
   "tests/compilers/pic-build.test.ts": [],
   "tests/editor/dock-layout.test.ts": [],
   "tests/editor/example-handling.test.ts": ["74ls04","74ls08","74ls32","74ls47","74ls86","74ls90","ac-source","arduino-nano","battery","buzzer-cem-1203-42","buzzer-pkm13epyh4000-a0","buzzer-tmb12a05","capacitor","capacitor-polarized","crystal","d1-mini","dc-source","diode","ds18b20","dw03","eeprom-24c","esp-01","ground","hc-sr04","hc595","inductor","junction","keypad-4x4","ky-040","lcd-1602-i2c","lcd7-f","led","led-ring-12","led-stick-8","logic-state","lx-lcbst","mt3608","ncp1117","ne555","netduino-plus-2","nmos","nodemcu-devkit","npn","nucleo-f429zi","nucleo-l476rg","oled-ssd1306-i2c","olimex-stm32-h405","opamp-generic","opamp-tl072","open746i-c","pmos","potentiometer","pulse-source","pushbutton","resistor","serial-terminal","servo-sg90","seven-segment-4-cc","seven-segment-ca","stm32f4-discovery","stm32f746ig","supply","switch","tp4056","transformer","weact-blackpill-f401cc","weact-blackpill-f401ce","weact-blackpill-f411","zener"],
