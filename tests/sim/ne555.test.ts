@@ -12,7 +12,7 @@ import { DT } from "@/sim/speeds"
 import { DEFAULT_TIMING, PRECISIONS, type TimingSettings } from "@/sim/timing"
 import { sustainedReaches } from "../lib/eye"
 import { graphRun, jumpsOf, valueAt, volts as curveOf, type Curve } from "../lib/graph-run"
-import { crossings } from "../lib/loop-trace"
+import { crossings, runThrough } from "../lib/loop-trace"
 
 type Edge = { high: boolean; time: number }
 
@@ -384,6 +384,23 @@ describe("NE555 integration edge cases", () => {
     const b = astable(5, "1 kΩ", "10 kΩ", "10 nF")
     b.capacitor(load, [b.u, "OUT"], [b.gnd, "GND"])
     expect.soft(cycles(simulate(b.doc, 6e-3).edges).period).toBeNearRel(plain, 0.01)
+  })
+
+  // With the trigger's bias current the output goes as high as the supply, out of its Darlington's reach. At 9 V and
+  // above the first steps had no solution, and it stayed at 0 V, its trigger there as well.
+  it.each([5, 9, 12, 15])("comes up high with its output on its trigger at %d V, every step solved", (vcc) => {
+    const b = bench(vcc)
+    b.wire(b.u, "OUT", b.u, "TRIG")
+    for (const precision of [-1, ...PRECISIONS.keys()]) {
+      let unsolved = 0
+      const loop = runThrough(b.doc, 2e-3, precision < 0 ? DEFAULT_TIMING : { mode: "adaptive", precision }, { each: (l) => l.snapshot()!.converged || unsolved++ })
+      const out = loop.snapshot()!.pinVoltage[pinKey(b.u.id, "OUT")]
+      loop.dispose()
+      const timing = PRECISIONS[precision]?.id ?? "default"
+      expect.soft(unsolved, `${timing}: steps without a solution`).toBe(0)
+      expect.soft(out, `${timing}: output (V)`).toBeGreaterThan((2 / 3) * vcc)
+      expect.soft(out, `${timing}: output (V)`).toBeLessThan(vcc + 0.001)
+    }
   })
 
   it("runs three fast astables side by side each at its own frequency", () => {

@@ -55,7 +55,7 @@ const THETA = 0.52
  */
 const ADAPTIVE_CAP_THETA = 0.5
 /** STM32 output driver and weak pull resistances (DS9405: ~40 kΩ pulls). */
-const R_GPIO = 25
+export const R_GPIO = 25
 /** Output resistance of a pad sourcing a voltage (the DAC's buffered output). */
 const R_DAC = 100
 export const R_PULL = 40e3
@@ -64,6 +64,8 @@ const R_REG = 0.01
 const REG_MODES = ["regulating", "dropout", "current limit", "off", "starved input"] as const
 /** A regulator in its current limit saturates over its dropout voltage, or over this (V) if that is less. */
 const REG_VSAT = 0.2
+/** So many times that voltage over its output it gives all but 0.3 % of its limit. */
+const REG_FLAT = 6
 /** It has found its headroom once that moves by less than this from one iteration to the next, V. */
 const REG_SETTLED = 0.01
 /** How far a resettable fuse's resistance jumps the step it trips. */
@@ -116,6 +118,8 @@ const BOOST_STEP = 0.5
 const BOOST_UVLO_HYST = 0.1
 const BOOST_EN = 1.5
 const BOOST_DROOP = 1e-4
+/** The share of its droop a limited boost chip must be short of its set point by. Left sooner, neither state might hold: regulating the rest of the way within a short step would take more than the limit. */
+const BOOST_LIMITED = 0.9
 /** What stands between a boost chip's switch pin and its input for longer than this is the drop in the coil's own resistance. */
 const BOOST_SETTLE = 1e-4
 const TERM_SLOTS = 8
@@ -187,12 +191,25 @@ const PSEUDO_EASE = 4
 const PSEUDO_BACKOFF = 16
 const PSEUDO_STEPS = 200
 const PSEUDO_ITER = 10
+/** Iterations from where the step began before what a longer attempt came to is tried instead (`fromDiscarded`). */
+const FAR_ITER = 15
 const PSEUDO_FLOOR = 100 * GMIN
+/**
+ * What each pin of a capacitor has to its surroundings in an adaptive step, as a share of its own
+ * capacitance and in F at most: a can has a few picofarads. The shorter the step, the more the leak
+ * of a node is lost in what is rounded off the companions beside it. Where nothing else holds it, as
+ * behind a transformer or a bridge that is off, the circuit then went up and down as a whole from one
+ * iterate to the next, by 1.5 mV in 16 µs with 5000 µF in it and by hundreds of volts in 60 ps.
+ */
+const STRAY_SHARE = 1e-8
+const STRAY_MOST = 10e-12
 const MODE_FREEZE = 20
 const ABS_TOL = 1e-6
 const REL_TOL = 1e-3
 /** …and where semiconductors hold charges: what an iteration leaves of a voltage is a current through them, and the shorter the step the more. */
 const CHARGE_REL_TOL = 1e-5
+/** …and what an adaptive step may leave a junction that conducts off the voltage it was solved at, as a share of its thermal voltage (`junctionsLag`). */
+const JUNCTION_SHARE = 0.1
 /** A base resistance is where it stays once an iteration moves it by no more than this share. */
 const SPREAD_SETTLED = 1e-6
 /**
@@ -289,11 +306,33 @@ const RECUT_SHARE = 2
 const MIN_RECUT = 1e-6
 const MAX_RECUTS = 8
 /**
- * With charges that go by their voltages, or an op amp, a step can run into what the ones before it
- * had no sign of: a gate that crosses its threshold, a diode that has swept out its charge, an
- * output that meets its rail. One this many times longer than its error allows is solved again as
- * long as that allows, one that did not converge this much shorter, and this many times at most.
+ * A step can run into what the ones before it had no sign of: a transistor that leaves saturation or
+ * tips over into its other state, a gate that crosses its threshold, an op amp that meets its rail.
+ * One this many times longer than its error allows is solved again as long as that allows, one that
+ * did not converge this much shorter, and this many times at most. The trapezoid would carry the
+ * current it began with to its end: an NPN emptying 100 nF took its collector volts below ground.
+ *
+ * One that finds no solution at `TMR_MIN_STEP` either is not a matter of its length. It is tried once
+ * more with the iterates eased (`solveEased`). Failing that the circuit keeps the state of the last
+ * one that did while time moves on (`stayPut`), in steps each longer than the last, and the first of
+ * them to find one is taken whatever its error. Until so many in a row have, one that does not is not
+ * tried any shorter, and the circuit goes on from the best iterate it came to, if that is within
+ * reason (`withinReach`): it may take a state that only a step taken changes (a charger's, a
+ * timer's) to have a solution again.
  */
+const LOST_STEPS = 8
+/** How far an iterate goes on from the one before towards what Newton makes of it, each tried in turn, and how many it may take to get there. */
+const EASINGS = [0.5, 0.2]
+const EASED_ITER = 4 * MAX_ITER
+/**
+ * How many attempts at an adaptive step may find no solution before time has moved on by as much as
+ * the first of them was to be, or by `STRETCH`, s. A shorter one can be no easier to solve but pass
+ * at a picosecond, where next to nothing changes, and time then crept on by one at a time. Past that
+ * a step is taken as one that fails at any length is; and half as many may next time, down to one,
+ * until such a stretch is got through. Of 2,500 circuits put together at random six needed more.
+ */
+const PATIENCE = 40
+const STRETCH = 1e-9
 const REDO_SHARE = 1.5
 const REDO_LOST = 1 / 8
 const MAX_REDOS = 12
@@ -302,7 +341,7 @@ const FIT_VOLTS = 1e-6
 const ABS_AMPS = 1e-9
 /** What a semiconductor's capacitances are resolved down to, as a share of the precision's `resolve`: a power MOSFET's nanofarads are filled through milliohms, in picoseconds. */
 const QUICK_RESOLVE = 1e-4
-/** …and what their voltages may be out by, in the precision's own: every edge on the bench has them settle again, and each time it takes as many steps as it is made of. */
+/** …and what their voltages may be out by, in the precision's own, and those of a pad's or an LED die's few picofarads: every edge on the bench has them settle again, and each time it takes as many steps as it is made of. */
 const QUICK_ERROR = 10
 /**
  * How much of a semiconductor's charge a step may be out by, in the precision's `relative`s. The
@@ -406,6 +445,12 @@ const MOS_REGIONS = ["off", "ohmic", "reverse", "saturation"] as const
  * a source row that a fast signal sees less of: ohms / (1 + jωτ), still to be taken off its diagonal.
  */
 export type SmallSignal = { size: number; g: Float64Array; c: Float64Array; lags: { row: number; ohms: number; tau: number }[] }
+
+/**
+ * A level a digital part reacts at, read off the circuit: an input's threshold, or the supply it wakes
+ * up at. `past` says by how many volts the node voltages `v` are beyond it, above zero once they are.
+ */
+export type Crossing = { readonly object: string; past(v: Float64Array): number }
 
 export type PartReader = (key: string) => PartState
 
@@ -610,10 +655,23 @@ export class Engine {
   private readonly rVbe: Float64Array
   private readonly rIb: Float64Array
   private readonly rRegion: Uint8Array
-  /** Regulators, and their regions as the step in progress began. */
   private readonly regulators: Int32Array
+  /** Those, chargers and boost chips: whatever feeds its output or not by a mode of its own. */
+  private readonly converters: Int32Array
   private readonly rectifiers: Int32Array
+  /** The unknowns and the regions as the span being solved began, for another attempt at it (`fromStart`). */
+  private readonly xAtStart: Float64Array
   private readonly regionAtStart: Uint8Array
+  /** What the last attempt at the step came to that was solved but too long, and whether there is one (`rewind`, `fromDiscarded`). */
+  private readonly discarded: Float64Array
+  private anyDiscarded = false
+  /** How far each iterate goes, less than 1 while `solveEased` tries a step, and the unknowns of the one before then. */
+  private easing = 1
+  private readonly xBefore: Float64Array
+  /** Attempts that found no solution before `stuckUntil`, s, and how many may (`outOfPatience`). */
+  private attempts = 0
+  private stuckUntil = -Infinity
+  private patience = PATIENCE
   /** Pad state of every GPIO element for the step in progress, and the volts when it sources a voltage. */
   private readonly gpioState: Uint8Array
   /** While the open gap of a switch element carries an arc: 1 struck with a positive voltage a→b, 2 negative. */
@@ -676,6 +734,12 @@ export class Engine {
   private eventFrom = 0
   private eventTo = 0
   private eventful = false
+  /** Where else an adaptive step ends: the levels the digital parts react at, for them to answer from there. */
+  private crossings: { of: Crossing; row: number; last: number; heldUntil: number }[] = []
+  /** The one the step being solved passes first, when that comes before any latch switches. */
+  private crossing: (typeof this.crossings)[number] | null = null
+  /** Until when some of them do not end a step (`countCrossing`): their parts hear them at the ends there are. */
+  crossingsHeldUntil = -Infinity
   private theta = THETA
   private subSpan = 0
   private subBackward = false
@@ -799,6 +863,8 @@ export class Engine {
   private proposedDt = Infinity
   /** The step under way starts at a discontinuity: backward Euler throughout, no history across it. */
   private breakStep = false
+  /** The last step was a break's first and ended early at an event: what is left of it is one too, and carries over none of the current that charged something in what it took. */
+  private cutShort = false
   private lastBreak = false
   /** How far every node went with the op amps' outputs over a step that began with a change, V (`goesWith`). */
   private readonly going: Float64Array
@@ -811,6 +877,8 @@ export class Engine {
   private readonly tauOf: Float64Array
   /** Companion conductance each capacitor was last stamped with (S). */
   private readonly capG: Float64Array
+  /** …and that of what each of its pins has to its surroundings (`STRAY_SHARE`). */
+  private readonly strayG: Float64Array
   /** What each capacitor and coil has: farads and henries. A semiconductor's junctions and gates have as much as one more volt would add to their charge. */
   private readonly storage: Float64Array
   /** The fastest time constant each is resolved at (s): the precision's, or less for a semiconductor's capacitance. */
@@ -851,6 +919,8 @@ export class Engine {
   /** The trapezoid rings, so the next step is backward Euler for every element; `calming` during that step. */
   private ringing = false
   private calming = false
+  /** Counts down from `LOST_STEPS`, solved step by solved step, since no length solved an adaptive one. */
+  private lost = 0
   /** Scratch of `refreshTaus`, per element: a capacitor's current or a coil's voltage, 0 at rest. */
   private readonly rateOf: Float64Array
   /** Per element: the time constant `refreshTaus` read off the step before, and the factorization it read it with (null: none). */
@@ -968,8 +1038,12 @@ export class Engine {
     this.rIb = new Float64Array(m)
     this.rRegion = new Uint8Array(m)
     this.regulators = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "REG" ? [i] : [])))
+    this.converters = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "REG" || el.kind === "CHG" || el.kind === "BOOST" ? [i] : [])))
     this.rectifiers = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "D" && !el.zener ? [i] : [])))
     this.regionAtStart = new Uint8Array(m)
+    this.xAtStart = new Float64Array(this.size)
+    this.discarded = new Float64Array(n)
+    this.xBefore = new Float64Array(this.size)
     this.gpioState = new Uint8Array(m)
     this.arc = new Uint8Array(m)
     this.prevV = new Float64Array(n)
@@ -1017,6 +1091,7 @@ export class Engine {
     this.ptcAt = new Float64Array(m)
     this.tauOf = new Float64Array(m).fill(Infinity)
     this.capG = new Float64Array(m)
+    this.strayG = new Float64Array(m)
     this.storage = Float64Array.from(this.kept, (el) => (el.kind === "C" || el.kind === "L" ? el.value : 0))
     this.resolve = new Float64Array(m)
     this.chargesOf = new Int32Array(m * CHARGES).fill(-1)
@@ -1562,6 +1637,13 @@ export class Engine {
             this.capG[i] = geq
           }
           if (withZ) this.addI(el.a, el.b, -geq * this.capV[i] - ((1 - theta) / theta) * this.capI[i])
+          if (withA) this.strayG[i] = this.precision ? Math.min(STRAY_SHARE * el.value, STRAY_MOST) / dt : 0
+          if (!this.precision) break
+          for (const node of [el.a, el.b]) {
+            if (node === GROUND) continue
+            if (withA) A[this.cell(node, node)] += this.strayG[i]
+            if (withZ) z[node] += this.strayG[i] * this.subV[node]
+          }
           break
         }
         case "L": {
@@ -1867,6 +1949,8 @@ export class Engine {
     this.net.elements.forEach((el, i) => (this.resolve[i] = (p?.resolve ?? 0) * (el.kind === "C" && el.quick ? QUICK_RESOLVE : 1)))
     this.lteDt = 0
     this.proposedDt = Infinity
+    this.lost = 0
+    this.anyDiscarded = false
     if (!p) {
       this.stiff.fill(0)
       this.stiffKey = 0
@@ -2429,7 +2513,8 @@ export class Engine {
           continue
         }
         const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
-        const g = Math.min(this.conductanceBeside(el.a, this.capG[i]), this.conductanceBeside(el.b, this.capG[i]))
+        const own = this.capG[i] + this.strayG[i]
+        const g = Math.min(this.conductanceBeside(el.a, own), this.conductanceBeside(el.b, own))
         this.tauOf[i] = el.kind === "L" ? el.value * g : this.storage[i] / g
       }
     }
@@ -2624,7 +2709,7 @@ export class Engine {
   private voltsWithin(i: number, volts: number): number {
     const p = this.precision!
     const el = this.net.elements[i] as Store
-    const within = (el.quick ? QUICK_ERROR : 1) * p.share * (p.volts + p.relative * Math.abs(volts))
+    const within = (el.quick || el.euler ? QUICK_ERROR : 1) * p.share * (p.volts + p.relative * Math.abs(volts))
     // Its charge is counted from what it holds at 1 V: next to that a charge that passes 0 is not small.
     return el.charge ? Math.min(within, (CHARGE_SHARE * p.relative * (Math.abs(this.charge[i]) + el.value)) / this.storage[i]) : within
   }
@@ -2634,7 +2719,7 @@ export class Engine {
    * `dt` itself when it will do.
    */
   private within(dt: number): number {
-    if (!this.converged) return REDO_LOST * dt
+    if (!this.converged) return Math.max(REDO_LOST * dt, TMR_MIN_STEP)
     if (this.breakStep || this.calming) return dt
     const p = this.precision!
     this.chargesAt(this.v)
@@ -2842,8 +2927,11 @@ export class Engine {
     return this.net.elements[i].kind === "OPAMP" && this.rRegion[i] !== OA_LINEAR ? 0 : this.capG[i]
   }
 
-  /** `G` as the step's matrix with every capacitor's companion taken out (with adaptive steps, also every coil a short), factorized into `lu`. */
-  private factorizeOpen(G: Float64Array, lu: SparseLU): boolean {
+  /**
+   * `G` as the step's matrix with every capacitor's companion taken out (with adaptive steps, also every coil a short), factorized into `lu`.
+   * With `after`, in adaptive steps: as a step of that length would have them instead, by backward Euler.
+   */
+  private factorizeOpen(G: Float64Array, lu: SparseLU, after = Infinity): boolean {
     const elements = this.net.elements
     this.tauLu = null
     G.set(this.A)
@@ -2852,17 +2940,22 @@ export class Engine {
     for (let i = 0; i < elements.length; i++) {
       const el = elements[i]
       // Adaptive steps choose backward Euler per capacitor: take out what each was stamped with.
-      if (el.kind === "C") this.openCapacitor(G, el.a, el.b, this.precision ? this.capG[i] : el.value / ((el.euler ? 1 : this.luTheta) * this.luDt))
-      else if (el.kind === "L" && this.precision) this.openCapacitor(G, el.a, el.b, this.capG[i] - COIL_SHORT)
-      else if (el.kind === "OPAMP" && this.precision) this.openCapacitor(G, this.kept[i].a, GROUND, this.opened(i))
+      if (el.kind === "C") {
+        this.openCapacitor(G, el.a, el.b, this.precision ? this.capG[i] - this.storage[i] / after : el.value / ((el.euler ? 1 : this.luTheta) * this.luDt))
+        const stray = this.strayG[i] * (1 - this.luDt / after)
+        this.openCapacitor(G, el.a, GROUND, stray)
+        this.openCapacitor(G, el.b, GROUND, stray)
+      } else if (el.kind === "L" && this.precision) this.openCapacitor(G, el.a, el.b, this.capG[i] - Math.min(COIL_SHORT, after / el.value))
+      else if (el.kind === "OPAMP" && this.precision) this.openCapacitor(G, this.kept[i].a, GROUND, this.opened(i) && this.opened(i) - this.storage[i] / after)
     }
-    const { size, crossP, crossQ, crossG } = this
+    const { size, crossP, crossQ } = this
     for (const i of this.crossed) {
       const el = elements[i] as Store
+      const g = this.crossG[i] - this.crossF[i] / after
       for (const [row, sign] of [[el.a, -1], [el.b, 1]]) {
         if (row === GROUND) continue
-        if (crossP[i] !== GROUND) G[row * size + crossP[i]] += sign * crossG[i]
-        if (crossQ[i] !== GROUND) G[row * size + crossQ[i]] -= sign * crossG[i]
+        if (crossP[i] !== GROUND) G[row * size + crossP[i]] += sign * g
+        if (crossQ[i] !== GROUND) G[row * size + crossQ[i]] -= sign * g
       }
     }
     return lu.factorize(G)
@@ -2900,7 +2993,7 @@ export class Engine {
     for (let k = 0; k < caps.length; k++) {
       const i = caps[k]
       const el = this.kept[i]
-      const g = this.opened(i)
+      const g = this.opened(i) + this.strayG[i]
       if (el.a !== GROUND) d[el.a] -= g
       if (el.b !== GROUND) d[el.b] -= g
     }
@@ -2972,8 +3065,8 @@ export class Engine {
         const el = this.kept[i]
         // As `factorizeOpen` has them: a capacitor's companion out, a coil's a short.
         const back = (el.kind === "C" ? this.opened(i) : this.capG[i] - COIL_SHORT) * (this.vol(el.a, e) - this.vol(el.b, e))
-        if (el.a !== GROUND) rhs[el.a] += back
-        if (el.b !== GROUND) rhs[el.b] -= back
+        if (el.a !== GROUND) rhs[el.a] += back + this.strayG[i] * e[el.a]
+        if (el.b !== GROUND) rhs[el.b] -= back - this.strayG[i] * e[el.b]
       }
     }
     for (const i of this.crossed) {
@@ -3436,15 +3529,25 @@ export class Engine {
       if (!this.precision) this.restartStiffCapacitors(dt)
     } else if (loadMoved) this.settledRun = 0
     this.lastBreak = disturbed || leafOnly
-    if (this.precision) this.planAdaptive(dt, disturbed)
+    if (this.precision) this.planAdaptive(dt, disturbed || this.lost === LOST_STEPS || this.cutShort)
+    this.cutShort = false
 
     if (this.settledRun >= SETTLED_STEPS) {
+      // Leaves that toggled moved at once: a part that reads one hears it from the step's start.
+      if (leafOnly && this.precision) {
+        const passed = this.crossings.find((c) => this.time >= c.heldUntil && c.of.past(this.v) > 0)
+        if (passed) {
+          dt = Math.min(dt, TMR_MIN_STEP)
+          this.countCrossing(passed, this.time + dt)
+        }
+      }
       // At a fixed point of the circuit with nothing driving it anywhere else, this step's
       // solution is the previous one: only the running quantities move on.
       this.struck = false
       this.converged = true
       if (!this.settledTick(dt)) this.updateState(dt, parts)
       else if (this.ac) for (let i = 0; i < n; i++) this.v2[i] = this.ema(this.v2[i], this.v[i] * this.v[i], dt)
+      this.prime(dt)
       this.updateProbes(dt)
       this.time += dt
       if (this.precision) {
@@ -3466,8 +3569,10 @@ export class Engine {
       for (let k = 0; k < this.opamps.length; k++) this.burst[this.opamps[k]] = 0
     }
     // Adaptive steps: a break's first step is solved again shorter while its error is too big.
-    let recuts = this.precision && this.breakStep ? MAX_RECUTS : 0
-    let redos = this.precision && (this.charged || this.opamps.length) ? MAX_REDOS : 0
+    let recuts = this.precision && this.breakStep && this.lost < LOST_STEPS ? MAX_RECUTS : 0
+    let redos = this.precision && this.lost < LOST_STEPS ? MAX_REDOS : 0
+    const solvedBefore = this.converged
+    if (this.breakStep) this.anyDiscarded = false
     let left = dt
     // What an adaptive step was to be, had no latch switched in it.
     let whole = 0
@@ -3476,9 +3581,10 @@ export class Engine {
       const span = controlled ? Math.min(left, this.subSpan) : left
       this.theta = (controlled && this.subBackward) || this.breakStep ? 1 : THETA
       this.subV.set(this.v)
-      if (latches || recuts || redos) this.arcStart.set(this.arc)
+      if (latches || this.precision) this.arcStart.set(this.arc)
       for (let k = 0; k < this.opamps.length; k++) this.ctlStart[this.opamps[k]] = this.ctl[this.opamps[k]]
       const wasStruck: boolean = this.struck
+      this.xAtStart.set(this.x)
       this.regionAtStart.set(this.rRegion)
       this.solveFrom(span, parts)
       // A regulator that started or stopped conducting cut a current off mid-step. The
@@ -3489,6 +3595,8 @@ export class Engine {
       if (this.theta !== 1 && this.converged && (this.conductionChanged() || this.rectifierCutOff(span))) {
         this.theta = 1
         this.v.set(this.subV)
+        // The mode it was left in may be that current's doing: it is chosen again, from what it was.
+        if (this.precision) this.fromStart()
         this.solveFrom(span, parts)
       }
       if (this.opamps.length && this.converged && this.opampsTip()) {
@@ -3496,6 +3604,14 @@ export class Engine {
         this.solveFrom(span, parts)
       }
       if ((recuts || redos) && this.opamps.length && this.converged && this.frozen && !this.outputsFit(span)) this.converged = false
+      // A default step cannot be cut shorter. One that easing does not solve either is followed by plain ones until one is solved.
+      if (!this.converged && !this.precision && !this.dc && solvedBefore) this.solveEased(span, parts)
+      const shortest = (recuts || redos) && span <= TMR_MIN_STEP
+      if (!this.converged && (this.lost || shortest || ((recuts || redos) && this.outOfPatience(span)))) {
+        if (!this.solveEased(span, parts) && (shortest || !this.withinReach())) return this.stayPut(dt)
+        recuts = redos = 0
+        this.lost = LOST_STEPS + 1
+      }
       // The first step after a change was sized on the time constants of the circuit before it.
       // The change can make one fast that was not (a switch closing a coil onto its supply takes
       // its L·G from next to nothing to tens of µs) or bring out one that a slower one hid, so the
@@ -3518,7 +3634,7 @@ export class Engine {
         this.edgeStretched = stretched && reach >= span
         if (stretched ? reach < span : RECUT_SHARE * first < span || within.slewed < span) {
           recuts--
-          dt = left = Math.max(stretched ? Math.min(first, Math.max(quickest, EDGE_SAFETY * reach)) : first, MIN_RECUT * span)
+          dt = left = Math.max(stretched ? Math.min(first, Math.max(quickest, EDGE_SAFETY * reach)) : first, MIN_RECUT * span, next ? 0 : TMR_MIN_STEP)
           this.stepEnd = this.time + dt / 2
           this.stepDt = dt
           this.rewind()
@@ -3541,7 +3657,7 @@ export class Engine {
         }
         redos = 0
       }
-      if (events >= TMR_MAX_EVENTS * latches || !this.converged || !this.findTimerEvent()) {
+      if ((!this.precision && events >= TMR_MAX_EVENTS * latches) || !this.converged || !this.findEvent()) {
         if (span === left) break
         this.updateState(span, parts)
         this.time += span
@@ -3553,12 +3669,17 @@ export class Engine {
       // An adaptive step ends where a latch switches, for the next to take what that sets off: from
       // a first step short enough for it, held to the error it shows. Solved on from here instead,
       // the rest of this one would go by the time constants of the circuit before the switch, and
-      // in one with a switch in every step nothing would ever shorten them.
+      // in one with a switch in every step nothing would ever shorten them. Where a digital part
+      // reacts it ends too, for the part to answer from there and not from wherever the step went.
       if (this.precision) {
         whole = dt
         left = dt = this.settleEvent(span, parts) * span
-        const quick = Math.max(this.precision.resolve, elements[this.eventTimer].kind === "TMR" ? NE555.rise : 0)
-        if (this.time + dt - this.brokeAt >= quick) this.burst.fill(0)
+        this.cutShort = this.breakStep && dt < whole
+        if (this.crossing) this.countCrossing(this.crossing, this.time + dt)
+        else {
+          const quick = Math.max(this.precision.resolve, elements[this.eventTimer].kind === "TMR" ? NE555.rise : 0)
+          if (this.time + dt - this.brokeAt >= quick) this.burst.fill(0)
+        }
         break
       }
       events++
@@ -3592,6 +3713,7 @@ export class Engine {
       if (whole > this.proposedDt) this.proposedDt = whole
       this.refreshTaus()
     }
+    if (this.lost) this.lost--
     this.theta = THETA
     for (let k = 0; k < this.timers.length; k++) {
       const i = this.timers[k]
@@ -3615,14 +3737,19 @@ export class Engine {
     if (this.ac) {
       for (let i = 0; i < n; i++) this.v2[i] = this.msPrimed ? this.ema(this.v2[i], this.v[i] * this.v[i], dt) : this.v[i] * this.v[i]
     }
-    // The running averages (RMS, the eye) start from where the circuit stands after its first
-    // fixed step's worth of time: adaptive steps resolve the power-on transient on the way (a
-    // junction's picofarads charging), which the averages would otherwise take as their start.
-    if (!this.msPrimed) {
-      this.primingFor += dt
-      this.msPrimed = !this.precision || this.primingFor >= DT * (1 - 1e-9)
-    }
+    this.prime(dt)
     return dt
+  }
+
+  /**
+   * The running averages (RMS, the eye) start from where the circuit stands after its first fixed step's worth
+   * of time, spent at rest or not: adaptive steps resolve the power-on transient on the way (a junction's
+   * picofarads charging), which the averages would otherwise take as their start.
+   */
+  private prime(dt: number) {
+    if (this.msPrimed) return
+    this.primingFor += dt
+    this.msPrimed = !this.precision || this.primingFor >= DT * (1 - 1e-9)
   }
 
   /**
@@ -3792,11 +3919,17 @@ export class Engine {
   }
 
   private conductionChanged() {
-    for (let k = 0; k < this.regulators.length; k++) {
-      const i = this.regulators[k]
-      if ((this.regionAtStart[i] === REG_OPEN) !== (this.rRegion[i] === REG_OPEN)) return true
+    const feeding = this.precision ? this.converters : this.regulators
+    for (let k = 0; k < feeding.length; k++) {
+      const i = feeding[k]
+      if (this.feeds(i, this.regionAtStart[i]) !== this.feeds(i, this.rRegion[i])) return true
     }
     return false
+  }
+
+  /** Whether a regulator, a charger or a boost chip feeds its output in this mode. */
+  private feeds(i: number, region: number) {
+    return this.net.elements[i].kind === "BOOST" ? region === BOOST_REGULATE || region === BOOST_LIMIT : region !== REG_OPEN
   }
 
   private rectifierCutOff(dt: number) {
@@ -3947,7 +4080,9 @@ export class Engine {
     return switched
   }
 
-  private findTimerEvent(): boolean {
+  /** What the step just solved for passes first: a latch's switch or, in adaptive steps, a digital part's level. */
+  private findEvent(): boolean {
+    this.crossing = null
     const elements = this.net.elements
     const start = this.marginsStart
     const end = this.marginsEnd
@@ -4008,8 +4143,49 @@ export class Engine {
       this.eventFrom = m0
       this.eventTo = m1
     }
+    if (this.precision) best = this.findCrossing(best)
     this.eventFraction = best
     return best < Infinity
+  }
+
+  private findCrossing(best: number): number {
+    for (let k = 0; k < this.crossings.length; k++) {
+      const c = this.crossings[k]
+      if (this.time < c.heldUntil) continue
+      const to = c.of.past(this.v)
+      if (!(to > 0)) continue
+      const from = c.of.past(this.subV)
+      const f = from / (from - to)
+      // Past it before the step began, its part has heard it already.
+      if (from > 0 || f >= best) continue
+      best = f
+      this.crossing = c
+      this.eventFrom = from
+      this.eventTo = to
+    }
+    return best
+  }
+
+  /** The levels adaptive steps end at from now on. */
+  setCrossings(crossings: readonly Crossing[]) {
+    this.crossings = crossings.map((of) => ({ of, row: 0, last: -Infinity, heldUntil: -Infinity }))
+    this.crossing = null
+    this.crossingsHeldUntil = -Infinity
+  }
+
+  /**
+   * Counts a step's end at a digital part's level, as `countFlip` does a latch's switches: one passed
+   * so many times in a row, each within what the precision resolves of the last, is a part of no delay
+   * chasing its own output. It ends no step for a lead then, and only one between leads while that goes on.
+   */
+  private countCrossing(c: (typeof this.crossings)[number], time: number) {
+    const { resolve, lead } = this.precision!
+    c.row = time - c.last < resolve || time - c.heldUntil < lead ? c.row + 1 : 0
+    c.last = time
+    if (c.row < TMR_MAX_EVENTS) return
+    c.heldUntil = time + lead
+    this.crossingsHeldUntil = Math.max(this.crossingsHeldUntil, c.heldUntil)
+    this.outran(c.of.object, time)
   }
 
   /** Margin `k` of an event source at the node voltages `v`: a 555's comparators, or the input drive of an op amp at a rail towards that. */
@@ -4032,7 +4208,8 @@ export class Engine {
    * An adaptive step may be far longer than what brings the crossing about, a stray capacitance or
    * the change it began with. So it goes on until the crossing is placed to within the precision's
    * `gap`, and one that began with a change is tried at its very start first, where an edge
-   * straight into a comparator switches it.
+   * straight into a comparator switches it. It never ends at a length that has no solution: that says
+   * nothing of the crossing, and lies before one that has.
    */
   private settleEvent(left: number, parts: PartReader): number {
     const p = this.precision
@@ -4046,13 +4223,16 @@ export class Engine {
     const crossed = (m: number) => m > 0 === mHi > 0
     let f = p && this.breakStep ? least : this.eventFraction
     let side = 0
+    let past = true
     for (let round = 0; ; round++) {
       f = Math.max(f, least)
-      this.rewind()
+      this.rewind(past)
       this.solveFrom(f * left, parts)
-      const m = this.marginOf(this.eventTimer, k, this.v)
-      const last = p ? round >= TMR_TRIALS || (crossed(m) ? f - lo : hi - f) <= near : round >= TMR_REFINE
-      if (crossed(m)) {
+      const m = this.crossing ? this.crossing.of.past(this.v) : this.marginOf(this.eventTimer, k, this.v)
+      const solved = !p || this.converged
+      past = solved && crossed(m)
+      const last = p ? round >= TMR_TRIALS || (past ? f - lo : hi - f) <= near : round >= TMR_REFINE
+      if (past) {
         if (Math.abs(m) <= TMR_TOLERANCE || last) return f
         // Regula falsi crawls once the same end moves every time: the other counts half then.
         if (p && side > 0) mLo /= 2
@@ -4063,9 +4243,9 @@ export class Engine {
         if (p && side < 0) mHi /= 2
         side = -1
         lo = f
-        mLo = m
+        if (solved) mLo = m
         if (last) {
-          this.rewind()
+          this.rewind(false)
           this.solveFrom(hi * left, parts)
           return hi
         }
@@ -4075,11 +4255,102 @@ export class Engine {
     }
   }
 
-  /** Back to where the span being solved began, for it to be solved again. */
-  private rewind() {
+  /**
+   * Back to where the span being solved began, for it to be solved again. An adaptive one is solved
+   * `anew`, not on from this attempt, and what that came to kept for `fromDiscarded`, if it is to be.
+   */
+  private rewind(keep = true, anew = this.precision !== null) {
+    if (keep && anew && this.converged) {
+      this.discarded.set(this.v)
+      this.anyDiscarded = true
+    }
     this.v.set(this.subV)
     this.arc.set(this.arcStart)
-    if (this.precision) for (let k = 0; k < this.opamps.length; k++) this.ctl[this.opamps[k]] = this.ctlStart[this.opamps[k]]
+    if (!anew) return
+    for (let k = 0; k < this.opamps.length; k++) this.ctl[this.opamps[k]] = this.ctlStart[this.opamps[k]]
+    // An iterate that is no solution is nowhere to start, and one that is may be on the far side of a
+    // flip the shorter span does not reach.
+    this.memo.delete(this.stepMask)
+    this.fromStart()
+  }
+
+  /** The unknowns, the modes and what the converters' iterations are limited from, as the span being solved began; the node voltages are back already. */
+  private fromStart() {
+    this.x.set(this.xAtStart)
+    this.rRegion.set(this.regionAtStart)
+    for (let k = 0; k < this.converters.length; k++) {
+      const i = this.converters[k]
+      const el = this.net.elements[i] as Extract<Resolved, { kind: "REG" | "CHG" | "BOOST" }>
+      if (el.kind === "BOOST") {
+        this.jA[i] = this.vol(el.vcc ?? el.in, this.v) - this.vol(el.gnd, this.v)
+        this.jB[i] = this.vol(el.out, this.v) - this.vol(el.gnd, this.v)
+      } else {
+        this.jA[i] = this.vol(el.in, this.v) - this.vol(el.kind === "CHG" ? el.bat : el.out, this.v)
+        this.jB[i] = 0
+      }
+    }
+  }
+
+  /** Counts an attempt over `dt` that found no solution, and whether that makes too many in this stretch of time (`PATIENCE`). */
+  private outOfPatience(dt: number): boolean {
+    if (this.time >= this.stuckUntil) {
+      if (this.attempts) this.patience = Math.min(PATIENCE, 2 * this.patience)
+      this.attempts = 0
+      this.stuckUntil = this.time + Math.max(dt, STRETCH)
+    }
+    if (++this.attempts <= this.patience) return false
+    this.patience = Math.max(1, this.patience >> 1)
+    this.attempts = 0
+    this.stuckUntil = -Infinity
+    return true
+  }
+
+  /** The step again from its start with each iterate going only part of the way: those that jump to and fro over a bend settle so. */
+  private solveEased(dt: number, parts: PartReader): boolean {
+    for (const easing of EASINGS) {
+      this.rewind(false, true)
+      this.easing = easing
+      this.solveFrom(dt, parts)
+      this.easing = 1
+      this.converged &&= this.withinReach()
+      if (this.converged) break
+    }
+    return this.converged
+  }
+
+  /**
+   * Whether no voltage is beyond the highest there was as the step began and all the sources on top
+   * of it. Where only the last resort finds a solution, that can be one of the models alone, and what
+   * is no solution be off by hundreds of millions of volts. A coil's can go further, in a step solved.
+   */
+  private withinReach(): boolean {
+    let [sources, pads, before] = [0, 0, 0]
+    let coil = false
+    this.net.elements.forEach((el, i) => {
+      if (el.kind === "V") sources += Math.abs(el.value) + Math.abs(el.amplitude)
+      else if (el.kind === "BAT") sources += this.batOcv[i]
+      else if (el.kind === "GPIO") pads = Math.max(pads, el.vdd)
+      else if (el.kind === "L" || el.kind === "XFMR" || el.kind === "BOOST") coil = true
+    })
+    if (coil && this.converged) return true
+    for (const was of this.subV) before = Math.max(before, Math.abs(was))
+    return this.v.every((now) => Math.abs(now) <= before + sources + pads)
+  }
+
+  /** An adaptive step no length solves: time moves on, and the circuit stays as the last solved one left it. */
+  private stayPut(dt: number): number {
+    this.lost = LOST_STEPS
+    this.rewind()
+    this.struck = false
+    this.time += dt
+    this.updateProbes(dt)
+    this.theta = THETA
+    this.breakStep = false
+    this.settledRun = 0
+    this.lteDt = 0
+    this.tauLu = null
+    this.proposedDt = STEP_GROW * dt
+    return dt
   }
 
   /**
@@ -4092,7 +4363,11 @@ export class Engine {
     if (++this.burst[i] < TMR_MAX_EVENTS || !this.precision || this.dc) return
     this.heldUntil[i] = time + this.precision.lead
     this.burstSeen[i] = 1
-    const { object } = this.net.elements[i]
+    this.outran(this.net.elements[i].object, time)
+  }
+
+  /** Notes a part that switches faster than can be followed, from when. */
+  outran(object: string, time: number) {
     if (!this.outrun.has(object)) this.outrun.set(object, time)
   }
 
@@ -4244,7 +4519,10 @@ export class Engine {
       this.stampLinear(dt, parts, false, true)
       converged = this.substitute()
     } else {
-      converged = this.newton(dt, parts, 0, this.dc && !this.walking ? REST_ITER : MAX_ITER) || (!this.walking && (this.luValid || this.strayedSingular) && this.pseudoTransient(dt, parts))
+      converged =
+        this.newton(dt, parts, 0, this.easing < 1 ? EASED_ITER : this.dc && !this.walking ? REST_ITER : this.anyDiscarded ? FAR_ITER : MAX_ITER) ||
+        this.fromDiscarded(dt, parts) ||
+        (!this.walking && (this.luValid || this.strayedSingular) && this.pseudoTransient(dt, parts))
       this.luDt = dt
       this.luTheta = this.theta
       this.luSwitches = mask
@@ -4255,6 +4533,37 @@ export class Engine {
     if (this.linear) for (let i = 0; i < n; i++) this.v[i] = x[i]
     if (converged && !this.linear && !this.sine && !this.dc && !this.modelled.length) this.remember(mask)
     return converged
+  }
+
+  /**
+   * Whether the last iteration leaves a junction that conducts at another voltage than it was solved
+   * at. What it passes goes by its thermal voltage, however high its nodes are: a thousandth of 325 V
+   * is five decades of current. Newton takes a junction that has run off down by one thermal voltage
+   * an iterate, so where a MOSFET's body diode had thrown the drain to 40 V and more, it passed for
+   * settled there.
+   */
+  private junctionsLag(): boolean {
+    const { guess, jA, jB } = this
+    const lags = (now: number, at: number, nvt: number, amps: number) => Math.abs(now - at) > JUNCTION_SHARE * nvt && amps * Math.exp(Math.max(now, at) / nvt) > ABS_AMPS
+    for (const i of this.junctionElements) {
+      const el = this.net.elements[i]
+      if (el.kind === "D") {
+        const { model } = el
+        const across = this.vol(el.anode, guess) - this.vol(el.cathode, guess)
+        // A Zener's curve goes on as a straight line from a volt past its breakdown.
+        const now = !model && el.zener ? Math.max(across, -el.zener - 1) : across
+        const nvt = model ? model.n * model.vt : el.n * VT
+        if (lags(now, jA[i], nvt, model ? model.is : el.is)) return true
+        const breaks = model ? model.bv : (el.zener ?? Infinity)
+        if (breaks !== Infinity && lags(-now - breaks, -jA[i] - breaks, model ? model.nbv * model.vt : nvt, model ? model.ibv : el.is)) return true
+      } else if (el.kind === "Q") {
+        const { model, polarity } = el
+        const base = this.vol(el.b, guess)
+        const [nf, nr, amps] = model ? [model.nf * model.vt, model.nr * model.vt, model.is] : [VT, VT, Q_IS]
+        if (lags(polarity * (base - this.vol(el.e, guess)), jA[i], nf, amps) || lags(polarity * (base - this.vol(el.c, guess)), jB[i], nr, amps)) return true
+      }
+    }
+    return false
   }
 
   private newton(dt: number, parts: PartReader, anchored: number, iterations: number): boolean {
@@ -4360,15 +4669,17 @@ export class Engine {
         this.strayedSingular = iter > 0
         break
       }
+      if (this.easing < 1) this.xBefore.set(x)
       this.substitute()
 
       let maxErr = 0
       for (let i = 0; i < n; i++) {
         const err = Math.abs(x[i] - guess[i]) - (absTol + relTol * Math.abs(x[i]))
         if (err > maxErr) maxErr = err
-        guess[i] = x[i]
       }
-      if ((maxErr <= 0 && !clamped && !(this.precision && this.outputsLag())) || this.linear) {
+      if (this.easing < 1 && (maxErr > 0 || clamped)) for (let i = 0; i < x.length; i++) x[i] += (1 - this.easing) * ((i < n ? guess[i] : this.xBefore[i]) - x[i])
+      for (let i = 0; i < n; i++) guess[i] = x[i]
+      if ((maxErr <= 0 && !clamped && !(this.precision && (this.outputsLag() || this.junctionsLag()))) || this.linear) {
         converged = true
         break
       }
@@ -4382,6 +4693,20 @@ export class Engine {
       guess.set(this.best.subarray(0, n))
     }
     return converged
+  }
+
+  /**
+   * Newton from what a longer attempt at the step came to (`rewind`). Where a circuit flips, the
+   * start leads nowhere and the far side is known already: `pseudoTransient` need not look for it
+   * again at every length that is tried until the flip has a step to itself.
+   */
+  private fromDiscarded(dt: number, parts: PartReader): boolean {
+    if (!this.anyDiscarded) return false
+    this.v.set(this.discarded)
+    this.guess.set(this.v)
+    this.junctionsFromStart()
+    this.targetsFromStart()
+    return this.newton(dt, parts, 0, PSEUDO_ITER)
   }
 
   private pseudoTransient(dt: number, parts: PartReader): boolean {
@@ -4827,17 +5152,20 @@ export class Engine {
       case REG_LIMIT: {
         // The pass element saturating: x = imax·(1 − e^(−d/vsat)) of the headroom
         // d = vin − vout, linearized at the previous headroom and stepped at most vsat at
-        // a time, the way junctions are limited. Smooth, so a limiter fed by an upstream
-        // limiter settles on passing what it gets instead of demanding the impossible.
+        // a time, the way junctions are limited, up to where it is as good as flat: an iterate
+        // may be tens of volts off. Smooth, so a limiter fed by an upstream limiter settles
+        // on passing what it gets instead of demanding the impossible.
         const vsat = Math.max(dropout, REG_VSAT)
         let d = vin - vout
         const dPrev = prev === REG_LIMIT ? this.jA[i] : Math.max(0, d)
         // Without headroom it is a straight line: the steps are for the bend above.
-        if (d > Math.max(0, dPrev) + vsat) {
+        const flat = REG_FLAT * vsat
+        const bent = Math.min(dPrev, flat)
+        if (dPrev < flat && d > Math.max(0, dPrev) + vsat) {
           d = Math.max(0, dPrev) + vsat
           clamped = true
-        } else if (d < dPrev - vsat) {
-          d = dPrev - vsat
+        } else if (d < bent - vsat) {
+          d = bent - vsat
           clamped = true
         } else if (d <= 0 && dPrev > REG_SETTLED) {
           // Past the bend at no headroom the next iteration would jump back over it.
@@ -4850,7 +5178,10 @@ export class Engine {
         let gk: number
         if (d <= 0) {
           f = 0
-          gk = (imax / vsat) * 0.01
+          // Nothing flows. The slope leads an iterate that went past the bend back to it. Where the one
+          // before had no headroom either, the input is let go: held up by it, it would come down by
+          // millivolts an iterate once nothing feeds it any more.
+          gk = prev === REG_LIMIT && dPrev <= 0 ? 1e-6 : (imax / vsat) * 0.01
         } else {
           const e = Math.exp(-d / vsat)
           f = imax * (1 - e)
@@ -4899,7 +5230,7 @@ export class Engine {
     let mode: number
     if (off) mode = BOOST_UVLO
     else if (prev === BOOST_UVLO) mode = vi < el.uvlo + BOOST_UVLO_HYST ? BOOST_UVLO : vfb < el.vref - 1e-3 ? BOOST_REGULATE : BOOST_IDLE
-    else if (prev === BOOST_LIMIT) mode = vfb >= el.vref - 1e-3 && headroom > 0 ? BOOST_REGULATE : BOOST_LIMIT
+    else if (prev === BOOST_LIMIT) mode = vfb >= el.vref - BOOST_LIMITED * BOOST_DROOP * Math.max(0, xPrev) && headroom > 0 ? BOOST_REGULATE : BOOST_LIMIT
     else if (prev === BOOST_IDLE) mode = vi < el.uvlo ? BOOST_UVLO : vfb < el.vref - 1e-3 ? BOOST_REGULATE : BOOST_IDLE
     else if (iinPrev > limit || headroom <= 0) mode = BOOST_LIMIT
     else if (xPrev < -1e-6 || vfb > el.vref + 1e-3) mode = BOOST_IDLE
@@ -6136,6 +6467,7 @@ export class Engine {
   private factorizations = 0
   private unitRhs: Float64Array | null = null
   private unitOut: Float64Array | null = null
+  private padLu: SparseLU | null = null
   private capacitorsAt: Map<number, number[]> | null = null
 
   get factorizationCount(): number {
@@ -6150,7 +6482,9 @@ export class Engine {
    * Estimate the two levels a push-pull output can produce at another node. At
    * the current operating point, with the rails held steady, toggling the pad
    * changes its Norton current by VDD / Rout. Reuse the circuit factors so that
-   * series resistors and other loads between the pads count too.
+   * series resistors and other loads between the pads count too, capacitors by
+   * how far they let the node go in a step of `DT`. An adaptive step can be so
+   * short that the node's own pF would hold it: that takes factors of its own.
    */
   padLevels(index: number, at: number): { low: number; high: number } | null {
     const pad = this.net.elements[index]
@@ -6160,9 +6494,10 @@ export class Engine {
     // A virtual terminal with a fixed supply starts disconnected. Its leaf
     // can switch on without updating the factors. For board-powered drivers
     // keep the full circuit response, including the activity LED branches.
+    const dt = this.precision ? DT : this.luDt
     if (pad.vddNet === undefined && this.leafOf[index] === at) {
-      const low = this.leafSolve(at, this.luDt, index, GPIO_CODE.low)
-      const high = this.leafSolve(at, this.luDt, index, GPIO_CODE.high)
+      const low = this.leafSolve(at, dt, index, GPIO_CODE.low)
+      const high = this.leafSolve(at, dt, index, GPIO_CODE.high)
       if (Number.isFinite(low) && Number.isFinite(high)) return { low, high }
     }
     const vdd = pad.vddNet === undefined ? pad.vdd : this.vol(pad.vddNet, this.v)
@@ -6171,7 +6506,12 @@ export class Engine {
     const out = (this.unitOut ??= new Float64Array(this.size))
     rhs.fill(0)
     rhs[pad.node] = (vdd - gnd) / this.ohms[index]
-    if (!this.lu.solve(rhs, out)) return null
+    let lu = this.lu
+    if (this.precision) {
+      lu = this.padLu ??= new SparseLU(this.size)
+      if (!this.factorizeOpen((this.tailA ??= new Float64Array(this.size * this.size)), lu, dt)) return null
+    }
+    if (!lu.solve(rhs, out)) return null
     const low = this.v[at] - (state === GPIO_CODE.high ? out[at] : 0)
     return { low, high: low + out[at] }
   }
@@ -6202,7 +6542,7 @@ export class Engine {
       const el = this.net.elements[i]
       if (el.kind !== "C") continue
       farads += this.storage[i]
-      companion += this.precision ? this.capG[i] : el.value / ((el.euler ? 1 : this.theta) * this.luDt)
+      companion += this.precision ? this.capG[i] + this.strayG[i] : el.value / ((el.euler ? 1 : this.theta) * this.luDt)
     }
     const conductance = 1 / out[node] - companion
     return { ohms: conductance > 0 ? 1 / conductance : Infinity, farads }

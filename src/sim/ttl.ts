@@ -158,6 +158,10 @@ export abstract class TtlChip implements DigitalPart {
     return LS_THRESHOLDS
   }
 
+  supplyPast(vcc: number): number {
+    return this.powered ? LS_POWER_OFF - vcc : vcc - LS_POWER_ON
+  }
+
   analog(key: string): number | undefined {
     if (key !== "icc") return undefined
     const amps = this.powered ? this.supplyCurrent() : 0
