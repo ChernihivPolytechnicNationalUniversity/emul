@@ -197,7 +197,7 @@ export const Boards = meta.story({
   parameters: examples,
   render: () => <BoardHeaders />,
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("combobox", { name: "Source" }).querySelectorAll("option")).toHaveLength(14)
+    await expect(canvas.getByRole("combobox", { name: "Source" }).querySelectorAll("option")).toHaveLength(15)
   },
 })
 
