@@ -1,4 +1,5 @@
 import type { RmiiPads } from "@/mcu/periph/eth"
+import type { PhyModel } from "@/mcu/periph/lan8742a"
 import type { EthernetMac, LinkPartner } from "@/net/wire"
 import type { CoreHost } from "./core-host"
 
@@ -13,9 +14,9 @@ export class CoreEthernet implements EthernetMac {
   private mbps: number | null = null
   private activeAt = -Infinity
 
-  constructor(core: CoreHost, pads: RmiiPads) {
+  constructor(core: CoreHost, pads: RmiiPads, model?: PhyModel) {
     this.core = core
-    core.ethCommand!({ kind: "phy", pads })
+    core.ethCommand!({ kind: "phy", pads, model })
   }
 
   private drain() {

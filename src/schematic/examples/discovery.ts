@@ -52,6 +52,17 @@ export const discoveryAudio = example({
   },
 })
 
+export const e407Blink = example({
+  id: "e407-blink",
+  name: "STM32-E407 blink",
+  description: "Olimex STM32-E407: the green LED toggles every 500 ms, every 100 ms while WKUP is held.",
+  icon: CpuIcon,
+  projects: [{ ref: "U1", load: async () => template("stm32f407zg") }],
+  circuit(c) {
+    c.part("olimex-stm32-e407", { at: [0, 0] })
+  },
+})
+
 /** The Olimex STM32-H405 running its starting project: STAT (PC12) blinks, faster while BUT (PA0) is held. */
 export const h405Blink = example({
   id: "h405-blink",

@@ -10,12 +10,12 @@ import { crc32 } from "@/net/ciphers"
 import type { LinkPartner } from "@/net/wire"
 import { BusFault, type Bus } from "../bus"
 import type { Clocked } from "./clocked"
-import type { Lan8742a } from "./lan8742a"
+import type { Lan8742a, PhyModel } from "./lan8742a"
 import { RegBlock, type RegDef } from "./regblock"
 
 /** The pads of the board's RMII. */
 export type RmiiPads = Record<"refClk" | "mdio" | "mdc" | "crsDv" | "rxd0" | "rxd1" | "txEn" | "txd0" | "txd1", string>
-export type EthCommand = { kind: "phy"; pads: RmiiPads } | { kind: "link"; partner: LinkPartner | null } | { kind: "frame"; frame: Uint8Array }
+export type EthCommand = { kind: "phy"; pads: RmiiPads; model?: PhyModel } | { kind: "link"; partner: LinkPartner | null } | { kind: "frame"; frame: Uint8Array }
 export type EthEvent = { kind: "frame"; frame: Uint8Array; time: number } | { kind: "link"; mbps: number | null }
 
 export const ETH_BASE = 0x40028000

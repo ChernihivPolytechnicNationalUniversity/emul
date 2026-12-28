@@ -8,6 +8,7 @@ type Evidence = Readonly<Record<string,Readonly<Record<string,Source>>>>
 
 const readFrom = (source: Source, ...texts: string[]) => Object.fromEntries(texts.map(text => [text,source]))
 const olimexCover = printIn("olimex-h405-um","cover photograph",1)
+const e407Silk = printIn("olimex-e407-brd","layers 21 and 25",1)
 const socket = ours("names the socket in the drawing, not printed on the board")
 const weactHeading = textIn("weact-minif4x1-readme","heading","STM32F401CCU6 / STM32F401CEU6 / STM32F411CEU6 Core Board")
 
@@ -81,6 +82,14 @@ export const printEvidence: Evidence = {
     ...readFrom(photo("nucleo-l476rg"),"logo esd","logo nucleo","logo stRounded","USER","RESET","POWER","AIN","PWR","IDD","LD2","LD3","STM32L476","RGT6U","LD50","E106","C106"),
     ...readFrom(photo("nucleo-l476rg"),"0","01A","01B","01D","18B","103","363","472","511"),
     ...readFrom(socket,"port CN1 USB"),
+  },
+  "olimex-stm32-e407": {
+    ...readFrom(e407Silk,"STM32-E407","Rev.F","(C) 2016","https://www.olimex.com","PE","PD","PF","PG","DIGITAL","CON4","CON3","POWER","CON1","ANALOG","CON2","BOOT","B0_1","B0_0","B1_1","B1_0","/","3V_BAT","1","3","5","7","PWR_SEL","PWR_JACK"),
+    ...readFrom(e407Silk,"JTAG","UEXT","WKUP","RESET","LED","PWR_LED","3.3V_E","AGND_E","AREF_EN"),
+    STM32F407ZGT6: textIn("olimex-e407-um","§1.1","STM32F407ZGT6 Cortex-M4",5),
+    LAN8710A: textIn("olimex-e407-sch","part U3","LAN8710A-EZC",1),
+    MP1584EN: textIn("mps-mp1584","ordering information","MP1584EN",2),
+    ...readFrom(socket,"port USB_OTG1","port USB_OTG2"),
   },
   "olimex-stm32-h405": {
     ...readFrom(olimexCover,"WWW.OLIMEX.COM","STM32-H103","STM32-H405","Rev. C","USB","B0_H","/","B0_L","VR","+","1","2","(C) 2013"),

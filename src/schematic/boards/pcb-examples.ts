@@ -51,6 +51,7 @@ export const boardProfiles = {
   "STM32F4 Discovery": rounded({ w: 66, h: 97, corner: .6 }),
   "Black Pill": rounded({ w: 52.81, h: 20.78, corner: .43 }),
   "STM32-H405": rounded({ w: 60.96, h: 34.29 }),
+  "STM32-E407": rounded({ w: 101.6, h: 85.598 }, mounts([[3.302, 3.302], [98.298, 3.302], [3.302, 82.296], [98.298, 82.296]], 3.302)),
 }
 
 export function boardOutline(name: keyof typeof boardProfiles, width: number, height: number, hole?: number) {

@@ -1786,7 +1786,7 @@ export class Stm32 {
     switch (cmd.kind) {
       case "phy": {
         this.ethPads = Object.fromEntries(Object.entries(cmd.pads).map(([line, pad]) => [line, parsePad(pad)!])) as NonNullable<typeof this.ethPads>
-        eth.phy = new Lan8742a()
+        eth.phy = new Lan8742a(cmd.model)
         eth.phy.onChange = () => {
           const link = eth.phy?.link() ?? null
           const lights = JSON.stringify(link)

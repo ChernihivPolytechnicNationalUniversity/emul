@@ -44,13 +44,14 @@ function classify(el: Pad, pad: string, classes: PadClasses): Pad {
   if (classes.tta.pads.includes(pad))
     return { ...el, clamp: { injection: classes.injectedCurrentMax, rail: el.vddNode }, limits: { current: el.limits?.current, voltage: classes.tta.voltageMax, fail } }
   const backup = classes.backupDomain.pads.includes(pad)
+  const vbus = classes.vbus?.pads.includes(pad) ? classes.vbus : undefined
   const switched = backup && classes.backupDomain.switchOhms !== undefined
   return {
     ...el,
     vddNode: switched ? BACKUP_DOMAIN_SUPPLY : el.vddNode,
     pull: classes.otgId.pads.includes(pad) ? classes.otgId.pullOhms : undefined,
     clamp: { injection: classes.injectedCurrentMax },
-    limits: { current: backup ? classes.backupDomain.currentMax : el.limits?.current, aboveSupply: classes.ft.aboveVdd, fail },
+    limits: { current: backup ? classes.backupDomain.currentMax : el.limits?.current, ...(vbus ? { voltage: vbus.voltageMax } : { aboveSupply: classes.ft.aboveVdd }), fail },
   }
 }
 

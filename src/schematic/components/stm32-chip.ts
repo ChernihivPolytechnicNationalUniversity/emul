@@ -1,4 +1,4 @@
-import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F411CE, STM32F429ZI, STM32F746IG, type ChipElectrical, type ChipProfile } from "@/mcu/chip"
+import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F407ZG, STM32F411CE, STM32F429ZI, STM32F746IG, type ChipElectrical, type ChipProfile } from "@/mcu/chip"
 import { ChipIcon } from "../icons"
 import { mcuModel, withPadClasses } from "../mcu-model"
 import { mcuSymbol } from "../ic-symbol"
@@ -201,6 +201,8 @@ const LQFP144_F429: Package = {
   ],
 }
 
+const LQFP144_F40X: Package = { ...LQFP144_F429, source: "ST DS8626 Table 7, RM0090" }
+
 const LQFP100_F40X: Package = {
   name: "LQFP100",
   source: "ST DS8626 Table 7, RM0090",
@@ -257,13 +259,14 @@ const UFQFPN48_F4X1: Package = {
 export const stm32f746ig = stm32Chip(STM32F746IG, LQFP176_F746, "Cortex-M7 MCU, LQFP176")
 export const stm32f429zi = stm32Chip(STM32F429ZI, LQFP144_F429, "Cortex-M4F MCU, LQFP144")
 export const stm32f407vg = stm32Chip(STM32F407VG, LQFP100_F40X, "Cortex-M4F MCU, LQFP100")
+export const stm32f407zg = stm32Chip(STM32F407ZG, LQFP144_F40X, "Cortex-M4F MCU, LQFP144")
 export const stm32f405rg = stm32Chip(STM32F405RG, LQFP64_F40X, "Cortex-M4F MCU, LQFP64")
 export const stm32f411ce = stm32Chip(STM32F411CE, UFQFPN48_F4X1, "Cortex-M4F MCU, UFQFPN48")
 export const stm32f401cc = stm32Chip(STM32F401CC, UFQFPN48_F4X1, "Cortex-M4F MCU, UFQFPN48")
 export const stm32f401ce = stm32Chip(STM32F401CE, UFQFPN48_F4X1, "Cortex-M4F MCU, UFQFPN48")
 
 /** This file's parts, in palette order: the catalogue loads them from here. */
-export const defs: ComponentDef[] = [stm32f746ig, stm32f429zi, stm32f407vg, stm32f405rg, stm32f411ce, stm32f401ce, stm32f401cc]
+export const defs: ComponentDef[] = [stm32f746ig, stm32f429zi, stm32f407vg, stm32f407zg, stm32f405rg, stm32f411ce, stm32f401ce, stm32f401cc]
 
 // --- datasheet records -----------------------------------------------------------------------
 // The key numbers of each part, read from its datasheet (PDF page indices, as url#page=N opens
@@ -321,6 +324,14 @@ const SHEETS: Record<string, Stm32Sheet> = {
     vdd: [1.8, 3.6], vddAt: { page: 81, at: "Table 14" }, vddAbsMax: 4.0, vddAbsAt: { page: 80, at: "Table 11" },
     hclk: 168e6, hclkAt: { page: 81, at: "Table 14" },
     flash: 1024 * KB, ram: 192 * KB, memoryAt: { page: 15, at: "Table 2" }, gpios: 82, gpiosAt: { page: 16, at: "Table 2" },
+    driveAt: { page: 118, at: "Output driving current" }, pinAbsAt: { page: 81, at: "Table 12" },
+    ambientAt: { page: 82, at: "Table 14" }, junctionMax: 125, junctionAt: { page: 81, at: "Table 13" },
+  },
+  stm32f407zg: {
+    docs: [DOCS["st-ds8626"], DOCS["st-rm0090"], DOCS["st-es0182"], DOCS["arm-ddi0403e"], DOCS["arm-ddi0439"]],
+    vdd: [1.8, 3.6], vddAt: { page: 81, at: "Table 14" }, vddAbsMax: 4.0, vddAbsAt: { page: 80, at: "Table 11" },
+    hclk: 168e6, hclkAt: { page: 81, at: "Table 14" },
+    flash: 1024 * KB, ram: 192 * KB, memoryAt: { page: 15, at: "Table 2" }, gpios: 114, gpiosAt: { page: 16, at: "Table 2" },
     driveAt: { page: 118, at: "Output driving current" }, pinAbsAt: { page: 81, at: "Table 12" },
     ambientAt: { page: 82, at: "Table 14" }, junctionMax: 125, junctionAt: { page: 81, at: "Table 13" },
   },
@@ -446,6 +457,7 @@ const F4X1_MODELLED = [
   claim("Dies above 4 V supply", T.dies),
 ]
 MODELLED.stm32f407vg = F40X_MODELLED
+MODELLED.stm32f407zg = F40X_MODELLED
 MODELLED.stm32f405rg = F40X_MODELLED
 MODELLED.stm32f411ce = F4X1_MODELLED
 MODELLED.stm32f401ce = F4X1_MODELLED
@@ -477,6 +489,15 @@ const NOT_MODELLED: Record<string, Claim[]> = {
     gap("ST system bootloader", 26, "§3.15"),
   ],
   stm32f407vg: [
+    gap("USB OTG FS and HS", 39, "§3.30, §3.31"),
+    gap("bxCAN controllers", 39, "§3.29"),
+    gap("SDIO card interface", 38, "§3.27"),
+    gap("Camera interface (DCMI)", 40, "§3.32"),
+    gap("Random number generator", 40, "§3.33"),
+    gap("RTC tamper and timestamp", 32, "§3.19"),
+    gap("ST system bootloader", 25, "§3.13"),
+  ],
+  stm32f407zg: [
     gap("USB OTG FS and HS", 39, "§3.30, §3.31"),
     gap("bxCAN controllers", 39, "§3.29"),
     gap("SDIO card interface", 38, "§3.27"),

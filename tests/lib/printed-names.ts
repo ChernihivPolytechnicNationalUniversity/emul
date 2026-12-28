@@ -15,6 +15,9 @@ export const readingRules = {
 const netduinoSchematic = (at: string) => textIn("secretlabs-cw0034",at)
 const um1974 = textIn("st-um1974","table 17",undefined,53)
 const olimexManual = (page: number) => textIn("olimex-h405-um","connector table",undefined,page)
+const e407Sch = (at: string) => textIn("olimex-e407-sch",at,undefined,1)
+const e407Silk = printIn("olimex-e407-brd","layers 21 and 25",1)
+const noNames = "the board prints no names at this connector"
 const wholeBase = onOurBase("whole top side under a microscope")
 const serialLine = ours("the simulator's own serial line, not a contact of the board")
 const ring = (file: Parameters<typeof photo>[0]): PrintedNames => ({ seen: photo(file),why: "kept by the owner on 2026-12-24",rows: ["PWR=5V IN=DIN OUT=DOUT GND"] })
@@ -116,6 +119,21 @@ export const printedNames: NamesOnBoards = {
     CN11: { seen: noted(nucleo64,"one word beside both posts"),rows: ["GND GND"] },
     CN12: { seen: noted(nucleo64,"one word under both posts"),rows: ["GND GND"] },
     "loose pins": { document: serialLine,rows: ["(TX) (RX)"] },
+  },
+  "olimex-stm32-e407": {
+    PD: { document: e407Sch("connector PD"),why: noNames,rows: ["(3.3V) (PD0) (NC) (PD4) (PD6) (PD8) (PD10) (PD12) (PD14) (+5V)=5V","(GND) (PD1) (PD3) (PD5) (PD7) (PD9) (PD11) (PD13) (PD15) (GND)"] },
+    PE: { document: e407Sch("connector PE"),why: noNames,rows: ["(3.3V) (PE0) (PE2) (PE4) (PE6) (PE8) (PE10) (PE12) (PE14) (+5V)=5V","(GND) (PE1) (PE3) (PE5) (PE7) (PE9) (PE11) (PE13) (PE15) (GND)"] },
+    PF: { document: e407Sch("connector PF"),why: noNames,rows: ["(GND) (PF15) (PF13) (PF11) (PF9) (PF7) (PF5) (PF3) (PF1) (GND)","(+5V)=5V (PF14) (PF12) (PF10) (PF8) (PF6) (PF4) (PF2) (PF0) (3.3V)"] },
+    PG: { document: e407Sch("connector PG"),why: noNames,rows: ["(GND) (PG15) (NC) (NC) (PG9) (PG7) (PG5) (PG3) (PG1) (GND)","(+5V)=5V (NC) (PG12) (NC) (PG8) (PG6) (PG4) (PG2) (PG0) (3.3V)"] },
+    CON1: { seen: e407Silk,rows: ["RST 3V3 5V GND GND VIN"] },
+    CON2: { seen: e407Silk,rows: ["A0 A1 A2 A3 A4 A5"] },
+    CON3: { seen: e407Silk,rows: ["D7 D6 D5 D4 D3 D2 D1 D0"] },
+    CON4: { seen: e407Silk,rows: ["AREF GND D13 D12 D11 D10 D9 D8"] },
+    BOOT: { document: e407Sch("connector BOOT"),why: "the names are on the back of the board",rows: ["(TX3) (RX3) (GND) (3.3V)"] },
+    "3V_BAT": { document: e407Sch("connector 3V_BAT"),why: "the signs are on the back of the board",rows: ["(GND) (+)"] },
+    UEXT: { document: e407Sch("connector UEXT"),why: noNames,rows: ["(3.3V) (TX) (SCL) (MISO) (SCK)","(GND) (RX) (SDA) (MOSI) (CS)"] },
+    "loose pins": { document: e407Sch("test point GND_PIN"),why: "the board prints the designator GND_PIN beside it",rows: ["(GND)"] },
+    JTAG: { document: e407Sch("connector JTAG"),why: noNames,rows: ["(3.3V) (TRST) (TDI) (TMS) (TCK) (RTCK) (TDO) (RST) (NC) (5V)","(3.3V) (GND) (GND) (GND) (GND) (GND) (GND) (GND) (GND) (GND)"] },
   },
   "olimex-stm32-h405": {
     EXT1: { document: olimexManual(19),rows: [

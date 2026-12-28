@@ -6884,6 +6884,1188 @@
    "noDatasheet": null
   },
   {
+   "id": "olimex-stm32-e407",
+   "pins": [
+    {
+     "id": "PD-1",
+     "label": "3.3V",
+     "kind": "power",
+     "connector": "PD",
+     "connectorPin": 1
+    },
+    {
+     "id": "PD-2",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PD",
+     "connectorPin": 2
+    },
+    {
+     "id": "PD-3",
+     "label": "PD0",
+     "kind": "digital",
+     "mcu": "PD0",
+     "connector": "PD",
+     "connectorPin": 3
+    },
+    {
+     "id": "PD-4",
+     "label": "PD1",
+     "kind": "digital",
+     "mcu": "PD1",
+     "connector": "PD",
+     "connectorPin": 4
+    },
+    {
+     "id": "PD-5",
+     "label": "NC",
+     "kind": "nc",
+     "connector": "PD",
+     "connectorPin": 5
+    },
+    {
+     "id": "PD-6",
+     "label": "PD3",
+     "kind": "digital",
+     "mcu": "PD3",
+     "connector": "PD",
+     "connectorPin": 6
+    },
+    {
+     "id": "PD-7",
+     "label": "PD4",
+     "kind": "digital",
+     "mcu": "PD4",
+     "connector": "PD",
+     "connectorPin": 7
+    },
+    {
+     "id": "PD-8",
+     "label": "PD5",
+     "kind": "digital",
+     "mcu": "PD5",
+     "connector": "PD",
+     "connectorPin": 8
+    },
+    {
+     "id": "PD-9",
+     "label": "PD6",
+     "kind": "digital",
+     "mcu": "PD6",
+     "connector": "PD",
+     "connectorPin": 9
+    },
+    {
+     "id": "PD-10",
+     "label": "PD7",
+     "kind": "digital",
+     "mcu": "PD7",
+     "connector": "PD",
+     "connectorPin": 10
+    },
+    {
+     "id": "PD-11",
+     "label": "PD8",
+     "kind": "digital",
+     "mcu": "PD8",
+     "connector": "PD",
+     "connectorPin": 11
+    },
+    {
+     "id": "PD-12",
+     "label": "PD9",
+     "kind": "digital",
+     "mcu": "PD9",
+     "connector": "PD",
+     "connectorPin": 12
+    },
+    {
+     "id": "PD-13",
+     "label": "PD10",
+     "kind": "digital",
+     "mcu": "PD10",
+     "connector": "PD",
+     "connectorPin": 13
+    },
+    {
+     "id": "PD-14",
+     "label": "PD11",
+     "kind": "digital",
+     "mcu": "PD11",
+     "connector": "PD",
+     "connectorPin": 14
+    },
+    {
+     "id": "PD-15",
+     "label": "PD12",
+     "kind": "digital",
+     "mcu": "PD12",
+     "connector": "PD",
+     "connectorPin": 15
+    },
+    {
+     "id": "PD-16",
+     "label": "PD13",
+     "kind": "digital",
+     "mcu": "PD13",
+     "connector": "PD",
+     "connectorPin": 16
+    },
+    {
+     "id": "PD-17",
+     "label": "PD14",
+     "kind": "digital",
+     "mcu": "PD14",
+     "connector": "PD",
+     "connectorPin": 17
+    },
+    {
+     "id": "PD-18",
+     "label": "PD15",
+     "kind": "digital",
+     "mcu": "PD15",
+     "connector": "PD",
+     "connectorPin": 18
+    },
+    {
+     "id": "PD-19",
+     "label": "5V",
+     "kind": "power",
+     "connector": "PD",
+     "connectorPin": 19
+    },
+    {
+     "id": "PD-20",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PD",
+     "connectorPin": 20
+    },
+    {
+     "id": "PE-1",
+     "label": "3.3V",
+     "kind": "power",
+     "connector": "PE",
+     "connectorPin": 1
+    },
+    {
+     "id": "PE-2",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PE",
+     "connectorPin": 2
+    },
+    {
+     "id": "PE-3",
+     "label": "PE0",
+     "kind": "digital",
+     "mcu": "PE0",
+     "connector": "PE",
+     "connectorPin": 3
+    },
+    {
+     "id": "PE-4",
+     "label": "PE1",
+     "kind": "digital",
+     "mcu": "PE1",
+     "connector": "PE",
+     "connectorPin": 4
+    },
+    {
+     "id": "PE-5",
+     "label": "PE2",
+     "kind": "digital",
+     "mcu": "PE2",
+     "connector": "PE",
+     "connectorPin": 5
+    },
+    {
+     "id": "PE-6",
+     "label": "PE3",
+     "kind": "digital",
+     "mcu": "PE3",
+     "connector": "PE",
+     "connectorPin": 6
+    },
+    {
+     "id": "PE-7",
+     "label": "PE4",
+     "kind": "digital",
+     "mcu": "PE4",
+     "connector": "PE",
+     "connectorPin": 7
+    },
+    {
+     "id": "PE-8",
+     "label": "PE5",
+     "kind": "digital",
+     "mcu": "PE5",
+     "connector": "PE",
+     "connectorPin": 8
+    },
+    {
+     "id": "PE-9",
+     "label": "PE6",
+     "kind": "digital",
+     "mcu": "PE6",
+     "connector": "PE",
+     "connectorPin": 9
+    },
+    {
+     "id": "PE-10",
+     "label": "PE7",
+     "kind": "digital",
+     "mcu": "PE7",
+     "connector": "PE",
+     "connectorPin": 10
+    },
+    {
+     "id": "PE-11",
+     "label": "PE8",
+     "kind": "digital",
+     "mcu": "PE8",
+     "connector": "PE",
+     "connectorPin": 11
+    },
+    {
+     "id": "PE-12",
+     "label": "PE9",
+     "kind": "digital",
+     "mcu": "PE9",
+     "connector": "PE",
+     "connectorPin": 12
+    },
+    {
+     "id": "PE-13",
+     "label": "PE10",
+     "kind": "digital",
+     "mcu": "PE10",
+     "connector": "PE",
+     "connectorPin": 13
+    },
+    {
+     "id": "PE-14",
+     "label": "PE11",
+     "kind": "digital",
+     "mcu": "PE11",
+     "connector": "PE",
+     "connectorPin": 14
+    },
+    {
+     "id": "PE-15",
+     "label": "PE12",
+     "kind": "digital",
+     "mcu": "PE12",
+     "connector": "PE",
+     "connectorPin": 15
+    },
+    {
+     "id": "PE-16",
+     "label": "PE13",
+     "kind": "digital",
+     "mcu": "PE13",
+     "connector": "PE",
+     "connectorPin": 16
+    },
+    {
+     "id": "PE-17",
+     "label": "PE14",
+     "kind": "digital",
+     "mcu": "PE14",
+     "connector": "PE",
+     "connectorPin": 17
+    },
+    {
+     "id": "PE-18",
+     "label": "PE15",
+     "kind": "digital",
+     "mcu": "PE15",
+     "connector": "PE",
+     "connectorPin": 18
+    },
+    {
+     "id": "PE-19",
+     "label": "5V",
+     "kind": "power",
+     "connector": "PE",
+     "connectorPin": 19
+    },
+    {
+     "id": "PE-20",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PE",
+     "connectorPin": 20
+    },
+    {
+     "id": "PF-1",
+     "label": "3.3V",
+     "kind": "power",
+     "connector": "PF",
+     "connectorPin": 1
+    },
+    {
+     "id": "PF-2",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PF",
+     "connectorPin": 2
+    },
+    {
+     "id": "PF-3",
+     "label": "PF0",
+     "kind": "digital",
+     "mcu": "PF0",
+     "connector": "PF",
+     "connectorPin": 3
+    },
+    {
+     "id": "PF-4",
+     "label": "PF1",
+     "kind": "digital",
+     "mcu": "PF1",
+     "connector": "PF",
+     "connectorPin": 4
+    },
+    {
+     "id": "PF-5",
+     "label": "PF2",
+     "kind": "digital",
+     "mcu": "PF2",
+     "connector": "PF",
+     "connectorPin": 5
+    },
+    {
+     "id": "PF-6",
+     "label": "PF3",
+     "kind": "digital",
+     "mcu": "PF3",
+     "connector": "PF",
+     "connectorPin": 6
+    },
+    {
+     "id": "PF-7",
+     "label": "PF4",
+     "kind": "digital",
+     "mcu": "PF4",
+     "connector": "PF",
+     "connectorPin": 7
+    },
+    {
+     "id": "PF-8",
+     "label": "PF5",
+     "kind": "digital",
+     "mcu": "PF5",
+     "connector": "PF",
+     "connectorPin": 8
+    },
+    {
+     "id": "PF-9",
+     "label": "PF6",
+     "kind": "digital",
+     "mcu": "PF6",
+     "connector": "PF",
+     "connectorPin": 9
+    },
+    {
+     "id": "PF-10",
+     "label": "PF7",
+     "kind": "digital",
+     "mcu": "PF7",
+     "connector": "PF",
+     "connectorPin": 10
+    },
+    {
+     "id": "PF-11",
+     "label": "PF8",
+     "kind": "digital",
+     "mcu": "PF8",
+     "connector": "PF",
+     "connectorPin": 11
+    },
+    {
+     "id": "PF-12",
+     "label": "PF9",
+     "kind": "digital",
+     "mcu": "PF9",
+     "connector": "PF",
+     "connectorPin": 12
+    },
+    {
+     "id": "PF-13",
+     "label": "PF10",
+     "kind": "digital",
+     "mcu": "PF10",
+     "connector": "PF",
+     "connectorPin": 13
+    },
+    {
+     "id": "PF-14",
+     "label": "PF11",
+     "kind": "digital",
+     "mcu": "PF11",
+     "connector": "PF",
+     "connectorPin": 14
+    },
+    {
+     "id": "PF-15",
+     "label": "PF12",
+     "kind": "digital",
+     "mcu": "PF12",
+     "connector": "PF",
+     "connectorPin": 15
+    },
+    {
+     "id": "PF-16",
+     "label": "PF13",
+     "kind": "digital",
+     "mcu": "PF13",
+     "connector": "PF",
+     "connectorPin": 16
+    },
+    {
+     "id": "PF-17",
+     "label": "PF14",
+     "kind": "digital",
+     "mcu": "PF14",
+     "connector": "PF",
+     "connectorPin": 17
+    },
+    {
+     "id": "PF-18",
+     "label": "PF15",
+     "kind": "digital",
+     "mcu": "PF15",
+     "connector": "PF",
+     "connectorPin": 18
+    },
+    {
+     "id": "PF-19",
+     "label": "5V",
+     "kind": "power",
+     "connector": "PF",
+     "connectorPin": 19
+    },
+    {
+     "id": "PF-20",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PF",
+     "connectorPin": 20
+    },
+    {
+     "id": "PG-1",
+     "label": "3.3V",
+     "kind": "power",
+     "connector": "PG",
+     "connectorPin": 1
+    },
+    {
+     "id": "PG-2",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PG",
+     "connectorPin": 2
+    },
+    {
+     "id": "PG-3",
+     "label": "PG0",
+     "kind": "digital",
+     "mcu": "PG0",
+     "connector": "PG",
+     "connectorPin": 3
+    },
+    {
+     "id": "PG-4",
+     "label": "PG1",
+     "kind": "digital",
+     "mcu": "PG1",
+     "connector": "PG",
+     "connectorPin": 4
+    },
+    {
+     "id": "PG-5",
+     "label": "PG2",
+     "kind": "digital",
+     "mcu": "PG2",
+     "connector": "PG",
+     "connectorPin": 5
+    },
+    {
+     "id": "PG-6",
+     "label": "PG3",
+     "kind": "digital",
+     "mcu": "PG3",
+     "connector": "PG",
+     "connectorPin": 6
+    },
+    {
+     "id": "PG-7",
+     "label": "PG4",
+     "kind": "digital",
+     "mcu": "PG4",
+     "connector": "PG",
+     "connectorPin": 7
+    },
+    {
+     "id": "PG-8",
+     "label": "PG5",
+     "kind": "digital",
+     "mcu": "PG5",
+     "connector": "PG",
+     "connectorPin": 8
+    },
+    {
+     "id": "PG-9",
+     "label": "PG6",
+     "kind": "digital",
+     "mcu": "PG6",
+     "connector": "PG",
+     "connectorPin": 9
+    },
+    {
+     "id": "PG-10",
+     "label": "PG7",
+     "kind": "digital",
+     "mcu": "PG7",
+     "connector": "PG",
+     "connectorPin": 10
+    },
+    {
+     "id": "PG-11",
+     "label": "PG8",
+     "kind": "digital",
+     "mcu": "PG8",
+     "connector": "PG",
+     "connectorPin": 11
+    },
+    {
+     "id": "PG-12",
+     "label": "PG9",
+     "kind": "digital",
+     "mcu": "PG9",
+     "connector": "PG",
+     "connectorPin": 12
+    },
+    {
+     "id": "PG-13",
+     "label": "NC",
+     "kind": "nc",
+     "connector": "PG",
+     "connectorPin": 13
+    },
+    {
+     "id": "PG-14",
+     "label": "NC",
+     "kind": "nc",
+     "connector": "PG",
+     "connectorPin": 14
+    },
+    {
+     "id": "PG-15",
+     "label": "PG12",
+     "kind": "digital",
+     "mcu": "PG12",
+     "connector": "PG",
+     "connectorPin": 15
+    },
+    {
+     "id": "PG-16",
+     "label": "NC",
+     "kind": "nc",
+     "connector": "PG",
+     "connectorPin": 16
+    },
+    {
+     "id": "PG-17",
+     "label": "NC",
+     "kind": "nc",
+     "connector": "PG",
+     "connectorPin": 17
+    },
+    {
+     "id": "PG-18",
+     "label": "PG15",
+     "kind": "digital",
+     "mcu": "PG15",
+     "connector": "PG",
+     "connectorPin": 18
+    },
+    {
+     "id": "PG-19",
+     "label": "5V",
+     "kind": "power",
+     "connector": "PG",
+     "connectorPin": 19
+    },
+    {
+     "id": "PG-20",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PG",
+     "connectorPin": 20
+    },
+    {
+     "id": "CON1-1",
+     "label": "RST",
+     "kind": "digital",
+     "mcu": "NRST",
+     "connector": "CON1",
+     "connectorPin": 1
+    },
+    {
+     "id": "CON1-2",
+     "label": "3V3",
+     "kind": "power",
+     "connector": "CON1",
+     "connectorPin": 2
+    },
+    {
+     "id": "CON1-3",
+     "label": "5V",
+     "kind": "power",
+     "connector": "CON1",
+     "connectorPin": 3
+    },
+    {
+     "id": "CON1-4",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CON1",
+     "connectorPin": 4
+    },
+    {
+     "id": "CON1-5",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CON1",
+     "connectorPin": 5
+    },
+    {
+     "id": "CON1-6",
+     "label": "VIN",
+     "kind": "power",
+     "connector": "CON1",
+     "connectorPin": 6
+    },
+    {
+     "id": "CON2-1",
+     "label": "A0",
+     "kind": "digital",
+     "mcu": "PC0",
+     "connector": "CON2",
+     "connectorPin": 1
+    },
+    {
+     "id": "CON2-2",
+     "label": "A1",
+     "kind": "digital",
+     "mcu": "PF6",
+     "connector": "CON2",
+     "connectorPin": 2
+    },
+    {
+     "id": "CON2-3",
+     "label": "A2",
+     "kind": "digital",
+     "mcu": "PF7",
+     "connector": "CON2",
+     "connectorPin": 3
+    },
+    {
+     "id": "CON2-4",
+     "label": "A3",
+     "kind": "digital",
+     "mcu": "PF8",
+     "connector": "CON2",
+     "connectorPin": 4
+    },
+    {
+     "id": "CON2-5",
+     "label": "A4",
+     "kind": "digital",
+     "mcu": "PF9",
+     "connector": "CON2",
+     "connectorPin": 5
+    },
+    {
+     "id": "CON2-6",
+     "label": "A5",
+     "kind": "digital",
+     "mcu": "PF10",
+     "connector": "CON2",
+     "connectorPin": 6
+    },
+    {
+     "id": "CON3-1",
+     "label": "D0",
+     "kind": "digital",
+     "mcu": "PB7",
+     "connector": "CON3",
+     "connectorPin": 1
+    },
+    {
+     "id": "CON3-2",
+     "label": "D1",
+     "kind": "digital",
+     "mcu": "PB6",
+     "connector": "CON3",
+     "connectorPin": 2
+    },
+    {
+     "id": "CON3-3",
+     "label": "D2",
+     "kind": "digital",
+     "mcu": "PE2",
+     "connector": "CON3",
+     "connectorPin": 3
+    },
+    {
+     "id": "CON3-4",
+     "label": "D3",
+     "kind": "digital",
+     "mcu": "PE4",
+     "connector": "CON3",
+     "connectorPin": 4
+    },
+    {
+     "id": "CON3-5",
+     "label": "D4",
+     "kind": "digital",
+     "mcu": "PE5",
+     "connector": "CON3",
+     "connectorPin": 5
+    },
+    {
+     "id": "CON3-6",
+     "label": "D5",
+     "kind": "digital",
+     "mcu": "PE6",
+     "connector": "CON3",
+     "connectorPin": 6
+    },
+    {
+     "id": "CON3-7",
+     "label": "D6",
+     "kind": "digital",
+     "mcu": "PG7",
+     "connector": "CON3",
+     "connectorPin": 7
+    },
+    {
+     "id": "CON3-8",
+     "label": "D7",
+     "kind": "digital",
+     "mcu": "PG8",
+     "connector": "CON3",
+     "connectorPin": 8
+    },
+    {
+     "id": "CON4-1",
+     "label": "D8",
+     "kind": "digital",
+     "mcu": "PG12",
+     "connector": "CON4",
+     "connectorPin": 1
+    },
+    {
+     "id": "CON4-2",
+     "label": "D9",
+     "kind": "digital",
+     "mcu": "PG15",
+     "connector": "CON4",
+     "connectorPin": 2
+    },
+    {
+     "id": "CON4-3",
+     "label": "D10",
+     "kind": "digital",
+     "mcu": "PA4",
+     "connector": "CON4",
+     "connectorPin": 3
+    },
+    {
+     "id": "CON4-4",
+     "label": "D11",
+     "kind": "digital",
+     "mcu": "PB5",
+     "connector": "CON4",
+     "connectorPin": 4
+    },
+    {
+     "id": "CON4-5",
+     "label": "D12",
+     "kind": "digital",
+     "mcu": "PA6",
+     "connector": "CON4",
+     "connectorPin": 5
+    },
+    {
+     "id": "CON4-6",
+     "label": "D13",
+     "kind": "digital",
+     "mcu": "PA5",
+     "connector": "CON4",
+     "connectorPin": 6
+    },
+    {
+     "id": "CON4-7",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CON4",
+     "connectorPin": 7
+    },
+    {
+     "id": "CON4-8",
+     "label": "AREF",
+     "kind": "power",
+     "connector": "CON4",
+     "connectorPin": 8
+    },
+    {
+     "id": "UEXT-1",
+     "label": "3.3V",
+     "kind": "power",
+     "connector": "UEXT",
+     "connectorPin": 1
+    },
+    {
+     "id": "UEXT-2",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "UEXT",
+     "connectorPin": 2
+    },
+    {
+     "id": "UEXT-3",
+     "label": "TX",
+     "kind": "digital",
+     "mcu": "PC6",
+     "connector": "UEXT",
+     "connectorPin": 3
+    },
+    {
+     "id": "UEXT-4",
+     "label": "RX",
+     "kind": "digital",
+     "mcu": "PC7",
+     "connector": "UEXT",
+     "connectorPin": 4
+    },
+    {
+     "id": "UEXT-5",
+     "label": "SCL",
+     "kind": "digital",
+     "mcu": "PB8",
+     "connector": "UEXT",
+     "connectorPin": 5
+    },
+    {
+     "id": "UEXT-6",
+     "label": "SDA",
+     "kind": "digital",
+     "mcu": "PB9",
+     "connector": "UEXT",
+     "connectorPin": 6
+    },
+    {
+     "id": "UEXT-7",
+     "label": "MISO",
+     "kind": "digital",
+     "mcu": "PC2",
+     "connector": "UEXT",
+     "connectorPin": 7
+    },
+    {
+     "id": "UEXT-8",
+     "label": "MOSI",
+     "kind": "digital",
+     "mcu": "PC3",
+     "connector": "UEXT",
+     "connectorPin": 8
+    },
+    {
+     "id": "UEXT-9",
+     "label": "SCK",
+     "kind": "digital",
+     "mcu": "PB10",
+     "connector": "UEXT",
+     "connectorPin": 9
+    },
+    {
+     "id": "UEXT-10",
+     "label": "CS",
+     "kind": "digital",
+     "mcu": "PG10",
+     "connector": "UEXT",
+     "connectorPin": 10
+    },
+    {
+     "id": "BOOT-1",
+     "label": "TX3",
+     "kind": "digital",
+     "mcu": "PB10",
+     "connector": "BOOT",
+     "connectorPin": 1
+    },
+    {
+     "id": "BOOT-2",
+     "label": "RX3",
+     "kind": "digital",
+     "mcu": "PB11",
+     "connector": "BOOT",
+     "connectorPin": 2
+    },
+    {
+     "id": "BOOT-3",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "BOOT",
+     "connectorPin": 3
+    },
+    {
+     "id": "BOOT-4",
+     "label": "3.3V",
+     "kind": "power",
+     "connector": "BOOT",
+     "connectorPin": 4
+    },
+    {
+     "id": "JTAG-1",
+     "label": "3.3V",
+     "kind": "power",
+     "connector": "JTAG",
+     "connectorPin": 1
+    },
+    {
+     "id": "JTAG-2",
+     "label": "3.3V",
+     "kind": "power",
+     "connector": "JTAG",
+     "connectorPin": 2
+    },
+    {
+     "id": "JTAG-3",
+     "label": "TRST",
+     "kind": "digital",
+     "mcu": "PB4",
+     "connector": "JTAG",
+     "connectorPin": 3
+    },
+    {
+     "id": "JTAG-4",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "JTAG",
+     "connectorPin": 4
+    },
+    {
+     "id": "JTAG-5",
+     "label": "TDI",
+     "kind": "digital",
+     "mcu": "PA15",
+     "connector": "JTAG",
+     "connectorPin": 5
+    },
+    {
+     "id": "JTAG-6",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "JTAG",
+     "connectorPin": 6
+    },
+    {
+     "id": "JTAG-7",
+     "label": "TMS",
+     "kind": "digital",
+     "mcu": "PA13",
+     "connector": "JTAG",
+     "connectorPin": 7
+    },
+    {
+     "id": "JTAG-8",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "JTAG",
+     "connectorPin": 8
+    },
+    {
+     "id": "JTAG-9",
+     "label": "TCK",
+     "kind": "digital",
+     "mcu": "PA14",
+     "connector": "JTAG",
+     "connectorPin": 9
+    },
+    {
+     "id": "JTAG-10",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "JTAG",
+     "connectorPin": 10
+    },
+    {
+     "id": "JTAG-11",
+     "label": "RTCK",
+     "kind": "node",
+     "connector": "JTAG",
+     "connectorPin": 11
+    },
+    {
+     "id": "JTAG-12",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "JTAG",
+     "connectorPin": 12
+    },
+    {
+     "id": "JTAG-13",
+     "label": "TDO",
+     "kind": "digital",
+     "mcu": "PB3",
+     "connector": "JTAG",
+     "connectorPin": 13
+    },
+    {
+     "id": "JTAG-14",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "JTAG",
+     "connectorPin": 14
+    },
+    {
+     "id": "JTAG-15",
+     "label": "RST",
+     "kind": "digital",
+     "mcu": "NRST",
+     "connector": "JTAG",
+     "connectorPin": 15
+    },
+    {
+     "id": "JTAG-16",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "JTAG",
+     "connectorPin": 16
+    },
+    {
+     "id": "JTAG-17",
+     "label": "NC",
+     "kind": "node",
+     "connector": "JTAG",
+     "connectorPin": 17
+    },
+    {
+     "id": "JTAG-18",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "JTAG",
+     "connectorPin": 18
+    },
+    {
+     "id": "JTAG-19",
+     "label": "5V",
+     "kind": "power",
+     "connector": "JTAG",
+     "connectorPin": 19
+    },
+    {
+     "id": "JTAG-20",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "JTAG",
+     "connectorPin": 20
+    },
+    {
+     "id": "3V_BAT-1",
+     "label": "+",
+     "kind": "power",
+     "connector": "3V_BAT",
+     "connectorPin": 1
+    },
+    {
+     "id": "3V_BAT-2",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "3V_BAT",
+     "connectorPin": 2
+    },
+    {
+     "id": "GND_PIN",
+     "label": "GND",
+     "kind": "gnd"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "userManual",
+     "maker": "Olimex",
+     "id": "STM32-E407",
+     "title": "STM32-E407 development board user's manual",
+     "rev": "L (October 2021)",
+     "url": "https://www.olimex.com/Products/ARM/ST/STM32-E407/resources/STM32-E407.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Olimex",
+     "id": "STM32-E407",
+     "title": "STM32-E407 schematic",
+     "rev": "F",
+     "url": "https://github.com/OLIMEX/STM32F4/blob/master/HARDWARE/STM32-E407/STM32-E407_Rev_F.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Olimex",
+     "id": "STM32-E407",
+     "title": "STM32-E407 board file (Eagle)",
+     "rev": "F",
+     "url": "https://github.com/OLIMEX/STM32F4/tree/master/HARDWARE/STM32-E407"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "STMicroelectronics",
+     "id": "DS8626",
+     "title": "STM32F405xx STM32F407xx datasheet",
+     "rev": "12 (March 2026)",
+     "url": "https://www.st.com/resource/en/datasheet/stm32f407vg.pdf",
+     "archive": "https://web.archive.org/web/20260918113755id_/https://www.st.com/resource/en/datasheet/stm32f407vg.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "MPS",
+     "id": "MP1584",
+     "title": "MP1584 3 A, 1.5 MHz, 28 V step-down converter",
+     "rev": "1.0 (4/7/2009)",
+     "url": "https://download.bastelgarage.ch/Datasheet/MP1584_Datasheet.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Silergy",
+     "id": "SY8009A",
+     "title": "SY8009A/SY8009B synchronous step-down regulator",
+     "rev": "1.0",
+     "url": "https://datasheet.lcsc.com/datasheet/pdf/cd02637332e34c80a8ce38ac83e2e6ba.pdf?productCode=C55133"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Silergy",
+     "id": "SY6280",
+     "title": "SY6280/SY6280A low loss power distribution switch",
+     "rev": "1.0E (2018)",
+     "url": "https://www.silergy.com/download/downloadFile?ftype=note&id=4369&type=product"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Microchip",
+     "id": "DS00002164",
+     "title": "LAN8710A/LAN8710Ai small footprint MII/RMII 10/100 Ethernet transceiver",
+     "rev": "B (2016)",
+     "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/00002164B.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
    "id": "olimex-stm32-h405",
    "pins": [
     {
@@ -14671,6 +15853,1019 @@
      "mcu": "PH1",
      "connector": "LQFP100",
      "connectorPin": 13
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "STMicroelectronics",
+     "id": "DS8626",
+     "title": "STM32F405xx STM32F407xx datasheet",
+     "rev": "12 (March 2026)",
+     "url": "https://www.st.com/resource/en/datasheet/stm32f407vg.pdf",
+     "archive": "https://web.archive.org/web/20260918113755id_/https://www.st.com/resource/en/datasheet/stm32f407vg.pdf"
+    },
+    {
+     "kind": "referenceManual",
+     "maker": "STMicroelectronics",
+     "id": "RM0090",
+     "title": "STM32F405/415, STM32F407/417, STM32F427/437 and STM32F429/439 reference manual",
+     "rev": "22 (May 2026)",
+     "url": "https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+     "archive": "https://web.archive.org/web/20261008122025id_/https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf"
+    },
+    {
+     "kind": "errata",
+     "maker": "STMicroelectronics",
+     "id": "ES0182",
+     "title": "STM32F405/407xx and STM32F415/417xx errata sheet",
+     "rev": "18 (February 2025)",
+     "url": "https://www.st.com/resource/en/errata_sheet/es0182-stm32f405-407-and-stm32f415-417-device-errata-stmicroelectronics.pdf",
+     "archive": "https://web.archive.org/web/20251107140914id_/https://www.st.com/resource/en/errata_sheet/es0182-stm32f405-407-and-stm32f415-417-device-errata-stmicroelectronics.pdf"
+    },
+    {
+     "kind": "coreManual",
+     "maker": "Arm",
+     "id": "DDI 0403E",
+     "title": "ARMv7-M Architecture Reference Manual",
+     "rev": "DDI 0403E.e (2021)",
+     "url": "https://documentation-service.arm.com/static/606dc36485368c4c2b1bf62f",
+     "archive": "https://web.archive.org/web/20250505171009/https://documentation-service.arm.com/static/606dc36485368c4c2b1bf62f"
+    },
+    {
+     "kind": "coreManual",
+     "maker": "Arm",
+     "id": "DDI0439",
+     "title": "Cortex-M4 Technical Reference Manual",
+     "rev": "DDI 0439B (r0p0, 2009-2010)",
+     "url": "https://web.archive.org/web/20260724230159/https://documentation-service.arm.com/static/5f19da2a20b7cf4bc524d99a"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "stm32f407zg",
+   "pins": [
+    {
+     "id": "VDD",
+     "label": "VDD",
+     "kind": "power",
+     "connector": "LQFP144",
+     "connectorPin": 17
+    },
+    {
+     "id": "VDDA",
+     "label": "VDDA",
+     "kind": "power",
+     "connector": "LQFP144",
+     "connectorPin": 33
+    },
+    {
+     "id": "VBAT",
+     "label": "VBAT",
+     "kind": "power",
+     "connector": "LQFP144",
+     "connectorPin": 6
+    },
+    {
+     "id": "VSS",
+     "label": "VSS",
+     "kind": "gnd",
+     "connector": "LQFP144",
+     "connectorPin": 16
+    },
+    {
+     "id": "VSSA",
+     "label": "VSSA",
+     "kind": "gnd",
+     "connector": "LQFP144",
+     "connectorPin": 31
+    },
+    {
+     "id": "NRST",
+     "label": "NRST",
+     "kind": "digital",
+     "connector": "LQFP144",
+     "connectorPin": 25
+    },
+    {
+     "id": "BOOT0",
+     "label": "BOOT0",
+     "kind": "digital",
+     "connector": "LQFP144",
+     "connectorPin": 138
+    },
+    {
+     "id": "PA0",
+     "label": "PA0",
+     "kind": "digital",
+     "mcu": "PA0",
+     "connector": "LQFP144",
+     "connectorPin": 34
+    },
+    {
+     "id": "PA1",
+     "label": "PA1",
+     "kind": "digital",
+     "mcu": "PA1",
+     "connector": "LQFP144",
+     "connectorPin": 35
+    },
+    {
+     "id": "PA2",
+     "label": "PA2",
+     "kind": "digital",
+     "mcu": "PA2",
+     "connector": "LQFP144",
+     "connectorPin": 36
+    },
+    {
+     "id": "PA3",
+     "label": "PA3",
+     "kind": "digital",
+     "mcu": "PA3",
+     "connector": "LQFP144",
+     "connectorPin": 37
+    },
+    {
+     "id": "PA4",
+     "label": "PA4",
+     "kind": "digital",
+     "mcu": "PA4",
+     "connector": "LQFP144",
+     "connectorPin": 40
+    },
+    {
+     "id": "PA5",
+     "label": "PA5",
+     "kind": "digital",
+     "mcu": "PA5",
+     "connector": "LQFP144",
+     "connectorPin": 41
+    },
+    {
+     "id": "PA6",
+     "label": "PA6",
+     "kind": "digital",
+     "mcu": "PA6",
+     "connector": "LQFP144",
+     "connectorPin": 42
+    },
+    {
+     "id": "PA7",
+     "label": "PA7",
+     "kind": "digital",
+     "mcu": "PA7",
+     "connector": "LQFP144",
+     "connectorPin": 43
+    },
+    {
+     "id": "PA8",
+     "label": "PA8",
+     "kind": "digital",
+     "mcu": "PA8",
+     "connector": "LQFP144",
+     "connectorPin": 100
+    },
+    {
+     "id": "PA9",
+     "label": "PA9",
+     "kind": "digital",
+     "mcu": "PA9",
+     "connector": "LQFP144",
+     "connectorPin": 101
+    },
+    {
+     "id": "PA10",
+     "label": "PA10",
+     "kind": "digital",
+     "mcu": "PA10",
+     "connector": "LQFP144",
+     "connectorPin": 102
+    },
+    {
+     "id": "PA11",
+     "label": "PA11",
+     "kind": "digital",
+     "mcu": "PA11",
+     "connector": "LQFP144",
+     "connectorPin": 103
+    },
+    {
+     "id": "PA12",
+     "label": "PA12",
+     "kind": "digital",
+     "mcu": "PA12",
+     "connector": "LQFP144",
+     "connectorPin": 104
+    },
+    {
+     "id": "PA13",
+     "label": "PA13",
+     "kind": "digital",
+     "mcu": "PA13",
+     "connector": "LQFP144",
+     "connectorPin": 105
+    },
+    {
+     "id": "PA14",
+     "label": "PA14",
+     "kind": "digital",
+     "mcu": "PA14",
+     "connector": "LQFP144",
+     "connectorPin": 109
+    },
+    {
+     "id": "PA15",
+     "label": "PA15",
+     "kind": "digital",
+     "mcu": "PA15",
+     "connector": "LQFP144",
+     "connectorPin": 110
+    },
+    {
+     "id": "PB0",
+     "label": "PB0",
+     "kind": "digital",
+     "mcu": "PB0",
+     "connector": "LQFP144",
+     "connectorPin": 46
+    },
+    {
+     "id": "PB1",
+     "label": "PB1",
+     "kind": "digital",
+     "mcu": "PB1",
+     "connector": "LQFP144",
+     "connectorPin": 47
+    },
+    {
+     "id": "PB2",
+     "label": "PB2",
+     "kind": "digital",
+     "mcu": "PB2",
+     "connector": "LQFP144",
+     "connectorPin": 48
+    },
+    {
+     "id": "PB3",
+     "label": "PB3",
+     "kind": "digital",
+     "mcu": "PB3",
+     "connector": "LQFP144",
+     "connectorPin": 133
+    },
+    {
+     "id": "PB4",
+     "label": "PB4",
+     "kind": "digital",
+     "mcu": "PB4",
+     "connector": "LQFP144",
+     "connectorPin": 134
+    },
+    {
+     "id": "PB5",
+     "label": "PB5",
+     "kind": "digital",
+     "mcu": "PB5",
+     "connector": "LQFP144",
+     "connectorPin": 135
+    },
+    {
+     "id": "PB6",
+     "label": "PB6",
+     "kind": "digital",
+     "mcu": "PB6",
+     "connector": "LQFP144",
+     "connectorPin": 136
+    },
+    {
+     "id": "PB7",
+     "label": "PB7",
+     "kind": "digital",
+     "mcu": "PB7",
+     "connector": "LQFP144",
+     "connectorPin": 137
+    },
+    {
+     "id": "PB8",
+     "label": "PB8",
+     "kind": "digital",
+     "mcu": "PB8",
+     "connector": "LQFP144",
+     "connectorPin": 139
+    },
+    {
+     "id": "PB9",
+     "label": "PB9",
+     "kind": "digital",
+     "mcu": "PB9",
+     "connector": "LQFP144",
+     "connectorPin": 140
+    },
+    {
+     "id": "PB10",
+     "label": "PB10",
+     "kind": "digital",
+     "mcu": "PB10",
+     "connector": "LQFP144",
+     "connectorPin": 69
+    },
+    {
+     "id": "PB11",
+     "label": "PB11",
+     "kind": "digital",
+     "mcu": "PB11",
+     "connector": "LQFP144",
+     "connectorPin": 70
+    },
+    {
+     "id": "PB12",
+     "label": "PB12",
+     "kind": "digital",
+     "mcu": "PB12",
+     "connector": "LQFP144",
+     "connectorPin": 73
+    },
+    {
+     "id": "PB13",
+     "label": "PB13",
+     "kind": "digital",
+     "mcu": "PB13",
+     "connector": "LQFP144",
+     "connectorPin": 74
+    },
+    {
+     "id": "PB14",
+     "label": "PB14",
+     "kind": "digital",
+     "mcu": "PB14",
+     "connector": "LQFP144",
+     "connectorPin": 75
+    },
+    {
+     "id": "PB15",
+     "label": "PB15",
+     "kind": "digital",
+     "mcu": "PB15",
+     "connector": "LQFP144",
+     "connectorPin": 76
+    },
+    {
+     "id": "PC0",
+     "label": "PC0",
+     "kind": "digital",
+     "mcu": "PC0",
+     "connector": "LQFP144",
+     "connectorPin": 26
+    },
+    {
+     "id": "PC1",
+     "label": "PC1",
+     "kind": "digital",
+     "mcu": "PC1",
+     "connector": "LQFP144",
+     "connectorPin": 27
+    },
+    {
+     "id": "PC2",
+     "label": "PC2",
+     "kind": "digital",
+     "mcu": "PC2",
+     "connector": "LQFP144",
+     "connectorPin": 28
+    },
+    {
+     "id": "PC3",
+     "label": "PC3",
+     "kind": "digital",
+     "mcu": "PC3",
+     "connector": "LQFP144",
+     "connectorPin": 29
+    },
+    {
+     "id": "PC4",
+     "label": "PC4",
+     "kind": "digital",
+     "mcu": "PC4",
+     "connector": "LQFP144",
+     "connectorPin": 44
+    },
+    {
+     "id": "PC5",
+     "label": "PC5",
+     "kind": "digital",
+     "mcu": "PC5",
+     "connector": "LQFP144",
+     "connectorPin": 45
+    },
+    {
+     "id": "PC6",
+     "label": "PC6",
+     "kind": "digital",
+     "mcu": "PC6",
+     "connector": "LQFP144",
+     "connectorPin": 96
+    },
+    {
+     "id": "PC7",
+     "label": "PC7",
+     "kind": "digital",
+     "mcu": "PC7",
+     "connector": "LQFP144",
+     "connectorPin": 97
+    },
+    {
+     "id": "PC8",
+     "label": "PC8",
+     "kind": "digital",
+     "mcu": "PC8",
+     "connector": "LQFP144",
+     "connectorPin": 98
+    },
+    {
+     "id": "PC9",
+     "label": "PC9",
+     "kind": "digital",
+     "mcu": "PC9",
+     "connector": "LQFP144",
+     "connectorPin": 99
+    },
+    {
+     "id": "PC10",
+     "label": "PC10",
+     "kind": "digital",
+     "mcu": "PC10",
+     "connector": "LQFP144",
+     "connectorPin": 111
+    },
+    {
+     "id": "PC11",
+     "label": "PC11",
+     "kind": "digital",
+     "mcu": "PC11",
+     "connector": "LQFP144",
+     "connectorPin": 112
+    },
+    {
+     "id": "PC12",
+     "label": "PC12",
+     "kind": "digital",
+     "mcu": "PC12",
+     "connector": "LQFP144",
+     "connectorPin": 113
+    },
+    {
+     "id": "PC13",
+     "label": "PC13",
+     "kind": "digital",
+     "mcu": "PC13",
+     "connector": "LQFP144",
+     "connectorPin": 7
+    },
+    {
+     "id": "PC14",
+     "label": "PC14",
+     "kind": "digital",
+     "mcu": "PC14",
+     "connector": "LQFP144",
+     "connectorPin": 8
+    },
+    {
+     "id": "PC15",
+     "label": "PC15",
+     "kind": "digital",
+     "mcu": "PC15",
+     "connector": "LQFP144",
+     "connectorPin": 9
+    },
+    {
+     "id": "PD0",
+     "label": "PD0",
+     "kind": "digital",
+     "mcu": "PD0",
+     "connector": "LQFP144",
+     "connectorPin": 114
+    },
+    {
+     "id": "PD1",
+     "label": "PD1",
+     "kind": "digital",
+     "mcu": "PD1",
+     "connector": "LQFP144",
+     "connectorPin": 115
+    },
+    {
+     "id": "PD2",
+     "label": "PD2",
+     "kind": "digital",
+     "mcu": "PD2",
+     "connector": "LQFP144",
+     "connectorPin": 116
+    },
+    {
+     "id": "PD3",
+     "label": "PD3",
+     "kind": "digital",
+     "mcu": "PD3",
+     "connector": "LQFP144",
+     "connectorPin": 117
+    },
+    {
+     "id": "PD4",
+     "label": "PD4",
+     "kind": "digital",
+     "mcu": "PD4",
+     "connector": "LQFP144",
+     "connectorPin": 118
+    },
+    {
+     "id": "PD5",
+     "label": "PD5",
+     "kind": "digital",
+     "mcu": "PD5",
+     "connector": "LQFP144",
+     "connectorPin": 119
+    },
+    {
+     "id": "PD6",
+     "label": "PD6",
+     "kind": "digital",
+     "mcu": "PD6",
+     "connector": "LQFP144",
+     "connectorPin": 122
+    },
+    {
+     "id": "PD7",
+     "label": "PD7",
+     "kind": "digital",
+     "mcu": "PD7",
+     "connector": "LQFP144",
+     "connectorPin": 123
+    },
+    {
+     "id": "PD8",
+     "label": "PD8",
+     "kind": "digital",
+     "mcu": "PD8",
+     "connector": "LQFP144",
+     "connectorPin": 77
+    },
+    {
+     "id": "PD9",
+     "label": "PD9",
+     "kind": "digital",
+     "mcu": "PD9",
+     "connector": "LQFP144",
+     "connectorPin": 78
+    },
+    {
+     "id": "PD10",
+     "label": "PD10",
+     "kind": "digital",
+     "mcu": "PD10",
+     "connector": "LQFP144",
+     "connectorPin": 79
+    },
+    {
+     "id": "PD11",
+     "label": "PD11",
+     "kind": "digital",
+     "mcu": "PD11",
+     "connector": "LQFP144",
+     "connectorPin": 80
+    },
+    {
+     "id": "PD12",
+     "label": "PD12",
+     "kind": "digital",
+     "mcu": "PD12",
+     "connector": "LQFP144",
+     "connectorPin": 81
+    },
+    {
+     "id": "PD13",
+     "label": "PD13",
+     "kind": "digital",
+     "mcu": "PD13",
+     "connector": "LQFP144",
+     "connectorPin": 82
+    },
+    {
+     "id": "PD14",
+     "label": "PD14",
+     "kind": "digital",
+     "mcu": "PD14",
+     "connector": "LQFP144",
+     "connectorPin": 85
+    },
+    {
+     "id": "PD15",
+     "label": "PD15",
+     "kind": "digital",
+     "mcu": "PD15",
+     "connector": "LQFP144",
+     "connectorPin": 86
+    },
+    {
+     "id": "PE0",
+     "label": "PE0",
+     "kind": "digital",
+     "mcu": "PE0",
+     "connector": "LQFP144",
+     "connectorPin": 141
+    },
+    {
+     "id": "PE1",
+     "label": "PE1",
+     "kind": "digital",
+     "mcu": "PE1",
+     "connector": "LQFP144",
+     "connectorPin": 142
+    },
+    {
+     "id": "PE2",
+     "label": "PE2",
+     "kind": "digital",
+     "mcu": "PE2",
+     "connector": "LQFP144",
+     "connectorPin": 1
+    },
+    {
+     "id": "PE3",
+     "label": "PE3",
+     "kind": "digital",
+     "mcu": "PE3",
+     "connector": "LQFP144",
+     "connectorPin": 2
+    },
+    {
+     "id": "PE4",
+     "label": "PE4",
+     "kind": "digital",
+     "mcu": "PE4",
+     "connector": "LQFP144",
+     "connectorPin": 3
+    },
+    {
+     "id": "PE5",
+     "label": "PE5",
+     "kind": "digital",
+     "mcu": "PE5",
+     "connector": "LQFP144",
+     "connectorPin": 4
+    },
+    {
+     "id": "PE6",
+     "label": "PE6",
+     "kind": "digital",
+     "mcu": "PE6",
+     "connector": "LQFP144",
+     "connectorPin": 5
+    },
+    {
+     "id": "PE7",
+     "label": "PE7",
+     "kind": "digital",
+     "mcu": "PE7",
+     "connector": "LQFP144",
+     "connectorPin": 58
+    },
+    {
+     "id": "PE8",
+     "label": "PE8",
+     "kind": "digital",
+     "mcu": "PE8",
+     "connector": "LQFP144",
+     "connectorPin": 59
+    },
+    {
+     "id": "PE9",
+     "label": "PE9",
+     "kind": "digital",
+     "mcu": "PE9",
+     "connector": "LQFP144",
+     "connectorPin": 60
+    },
+    {
+     "id": "PE10",
+     "label": "PE10",
+     "kind": "digital",
+     "mcu": "PE10",
+     "connector": "LQFP144",
+     "connectorPin": 63
+    },
+    {
+     "id": "PE11",
+     "label": "PE11",
+     "kind": "digital",
+     "mcu": "PE11",
+     "connector": "LQFP144",
+     "connectorPin": 64
+    },
+    {
+     "id": "PE12",
+     "label": "PE12",
+     "kind": "digital",
+     "mcu": "PE12",
+     "connector": "LQFP144",
+     "connectorPin": 65
+    },
+    {
+     "id": "PE13",
+     "label": "PE13",
+     "kind": "digital",
+     "mcu": "PE13",
+     "connector": "LQFP144",
+     "connectorPin": 66
+    },
+    {
+     "id": "PE14",
+     "label": "PE14",
+     "kind": "digital",
+     "mcu": "PE14",
+     "connector": "LQFP144",
+     "connectorPin": 67
+    },
+    {
+     "id": "PE15",
+     "label": "PE15",
+     "kind": "digital",
+     "mcu": "PE15",
+     "connector": "LQFP144",
+     "connectorPin": 68
+    },
+    {
+     "id": "PF0",
+     "label": "PF0",
+     "kind": "digital",
+     "mcu": "PF0",
+     "connector": "LQFP144",
+     "connectorPin": 10
+    },
+    {
+     "id": "PF1",
+     "label": "PF1",
+     "kind": "digital",
+     "mcu": "PF1",
+     "connector": "LQFP144",
+     "connectorPin": 11
+    },
+    {
+     "id": "PF2",
+     "label": "PF2",
+     "kind": "digital",
+     "mcu": "PF2",
+     "connector": "LQFP144",
+     "connectorPin": 12
+    },
+    {
+     "id": "PF3",
+     "label": "PF3",
+     "kind": "digital",
+     "mcu": "PF3",
+     "connector": "LQFP144",
+     "connectorPin": 13
+    },
+    {
+     "id": "PF4",
+     "label": "PF4",
+     "kind": "digital",
+     "mcu": "PF4",
+     "connector": "LQFP144",
+     "connectorPin": 14
+    },
+    {
+     "id": "PF5",
+     "label": "PF5",
+     "kind": "digital",
+     "mcu": "PF5",
+     "connector": "LQFP144",
+     "connectorPin": 15
+    },
+    {
+     "id": "PF6",
+     "label": "PF6",
+     "kind": "digital",
+     "mcu": "PF6",
+     "connector": "LQFP144",
+     "connectorPin": 18
+    },
+    {
+     "id": "PF7",
+     "label": "PF7",
+     "kind": "digital",
+     "mcu": "PF7",
+     "connector": "LQFP144",
+     "connectorPin": 19
+    },
+    {
+     "id": "PF8",
+     "label": "PF8",
+     "kind": "digital",
+     "mcu": "PF8",
+     "connector": "LQFP144",
+     "connectorPin": 20
+    },
+    {
+     "id": "PF9",
+     "label": "PF9",
+     "kind": "digital",
+     "mcu": "PF9",
+     "connector": "LQFP144",
+     "connectorPin": 21
+    },
+    {
+     "id": "PF10",
+     "label": "PF10",
+     "kind": "digital",
+     "mcu": "PF10",
+     "connector": "LQFP144",
+     "connectorPin": 22
+    },
+    {
+     "id": "PF11",
+     "label": "PF11",
+     "kind": "digital",
+     "mcu": "PF11",
+     "connector": "LQFP144",
+     "connectorPin": 49
+    },
+    {
+     "id": "PF12",
+     "label": "PF12",
+     "kind": "digital",
+     "mcu": "PF12",
+     "connector": "LQFP144",
+     "connectorPin": 50
+    },
+    {
+     "id": "PF13",
+     "label": "PF13",
+     "kind": "digital",
+     "mcu": "PF13",
+     "connector": "LQFP144",
+     "connectorPin": 53
+    },
+    {
+     "id": "PF14",
+     "label": "PF14",
+     "kind": "digital",
+     "mcu": "PF14",
+     "connector": "LQFP144",
+     "connectorPin": 54
+    },
+    {
+     "id": "PF15",
+     "label": "PF15",
+     "kind": "digital",
+     "mcu": "PF15",
+     "connector": "LQFP144",
+     "connectorPin": 55
+    },
+    {
+     "id": "PG0",
+     "label": "PG0",
+     "kind": "digital",
+     "mcu": "PG0",
+     "connector": "LQFP144",
+     "connectorPin": 56
+    },
+    {
+     "id": "PG1",
+     "label": "PG1",
+     "kind": "digital",
+     "mcu": "PG1",
+     "connector": "LQFP144",
+     "connectorPin": 57
+    },
+    {
+     "id": "PG2",
+     "label": "PG2",
+     "kind": "digital",
+     "mcu": "PG2",
+     "connector": "LQFP144",
+     "connectorPin": 87
+    },
+    {
+     "id": "PG3",
+     "label": "PG3",
+     "kind": "digital",
+     "mcu": "PG3",
+     "connector": "LQFP144",
+     "connectorPin": 88
+    },
+    {
+     "id": "PG4",
+     "label": "PG4",
+     "kind": "digital",
+     "mcu": "PG4",
+     "connector": "LQFP144",
+     "connectorPin": 89
+    },
+    {
+     "id": "PG5",
+     "label": "PG5",
+     "kind": "digital",
+     "mcu": "PG5",
+     "connector": "LQFP144",
+     "connectorPin": 90
+    },
+    {
+     "id": "PG6",
+     "label": "PG6",
+     "kind": "digital",
+     "mcu": "PG6",
+     "connector": "LQFP144",
+     "connectorPin": 91
+    },
+    {
+     "id": "PG7",
+     "label": "PG7",
+     "kind": "digital",
+     "mcu": "PG7",
+     "connector": "LQFP144",
+     "connectorPin": 92
+    },
+    {
+     "id": "PG8",
+     "label": "PG8",
+     "kind": "digital",
+     "mcu": "PG8",
+     "connector": "LQFP144",
+     "connectorPin": 93
+    },
+    {
+     "id": "PG9",
+     "label": "PG9",
+     "kind": "digital",
+     "mcu": "PG9",
+     "connector": "LQFP144",
+     "connectorPin": 124
+    },
+    {
+     "id": "PG10",
+     "label": "PG10",
+     "kind": "digital",
+     "mcu": "PG10",
+     "connector": "LQFP144",
+     "connectorPin": 125
+    },
+    {
+     "id": "PG11",
+     "label": "PG11",
+     "kind": "digital",
+     "mcu": "PG11",
+     "connector": "LQFP144",
+     "connectorPin": 126
+    },
+    {
+     "id": "PG12",
+     "label": "PG12",
+     "kind": "digital",
+     "mcu": "PG12",
+     "connector": "LQFP144",
+     "connectorPin": 127
+    },
+    {
+     "id": "PG13",
+     "label": "PG13",
+     "kind": "digital",
+     "mcu": "PG13",
+     "connector": "LQFP144",
+     "connectorPin": 128
+    },
+    {
+     "id": "PG14",
+     "label": "PG14",
+     "kind": "digital",
+     "mcu": "PG14",
+     "connector": "LQFP144",
+     "connectorPin": 129
+    },
+    {
+     "id": "PG15",
+     "label": "PG15",
+     "kind": "digital",
+     "mcu": "PG15",
+     "connector": "LQFP144",
+     "connectorPin": 132
+    },
+    {
+     "id": "PH0",
+     "label": "PH0",
+     "kind": "digital",
+     "mcu": "PH0",
+     "connector": "LQFP144",
+     "connectorPin": 23
+    },
+    {
+     "id": "PH1",
+     "label": "PH1",
+     "kind": "digital",
+     "mcu": "PH1",
+     "connector": "LQFP144",
+     "connectorPin": 24
     }
    ],
    "documents": [

@@ -17,6 +17,7 @@ const CUBEIDE: Record<Stm32Target, { fpu: string; clockMHz: number }> = {
   stm32f746ig: { fpu: "fpv5-sp-d16", clockMHz: 216 },
   // DS8626 Table 14: 168 MHz.
   stm32f407vg: { fpu: "fpv4-sp-d16", clockMHz: 168 },
+  stm32f407zg: { fpu: "fpv4-sp-d16", clockMHz: 168 },
   stm32f405rg: { fpu: "fpv4-sp-d16", clockMHz: 168 },
   // DS10314: 100 MHz.
   stm32f411ce: { fpu: "fpv4-sp-d16", clockMHz: 100 },

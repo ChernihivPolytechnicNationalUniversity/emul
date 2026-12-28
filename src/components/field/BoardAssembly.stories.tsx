@@ -46,6 +46,7 @@ export const Stm32f4Discovery = meta.story({ name: "STM32F4 Discovery", paramete
 export const NucleoF429zi = meta.story({ name: "Nucleo-F429ZI", parameters: example, render: () => <Example model="nucleo-f429zi" /> })
 export const NucleoL476rg = meta.story({ name: "Nucleo-L476RG", parameters: example, render: () => <Example model="nucleo-l476rg" /> })
 export const OlimexStm32H405 = meta.story({ name: "Olimex STM32-H405", parameters: example, render: () => <Example model="olimex-stm32-h405" /> })
+export const OlimexStm32E407 = meta.story({ name: "Olimex STM32-E407", parameters: example, render: () => <Example model="olimex-stm32-e407" /> })
 export const NetduinoPlus2 = meta.story({ name: "Netduino Plus 2", parameters: example, render: () => <Example model="netduino-plus-2" /> })
 export const Open746iC = meta.story({ name: "Open746I-C", parameters: example, render: () => <Example model="open746i-c" /> })
 export const NodemcuDevkit = meta.story({ name: "NodeMCU DevKit 1.0", parameters: example, render: () => <Example model="nodemcu-devkit" /> })

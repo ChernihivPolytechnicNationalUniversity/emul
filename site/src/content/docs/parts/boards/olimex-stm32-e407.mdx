@@ -1,0 +1,200 @@
+---
+title: "Olimex STM32-E407"
+description: "Power the Olimex STM32-E407 in εmul from its jack or USB, dim an LED with a knob, measure distance, shift out a running light and echo serial text."
+part: olimex-stm32-e407
+verified: 2026-12-28
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="olimex-stm32-e407" />
+
+The Olimex STM32-E407 carries an [STM32F407ZG](part:stm32f407zg) with 114 usable pins, an Ethernet socket, two USB sockets and a set of Arduino-style headers. The green [LED](part:led) and the WKUP [pushbutton](part:pushbutton) let you try a first program before you wire anything.
+
+## Pinout
+
+<Pinout id="olimex-stm32-e407" notes={{
+  "3.3V": "Regulated rail shared by every connector.",
+  "GND": "Common return for power and signals.",
+  "5V": "5 V rail chosen by PWR_SEL. On JTAG pin 19, a supply input.",
+  "3V3": "The same 3.3 V rail.",
+  "VIN": "Voltage of the DC jack, unregulated.",
+  "RST": "Active-low reset, shared with RESET and JTAG.",
+  "AREF": "ADC and DAC reference, tied to the 3.3 V analog supply by AREF_EN.",
+  "NC": "Not connected. The resistor to this pin is not fitted.",
+  "+": "Backup cell for the clock, 3 V.",
+  "A0": "PC0, ADC input 10.",
+  "A1": "PF6, ADC3 input 4.",
+  "A2": "PF7, ADC3 input 5.",
+  "A3": "PF8, ADC3 input 6.",
+  "A4": "PF9, ADC3 input 7.",
+  "A5": "PF10, ADC3 input 8.",
+  "D0": "PB7, USART1_RX (AF7).",
+  "D1": "PB6, USART1_TX (AF7).",
+  "D2": "PE2.",
+  "D3": "PE4.",
+  "D4": "PE5, TIM9_CH1 (AF3).",
+  "D5": "PE6, TIM9_CH2 (AF3).",
+  "D6": "PG7.",
+  "D7": "PG8.",
+  "D8": "PG12.",
+  "D9": "PG15.",
+  "D10": "PA4, SPI1_NSS (AF5).",
+  "D11": "PB5, SPI1_MOSI (AF5).",
+  "D12": "PA6, SPI1_MISO (AF5).",
+  "D13": "PA5, SPI1_SCK (AF5).",
+  "TX": "PC6, USART6_TX (AF8).",
+  "RX": "PC7, USART6_RX (AF8).",
+  "SCL": "PB8, I2C1_SCL (AF4), 4.7 kΩ pull-up.",
+  "SDA": "PB9, I2C1_SDA (AF4), 4.7 kΩ pull-up.",
+  "MISO": "PC2, SPI2_MISO (AF5).",
+  "MOSI": "PC3, SPI2_MOSI (AF5).",
+  "SCK": "PB10, SPI2_SCK (AF5). The same pin as TX3.",
+  "CS": "PG10, chip select for UEXT.",
+  "TX3": "PB10, USART3_TX (AF7).",
+  "RX3": "PB11, USART3_RX (AF7), 47 kΩ pull-up.",
+  "TRST": "PB4, JTAG reset.",
+  "TDI": "PA15, JTAG data in.",
+  "TMS": "PA13, JTAG mode select or SWDIO.",
+  "TCK": "PA14, JTAG clock or SWCLK.",
+  "RTCK": "10 kΩ to ground.",
+  "TDO": "PB3, JTAG data out or SWO.",
+  "PD0": "CAN1_RX (AF9) or FSMC_D2 (AF12).",
+  "PD1": "CAN1_TX (AF9) or FSMC_D3 (AF12).",
+  "PD3": "USART2_CTS (AF7) or FSMC_CLK (AF12).",
+  "PD4": "USART2_RTS (AF7) or FSMC_NOE (AF12).",
+  "PD5": "USART2_TX (AF7) or FSMC_NWE (AF12).",
+  "PD6": "USART2_RX (AF7) or FSMC_NWAIT (AF12).",
+  "PD7": "USART2_CK (AF7) or FSMC_NCE2 (AF12).",
+  "PD8": "USART3_TX (AF7) or FSMC_D13 (AF12).",
+  "PD9": "USART3_RX (AF7) or FSMC_D14 (AF12).",
+  "PD10": "USART3_CK (AF7) or FSMC_D15 (AF12).",
+  "PD11": "USART3_CTS (AF7) or FSMC_A16 (AF12).",
+  "PD12": "USART3_RTS (AF7) or TIM4_CH1 (AF2).",
+  "PD13": "TIM4_CH2 (AF2) or FSMC_A18 (AF12).",
+  "PD14": "TIM4_CH3 (AF2) or FSMC_D0 (AF12).",
+  "PD15": "TIM4_CH4 (AF2) or FSMC_D1 (AF12).",
+  "PE0": "TIM4_ETR (AF2) or FSMC_NBL0 (AF12).",
+  "PE1": "FSMC_NBL1 (AF12) or DCMI_D3 (AF13).",
+  "PE2": "ETH_TXD3 (AF11) or FSMC_A23 (AF12).",
+  "PE3": "FSMC_A19 (AF12) or SYS_TRACED0 (AF0).",
+  "PE4": "FSMC_A20 (AF12) or DCMI_D4 (AF13).",
+  "PE5": "TIM9_CH1 (AF3) or FSMC_A21 (AF12).",
+  "PE6": "TIM9_CH2 (AF3) or FSMC_A22 (AF12).",
+  "PE7": "TIM1_ETR (AF1) or FSMC_D4 (AF12).",
+  "PE8": "TIM1_CH1N (AF1) or FSMC_D5 (AF12).",
+  "PE9": "TIM1_CH1 (AF1) or FSMC_D6 (AF12).",
+  "PE10": "TIM1_CH2N (AF1) or FSMC_D7 (AF12).",
+  "PE11": "TIM1_CH2 (AF1) or FSMC_D8 (AF12).",
+  "PE12": "TIM1_CH3N (AF1) or FSMC_D9 (AF12).",
+  "PE13": "TIM1_CH3 (AF1) or FSMC_D10 (AF12).",
+  "PE14": "TIM1_CH4 (AF1) or FSMC_D11 (AF12).",
+  "PE15": "TIM1_BKIN (AF1) or FSMC_D12 (AF12).",
+  "PF0": "I2C2_SDA (AF4) or FSMC_A0 (AF12).",
+  "PF1": "I2C2_SCL (AF4) or FSMC_A1 (AF12).",
+  "PF2": "I2C2_SMBA (AF4) or FSMC_A2 (AF12).",
+  "PF3": "Analog input 9 for ADC3.",
+  "PF4": "Analog input 14 for ADC3.",
+  "PF5": "Analog input 15 for ADC3.",
+  "PF6": "Analog input 4 for ADC3.",
+  "PF7": "Analog input 5 for ADC3.",
+  "PF8": "Analog input 6 for ADC3.",
+  "PF9": "Analog input 7 for ADC3.",
+  "PF10": "Analog input 8 for ADC3.",
+  "PF11": "DCMI_D12 (AF13).",
+  "PF12": "FSMC_A6 (AF12).",
+  "PF13": "FSMC_A7 (AF12).",
+  "PF14": "FSMC_A8 (AF12).",
+  "PF15": "FSMC_A9 (AF12).",
+  "PG0": "FSMC_A10 (AF12).",
+  "PG1": "FSMC_A11 (AF12).",
+  "PG2": "FSMC_A12 (AF12).",
+  "PG3": "FSMC_A13 (AF12).",
+  "PG4": "FSMC_A14 (AF12).",
+  "PG5": "FSMC_A15 (AF12).",
+  "PG6": "FSMC_INT2 (AF12).",
+  "PG7": "USART6_CK (AF8) or FSMC_INT3 (AF12).",
+  "PG8": "USART6_RTS (AF8) or ETH_PPS_OUT (AF11).",
+  "PG9": "USART6_RX (AF8) or FSMC_NCE3 (AF12).",
+  "PG12": "USART6_RTS (AF8) or FSMC_NE4 (AF12).",
+  "PG15": "USART6_CTS (AF8) or DCMI_D13 (AF13)."
+}} />
+
+## How it works
+
+Four large headers, **PD**, **PE**, **PF** and **PG**, each bring out one port. Between them sit the Arduino-style headers: digital pins D0 to D13, analog inputs A0 to A5 and power. **UEXT** gathers a serial port, I²C and SPI in one 10-pin connector for Olimex modules, and **BOOT** is a serial port of its own.
+
+Power arrives through one of four sources, and a jumper on `PWR_SEL` picks which one feeds the 5 V rail:
+
+| `PWR_SEL` | Source |
+| --- | --- |
+| 1–2 | DC jack, as shipped |
+| 3–4 | JTAG pin 19 |
+| 5–6 | USB_OTG2 |
+| 7–8 | USB_OTG1 |
+
+The jack accepts 6 to 16 V, according to the Olimex manual. A converter turns it into 5.2 V, and a second one makes 3.3 V from the 5 V rail. The red `PWR_LED` watches the 3.3 V rail.
+
+The green LED hangs between 3.3 V and PC13, so it lights when the program drives PC13 **low**. WKUP works the other way round: PA0 rests low through a [resistor](part:resistor) and goes **high** while you press. The processor runs from a 12 MHz [crystal](part:crystal), not the 8 MHz one many STM32 boards have. A clock setup copied from another board needs PLLM set to 12.
+
+## In the simulator
+
+The drawing follows board revision F. The real board prints no names beside PD, PE, PF, PG, UEXT and JTAG. εmul adds them and stretches the board a little to make room.
+
+Ethernet works through the LAN8710A transceiver: connect the board to the router in the Network panel. USB_OTG1 works as a USB device, so a program can appear as a serial port in the Computer panel. The two boot jumpers select the memory the chip starts from, and the solder bridges on the back are in the board properties.
+
+A 3 V [battery](part:battery) on `3V_BAT` keeps the real-time clock running while the board has no power.
+
+- **Not modelled.** The microSD socket, USB on USB_OTG2, USB host mode, the JTAG protocol and the ST system bootloader.
+- **Chip marking.** Olimex sells the board with an STM32F407ZGT6 and 1 MB of flash. The revision F drawing files name the 512 KB version, STM32F407ZET6. εmul follows the manual.
+- **USB on an unpowered board.** Both USB sockets feed 5 V straight to PA9 and PB13. ST warns in AN4879 that this can damage a chip without power. εmul lets the board survive it.
+
+## Examples
+
+<Example id="olimex-stm32-e407-blink" title="Blink the LED and speed it up with WKUP" app="e407-blink">
+
+Run **STM32-E407 blink**. The green LED changes state every 500 ms, so a full blink takes one second. Hold WKUP and the program shortens the delay to 100 ms.
+
+Now pull the jumper off `PWR_SEL` 1–2. Both lights go out although the jack is still plugged in. Put a jumper on 7–8 and plug the cable into USB_OTG1. The board starts again, this time from USB.
+
+</Example>
+
+<Example id="olimex-stm32-e407-dimmer" title="Dim an LED with a knob">
+
+The [potentiometer](part:potentiometer) RV1 divides 3.3 V and feeds A0. The program converts that voltage to a number from 0 to 4095 and uses the top ten bits as the pulse width of timer TIM9 on D4. The timer repeats about 977 times a second, too fast to see as flicker, so a wider pulse looks like a brighter light.
+
+| Wiper | Voltage on A0 |
+| --- | --- |
+| 25% | 0.83 V |
+| 50% | 1.66 V |
+| 75% | 2.49 V |
+
+Move the wiper while the program runs. Put an oscilloscope probe on D4 to see that the period stays the same while the pulse grows.
+
+</Example>
+
+<Example id="olimex-stm32-e407-distance" title="Print a distance on the BOOT serial port">
+
+The [HC-SR04](part:hc-sr04) runs from 5 V. D8 sends it a 12 µs trigger pulse, and D4 times the echo that comes back at 58 µs per centimetre. The echo is a 5 V signal. PE5 behind D4 tolerates it, so it needs no divider while the board has power.
+
+The result leaves through USART3 on the BOOT header at 115200 baud. The [serial terminal](part:serial-terminal) shows **100 cm** four times a second. Select the sensor, change *Distance* and watch the next line follow.
+
+</Example>
+
+<Example id="olimex-stm32-e407-light" title="Run eight LEDs from three pins">
+
+A [74HC595](part:hc595) turns three signals into eight outputs. The SPI unit of the processor shifts a byte out through D11, clocked by D13. A short pulse on D10 then moves the whole byte to the outputs at once.
+
+The program keeps one bit set and moves it every 200 ms, so a single light runs from QA to QH and starts over. Each LED has its own 330 Ω resistor. Change the first value of `light` from 1 to 3 in the code, compile, and two neighbouring lights run together until the pair reaches the end.
+
+</Example>
+
+<Example id="olimex-stm32-e407-echo" title="Answer in capitals over a serial cable">
+
+Two wires join the terminal to the BOOT header, and they cross: TX3 goes to the terminal's RX, and RX3 comes from its TX. Type `hello, e407` and send it. The program receives one character at a time, turns small letters into capitals and sends each one back: **HELLO, E407**.
+
+The green LED changes state with every character. Set the terminal to 9600 baud and send again. The answer turns into wrong characters because the two sides no longer agree on how long a bit lasts.
+
+</Example>

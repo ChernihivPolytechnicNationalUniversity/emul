@@ -1,17 +1,34 @@
 /*
- * Nucleo-F429ZI: the STM32's own MAC on ST's HAL, LAN8742A over RMII (UM1974 Table 11).
+ * Nucleo-F429ZI: the STM32's own MAC on ST's HAL, LAN8742A over RMII (UM1974 Table 11). With OLIMEX_E407 the same on the
+ * Olimex STM32-E407: LAN8710A, TXD1 on PG14, 12 MHz crystal, USART3 on PB10/PB11 (schematic Rev. F).
  *
  *   LD1 (green)  blinks until the board has an address, then stays lit
  *   LD2 (blue)   turns over with every ping the neighbour answered
  *   VCP          115200 8N1: the address, the link and the neighbour in words
  */
-#ifdef STM32F429xx
+#if defined STM32F429xx || defined OLIMEX_E407
 #include "stm32f4xx_hal.h"
 #include "net.h"
 #include <stdio.h>
 #include <string.h>
 
+#ifdef OLIMEX_E407
+const char *const port_board = "Olimex STM32-E407", *const port_controller = "LAN8710A";
+#define TXD1_PORT GPIOG
+#define TXD1_PIN GPIO_PIN_14
+#define UART_PORT GPIOB
+#define UART_PINS (GPIO_PIN_10 | GPIO_PIN_11)
+#define HSE_SOURCE RCC_HSE_ON
+#define HSE_DIVIDER 6
+#else
 const char *const port_board = "Nucleo-F429ZI", *const port_controller = "LAN8742A";
+#define TXD1_PORT GPIOB
+#define TXD1_PIN GPIO_PIN_13
+#define UART_PORT GPIOD
+#define UART_PINS (GPIO_PIN_8 | GPIO_PIN_9)
+#define HSE_SOURCE RCC_HSE_BYPASS
+#define HSE_DIVIDER 4
+#endif
 
 #define PHY 0
 #define PHY_SPECIAL 31 /* PHYSCSR: what the two ends agreed on */
@@ -45,7 +62,7 @@ void HAL_ETH_MspInit(ETH_HandleTypeDef *h) {
   __HAL_RCC_GPIOC_CLK_ENABLE();
   __HAL_RCC_GPIOG_CLK_ENABLE();
   pin.Pin = GPIO_PIN_1 | GPIO_PIN_2 | GPIO_PIN_7; HAL_GPIO_Init(GPIOA, &pin); /* REF_CLK, MDIO, CRS_DV */
-  pin.Pin = GPIO_PIN_13; HAL_GPIO_Init(GPIOB, &pin);                           /* TXD1 */
+  pin.Pin = TXD1_PIN; HAL_GPIO_Init(TXD1_PORT, &pin);
   pin.Pin = GPIO_PIN_1 | GPIO_PIN_4 | GPIO_PIN_5; HAL_GPIO_Init(GPIOC, &pin); /* MDC, RXD0, RXD1 */
   pin.Pin = GPIO_PIN_11 | GPIO_PIN_13; HAL_GPIO_Init(GPIOG, &pin);             /* TX_EN, TXD0 */
   HAL_NVIC_SetPriority(ETH_IRQn, 5, 0);
@@ -53,17 +70,18 @@ void HAL_ETH_MspInit(ETH_HandleTypeDef *h) {
 }
 void ETH_IRQHandler(void) { HAL_ETH_IRQHandler(&heth); }
 void HAL_UART_MspInit(UART_HandleTypeDef *h) {
-  GPIO_InitTypeDef pin = {.Pin = GPIO_PIN_8 | GPIO_PIN_9, .Mode = GPIO_MODE_AF_PP, .Speed = GPIO_SPEED_FREQ_HIGH, .Alternate = GPIO_AF7_USART3};
+  GPIO_InitTypeDef pin = {.Pin = UART_PINS, .Mode = GPIO_MODE_AF_PP, .Speed = GPIO_SPEED_FREQ_HIGH, .Alternate = GPIO_AF7_USART3};
   (void)h;
   __HAL_RCC_USART3_CLK_ENABLE();
+  __HAL_RCC_GPIOB_CLK_ENABLE();
   __HAL_RCC_GPIOD_CLK_ENABLE();
-  HAL_GPIO_Init(GPIOD, &pin);
+  HAL_GPIO_Init(UART_PORT, &pin);
 }
 
 /* HSE in bypass, the ST-LINK's 8 MHz: 168 MHz. */
 static void clocks(void) {
-  RCC_OscInitTypeDef osc = {.OscillatorType = RCC_OSCILLATORTYPE_HSE, .HSEState = RCC_HSE_BYPASS,
-    .PLL = {.PLLState = RCC_PLL_ON, .PLLSource = RCC_PLLSOURCE_HSE, .PLLM = 4, .PLLN = 168, .PLLP = RCC_PLLP_DIV2, .PLLQ = 7}};
+  RCC_OscInitTypeDef osc = {.OscillatorType = RCC_OSCILLATORTYPE_HSE, .HSEState = HSE_SOURCE,
+    .PLL = {.PLLState = RCC_PLL_ON, .PLLSource = RCC_PLLSOURCE_HSE, .PLLM = HSE_DIVIDER, .PLLN = 168, .PLLP = RCC_PLLP_DIV2, .PLLQ = 7}};
   RCC_ClkInitTypeDef clk = {.ClockType = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK | RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2,
     .SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK, .AHBCLKDivider = RCC_SYSCLK_DIV1, .APB1CLKDivider = RCC_HCLK_DIV4, .APB2CLKDivider = RCC_HCLK_DIV2};
   __HAL_RCC_PWR_CLK_ENABLE();

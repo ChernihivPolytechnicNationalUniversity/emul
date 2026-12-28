@@ -3,7 +3,7 @@
  * RM0383 Rev 4 (F411), RM0385 Rev 9 (F746). The L476 has its own tables in stm32l476-registers.test.ts.
  */
 import { describe, expect, it } from "vitest"
-import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F411CE, STM32F429ZI, STM32F746IG, type ChipProfile } from "@/mcu/chip"
+import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F407ZG, STM32F411CE, STM32F429ZI, STM32F746IG, type ChipProfile } from "@/mcu/chip"
 import { F401_DMA1_REQUESTS, F401_DMA2_REQUESTS, F411_DMA1_REQUESTS, F411_DMA2_REQUESTS } from "@/mcu/periph/dma"
 import { bareStm32, type BareStm32 } from "../lib/bare-stm32"
 
@@ -16,7 +16,7 @@ const ADC_CCR = 0x40012304
 const IDCODE = 0xe0042000
 const ICTR = 0xe000e004
 const STIR = 0xe000ef00
-const F40X = [STM32F405RG, STM32F407VG]
+const F40X = [STM32F405RG, STM32F407VG, STM32F407ZG]
 const F401 = [STM32F401CC, STM32F401CE]
 const KB = 1024
 

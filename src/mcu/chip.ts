@@ -77,6 +77,8 @@ export type ChipElectrical = {
 export type PadClasses = {
   ft: { aboveVdd: number }
   tta: { pads: string[]; voltageMax: number }
+  /** The OTG cores' VBUS inputs, wired to a cable that may be live while the chip is not. */
+  vbus?: { pads: string[]; voltageMax: number }
   injectedCurrentMax: number
   /** PC13–PC15 and the like, behind the backup-domain power switch; without switch figures (F4 datasheets give none) only the current limit applies. */
   backupDomain: { pads: string[]; currentMax: number; switchOhms?: number; switchDrop?: number }
@@ -422,6 +424,15 @@ const F40X_DIE = {
 
 /** STM32F407VGT6 (STM32F4-Discovery): LQFP100, PA–PE + PH0/PH1 bonded (DS8626 Table 2, Table 7). */
 export const STM32F407VG: ChipProfile = { ...F40X_DIE, id: "stm32f407vg", name: "STM32F407VGT6", ethernet: true }
+
+/**
+ * DS8626 Table 14's VIN of an FT pin. Table 11's VDD + 4 V would take the chip the moment a cable is plugged into the
+ * unpowered STM32-E407, which ties both sockets to these pads; AN4879 §2.6 says that can damage it, not that it does.
+ */
+const VBUS_TIED_TO_THE_SOCKET = { pads: ["PA9", "PB13"], voltageMax: 5.5 }
+
+/** STM32F407ZGT6 (Olimex STM32-E407): LQFP144, PA–PG + PH0/PH1 bonded (DS8626 Table 2, Table 7). */
+export const STM32F407ZG: ChipProfile = { ...F40X_DIE, id: "stm32f407zg", name: "STM32F407ZGT6", ethernet: true, electrical: { ...DS8626_ELECTRICAL, pads: { ...DS8626_DS9405_PADS, vbus: VBUS_TIED_TO_THE_SOCKET } } }
 
 /** STM32F405RGT6 (Olimex STM32-H405, Netduino Plus 2): LQFP64, PA–PC + PD2 + PH0/PH1 bonded, no ETH/DCMI. */
 export const STM32F405RG: ChipProfile = { ...F40X_DIE, id: "stm32f405rg", name: "STM32F405RGT6", notBonded: ["ETH_MAC", "DCMI"] }
@@ -772,7 +783,7 @@ export const STM32L476RG: ChipProfile = {
   },
 }
 
-export const CHIPS: ChipProfile[] = [STM32F429ZI, STM32F746IG, STM32F407VG, STM32F405RG, STM32F411CE, STM32F401CC, STM32F401CE, STM32L476RG]
+export const CHIPS: ChipProfile[] = [STM32F429ZI, STM32F746IG, STM32F407VG, STM32F407ZG, STM32F405RG, STM32F411CE, STM32F401CC, STM32F401CE, STM32L476RG]
 
 const ALL_TIMERS = ["TIM1", "TIM2", "TIM3", "TIM4", "TIM5", "TIM6", "TIM7", "TIM8", "TIM9", "TIM10", "TIM11", "TIM12", "TIM13", "TIM14"]
 const ALL_USARTS = ["USART1", "USART2", "USART3", "UART4", "UART5", "USART6", "UART7", "UART8"]

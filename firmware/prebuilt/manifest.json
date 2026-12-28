@@ -113,6 +113,22 @@
       "bytes": 1283020
     }
   },
+  "e407-blink": {
+    "U1": {
+      "target": "stm32f407zg",
+      "options": {
+        "opt": "-O0"
+      },
+      "files": {
+        "Core/Inc/main.h": "d44defe7",
+        "Core/Src/main.c": "8f78405d"
+      },
+      "sources": "d74ed6dcc833e9b65eabb2c09220052a98821bc3b5e110fb5d2ef01c6ab8435e",
+      "toolchain": "62e63ad2577fa7f5e26e30b8ee1311442e11766b8ed580398f865d38b98fbdfd",
+      "elf": "e407-blink.U1.elf",
+      "bytes": 1234388
+    }
+  },
   "esp-clock": {
     "DD1": {
       "target": "esp8266ex",

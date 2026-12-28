@@ -1,0 +1,175 @@
+---
+title: "STM32F407ZG"
+description: "在 εmul 中用 144 脚 STM32F407ZG 的 PG13 点亮 LED，测量带负载时的输出电压，再用 PF0 上经过消抖的按钮切换灯的亮灭。"
+part: stm32f407zg
+verified: 2026-12-28
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f407zg" />
+
+STM32F407ZG 是 [STM32F407VG](part:stm32f407vg) 的 144 脚版本，同样采用 Cortex-M4F 内核，闪存为 1 MB，SRAM 为 192 KB，最高主频为 168 MHz。更大的封装增加了 F 口和 G 口，通用引脚从 82 个增加到 114 个。[Olimex STM32-E407](part:olimex-stm32-e407) 开发板用的就是这款芯片。
+
+## 引脚
+
+<Pinout id="stm32f407zg" notes={{
+  "VDD": "数字电源，代表封装上的十二个 VDD 引脚。",
+  "VSS": "数字地，代表封装上的全部 VSS 引脚。",
+  "VDDA": "模拟电源，本例与 VDD 一起接 3.3 V。",
+  "VSSA": "模拟地，接 VSS。",
+  "VBAT": "备用电源，使用单电源时接 VDD。",
+  "BOOT0": "复位时拉低，芯片从主闪存启动。",
+  "NRST": "低电平复位，内部有上拉。",
+  "PA0": "USART2_CTS（AF7）或UART4_TX（AF8）。",
+  "PA1": "USART2_RTS（AF7）或UART4_RX（AF8）。",
+  "PA2": "USART2_TX（AF7）或TIM2_CH3（AF1）。",
+  "PA3": "USART2_RX（AF7）或TIM2_CH4（AF1）。",
+  "PA4": "USART2_CK（AF7）或SPI1_NSS（AF5）。",
+  "PA5": "SPI1_SCK（AF5）或TIM2_CH1（AF1）。",
+  "PA6": "SPI1_MISO（AF5）或TIM13_CH1（AF9）。",
+  "PA7": "SPI1_MOSI（AF5）或TIM14_CH1（AF9）。",
+  "PA8": "USART1_CK（AF7）或I2C3_SCL（AF4）。",
+  "PA9": "USART1_TX（AF7）或I2C3_SMBA（AF4）。",
+  "PA10": "USART1_RX（AF7）或TIM1_CH3（AF1）。",
+  "PA11": "USART1_CTS（AF7）或CAN1_RX（AF9）。",
+  "PA12": "USART1_RTS（AF7）或CAN1_TX（AF9）。",
+  "PA13": "SYS_JTMS（AF0）。",
+  "PA14": "SYS_JTCK（AF0）。",
+  "PA15": "SPI1_NSS（AF5）或SPI3_NSS（AF6）。",
+  "PB0": "TIM1_CH2N（AF1）或TIM3_CH3（AF2）。",
+  "PB1": "TIM1_CH3N（AF1）或TIM3_CH4（AF2）。",
+  "PB2": "复位时用作 BOOT1。",
+  "PB3": "SPI1_SCK（AF5）或SPI3_SCK（AF6）。",
+  "PB4": "SPI1_MISO（AF5）或SPI3_MISO（AF6）。",
+  "PB5": "SPI1_MOSI（AF5）或SPI3_MOSI（AF6）。",
+  "PB6": "USART1_TX（AF7）或I2C1_SCL（AF4）。",
+  "PB7": "USART1_RX（AF7）或I2C1_SDA（AF4）。",
+  "PB8": "I2C1_SCL（AF4）或CAN1_RX（AF9）。",
+  "PB9": "SPI2_NSS（AF5）或I2C1_SDA（AF4）。",
+  "PB10": "USART3_TX（AF7）或SPI2_SCK（AF5）。",
+  "PB11": "USART3_RX（AF7）或I2C2_SDA（AF4）。",
+  "PB12": "USART3_CK（AF7）或SPI2_NSS（AF5）。",
+  "PB13": "USART3_CTS（AF7）或SPI2_SCK（AF5）。",
+  "PB14": "USART3_RTS（AF7）或SPI2_MISO（AF5）。",
+  "PB15": "SPI2_MOSI（AF5）或TIM12_CH2（AF9）。",
+  "PC0": "ADC1、ADC2 或 ADC3 的模拟输入通道 10。",
+  "PC1": "ADC1、ADC2 或 ADC3 的模拟输入通道 11。",
+  "PC2": "SPI2_MISO（AF5）或ETH_TXD2（AF11）。",
+  "PC3": "SPI2_MOSI（AF5）或ETH_TX_CLK（AF11）。",
+  "PC4": "ETH_RXD0（AF11）。",
+  "PC5": "ETH_RXD1（AF11）。",
+  "PC6": "USART6_TX（AF8）或TIM3_CH1（AF2）。",
+  "PC7": "USART6_RX（AF8）或TIM3_CH2（AF2）。",
+  "PC8": "USART6_CK（AF8）或TIM3_CH3（AF2）。",
+  "PC9": "I2C3_SDA（AF4）或TIM3_CH4（AF2）。",
+  "PC10": "USART3_TX（AF7）或UART4_TX（AF8）。",
+  "PC11": "USART3_RX（AF7）或UART4_RX（AF8）。",
+  "PC12": "USART3_CK（AF7）或UART5_TX（AF8）。",
+  "PC13": "RTC_OUT 输出或 RTC_TS 时间戳输入。",
+  "PC14": "OSC32_IN，低速振荡器输入。",
+  "PC15": "OSC32_OUT，低速振荡器输出。",
+  "PD0": "CAN1_RX（AF9）或FSMC_D2（AF12）。",
+  "PD1": "CAN1_TX（AF9）或FSMC_D3（AF12）。",
+  "PD2": "UART5_RX（AF8）或TIM3_ETR（AF2）。",
+  "PD3": "USART2_CTS（AF7）或FSMC_CLK（AF12）。",
+  "PD4": "USART2_RTS（AF7）或FSMC_NOE（AF12）。",
+  "PD5": "USART2_TX（AF7）或FSMC_NWE（AF12）。",
+  "PD6": "USART2_RX（AF7）或FSMC_NWAIT（AF12）。",
+  "PD7": "USART2_CK（AF7）或FSMC_NCE2（AF12）。",
+  "PD8": "USART3_TX（AF7）或FSMC_D13（AF12）。",
+  "PD9": "USART3_RX（AF7）或FSMC_D14（AF12）。",
+  "PD10": "USART3_CK（AF7）或FSMC_D15（AF12）。",
+  "PD11": "USART3_CTS（AF7）或FSMC_A16（AF12）。",
+  "PD12": "USART3_RTS（AF7）或TIM4_CH1（AF2）。",
+  "PD13": "TIM4_CH2（AF2）或FSMC_A18（AF12）。",
+  "PD14": "TIM4_CH3（AF2）或FSMC_D0（AF12）。",
+  "PD15": "TIM4_CH4（AF2）或FSMC_D1（AF12）。",
+  "PE0": "TIM4_ETR（AF2）或FSMC_NBL0（AF12）。",
+  "PE1": "FSMC_NBL1（AF12）或DCMI_D3（AF13）。",
+  "PE2": "ETH_TXD3（AF11）或FSMC_A23（AF12）。",
+  "PE3": "FSMC_A19（AF12）或SYS_TRACED0（AF0）。",
+  "PE4": "FSMC_A20（AF12）或DCMI_D4（AF13）。",
+  "PE5": "TIM9_CH1（AF3）或FSMC_A21（AF12）。",
+  "PE6": "TIM9_CH2（AF3）或FSMC_A22（AF12）。",
+  "PE7": "TIM1_ETR（AF1）或FSMC_D4（AF12）。",
+  "PE8": "TIM1_CH1N（AF1）或FSMC_D5（AF12）。",
+  "PE9": "TIM1_CH1（AF1）或FSMC_D6（AF12）。",
+  "PE10": "TIM1_CH2N（AF1）或FSMC_D7（AF12）。",
+  "PE11": "TIM1_CH2（AF1）或FSMC_D8（AF12）。",
+  "PE12": "TIM1_CH3N（AF1）或FSMC_D9（AF12）。",
+  "PE13": "TIM1_CH3（AF1）或FSMC_D10（AF12）。",
+  "PE14": "TIM1_CH4（AF1）或FSMC_D11（AF12）。",
+  "PE15": "TIM1_BKIN（AF1）或FSMC_D12（AF12）。",
+  "PF0": "按钮输入，按下时读到低电平。",
+  "PF1": "I2C2_SCL（AF4）或FSMC_A1（AF12）。",
+  "PF2": "I2C2_SMBA（AF4）或FSMC_A2（AF12）。",
+  "PF3": "ADC3 的模拟输入通道 9。",
+  "PF4": "ADC3 的模拟输入通道 14。",
+  "PF5": "ADC3 的模拟输入通道 15。",
+  "PF6": "ADC3 的模拟输入通道 4。",
+  "PF7": "ADC3 的模拟输入通道 5。",
+  "PF8": "ADC3 的模拟输入通道 6。",
+  "PF9": "ADC3 的模拟输入通道 7。",
+  "PF10": "ADC3 的模拟输入通道 8。",
+  "PF11": "DCMI_D12（AF13）。",
+  "PF12": "FSMC_A6（AF12）。",
+  "PF13": "FSMC_A7（AF12）。",
+  "PF14": "FSMC_A8（AF12）。",
+  "PF15": "FSMC_A9（AF12）。",
+  "PG0": "FSMC_A10（AF12）。",
+  "PG1": "FSMC_A11（AF12）。",
+  "PG2": "FSMC_A12（AF12）。",
+  "PG3": "FSMC_A13（AF12）。",
+  "PG4": "FSMC_A14（AF12）。",
+  "PG5": "FSMC_A15（AF12）。",
+  "PG6": "FSMC_INT2（AF12）。",
+  "PG7": "USART6_CK（AF8）或FSMC_INT3（AF12）。",
+  "PG8": "USART6_RTS（AF8）或ETH_PPS_OUT（AF11）。",
+  "PG9": "USART6_RX（AF8）或FSMC_NCE3（AF12）。",
+  "PG10": "FSMC_NCE4_1（AF12）或FSMC_NE3（AF12）。",
+  "PG11": "ETH_TX_EN（AF11）或FSMC_NCE4_2（AF12）。",
+  "PG12": "USART6_RTS（AF8）或FSMC_NE4（AF12）。",
+  "PG13": "在两个示例中驱动 LED。",
+  "PG14": "USART6_TX（AF8）或ETH_TXD1（AF11）。",
+  "PG15": "USART6_CTS（AF8）或DCMI_D13（AF13）。",
+  "PH0": "OSC_IN，高速振荡器输入。",
+  "PH1": "OSC_OUT，高速振荡器输出。"
+}} />
+
+## 工作原理
+
+引脚名称由端口和位号组成。PG13 是 G 口的第 13 位，PF0 是 F 口的第 0 位。复位后它们都是输入，端口时钟也没有打开。程序先在 `RCC_AHB1ENR` 中打开端口时钟，再用 `MODER` 设置方向。
+
+| 端口 | 时钟位 | 本页用途 |
+| --- | --- | --- |
+| F | `GPIOFEN` | PF0 上的按钮 |
+| G | `GPIOGEN` | PG13 上的 LED |
+
+F 口和 G 口不只是多出来的引脚。PF3 到 PF10 连接第三个模数转换器 ADC3。G 口承担一部分外部存储器总线和两路以太网信号。为 100 脚芯片编写的程序，只要仅使用 A 口到 E 口，就能原样在这里运行。
+
+## 在仿真器中
+
+符号合并了各个电源引脚，省略了 VREF+、VCAP_1、VCAP_2 和 PDR_ON。将 [3.3 V 电源](part:supply)接到 VDD、VDDA 和 VBAT，将 VSS、VSSA 和 BOOT0 [接地](part:ground)。制作实物电路板时，请按照 [DS8626 的 LQFP144 引脚图](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf#page=45)接线，并装上手册要求的[电容](part:capacitor)。
+
+两个程序都使用内部 16 MHz 振荡器。εmul 用 25 Ω 的串联电阻模拟输出引脚，用 40 kΩ 的电阻模拟内部上拉。
+
+## 示例
+
+<Example id="stm32f407zg-drive" title="给输出加上负载，观察电压">
+
+PG13 通过 330 Ω 的[电阻](part:resistor)驱动红色 [LED](part:led)。回路中的[电流表](part:ammeter)读数为 **4.061 mA**，[电压表](part:voltmeter)显示引脚电压为 **3.198 V**，没有达到 3.3 V。少掉的 0.1 V 留在芯片内部，落在输出级的电阻上。
+
+把 R1 改成 **1 kΩ**，再运行一次。电流降到 **1.454 mA**，引脚电压升到 **3.264 V**。程序没有变化。负载变轻，输出的电流变小，内部的损失也随之减少。
+
+</Example>
+
+<Example id="stm32f407zg-toggle" title="每按一次，切换一次灯">
+
+按下 PF0 上的[按钮](part:pushbutton)，PG13 上的绿色 LED 点亮。松开后再按一次，灯熄灭。按下按钮时 PF0 接地，其余时间由芯片内部的上拉电阻把引脚保持在 3.3 V 附近。
+
+程序每毫秒查看一次 PF0，连续十次读到相同的新电平才确认变化。触点闭合时会抖动，没有这项检查，按一次可能被算成好几次。一直按住不会有别的动作，因为程序只在电平变化的那一刻切换。
+
+</Example>

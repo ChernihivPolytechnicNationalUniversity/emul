@@ -11,7 +11,7 @@ import { sourceFor } from "@/schematic/boards/model"
 describe("EthernetConnector", () => {
   it("is placed on every board with a socket, and nothing is reserved for one", () => {
     const placed = Object.entries(layouts).flatMap(([board, layout]) => layout.parts.filter(p => p.kind === "EthernetConnector").map(p => `${board} ${p.ref}`))
-    expect(placed.sort()).toEqual(["netduino-plus-2 J9", "nucleo-f429zi CN14"])
+    expect(placed.sort()).toEqual(["netduino-plus-2 J9", "nucleo-f429zi CN14", "olimex-stm32-e407 LAN"])
     expect(Object.values(layouts).flatMap(l => l.soon).filter(s => /^(CN|J)\d+ Ethernet/i.test(s.name ?? ""))).toEqual([])
     const { width, depth } = ethernetSockets.Shielded
     expect([width, depth]).toEqual([16.3, 15.4]) // the photo gives 16.2 × 15.9

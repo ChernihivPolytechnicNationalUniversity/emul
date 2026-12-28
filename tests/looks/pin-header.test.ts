@@ -42,7 +42,7 @@ describe("PinHeader", () => {
   })
 
   it("keeps every complete board strip and all four module headers tied to their source pins", () => {
-    const totals = [[5,38], [3,36], [3,44], [2,100], [4,100], [8,112], [3,72], [4,32], [25,358], [2,30], [2,30], [2,16], [4,32], [6,40]]
+    const totals = [[5,38], [3,36], [3,44], [2,100], [4,100], [8,112], [3,72], [12,144], [4,32], [25,358], [2,30], [2,30], [2,16], [4,32], [6,40]]
     const ids = new Set<string>()
     const boards = [...new Set(boardHeaders.map(h => h.board))]
     expect.soft(boards.map(id => {

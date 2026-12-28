@@ -1,4 +1,5 @@
 import type { RmiiPads } from "@/mcu/periph/eth"
+import type { PhyModel } from "@/mcu/periph/lan8742a"
 import type { EthernetSocket } from "./ethernet-connector"
 import type { Characteristic } from "./characteristics"
 import type { OptLevel, SourceFile } from "emul-shared/source"
@@ -469,9 +470,10 @@ export type Element =
    * With `en`, the output is on once EN − GND rises past `enOn` and stays on until it falls below `enOff`.
    * `rdrop` adds to the dropout with the load: dropout + rdrop · I.
    * `gq` / `gqOff` are the regulator's own draw from IN to GND, in siemens, while on and while shut down.
+   * `discharge`: shut down by `en`, it pulls OUT to GND through `ohms` while IN is above `above`.
    * `thermal`: its junction heads for 25 °C + P · `rja` with time constant `tau`; off at `tsd` °C, back on at `tsdOff`.
    */
-  | { kind: "REG"; in: NodeRef; out: NodeRef; gnd: NodeRef; value: Value; dropout?: Value; rdrop?: Value; imax?: Value; en?: NodeRef; enOn?: Value; enOff?: Value; gq?: Value; gqOff?: Value; thermal?: { rja: Value; tsd: Value; tsdOff: Value; tau: Value }; limits?: Limits }
+  | { kind: "REG"; in: NodeRef; out: NodeRef; gnd: NodeRef; value: Value; dropout?: Value; rdrop?: Value; imax?: Value; en?: NodeRef; enOn?: Value; enOff?: Value; gq?: Value; gqOff?: Value; discharge?: { ohms: Value; above: Value }; thermal?: { rja: Value; tsd: Value; tsdOff: Value; tau: Value }; limits?: Limits }
   | { kind: "CHG"; in: NodeRef; bat: NodeRef; gnd: NodeRef; prog: NodeRef; chrg?: NodeRef; stdby?: NodeRef; ce?: NodeRef; temp?: NodeRef; value?: Value; limits?: Limits }
   | { kind: "PROT"; vdd: NodeRef; vss: NodeRef; cs: NodeRef; od: NodeRef; oc: NodeRef; chip: ProtChip; limits?: Limits }
   | { kind: "BOOST"; in: NodeRef; out?: NodeRef; gnd: NodeRef; fb: NodeRef; vcc?: NodeRef; en?: NodeRef; vref?: Value; eff?: Value; ilim?: Value; uvlo?: Value; iq?: Value; limits?: Limits }
@@ -633,7 +635,7 @@ export type ComponentDef = {
    * gives it a port. The controller is the board's digital part (`DigitalPart.ethernet`), or, with
    * `pads`, the MCU's own MAC with a LAN8742A on those RMII pads.
    */
-  ethernet?: { part: string; pads?: RmiiPads }
+  ethernet?: { part: string; pads?: RmiiPads; phy?: PhyModel }
   /** Pin whose voltage powers the on-board MCU; the core holds in reset while it is low. */
   mcuPower?: string
   /** Pin that is the MCU's NRST; the core holds in reset while it is low. */
