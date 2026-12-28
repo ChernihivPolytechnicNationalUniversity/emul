@@ -10,7 +10,8 @@ runs:
         path: |
           firmware/build
           firmware/*/build
-        key: firmware-${{ hashFiles('firmware/**', 'backend/worker/**', 'backend/shared/**', '.github/actions/firmware/action.yml') }}
+        # Installed packages and built images would make every job's key its own.
+        key: firmware-${{ hashFiles('firmware/**', 'backend/worker/**', 'backend/shared/**', '.github/actions/firmware/action.yml', '!**/node_modules/**', '!firmware/build/**', '!firmware/*/build/**') }}
     - if: steps.firmware.outputs.cache-hit != 'true'
       uses: ./.github/actions/setup
     - if: steps.firmware.outputs.cache-hit != 'true'

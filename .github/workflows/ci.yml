@@ -142,7 +142,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: site/node_modules/.astro
-          key: site-${{ hashFiles('site/**', 'src/schematic/**') }}
+          key: site-${{ hashFiles('site/**', 'src/schematic/**', '!**/node_modules/**') }}
           restore-keys: site-
       - name: Build
         run: sh scripts/model-dates.sh && pnpm --filter emul-site build
