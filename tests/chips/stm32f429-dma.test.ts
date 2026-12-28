@@ -38,74 +38,54 @@ describe("DMA on the F429", () => {
   }
   const text = () => String.fromCharCode(...decoder.words.filter((w) => !w.framingError).map((w) => w.value))
 
-  describe("memory to memory, then the first DMA line", () => {
-    beforeAll(() => {
-      mcu.setPad(RX, true)
-      run(0.03)
-    })
-
-    it("keeps the core running", () => {
-      expect(mcu.cpu.halted?.message).toBeUndefined()
-      expect(mcu.running).toBe(true)
-    })
-
-    it("verifies the memory-to-memory copy", () => {
-      expect(word("m2mOk")).toBe(1)
-    })
-
-    it("sends the first line by DMA", () => {
-      expect.soft(text().split("\r\n")[0]).toBe("dma line 0 abcdefghijklmnopqrstuvwxy")
-      expect.soft(word("txDone"), "TxCplt callbacks").toBe(1)
-      expect.soft(word("errors"), "HAL errors").toBe(0)
-    })
+  const frame = "ABCDEFGH"
+  /** One run: the copy and the first line, more lines, then a frame sent in; what each check needs of it. */
+  const at = { firstLine: "", linesAtFirst: 0, linesLater: 0, edgesBefore: [] as number[], echo: "" }
+  beforeAll(() => {
+    mcu.setPad(RX, true)
+    run(0.03)
+    at.firstLine = text().split("\r\n")[0]
+    at.linesAtFirst = word("txDone")
+    run(0.25)
+    at.linesLater = word("txDone")
+    at.edgesBefore = [...ld2Edges]
+    let bit = mcu.time + 1e-3
+    for (const c of frame) {
+      for (const e of encodeFrame(c.charCodeAt(0), bit, uartFormat(BAUD))) mcu.setPadAt(RX, e.level, e.time)
+      bit += 10 / BAUD
+    }
+    const before = decoder.words.length
+    run(0.12)
+    at.echo = text().slice(before)
   })
 
-  describe("timer-paced circular stream on PB7", () => {
-    it("toggles PB7 at 100 Hz", () => {
-      expect(ld2Edges.filter((t) => t > 0.01 && t < 0.03).length, "toggles in 20 ms").toBeNear(2, 1)
-    })
-
-    it("keeps lines coming and PB7 toggling every 10 ms", () => {
-      run(0.25)
-      expect.soft(word("txDone"), "lines every ~101 ms").toBeNear(3, 1)
-      const intervals = ld2Edges
-        .slice(-10)
-        .map((t, i, a) => (i ? t - a[i - 1] : 0))
-        .slice(1)
-      expect.soft((intervals.reduce((a, b) => a + b, 0) / intervals.length) * 1e3, "toggle interval (ms)").toBeNear(10, 0.05)
-    })
+  it("keeps the core running without HAL errors or unmodelled features", () => {
+    expect.soft(mcu.cpu.halted?.message).toBeUndefined()
+    expect.soft(mcu.running).toBe(true)
+    expect.soft(word("errors"), "HAL errors").toBe(0)
+    expect.soft(mcu.unmodelled.summary(), "unmodelled").toEqual([])
   })
 
-  describe("receive by DMA: an 8-byte frame is echoed", () => {
-    const frame = "ABCDEFGH"
-    let before = 0
-    beforeAll(() => {
-      let at = mcu.time + 1e-3
-      const edges = [...frame].flatMap((c) => {
-        const e = encodeFrame(c.charCodeAt(0), at, uartFormat(BAUD))
-        at += 10 / BAUD
-        return e
-      })
-      for (const e of edges) mcu.setPadAt(RX, e.level, e.time)
-      before = decoder.words.length
-      run(0.12)
-    })
+  it("verifies the memory-to-memory copy", () => {
+    expect(word("m2mOk")).toBe(1)
+  })
 
-    it("completes the receive", () => {
-      expect(word("rxDone")).toBe(1)
-    })
+  it("sends lines by DMA, one every ~101 ms", () => {
+    expect.soft(at.firstLine).toBe("dma line 0 abcdefghijklmnopqrstuvwxy")
+    expect.soft(at.linesAtFirst, "TxCplt callbacks after 30 ms").toBe(1)
+    expect.soft(at.linesLater, "after 280 ms").toBeNear(3, 1)
+  })
 
-    it("lands the frame in rxBuf", () => {
-      expect(String.fromCharCode(...Array.from({ length: 8 }, (_, i) => mcu.bus.read8(sym("rxBuf") + i)))).toBe(frame)
-    })
+  it("toggles PB7 every 10 ms from a timer-paced circular stream", () => {
+    expect.soft(at.edgesBefore.filter((t) => t > 0.01 && t < 0.03).length, "toggles in 20 ms").toBeNear(2, 1)
+    const last = at.edgesBefore.slice(-10)
+    expect.soft(last, "toggles measured").toHaveLength(10)
+    expect.soft(((last[9] - last[0]) / 9) * 1e3, "toggle interval (ms)").toBeNear(10, 0.05)
+  })
 
-    it("echoes it back through DMA", () => {
-      expect(text().slice(before)).toContain(frame)
-    })
-
-    it("has still no HAL errors or unmodelled features", () => {
-      expect.soft(word("errors"), "HAL errors").toBe(0)
-      expect.soft(mcu.unmodelled.summary(), "unmodelled").toHaveLength(0)
-    })
+  it("receives an 8-byte frame by DMA and echoes it", () => {
+    expect.soft(word("rxDone"), "receives completed").toBe(1)
+    expect.soft(String.fromCharCode(...Array.from({ length: 8 }, (_, i) => mcu.bus.read8(sym("rxBuf") + i))), "rxBuf").toBe(frame)
+    expect.soft(at.echo, "sent back").toContain(frame)
   })
 })

@@ -58,71 +58,65 @@ describe("timers on the F429", () => {
     return edges
   }
 
-  describe("after boot", () => {
-    beforeAll(() => {
-      mcu.run(0.002)
-    })
-
-    it("keeps the core running", () => {
-      expect(mcu.cpu.halted?.message).toBeUndefined()
-      expect(mcu.running).toBe(true)
-    })
-
-    it("clocks the timers", () => {
-      expect.soft(mcu.clocks.sysclk, "SYSCLK").toBe(180e6)
-      expect.soft(mcu.clocks.timclk1, "APB1 timer clock (2 × PCLK1)").toBe(90e6)
-      expect.soft(mcu.clocks.timclk2, "APB2 timer clock (2 × PCLK2)").toBe(180e6)
-      expect.soft(mcu.tim.filter((t) => t.running).length, "timers running").toBe(4)
-    })
-
-    it("has PB0 claimed by TIM3", () => {
-      expect(mcu.padDrive(PB0)).not.toBeNull()
-    })
+  /** One run: 50 ms at the first duty, then 20 ms in the middle of each of the next steps; what each check needs of it. */
+  const at = { pb0: null as unknown, tim2Ticks: 0, capturePeriodUs: 0, captureHighUs: 0 }
+  let e: Record<string, Edges>
+  const steps: number[] = []
+  beforeAll(() => {
+    mcu.run(0.002)
+    at.pb0 = mcu.padDrive(PB0)
+    e = record(0.05)
+    for (const name of ["tim2Ticks", "capturePeriodUs", "captureHighUs"] as const) at[name] = word(name)
+    for (let i = 0; i < 3; i++) {
+      const stepStart = Math.floor(mcu.time / 0.1 + 1) * 0.1 + 0.0011
+      while (mcu.time < stepStart + 0.03) mcu.run(0.0005)
+      steps.push(stats(record(0.02).PB0).duty * 100)
+    }
   })
 
-  describe("first 50 ms (duty 10 %)", () => {
-    let e: Record<string, Edges>
-    beforeAll(() => {
-      e = record(0.05)
-    })
+  it("keeps the core running with PB0 claimed by TIM3", () => {
+    expect.soft(mcu.cpu.halted?.message).toBeUndefined()
+    expect.soft(mcu.running).toBe(true)
+    expect.soft(at.pb0, "PB0 driven").not.toBeNull()
+  })
 
-    it("puts TIM3 PWM on PB0", () => {
-      const s = stats(e.PB0)
-      expect.soft(s.period * 1e6, "period (µs)").toBeNearRel(1000, 0.002)
-      expect.soft(s.duty, "duty").toBeNear(0.1, 0.02)
-    })
+  it("clocks the timers", () => {
+    expect.soft(mcu.clocks.sysclk, "SYSCLK").toBe(180e6)
+    expect.soft(mcu.clocks.timclk1, "APB1 timer clock (2 × PCLK1)").toBe(90e6)
+    expect.soft(mcu.clocks.timclk2, "APB2 timer clock (2 × PCLK2)").toBe(180e6)
+    expect.soft(mcu.tim.filter((t) => t.running).length, "timers running").toBe(4)
+  })
 
-    it("toggles PB7 from the TIM2 update interrupt", () => {
-      expect.soft(stats(e.PB7).period * 1e3, "square period (ms)").toBeNearRel(10, 0.002)
-      expect.soft(word("tim2Ticks"), "update count").toBeNearRel(10, 0.1)
-    })
+  it("puts TIM3 PWM on PB0", () => {
+    const s = stats(e.PB0)
+    expect.soft(s.period * 1e6, "period (µs)").toBeNearRel(1000, 0.002)
+    expect.soft(s.duty, "duty").toBeNear(0.1, 0.02)
+  })
 
-    it("puts complementary TIM1 PWM on PE9 / PE8", () => {
-      const s = stats(e.PE9)
-      expect.soft(s.period * 1e6, "CH1 period (µs)").toBeNearRel(50, 0.002)
-      expect.soft(s.duty, "CH1 duty").toBeNear(0.3, 0.02)
-      expect.soft(stats(e.PE8).duty, "CH1N duty").toBeNear(0.7, 0.02)
-      const complementary = e.PE8.every((x) => {
-        const at = e.PE9.filter((y) => Math.abs(y.t - x.t) < 1e-9)
-        return at.length === 1 && at[0].level !== x.level
-      })
-      expect.soft(complementary, "CH1N is the inverse of CH1 edge for edge").toBe(true)
-    })
+  it("toggles PB7 from the TIM2 update interrupt", () => {
+    expect.soft(stats(e.PB7).period * 1e3, "square period (ms)").toBeNearRel(10, 0.002)
+    expect.soft(at.tim2Ticks, "update count").toBeNearRel(10, 0.1)
+  })
 
-    it("captures PB0 on TIM4", () => {
-      expect.soft(word("capturePeriodUs"), "period (µs)").toBeNearRel(1000, 0.002)
-      expect.soft(word("captureHighUs"), "high time (µs)").toBeNearRel(100, 0.02)
+  it("puts complementary TIM1 PWM on PE9 / PE8", () => {
+    const s = stats(e.PE9)
+    expect.soft(s.period * 1e6, "CH1 period (µs)").toBeNearRel(50, 0.002)
+    expect.soft(s.duty, "CH1 duty").toBeNear(0.3, 0.02)
+    expect.soft(stats(e.PE8).duty, "CH1N duty").toBeNear(0.7, 0.02)
+    const complementary = e.PE8.every((x) => {
+      const at = e.PE9.filter((y) => Math.abs(y.t - x.t) < 1e-9)
+      return at.length === 1 && at[0].level !== x.level
     })
+    expect.soft(complementary, "CH1N is the inverse of CH1 edge for edge").toBe(true)
+  })
+
+  it("captures PB0 on TIM4", () => {
+    expect.soft(at.capturePeriodUs, "period (µs)").toBeNearRel(1000, 0.002)
+    expect.soft(at.captureHighUs, "high time (µs)").toBeNearRel(100, 0.02)
   })
 
   it("ramps the duty in 100 ms steps, the capture following", () => {
-    for (const want of [20, 30, 40]) {
-      // Skip to the middle of the next step and measure 20 ms there.
-      const stepStart = Math.floor(mcu.time / 0.1 + 1) * 0.1 + 0.0011
-      while (mcu.time < stepStart + 0.03) mcu.run(0.0005)
-      const e = record(0.02)
-      expect.soft(stats(e.PB0).duty * 100, `duty at ${(mcu.time * 1e3).toFixed(0)} ms`).toBeNearRel(want, 0.03)
-    }
+    for (const [i, want] of [20, 30, 40].entries()) expect.soft(steps[i], `duty in step ${i + 2}`).toBeNearRel(want, 0.03)
     expect.soft(word("captureHighUs"), "TIM4 capture high time at 40 % (µs)").toBeNearRel(400, 0.01)
   })
 })

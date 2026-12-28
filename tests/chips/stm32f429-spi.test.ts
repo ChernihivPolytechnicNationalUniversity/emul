@@ -71,12 +71,15 @@ describe("SPI1 master on the F429", () => {
     }
   }
 
-  describe("after boot", () => {
-    beforeAll(() => {
-      // Past the master's start-up grace period.
-      run(0.012)
-    })
+  /** One run: past the master's start-up grace period, then five transfers. */
+  let idle: { sck: unknown; cs: unknown }
+  beforeAll(() => {
+    run(0.012)
+    idle = { sck: mcu.padDrive(SCK), cs: mcu.padDrive(CS) }
+    run(0.051)
+  })
 
+  describe("after boot", () => {
     it("keeps the core running", () => {
       expect(mcu.cpu.halted?.message).toBeUndefined()
       expect(mcu.running).toBe(true)
@@ -88,14 +91,11 @@ describe("SPI1 master on the F429", () => {
     })
 
     it("idles SCK low and chip select high", () => {
-      expect.soft(mcu.padDrive(SCK) ?? "float", "SCK").toBe("low")
-      expect.soft(mcu.padDrive(CS) ?? "float", "chip select").toBe("high")
+      expect(idle).toEqual({ sck: "low", cs: "high" })
     })
   })
 
   describe("transfers every 10 ms (after a 10 ms grace period)", () => {
-    beforeAll(() => run(0.051))
-
     it("counts the transfers without HAL errors", () => {
       expect.soft(word("count"), "transfers").toBeNear(5, 1)
       expect.soft(word("errors"), "HAL errors").toBe(0)

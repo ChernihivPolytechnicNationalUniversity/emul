@@ -40,11 +40,21 @@ describe("HAL blink on the F429", () => {
     return (2 * diffs.reduce((a, b) => a + b, 0)) / diffs.length
   }
 
-  describe("after boot", () => {
-    beforeAll(() => {
-      mcu.run(0.01)
+  /** One run: 3 s left alone, then two presses of the USER button. */
+  let e: Record<string, number[]>
+  let pressed: Record<string, number[]>
+  beforeAll(() => {
+    mcu.run(0.01)
+    e = record(3)
+    let down = false
+    pressed = record(0.5, 50e-6, (t) => {
+      // Press at 100 ms and 300 ms, release 50 ms later.
+      const now = (t > 0.1 && t < 0.15) || (t > 0.3 && t < 0.35)
+      if (now !== down) mcu.setPad(PC13, (down = now))
     })
+  })
 
+  describe("after boot", () => {
     it("runs at 180 MHz from SystemClock_Config", () => {
       expect.soft(mcu.clocks.sysclk, "SYSCLK").toBe(180e6)
       expect.soft(mcu.clocks.pclk1, "PCLK1").toBe(45e6)
@@ -61,11 +71,6 @@ describe("HAL blink on the F429", () => {
   })
 
   describe("blinking for 3 s", () => {
-    let e: Record<string, number[]>
-    beforeAll(() => {
-      e = record(3)
-    })
-
     it("toggles LD1 (PB0) every 501 ms", () => {
       // HAL_Delay(n) waits n + 1 ticks, so the 500 ms toggle really is 501 ms.
       expect(period(e.PB0)).toBeNearRel(1.002, 0.001)
@@ -90,26 +95,13 @@ describe("HAL blink on the F429", () => {
   })
 
   describe("USER button (PC13 → EXTI15_10 → LD3)", () => {
-    let e2: Record<string, number[]>
-    beforeAll(() => {
-      let pressed = false
-      e2 = record(0.5, 50e-6, (t) => {
-        // Press at 100 ms and 300 ms, release 50 ms later.
-        const down = (t > 0.1 && t < 0.15) || (t > 0.3 && t < 0.35)
-        if (down !== pressed) {
-          pressed = down
-          mcu.setPad(PC13, down)
-        }
-      })
-    })
-
     it("counts two presses", () => {
       const sym = mcu.firmware!.symbols.find((s) => s.name === "button_presses")
       expect(sym ? mcu.bus.read32(sym.value) : -1).toBe(2)
     })
 
     it("toggles LD3 once per press", () => {
-      expect(e2.PB14).toHaveLength(2)
+      expect(pressed.PB14).toHaveLength(2)
     })
 
     it("clears the EXTI pending bits", () => {

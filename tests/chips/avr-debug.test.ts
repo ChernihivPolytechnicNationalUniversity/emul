@@ -63,72 +63,66 @@ const calls = () =>
   ])
 
 describe("breakpoints and steps through calls", () => {
-  const m = mcu(calls())
-  m.debug({ op: "breakpoints", list: [bp(0x88)] })
+  /** Stopped at the loop, before the RCALL runs. */
+  const atLoop = () => {
+    const m = mcu(calls())
+    m.debug({ op: "breakpoints", list: [bp(0x88)] })
+    return { m, stop: go(m) }
+  }
 
-  it("stops at the loop, before the RCALL runs", () => {
-    expect(go(m)).toMatchObject({ reason: "breakpoint", pc: 0x88, breakpoint: "b136" })
-    expect(pc(m)).toBe(0x88)
-    expect(m.cpu.sp).toBe(0x8ff)
-    expect(m.running).toBe(false)
-  })
+  it("stops at the loop, steps into f, over its CALL and out, and comes round to the breakpoint", () => {
+    const { m, stop } = atLoop()
+    expect.soft(stop, "stopped at the loop").toMatchObject({ reason: "breakpoint", pc: 0x88, breakpoint: "b136" })
+    expect.soft(pc(m), "stopped at the loop: PC").toBe(0x88)
+    expect.soft(m.cpu.sp, "stopped at the loop: SP").toBe(0x8ff)
+    expect.soft(m.running, "stopped at the loop: running").toBe(false)
 
-  it("keeps the core where it is while stopped", () => {
     const cycles = m.cpu.cycles
     m.runUntil(m.time + 1e-3)
-    expect(m.cpu.cycles).toBe(cycles)
-    expect(pc(m)).toBe(0x88)
-  })
+    expect.soft(m.cpu.cycles, "time passes at the stop: cycles").toBe(cycles)
+    expect.soft(pc(m), "time passes at the stop: PC").toBe(0x88)
 
-  it("steps one instruction into f: the RCALL left 0x8A on the stack, high byte at SP+1", () => {
-    expect(step(m, { kind: "instruction" })).toMatchObject({ reason: "step", pc: 0xa0 })
-    expect(m.cpu.sp).toBe(0x8fd)
-    expect([m.cpu.data[0x8fe], m.cpu.data[0x8ff]]).toEqual([0x00, 0x45])
-  })
+    expect.soft(step(m, { kind: "instruction" }), "stepped into f").toMatchObject({ reason: "step", pc: 0xa0 })
+    expect.soft(m.cpu.sp, "stepped into f: SP").toBe(0x8fd)
+    expect.soft([m.cpu.data[0x8fe], m.cpu.data[0x8ff]], "stepped into f: 0x8A on the stack, high byte at SP+1").toEqual([0x00, 0x45])
 
-  it("steps over the CALL g: g ran (r18), and the core is past the CALL in f", () => {
     const r18 = m.cpu.data[18]
-    expect(step(m, { kind: "instruction", over: true })).toMatchObject({ reason: "step", pc: 0xa4 })
-    expect(m.cpu.data[18]).toBe(r18 + 1)
-    expect(m.cpu.sp).toBe(0x8fd)
-  })
+    expect.soft(step(m, { kind: "instruction", over: true }), "stepped over the CALL g").toMatchObject({ reason: "step", pc: 0xa4 })
+    expect.soft(m.cpu.data[18], "stepped over the CALL g: g ran").toBe(r18 + 1)
+    expect.soft(m.cpu.sp, "stepped over the CALL g: SP").toBe(0x8fd)
 
-  it("steps out of f to the return address, the stack back above it", () => {
-    expect(step(m, { kind: "until", addr: 0x8a, sp: 0x8fd + 2 })).toMatchObject({ reason: "step", pc: 0x8a })
-    expect(m.cpu.sp).toBe(0x8ff)
-  })
+    expect.soft(step(m, { kind: "until", addr: 0x8a, sp: 0x8fd + 2 }), "stepped out of f").toMatchObject({ reason: "step", pc: 0x8a })
+    expect.soft(m.cpu.sp, "stepped out of f: SP").toBe(0x8ff)
 
-  it("continues round the loop to the breakpoint again", () => {
     const r17 = m.cpu.data[17]
     m.debug({ op: "resume" })
-    expect(go(m)).toMatchObject({ reason: "breakpoint", pc: 0x88 })
-    expect(m.cpu.data[17]).toBe(r17 + 1)
+    expect.soft(go(m), "went on round the loop").toMatchObject({ reason: "breakpoint", pc: 0x88 })
+    expect.soft(m.cpu.data[17], "went on round the loop: one INC").toBe(r17 + 1)
   })
 
-  it("steps over the RCALL: f and g ran, the core is at the INC after it", () => {
+  it("steps over the RCALL, then takes a line step without line information as an instruction step", () => {
+    const { m } = atLoop()
     const r18 = m.cpu.data[18]
-    expect(step(m, { kind: "instruction", over: true })).toMatchObject({ reason: "step", pc: 0x8a })
-    expect(m.cpu.data[18]).toBe(r18 + 1)
+    expect.soft(step(m, { kind: "instruction", over: true }), "stepped over the RCALL").toMatchObject({ reason: "step", pc: 0x8a })
+    expect.soft(m.cpu.data[18], "stepped over the RCALL: f and g ran").toBe(r18 + 1)
+    expect.soft(step(m, { kind: "over" }), "line step").toMatchObject({ reason: "step", pc: 0x8c })
   })
 
-  it("treats a line step without line information as an instruction step", () => {
-    expect(step(m, { kind: "over" })).toMatchObject({ reason: "step", pc: 0x8c })
-  })
-
-  it("stops in g for a breakpoint there, called from f, and not again at the loop once it is gone", () => {
+  it("follows the list of breakpoints as it changes: stops in g, not at the loop, then nowhere", () => {
+    const { m } = atLoop()
     m.debug({ op: "breakpoints", list: [bp(0xb0)] })
     m.debug({ op: "resume" })
-    expect(go(m)).toMatchObject({ reason: "breakpoint", pc: 0xb0 })
-    expect(m.cpu.sp).toBe(0x8fb)
-    expect([m.cpu.data[0x8fc], m.cpu.data[0x8fd]]).toEqual([0x00, 0x52])
-  })
+    expect.soft(go(m), "stopped in g").toMatchObject({ reason: "breakpoint", pc: 0xb0 })
+    expect.soft(m.cpu.sp, "stopped in g: SP").toBe(0x8fb)
+    expect.soft([m.cpu.data[0x8fc], m.cpu.data[0x8fd]], "stopped in g: called from f").toEqual([0x00, 0x52])
+    m.debug({ op: "resume" })
+    expect.soft(go(m), "round again: past the loop, back in g").toMatchObject({ reason: "breakpoint", pc: 0xb0 })
 
-  it("runs freely once no breakpoint is left", () => {
     m.debug({ op: "breakpoints", list: [] })
     m.debug({ op: "resume" })
     const cycles = m.cpu.cycles
-    expect(go(m, 1e-3)).toBeNull()
-    expect(m.cpu.cycles - cycles).toBeGreaterThan(15_000)
+    expect.soft(go(m, 1e-3), "no breakpoint left: no stop").toBeNull()
+    expect.soft(m.cpu.cycles - cycles, "no breakpoint left: cycles in 1 ms").toBeGreaterThan(15_000)
   })
 })
 

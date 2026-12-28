@@ -4,7 +4,7 @@
  * BKPT; values set at a stop — on a bare core, through the circuit with the bench freezing on a
  * stop, and with the core in a worker thread.
  */
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import { STM32F429ZI } from "@/mcu/chip"
 import { parsePad, Stm32 } from "@/mcu/stm32f429"
 import { DebugInfo } from "@/debug/info"
@@ -47,75 +47,57 @@ function bareBlink() {
   return { mcu, where, run, step }
 }
 
+/** The same, stopped at main.c:27, the top of its loop. */
+function blinkStopped() {
+  const b = bareBlink()
+  b.mcu.debug({ op: "breakpoints", list: [bp({ kind: "line", path: "Src/main.c", line: 27 })] })
+  const addresses = b.mcu.debugger.addresses()
+  return { ...b, addresses, stop: b.run(2) }
+}
+
 describe("blink on a bare F429: breakpoints and steps", () => {
-  const { mcu, where, run, step } = bareBlink()
-  let stop: DebugStop | null = null
-  let t0 = 0
-
-  it("resolves main.c:27 to one address and stops there", () => {
-    mcu.debug({ op: "breakpoints", list: [bp({ kind: "line", path: "Src/main.c", line: 27 })] })
-    expect(mcu.debugger.addresses()).toHaveLength(1)
-    stop = run(2)
-    expect(stop?.reason).toBe("breakpoint")
-    expect(stop?.breakpoint).toBe("b1")
-    expect(where()).toBe("main.c:27")
-  })
-
-  it("steps over line by line: main.c:28, main.c:29", () => {
-    t0 = mcu.time
-    stop = step({ kind: "over" })
-    expect(stop?.reason).toBe("step")
-    expect(where()).toBe("main.c:28")
+  it("stops at main.c:27 and steps over line by line, HAL_Delay(500) too, round to it again", () => {
+    const { mcu, where, step, addresses, stop } = blinkStopped()
+    expect.soft(addresses, "main.c:27 is one address").toHaveLength(1)
+    expect.soft(stop, "stopped at the breakpoint").toMatchObject({ reason: "breakpoint", breakpoint: "b1" })
+    expect.soft(where(), "stopped at the breakpoint").toBe("main.c:27")
+    const t0 = mcu.time
+    expect.soft(step({ kind: "over" })?.reason, "stepped over main.c:27").toBe("step")
+    expect.soft(where(), "stepped over main.c:27").toBe("main.c:28")
     step({ kind: "over" })
-    expect(where()).toBe("main.c:29")
-  })
-
-  it("steps over HAL_Delay(500): the loop's branch back on main.c:25, 500 ms later", () => {
+    expect.soft(where(), "stepped over main.c:28").toBe("main.c:29")
     // At -O2 the loop's branch back is a statement of `while (1)` of its own, as GDB shows it too.
-    stop = step({ kind: "over" })
-    expect(stop?.reason).toBe("step")
-    expect(where()).toBe("main.c:25")
-    expect(mcu.time - t0).toBeNear(0.5, 0.01)
-  })
-
-  it("steps over to main.c:27, where the breakpoint is", () => {
+    expect.soft(step({ kind: "over" })?.reason, "stepped over HAL_Delay(500)").toBe("step")
+    expect.soft(where(), "stepped over HAL_Delay(500)").toBe("main.c:25")
+    expect.soft(mcu.time - t0, "stepped over HAL_Delay(500): seconds").toBeNear(0.5, 0.01)
     step({ kind: "over" })
-    expect(where()).toBe("main.c:27")
+    expect.soft(where(), "stepped over the branch back").toBe("main.c:27")
   })
 
-  it("steps into HAL_GPIO_TogglePin, onto the first statement of its body", () => {
+  it("steps into HAL_GPIO_TogglePin, out of it, one instruction on, and continues to the breakpoint", () => {
+    const { mcu, where, run, step } = blinkStopped()
     step({ kind: "into" })
     const fn = info.functionAt(mcu.cpu.pc)
-    expect(fn?.name).toBe("HAL_GPIO_TogglePin")
+    expect(fn?.name, "stepped into the call").toBe("HAL_GPIO_TogglePin")
     // A leaf at -O2 has no prologue: its first statement is at its entry.
-    expect(info.lines.isStmtStart(mcu.cpu.pc)).toBe(true)
-    expect(info.lines.lineAt(mcu.cpu.pc)?.line ?? 0).toBeGreaterThan(fn!.declLine)
-  })
-
-  it("steps out, back in main at the return address", () => {
+    expect.soft(info.lines.isStmtStart(mcu.cpu.pc), "stepped into the call: at a statement").toBe(true)
+    expect.soft(info.lines.lineAt(mcu.cpu.pc)?.line ?? 0, "stepped into the call: inside the body").toBeGreaterThan(fn!.declLine)
     // Step out: to the return address, once the stack is back where it was at the call.
     const ret = (mcu.cpu.r[14] & ~1) >>> 0
     step({ kind: "until", addr: ret, sp: mcu.cpu.r[13] })
-    expect(info.functionAt(mcu.cpu.pc)?.name).toBe("main")
-    expect(mcu.cpu.pc).toBe(ret)
-  })
-
-  it("steps one instruction", () => {
+    expect.soft(info.functionAt(mcu.cpu.pc)?.name, "stepped out").toBe("main")
+    expect.soft(mcu.cpu.pc, "stepped out: at the return address").toBe(ret)
     const pc0 = mcu.cpu.pc
-    stop = step({ kind: "instruction" })
-    const size = mcu.cpu.instrAt(pc0)!.size
-    expect(stop?.reason).toBe("step")
-    expect(mcu.cpu.pc === pc0 + size || info.functionAt(mcu.cpu.pc)?.low === mcu.cpu.pc, `0x${pc0.toString(16)} → 0x${mcu.cpu.pc.toString(16)}`).toBe(true)
-  })
-
-  it("continues to the breakpoint again, a blink later", () => {
+    const { size } = mcu.cpu.instrAt(pc0)!
+    expect.soft(step({ kind: "instruction" })?.reason, "stepped one instruction").toBe("step")
+    expect.soft(mcu.cpu.pc === pc0 + size || info.functionAt(mcu.cpu.pc)?.low === mcu.cpu.pc, `stepped one instruction: 0x${pc0.toString(16)} → 0x${mcu.cpu.pc.toString(16)}`).toBe(true)
     mcu.debug({ op: "resume" })
-    stop = run(2)
-    expect(stop?.reason).toBe("breakpoint")
-    expect(where()).toBe("main.c:27")
+    expect.soft(run(2)?.reason, "continued").toBe("breakpoint")
+    expect.soft(where(), "continued").toBe("main.c:27")
   })
 
   it("stops on a BKPT in the program, and a step goes on past it", () => {
+    const { mcu, run, step } = blinkStopped()
     mcu.debug({ op: "breakpoints", list: [] })
     const at = 0x20002000
     mcu.bus.write16(at, 0xbe07) // bkpt #7
@@ -123,15 +105,13 @@ describe("blink on a bare F429: breakpoints and steps", () => {
     mcu.bus.write16(at + 4, 0xe7fe) // b .
     mcu.cpu.pc = mcu.cpu.nextPc = at
     mcu.debug({ op: "resume" })
-    stop = run(0.01)
-    expect(stop?.reason).toBe("bkpt")
-    expect(stop?.pc).toBe(at)
-    stop = step({ kind: "instruction" }, 0.01)
-    expect(stop?.reason).toBe("step")
-    expect(mcu.cpu.pc).toBe(at + 4)
+    expect.soft(run(0.01), "stopped on the BKPT").toMatchObject({ reason: "bkpt", pc: at })
+    expect.soft(step({ kind: "instruction" }, 0.01)?.reason, "stepped past the BKPT").toBe("step")
+    expect.soft(mcu.cpu.pc, "stepped past the BKPT").toBe(at + 4)
   })
 
   it("takes an interrupt due at a breakpoint first: after a WFI, the SysTick that woke the core has run", () => {
+    const { mcu, run } = blinkStopped()
     const at = 0x20002100
     mcu.bus.write16(at, 0xbf30) // wfi
     mcu.bus.write16(at + 2, 0xbf00) // nop
@@ -141,9 +121,7 @@ describe("blink on a bare F429: breakpoints and steps", () => {
     mcu.debug({ op: "breakpoints", list: [bp({ kind: "address", address: at + 2 })] })
     mcu.cpu.pc = mcu.cpu.nextPc = at
     mcu.debug({ op: "resume" })
-    stop = run(0.01)
-    expect(stop?.reason).toBe("breakpoint")
-    expect(stop?.pc).toBe(at + 2)
+    expect(run(0.01), "stopped after the WFI").toMatchObject({ reason: "breakpoint", pc: at + 2 })
     expect(mcu.cpu.ipsr, "back in thread mode").toBe(0)
     expect(mcu.bus.peek(tick, 4)! - before, "uwTick counted once").toBe(1)
   })
@@ -152,11 +130,11 @@ describe("blink on a bare F429: breakpoints and steps", () => {
 describe("writes at a stop on a bare F429", () => {
   // RAM and registers read back in the same reply, a peripheral register does what a store to
   // it does, flash and ROM refuse, the PC moves the stop.
-  const { mcu: w, run } = bareBlink()
   const presses = info.symbols.find((s) => s.name === "button_presses")!.value
-  beforeAll(() => {
-    w.debug({ op: "breakpoints", list: [bp({ kind: "line", path: "Src/main.c", line: 27 })] })
-    run(2)
+  let w: Stm32
+  let run: (seconds: number) => DebugStop | null
+  beforeEach(() => {
+    ;({ mcu: w, run } = blinkStopped())
   })
 
   it("sets RAM, r0 and the flags, read back at once", () => {
@@ -222,10 +200,9 @@ describe("a breakpoint the core never reaches", () => {
 
 describe.each(["O0", "O2"])("the debugger's test program at -%s", (opt) => {
   const di = new DebugInfo(new Uint8Array(example(`debug-${opt}.elf`)))
-  const m = new Stm32(STM32F429ZI)
-  m.load(buffer(example(`debug-${opt}.elf`)), `debug-${opt}.elf`)
+  let m: Stm32
   const run = (seconds: number) => runToStop(m, seconds)
-  const ram = m.chip.memory.filter((r) => r.kind === "ram" && !r.external).map((r) => ({ addr: r.base, size: r.size }))
+  const ram = STM32F429ZI.memory.filter((r) => r.kind === "ram" && !r.external).map((r) => ({ addr: r.base, size: r.size }))
   const at = () => {
     const l = di.lines.lineAt(m.cpu.pc)
     return l ? `${l.path.split("/").pop()}:${l.line}` : `0x${m.cpu.pc.toString(16)}`
@@ -267,11 +244,14 @@ describe.each(["O0", "O2"])("the debugger's test program at -%s", (opt) => {
     return "memory not read"
   }
 
+  /** Every test has a core of its own, stopped at the top of the loop, first time round: the globals as initialised. */
+  beforeEach(() => {
+    m = new Stm32(STM32F429ZI)
+    m.load(buffer(example(`debug-${opt}.elf`)), `debug-${opt}.elf`)
+    s = runTo({ kind: "line", path: "debug/debug.c", line: 102 })
+  })
+
   it("stops at the top of the loop", () => {
-    // The top of the loop, first time round: the globals as initialised.
-    m.debug({ op: "breakpoints", list: [bp({ kind: "line", path: "debug/debug.c", line: 102 }, "top")] })
-    s = run(1)
-    view = stopView(m, di, ram)
     expect(s?.reason).toBe("breakpoint")
     expect(at()).toBe("debug.c:102")
   })
@@ -324,18 +304,14 @@ describe.each(["O0", "O2"])("the debugger's test program at -%s", (opt) => {
       expect.soft(set(expr, text), `${expr} = ${text}`).toBeNull()
       expect.soft(view.value(expr), expr).toBe(want)
     }
-  })
-
-  it("keeps what is beside a value set: the element's other member, the bit-field's neighbours", () => {
-    expect(view.value("first.path[1].x")).toBe("3")
-    expect(view.value("first.flags.ready")).toBe("1")
-    expect(view.value("first.flags.count")).toBe("300")
+    expect.soft(view.value("first.path[1].x"), "beside the element's member set").toBe("3")
+    expect.soft(view.value("first.flags.ready"), "beside the bit-field set").toBe("1")
+    expect.soft(view.value("first.flags.count"), "beside the bit-field set").toBe("300")
   })
 
   it("refuses a string too long for the array, and a struct of another type", () => {
     expect(set("first.name", '"a name far too long"')).toMatch(/do not fit/)
     expect(set("first.at", "first.flags")).toMatch(/cannot assign/)
-    expect(set("first.mode", "MODE_RUN")).toBeNull()
   })
 
   it("sets a local, w = 1000 at debug.c:106", () => {
@@ -347,10 +323,17 @@ describe.each(["O0", "O2"])("the debugger's test program at -%s", (opt) => {
 
   // GCC at -O2 has added w in before the line's first statement: setting a value the code is
   // done with changes nothing (as in GDB), so there only the register itself can be checked.
-  if (opt === "O2") it("keeps w in r12", () => expect(view.regs.r[12]).toBe(1000))
+  if (opt === "O2")
+    it("keeps a local set at a stop in its register, r12", () => {
+      runTo({ kind: "line", path: "debug/debug.c", line: 106 })
+      expect(set("w", "1000")).toBeNull()
+      expect(view.regs.r[12]).toBe(1000)
+    })
   else
-    it("goes on with the value set: total grows by f + 1000 + c", () => {
+    it("goes on with a local set at a stop: total grows by f + 1000 + c", () => {
+      runTo({ kind: "line", path: "debug/debug.c", line: 106 })
       const [total, f, c] = ["first.total", "f", "c"].map((name) => BigInt(view.value(name)))
+      expect(set("w", "1000")).toBeNull()
       m.debug({ op: "breakpoints", list: [] })
       m.debug({ op: "step", step: { kind: "over" } })
       run(1)
@@ -388,67 +371,57 @@ describe.each(["O0", "O2"])("the debugger's test program at -%s", (opt) => {
     expect(view.value("p.y")).toBe(py)
   })
 
-  if (opt === "O2") it("refuses steps, a value the code only computes", () => expect(set("steps", "2")).toMatch(/computes/))
+  if (opt === "O2")
+    it("refuses steps, a value the code only computes", () => {
+      runTo({ kind: "line", path: "debug/debug.c", line: 73 })
+      expect(set("steps", "2")).toMatch(/computes/)
+    })
 
   // The recursion, three calls deep: every activation with its own `n`. At -O2 GCC folds
   // factorial(5) into 120, and the function is never called.
   if (opt === "O0")
-    describe("in the recursion", () => {
-      it("stops at debug.c:61 in factorial(2), four activations under main down to Reset_Handler", () => {
-        s = runTo({ kind: "line", path: "debug/debug.c", line: 61 })
-        for (let i = 0; i < 3 && s?.reason === "breakpoint"; i++) {
-          m.debug({ op: "resume" })
-          s = run(1)
-        }
+    it("stops in factorial(2) with four activations under main, and steps out of two of them", () => {
+      s = runTo({ kind: "line", path: "debug/debug.c", line: 61 })
+      for (let i = 0; i < 3 && s?.reason === "breakpoint"; i++) {
+        m.debug({ op: "resume" })
+        s = run(1)
+      }
+      view = stopView(m, di, ram)
+      const facts = view.frames.filter((f) => f.name === "factorial")
+      expect(s?.reason, "three calls deep").toBe("breakpoint")
+      expect(at(), "three calls deep").toBe("debug.c:61")
+      expect(facts, `three calls deep: ${names(view.frames)}`).toHaveLength(4)
+      expect.soft(view.frames[4]?.name, "three calls deep: under them").toBe("main")
+      expect.soft(facts.map((_, i) => view.value("n", i)).join(" "), "three calls deep: each with its own n").toBe("2 3 4 5")
+      expect.soft(view.frames[view.frames.length - 1]?.name, "three calls deep: at the bottom").toBe("Reset_Handler")
+      // LR's reset value (0xFFFFFFFF) ends the stack: it is no EXC_RETURN with a context under it.
+      expect.soft(view.frames.filter((f) => f.name === "Reset_Handler"), `three calls deep: ${names(view.frames)}`).toHaveLength(1)
+      // The breakpoint goes first, or the next call down would stop there (as it does in GDB).
+      m.debug({ op: "breakpoints", list: [] })
+      const out = () => {
+        m.debug({ op: "step", step: { kind: "until", addr: view.frames[1].pc, sp: view.frames[0].cfa ?? undefined } })
+        s = run(1)
         view = stopView(m, di, ram)
-        expect(s?.reason).toBe("breakpoint")
-        expect(at()).toBe("debug.c:61")
-        const facts = view.frames.filter((f) => f.name === "factorial")
-        expect(facts, names(view.frames)).toHaveLength(4)
-        expect(view.frames[4]?.name).toBe("main")
-        expect(facts.map((_, i) => view.value("n", i)).join(" "), "each with its own n").toBe("2 3 4 5")
-        expect(view.frames[view.frames.length - 1]?.name).toBe("Reset_Handler")
-        // LR's reset value (0xFFFFFFFF) ends the stack: it is no EXC_RETURN with a context under it.
-        expect(view.frames.filter((f) => f.name === "Reset_Handler"), names(view.frames)).toHaveLength(1)
-      })
-
-      it("steps out of two activations: back in factorial(3), then factorial(4)", () => {
-        // The breakpoint goes first, or the next call down would stop there (as it does in GDB).
-        m.debug({ op: "breakpoints", list: [] })
-        const out = () => {
-          const f = view.frames[1]
-          m.debug({ op: "step", step: { kind: "until", addr: f.pc, sp: view.frames[0].cfa ?? undefined } })
-          s = run(1)
-          view = stopView(m, di, ram)
-        }
-        out()
-        expect(s?.reason).toBe("step")
-        expect(view.value("n")).toBe("3")
-        expect(view.frames.filter((f) => f.name === "factorial")).toHaveLength(3)
-        out()
-        expect(view.value("n")).toBe("4")
-      })
+      }
+      out()
+      expect.soft(s?.reason, "stepped out once").toBe("step")
+      expect.soft(view.value("n"), "stepped out once: n").toBe("3")
+      expect.soft(view.frames.filter((f) => f.name === "factorial"), "stepped out once: activations left").toHaveLength(3)
+      out()
+      expect.soft(view.value("n"), "stepped out twice: n").toBe("4")
     })
 
-  it("stops in SysTick_Handler, with the main it interrupted marked under it", () => {
+  it("stops in SysTick_Handler over the main it interrupted, and sets registers of both frames", () => {
     s = runTo({ kind: "function", name: "SysTick_Handler" })
-    expect(s?.reason).toBe("breakpoint")
-    expect(view.frames[0]?.name).toBe("SysTick_Handler")
-    expect(view.frames[1]?.interruptedBy).toBe("SysTick")
-    expect(view.frames[1]?.name).toBe("main")
-  })
-
-  it("sets the handler's r0 in the core and main's r12 in the frame the hardware stacked", () => {
-    const r0 = view.regs.r[0]
-    const r12 = view.frames[1]!.regs.r[12]!
-    expect(set("r0", "0x1234")).toBeNull()
-    expect(view.regs.r[0]).toBe(0x1234)
-    expect(set("r12", "0x5a5a", 1)).toBeNull()
-    expect(view.frames[1]?.regs.r[12]).toBe(0x5a5a)
-    expect(view.regs.r[12]).not.toBe(0x5a5a)
-    // Put back: main may be counting with it.
-    expect(set("r12", String(r12), 1)).toBeNull()
-    expect(set("r0", String(r0))).toBeNull()
+    expect(s?.reason, "at the handler").toBe("breakpoint")
+    expect.soft(view.frames[0]?.name, "at the handler: frame 0").toBe("SysTick_Handler")
+    expect.soft(view.frames[1]?.interruptedBy, "at the handler: frame 1").toBe("SysTick")
+    expect.soft(view.frames[1]?.name, "at the handler: frame 1").toBe("main")
+    expect.soft(set("r0", "0x1234"), "the handler's r0").toBeNull()
+    expect.soft(view.regs.r[0], "the handler's r0, in the core").toBe(0x1234)
+    expect.soft(set("r12", "0x5a5a", 1), "main's r12").toBeNull()
+    expect.soft(view.frames[1]?.regs.r[12], "main's r12, in the frame the hardware stacked").toBe(0x5a5a)
+    expect.soft(view.regs.r[12], "main's r12, not in the core").not.toBe(0x5a5a)
   })
 
   // A C++ method, found by its qualified name; members without `this->`.
@@ -467,7 +440,6 @@ describe.each(["O0", "O2"])("the debugger's test program at -%s", (opt) => {
     it("resolves a breakpoint on a method whose every call is devirtualized and inlined", () => {
       m.debug({ op: "breakpoints", list: [bp({ kind: "function", name: "geo::Rect::area" }, "area")] })
       expect(m.debugger.addresses()).toHaveLength(1)
-      m.debug({ op: "breakpoints", list: [] })
     })
 
   it("catches a fault set off through the debugger at the handler, with the faulting code under it", () => {
@@ -489,99 +461,84 @@ describe.each([
   ["the loop's thread", false],
   ["a worker thread", true],
 ])("blink on the Nucleo, core in %s: the bench and the debugger", (_, workers) => {
-  const doc = nucleoBlink.build(GRID)
-  const u = doc.objects.find((o) => o.def === "nucleo-f429zi")!
-  u.props = { ...u.props, firmware: "nucleo-blink.elf", firmwareData: blinkElf.toString("base64") }
-  const loop = new SimLoop()
-  if (workers) loop.spawnCore = spawnNodeCore
-  const stops: { object: string; stop: DebugStop }[][] = []
-  loop.onDebugStop = (s) => stops.push(s)
-  let clock = 0
-  /** Wall-clock ticks until the bench stops for the debugger (or `seconds` of bench time pass). */
-  const untilStop = (seconds: number) => {
-    const n = stops.length
-    const start = loop.snapshot(true)?.time ?? 0
-    for (let i = 0; i < 100000 && loop.running && stops.length === n; i++) {
-      clock += 30
-      loop.advance(clock)
-      if ((loop.snapshot(true)?.time ?? 0) - start > seconds) break
+  /** A bench just started, with a breakpoint at main.c:27 since before its core existed. */
+  async function started() {
+    const doc = nucleoBlink.build(GRID)
+    const u = doc.objects.find((o) => o.def === "nucleo-f429zi")!
+    u.props = { ...u.props, firmware: "nucleo-blink.elf", firmwareData: blinkElf.toString("base64") }
+    const loop = new SimLoop()
+    onTestFinished(() => loop.dispose())
+    if (workers) loop.spawnCore = spawnNodeCore
+    const stops: { object: string; stop: DebugStop }[][] = []
+    loop.onDebugStop = (s) => stops.push(s)
+    let clock = 0
+    const advance = (ms: number) => loop.advance((clock += ms))
+    const now = () => loop.snapshot(true)!.time
+    /** Wall-clock ticks until the bench stops for the debugger (or `seconds` of bench time pass): why it stopped. */
+    const untilStop = (seconds: number) => {
+      const n = stops.length
+      const start = now()
+      for (let i = 0; i < 100000 && loop.running && stops.length === n && now() - start <= seconds; i++) advance(30)
+      return stops.length > n ? stops[stops.length - 1][0].stop.reason : null
     }
-    return stops.length > n ? stops[stops.length - 1] : null
-  }
-  const led = () => loop.snapshot(true)!.parts[partKey(u.id, "LD1")]?.on ?? false
-  const lineOf = async () => {
-    const r = await loop.inspect(u.id, { regs: true })
-    const l = info.lines.lineAt(r?.regs?.r[15] ?? 0)
-    return l ? `${l.path.split("/").pop()}:${l.line}` : `0x${(r?.regs?.r[15] ?? 0).toString(16)}`
-  }
-  let frozen = 0
-
-  beforeAll(async () => {
-    // Breakpoints can be set before the board's core exists: they are there before its first instruction.
+    const step = (seconds: number) => {
+      loop.debug(u.id, { op: "step", step: { kind: "over" } })
+      return untilStop(seconds)
+    }
+    const led = () => loop.snapshot(true)!.parts[partKey(u.id, "LD1")]?.on ?? false
+    const lineOf = async () => {
+      const r = await loop.inspect(u.id, { regs: true })
+      const l = info.lines.lineAt(r?.regs?.r[15] ?? 0)
+      return l ? `${l.path.split("/").pop()}:${l.line}` : `0x${(r?.regs?.r[15] ?? 0).toString(16)}`
+    }
     loop.debug(u.id, { op: "breakpoints", list: [bp({ kind: "line", path: "Core/Src/main.c", line: 27 }, "blink")] })
     loop.debug(u.id, { op: "catch", faults: true })
     loop.setDoc(doc)
     loop.setParts(doc.parts)
     loop.setRunning(true)
     await vi.waitUntil(() => !loop.booting, { timeout: 60_000, interval: 5 })
-    loop.advance(clock)
-  })
-  afterAll(() => loop.dispose())
+    advance(0)
+    return { loop, u, advance, now, untilStop, step, led, lineOf }
+  }
 
-  it("stops the bench at the breakpoint, and keeps it frozen while stopped", async () => {
-    const st = untilStop(2)
-    expect(st?.[0].stop.reason).toBe("breakpoint")
-    expect(loop.running).toBe(false)
-    expect(await lineOf()).toBe("main.c:27")
-    frozen = loop.snapshot(true)!.time
-    clock += 500
-    loop.advance(clock)
-    expect(loop.snapshot(true)!.time).toBe(frozen)
-  })
+  it("freezes at the breakpoint, runs only as far as each step goes, and continues to it again", async () => {
+    const { loop, advance, now, untilStop, step, led, lineOf } = await started()
+    expect(untilStop(2), "stopped at the breakpoint").toBe("breakpoint")
+    expect.soft(loop.running, "stopped at the breakpoint: running").toBe(false)
+    expect.soft(await lineOf(), "stopped at the breakpoint").toBe("main.c:27")
+    const frozen = now()
+    advance(500)
+    expect.soft(now(), "half a second at the stop: bench time").toBe(frozen)
 
-  it("steps over HAL_GPIO_TogglePin(LD1) to main.c:28 in microseconds of bench time, LD1 toggled at once", async () => {
     const before = led()
-    loop.debug(u.id, { op: "step", step: { kind: "over" } })
-    const st = untilStop(1)
-    expect(st?.[0].stop.reason).toBe("step")
-    expect(await lineOf()).toBe("main.c:28")
-    expect(loop.snapshot(true)!.time - frozen).toBeLessThan(1e-3)
-    expect(led()).not.toBe(before)
-  })
+    expect.soft(step(1), "stepped over HAL_GPIO_TogglePin(LD1)").toBe("step")
+    expect.soft(await lineOf(), "stepped over HAL_GPIO_TogglePin(LD1)").toBe("main.c:28")
+    expect.soft(now() - frozen, "stepped over HAL_GPIO_TogglePin(LD1): bench seconds").toBeLessThan(1e-3)
+    expect.soft(led(), "stepped over HAL_GPIO_TogglePin(LD1): LD1").not.toBe(before)
 
-  it("steps over HAL_Delay(500): the bench runs 500 ms with it", () => {
-    loop.debug(u.id, { op: "step", step: { kind: "over" } })
-    untilStop(1)
-    const t29 = loop.snapshot(true)!.time
-    loop.debug(u.id, { op: "step", step: { kind: "over" } })
-    untilStop(2)
-    expect(loop.snapshot(true)!.time - t29).toBeNear(0.5, 0.005)
-  })
+    step(1)
+    const t29 = now()
+    step(2)
+    expect.soft(now() - t29, "stepped over HAL_Delay(500): bench seconds").toBeNear(0.5, 0.005)
 
-  it("continues: the whole bench goes on, and stops at the breakpoint again", async () => {
     loop.setRunning(true)
-    const st = untilStop(2)
-    expect(st?.[0].stop.reason).toBe("breakpoint")
-    expect(await lineOf()).toBe("main.c:27")
+    expect.soft(untilStop(2), "continued").toBe("breakpoint")
+    expect.soft(await lineOf(), "continued").toBe("main.c:27")
   })
 
-  it("reads registers and RAM at a pause, which is not a stop", async () => {
+  it("reads and sets registers and RAM at a pause, which is not a stop", async () => {
+    const { loop, u, advance } = await started()
     loop.debug(u.id, { op: "breakpoints", list: [] })
-    loop.setRunning(true)
-    for (let i = 0; i < 10; i++) loop.advance((clock += 30))
+    for (let i = 0; i < 10; i++) advance(30)
     loop.setRunning(false)
     const paused = await loop.inspect(u.id, { regs: true, ranges: [{ addr: 0x20000000, size: 64 }] })
-    expect(paused?.regs).toBeTruthy()
-    expect(paused?.memory[0]?.bytes.length).toBe(64)
-    expect(paused?.stop).toBeNull()
-  })
-
-  it("sets button_presses and r1 while paused, through the loop to the core, read back in the same reply", async () => {
+    expect.soft(paused?.regs, "paused: registers").toBeTruthy()
+    expect.soft(paused?.memory[0]?.bytes.length, "paused: bytes of RAM").toBe(64)
+    expect.soft(paused?.stop, "paused: no stop").toBeNull()
     const presses = info.symbols.find((x) => x.name === "button_presses")!.value
     const written = await loop.inspect(u.id, { write: [{ kind: "memory", addr: presses, bytes: new Uint8Array([7, 0, 0, 0]) }, { kind: "register", reg: "r1", value: 0xabcd }], regs: true, ranges: [{ addr: presses, size: 4 }] })
-    expect(written?.writeErrors ?? []).toEqual([])
-    expect(written?.memory[0]?.bytes[0]).toBe(7)
-    expect(written?.regs?.r[1]).toBe(0xabcd)
+    expect.soft(written?.writeErrors ?? [], "written").toEqual([])
+    expect.soft(written?.memory[0]?.bytes[0], "button_presses in the same reply").toBe(7)
+    expect.soft(written?.regs?.r[1], "r1 in the same reply").toBe(0xabcd)
   })
 })
-

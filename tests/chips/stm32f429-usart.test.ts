@@ -61,68 +61,59 @@ describe("USART3 on the F429", () => {
     }
   }
 
-  describe("after boot", () => {
-    beforeAll(() => {
+  /** What came back on TX while `feed` drove RX and for a frame after it, with the counters then. */
+  const answer = (feed: () => void) => {
+    decoded.length = 0
+    feed()
+    run(BIT * 12)
+    return { text: decoded.join(""), lastRx: word("lastRx"), rxCount: word("rxCount"), rxErrors: word("rxErrors") }
+  }
+
+  /** One run: the ticks sent, an "a" and a "hello" received, then a frame without its stop bit. */
+  let idle: ReturnType<typeof mcu.padDrive>
+  let sent: { text: string[]; txCount: number }
+  let a: ReturnType<typeof answer>
+  let hello: ReturnType<typeof answer>
+  let broken: ReturnType<typeof answer>
+  beforeAll(() => {
+    mcu.setPad(RX, true)
+    run(0.003)
+    idle = mcu.padDrive(TX)
+    run(0.25)
+    sent = { text: [...decoded], txCount: word("txCount") }
+    a = answer(() => send(0x61))
+    hello = answer(() => [..."hello"].forEach((c) => send(c.charCodeAt(0))))
+    broken = answer(() => {
+      mcu.setPad(RX, false)
+      run(BIT * 10)
       mcu.setPad(RX, true)
-      run(0.003)
-    })
-
-    it("keeps the core running", () => {
-      expect(mcu.cpu.halted?.message).toBeUndefined()
-      expect(mcu.running).toBe(true)
-    })
-
-    it("sets BRR from the HAL", () => {
-      // USARTDIV = 45 MHz / (16 × 115200) = 24.41 → BRR = 24.41 × 16 = 391 (0x187): 115 090 baud, 0.1 % off.
-      expect(mcu.usart.find((u) => u.spec.name === "USART3")!.get("BRR")).toBe(391)
-    })
-
-    it("idles PD8 high (TX claimed)", () => {
-      expect(mcu.padDrive(TX) ?? "float").toBe("high")
     })
   })
 
-  describe("transmit: 'tick N' lines at 115200", () => {
-    beforeAll(() => run(0.25))
-
-    it("sends the first lines", () => {
-      expect(decoded.join("").split("\r\n").slice(0, 3).join("|")).toBe("tick 0|tick 1|tick 2")
-    })
-
-    it("has no framing errors", () => {
-      expect(decoded.filter((c) => c.startsWith("<"))).toHaveLength(0)
-    })
-
-    it("counts as many bytes as were decoded", () => {
-      expect(word("txCount")).toBe(decoded.length)
-    })
+  it("keeps the core running", () => {
+    expect.soft(mcu.cpu.halted?.message).toBeUndefined()
+    expect.soft(mcu.running).toBe(true)
   })
 
-  describe("receive under interrupt, echo upper-cased", () => {
-    it("echoes a single 'a' as 'A'", () => {
-      decoded.length = 0
-      send(0x61)
-      run(BIT * 12)
-      expect.soft(word("rxCount"), "rxCount").toBe(1)
-      expect.soft(word("lastRx"), "lastRx").toBe(0x61)
-      expect.soft(decoded.join("")).toBe("A")
-    })
+  it("sets BRR from the HAL and idles PD8 high", () => {
+    // USARTDIV = 45 MHz / (16 × 115200) = 24.41 → BRR = 24.41 × 16 = 391 (0x187): 115 090 baud, 0.1 % off.
+    expect.soft(mcu.usart.find((u) => u.spec.name === "USART3")!.get("BRR"), "BRR").toBe(391)
+    expect.soft(idle, "PD8 (TX claimed)").toBe("high")
+  })
 
-    it("echoes 'hello' as 'HELLO'", () => {
-      decoded.length = 0
-      for (const c of "hello") send(c.charCodeAt(0))
-      run(BIT * 12)
-      expect.soft(word("rxCount"), "rxCount").toBe(6)
-      expect.soft(decoded.join("").replace(/tick \d+\r\n/g, "")).toBe("HELLO")
-      expect.soft(word("rxErrors"), "rxErrors").toBe(0)
-    })
+  it("transmits 'tick N' lines at 115200", () => {
+    expect.soft(sent.text.join("").split("\r\n").slice(0, 3).join("|"), "first lines").toBe("tick 0|tick 1|tick 2")
+    expect.soft(sent.text.filter((c) => c.startsWith("<")), "framing errors").toEqual([])
+    expect.soft(sent.txCount, "bytes counted, as many as decoded").toBe(sent.text.length)
+  })
+
+  it("receives under interrupt and echoes upper-cased", () => {
+    expect.soft(a, "'a'").toEqual({ text: "A", lastRx: 0x61, rxCount: 1, rxErrors: 0 })
+    expect.soft(hello.text.replace(/tick \d+\r\n/g, ""), "'hello'").toBe("HELLO")
+    expect.soft([hello.rxCount, hello.rxErrors], "'hello': rxCount, rxErrors").toEqual([6, 0])
   })
 
   it("counts a 0 stop bit as a framing error, not data", () => {
-    mcu.setPad(RX, false)
-    run(BIT * 10)
-    mcu.setPad(RX, true)
-    run(BIT * 12)
-    expect(word("rxErrors")).toBe(1)
+    expect(broken.rxErrors).toBe(1)
   })
 })

@@ -1,5 +1,5 @@
 /** @module-tag needs-esp8266 */
-import { describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it } from "vitest"
 import { Esp8266 } from "@/mcu/esp8266/mcu"
 import { sketch } from "../lib/esp8266"
 
@@ -9,7 +9,10 @@ const TICK = 256 / 80e6
 describe("sigma-delta output", () => {
   const m = new Esp8266()
   const marks: Record<string, number> = {}
-  const run = () => {
+  let detached: { drive: Esp8266["edges"][number]["drive"] | undefined; expiry: number }
+  let fast: Esp8266["edges"]
+  /** One run of the sketch to its end: the tests only read it. */
+  beforeAll(() => {
     m.load(sketch("Sigma"))
     m.gpio.wired = 1 << 15
     m.gpio.setExternal(15, false)
@@ -21,7 +24,12 @@ describe("sigma-delta output", () => {
       m.runUntil(m.time + 0.017)
     }
     m.runUntil(m.time + 0.01)
-  }
+    detached = { drive: m.edges.filter((e) => e.pin === PIN).at(-1)?.drive, expiry: m.gpio.sigma.expiry }
+    m.runUntil(m.time + 0.08)
+    const from = m.time
+    m.runUntil(from + 0.0005)
+    fast = m.edges.filter((e) => e.pin === 4 && e.time > from + 1e-5 && e.time < from + 0.0004)
+  })
   const window = (duty: number) => {
     const from = marks[`duty ${duty}`] + 0.001
     const all = m.edges.filter((e) => e.pin === PIN)
@@ -38,7 +46,6 @@ describe("sigma-delta output", () => {
   }
 
   it("keeps the duty cycle and the pulse width the driver asks for", () => {
-    run()
     expect(m.cpu.halted).toBeNull()
     expect(m.serial).toContain("freq 1220")
     for (const duty of [1, 64, 128, 200, 255]) expect(window(duty).share, `duty ${duty}`).toBeCloseTo(duty / 256, 3)
@@ -50,19 +57,15 @@ describe("sigma-delta output", () => {
       for (const p of pulses) expect(p, `${duty} ${p}`).toBeCloseTo(TICK, 8)
     }
   })
+
   it("stays low at zero and gives the pin back when detached", () => {
     expect(window(0).inside).toEqual([])
     expect(window(0).share).toBe(0)
-    expect(m.edges.filter((e) => e.pin === PIN).at(-1)?.drive).toBe("high")
-    expect(m.gpio.sigma.expiry).toBe(Infinity)
+    expect(detached).toEqual({ drive: "high", expiry: Infinity })
   })
+
   it("gives 25% as one 12.5 ns pulse in four at the full 80 MHz", () => {
-    const before = m.edges.length
-    m.runUntil(m.time + 0.08)
-    const from = m.time
-    m.runUntil(from + 0.0005)
     expect(m.serial).toContain("fast")
-    const fast = m.edges.slice(before).filter((e) => e.pin === 4 && e.time > from + 1e-5 && e.time < from + 0.0004)
     expect(fast.length).toBeGreaterThan(10000)
     const ticks = fast.slice(1).map((e, i) => (fast[i].drive === "high" ? "h" : "l") + Math.round((e.time - fast[i].time) * 80e6))
     expect([...new Set(ticks)].sort()).toEqual(["h1", "l3"])

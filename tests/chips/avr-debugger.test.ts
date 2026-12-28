@@ -7,7 +7,7 @@
  */
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { assert, describe, expect, it } from "vitest"
+import { assert, beforeEach, describe, expect, it } from "vitest"
 import { ATMEGA328P } from "@/mcu/avr/chip"
 import { createAvr } from "@/mcu/avr/parts"
 import { assignment, registerAssignment } from "@/debug/assign"
@@ -31,10 +31,7 @@ const RAM = [{ addr: 0x800000, size: 0x900 }]
 describe.each(["O0", "Os"])("the AVR debugger's test program at -%s", (opt) => {
   const image = readFileSync(join(BUILD, `debug-${opt}.elf`))
   const di = new DebugInfo(new Uint8Array(image))
-  const m = createAvr(ATMEGA328P)
-  m.fuses = { low: 0xff, high: 0xd9, extended: 0xfd, lock: 0xff }
-  m.setClockFeed({ hz: 16e6, kind: "crystal" })
-  m.load(buffer(image), `debug-${opt}.elf`)
+  let m: ReturnType<typeof createAvr>
   const run = (seconds: number) => runToStop(m, seconds)
   const at = () => {
     const l = di.lines.lineAt(m.cpu.pc * 2)
@@ -74,8 +71,16 @@ describe.each(["O0", "Os"])("the AVR debugger's test program at -%s", (opt) => {
     expect(di.lines.resolve(SRC, 92)?.addrs.length).toBeGreaterThan(0)
   })
 
-  it("stops at the top of the loop", () => {
+  /** Every test has a part of its own, stopped at the top of the loop. */
+  beforeEach(() => {
+    m = createAvr(ATMEGA328P)
+    m.fuses = { low: 0xff, high: 0xd9, extended: 0xfd, lock: 0xff }
+    m.setClockFeed({ hz: 16e6, kind: "crystal" })
+    m.load(buffer(image), `debug-${opt}.elf`)
     s = runTo({ kind: "line", line: 92 })
+  })
+
+  it("stops at the top of the loop", () => {
     expect(s?.reason).toBe("breakpoint")
     expect(at()).toBe("debug.c:92")
     expect(view.regs.arch).toBe("avr")
@@ -128,36 +133,37 @@ describe.each(["O0", "Os"])("the AVR debugger's test program at -%s", (opt) => {
       expect.soft(set(expr, text), `${expr} = ${text}`).toBeNull()
       expect.soft(view.value(expr), expr).toBe(want)
     }
-  })
-
-  it("keeps what is beside a value set, and points second.next back at first", () => {
-    expect(view.value("first.flags.ready")).toBe("1 '\\001'")
-    expect(view.value("first.flags.count")).toBe("300")
-    expect(set("second.next", "&first")).toBeNull()
-    expect(view.value("second.next->name")).toBe('"abc"')
-    expect(set("first.mode", "MODE_RUN")).toBeNull()
+    expect.soft(view.value("first.flags.ready"), "beside the bit-field set").toBe("1 '\\001'")
+    expect.soft(view.value("first.flags.count"), "beside the bit-field set").toBe("300")
+    expect.soft(set("second.next", "&first"), "second.next = &first").toBeNull()
+    expect.soft(view.value("second.next->name"), "through the pointer set").toBe('"abc"')
   })
 
   it("refuses to store into flash", () => {
     expect(set("banner[0]", "'X'")).toMatch(/flash/)
   })
 
-  it("sets a local, w = 1000 at debug.c:96", () => {
+  it("sets a local, w = 1000 at debug.c:96, and steps on over the line", () => {
     s = runTo({ kind: "line", line: 96 })
-    expect(s?.reason).toBe("breakpoint")
-    expect(set("w", "1000")).toBeNull()
-    expect(view.value("w")).toBe("1000")
+    expect(s?.reason, "at debug.c:96").toBe("breakpoint")
+    expect(set("w", "1000"), "w = 1000").toBeNull()
+    expect(view.value("w"), "w read back").toBe("1000")
+    m.debug({ op: "breakpoints", list: [] })
+    m.debug({ op: "step", step: { kind: "over" } })
+    run(1)
+    expect(at(), "stepped over the line").toBe("debug.c:97")
   })
 
   // At -Os the compiler may have used w by then, as GDB would find too.
   if (opt === "O0")
-    it("goes on with the value set: total grows by f + 1000 + c", () => {
+    it("goes on with a local set at a stop: total grows by f + 1000 + c", () => {
+      runTo({ kind: "line", line: 96 })
       const [total, f, c] = ["first.total", "f", "c"].map((name) => BigInt(view.value(name)))
+      expect(set("w", "1000")).toBeNull()
       m.debug({ op: "breakpoints", list: [] })
       m.debug({ op: "step", step: { kind: "over" } })
       run(1)
       view = stopView(m, di, RAM)
-      expect(at()).toBe("debug.c:97")
       expect(BigInt(view.value("first.total")) - total).toBe(f + 1000n + c)
     })
 
@@ -167,26 +173,23 @@ describe.each(["O0", "Os"])("the AVR debugger's test program at -%s", (opt) => {
     expect(view.frames[0]?.name).toBe("walk")
     expect(view.frames[1]?.name).toBe("main")
     expect(view.value("steps")).toMatch(/^(4|<.*>)$/)
-    expect(view.value("s->name")).toBe('"abc"')
+    expect(view.value("s->name")).toBe('"first"')
   })
 
   if (opt === "O0")
     describe("in the recursion", () => {
-      it("stops at debug.c:61 in factorial(2), four activations under main", () => {
+      it("stops in factorial(2) with four activations under main, and steps out of two of them", () => {
         s = runTo({ kind: "line", line: 61 })
         for (let i = 0; i < 3 && s?.reason === "breakpoint"; i++) {
           m.debug({ op: "resume" })
           s = run(1)
         }
         view = stopView(m, di, RAM)
-        expect(at()).toBe("debug.c:61")
         const facts = view.frames.filter((f) => f.name === "factorial")
-        expect(facts, names(view.frames)).toHaveLength(4)
-        expect(view.frames[4]?.name, names(view.frames)).toBe("main")
-        expect(facts.map((_, i) => view.value("n", i)).join(" ")).toBe("2 3 4 5")
-      })
-
-      it("steps out of two activations: back in factorial(3), then factorial(4)", () => {
+        expect(at(), "three calls deep").toBe("debug.c:61")
+        expect(facts, `three calls deep: ${names(view.frames)}`).toHaveLength(4)
+        expect.soft(view.frames[4]?.name, `three calls deep: ${names(view.frames)}`).toBe("main")
+        expect.soft(facts.map((_, i) => view.value("n", i)).join(" "), "three calls deep: each with its own n").toBe("2 3 4 5")
         m.debug({ op: "breakpoints", list: [] })
         const out = () => {
           m.debug({ op: "step", step: { kind: "until", addr: view.frames[1].pc, sp: view.frames[0].cfa ?? undefined } })
@@ -194,11 +197,11 @@ describe.each(["O0", "Os"])("the AVR debugger's test program at -%s", (opt) => {
           view = stopView(m, di, RAM)
         }
         out()
-        expect(s?.reason).toBe("step")
-        expect(view.value("n")).toBe("3")
-        expect(view.frames.filter((f) => f.name === "factorial")).toHaveLength(3)
+        expect.soft(s?.reason, "stepped out once").toBe("step")
+        expect.soft(view.value("n"), "stepped out once: n").toBe("3")
+        expect.soft(view.frames.filter((f) => f.name === "factorial"), "stepped out once: activations left").toHaveLength(3)
         out()
-        expect(view.value("n")).toBe("4")
+        expect.soft(view.value("n"), "stepped out twice: n").toBe("4")
       })
 
       it("steps into factorial from main, onto its first statement", () => {
@@ -220,15 +223,12 @@ describe.each(["O0", "Os"])("the AVR debugger's test program at -%s", (opt) => {
   })
 
   it("sets a register and SREG in the core", () => {
-    const r24 = view.regs.r[24]
-    expect(set("r24", "0x5a")).toBeNull()
-    expect(view.regs.r[24]).toBe(0x5a)
-    expect(set("r24", String(r24))).toBeNull()
     assert(view.regs.arch === "avr")
     const { sreg } = view.regs
-    expect(set("sreg", String(sreg ^ 0x40))).toBeNull()
-    expect(view.regs).toMatchObject({ sreg: sreg ^ 0x40 })
-    expect(set("sreg", String(sreg))).toBeNull()
+    expect.soft(set("r24", "0x5a"), "r24 = 0x5a").toBeNull()
+    expect.soft(view.regs.r[24], "r24 read back").toBe(0x5a)
+    expect.soft(set("sreg", String(sreg ^ 0x40)), "SREG with T flipped").toBeNull()
+    expect.soft(view.regs, "SREG read back").toMatchObject({ sreg: sreg ^ 0x40 })
   })
 })
 

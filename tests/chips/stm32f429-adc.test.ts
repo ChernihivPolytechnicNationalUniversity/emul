@@ -35,49 +35,53 @@ describe("ADC1 and DAC1 on the F429", () => {
     return mcu.takeDuty(LD1, mcu.time - t0) ?? -1
   }
 
+  /** One run through three voltages on A0, and what each check needs of it. */
+  const at = { counts: [] as number[], duty: [] as number[], samples: 0 }
+  let recent: { t: number; v: number }[] = []
+  beforeAll(() => {
+    run(0.03)
+    for (const volts of [1.0, 2.5]) {
+      if (volts !== a0Volts) {
+        a0Volts = volts
+        run(0.02)
+      }
+      at.counts.push(word("adcValue"))
+      at.duty.push(duty(0.02))
+    }
+    a0Volts = 3.6
+    run(0.02)
+    at.counts.push(word("adcValue"))
+    at.samples = word("samples")
+    recent = dacSamples.filter((s) => s.t > mcu.time - 0.06)
+  })
+
+  it("keeps the core running without HAL errors or unmodelled features", () => {
+    expect.soft(mcu.cpu.halted?.message).toBeUndefined()
+    expect.soft(mcu.running).toBe(true)
+    expect.soft(word("errors"), "HAL errors").toBe(0)
+    expect.soft(mcu.unmodelled.summary(), "unmodelled").toEqual([])
+  })
+
   describe("A0 → PWM duty on LD1", () => {
-    beforeAll(() => run(0.03))
-
-    it("keeps the core running without HAL errors", () => {
-      expect(mcu.cpu.halted?.message).toBeUndefined()
-      expect(mcu.running).toBe(true)
-      expect(word("errors")).toBe(0)
-    })
-
     it("reads VREFINT as 1.21 V", () => {
       // 1.21 V / 3.3 V × 4095
       expect(word("vrefint")).toBeNear(1502, 2)
     })
 
-    it("follows 1.0 V on A0", () => {
-      expect.soft(word("adcValue"), "counts").toBeNear(1241, 2)
-      expect.soft(duty(0.02), "PWM duty (30 %)").toBeNear(0.303, 0.01)
-    })
-
-    it("follows 2.5 V on A0", () => {
-      a0Volts = 2.5
-      run(0.02)
-      expect.soft(word("adcValue"), "counts").toBeNear(3102, 2)
-      expect.soft(duty(0.02), "PWM duty (76 %)").toBeNear(0.757, 0.01)
-    })
-
-    it("clips above VREF at 4095", () => {
-      a0Volts = 3.6
-      run(0.02)
-      expect(word("adcValue")).toBe(4095)
+    it("follows A0 and clips above VREF at 4095", () => {
+      expect.soft(at.counts[0], "1.0 V, counts").toBeNear(1241, 2)
+      expect.soft(at.duty[0], "1.0 V, PWM duty (30 %)").toBeNear(0.303, 0.01)
+      expect.soft(at.counts[1], "2.5 V, counts").toBeNear(3102, 2)
+      expect.soft(at.duty[1], "2.5 V, PWM duty (76 %)").toBeNear(0.757, 0.01)
+      expect.soft(at.counts[2], "3.6 V, counts").toBe(4095)
     })
 
     it("samples every ~11 ms", () => {
-      expect(word("samples")).toBeNear(8, 2)
+      expect(at.samples).toBeNear(8, 2)
     })
   })
 
   describe("DAC1 sine via TIM6 TRGO + DMA", () => {
-    let recent: { t: number; v: number }[] = []
-    beforeAll(() => {
-      recent = dacSamples.filter((s) => s.t > mcu.time - 0.06)
-    })
-
     it("swings from 0 to VREF", () => {
       expect.soft(Math.max(...recent.map((s) => s.v)), "peak (V)").toBeNear(3.3, 0.05)
       expect.soft(Math.min(...recent.map((s) => s.v)), "trough (V)").toBeNear(0, 0.05)
@@ -94,10 +98,6 @@ describe("ADC1 and DAC1 on the F429", () => {
     it("steps through 17 distinct levels", () => {
       // A 32-point sine has 17 distinct levels (it is symmetric about its peaks).
       expect(new Set(recent.map((s) => Math.round(s.v * 1000))).size).toBe(17)
-    })
-
-    it("touches no unmodelled features", () => {
-      expect(mcu.unmodelled.summary()).toHaveLength(0)
     })
   })
 })
