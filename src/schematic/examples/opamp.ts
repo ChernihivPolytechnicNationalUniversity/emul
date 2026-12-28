@@ -6,7 +6,7 @@ import { example } from "../example"
  * peak comes out ten times larger and upside down into a 10 kΩ load. IN+ sits on ground, and
  * the feedback holds IN− there too — the virtual ground the inspector reads within microvolts.
  * Turned up past about 1.1 V peak the output runs into the TL072's swing, a volt and more short
- * of each rail, and clips. `tests/sim/opamp-examples.test.ts` checks the gain and the clipping.
+ * of each rail, and clips. `tests/parts/opamp-examples.test.ts` checks the gain and the clipping.
  */
 export const opampAmplifier = example({
   id: "opamp-amplifier",

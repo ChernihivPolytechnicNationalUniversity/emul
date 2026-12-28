@@ -3,7 +3,7 @@
  * programmed (src/project/prebuilt.ts) and nobody waits on the build service to see it run.
  * Each board is built by the service's own code (backend/worker/src/build.ts) from exactly the
  * sources and options the Examples menu gives it — loaded through Vite, as the site loads them —
- * and the manifest keeps what each image came from; tests/firmware/prebuilt.test.ts fails once
+ * and the manifest keeps what each image came from; tests/projects/prebuilt.test.ts fails once
  * that no longer holds. Images already current are left alone; a toolchain that is not there
  * is skipped with a note, so ARM and AVR can be built in separate runs:
  *

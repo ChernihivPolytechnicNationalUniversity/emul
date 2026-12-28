@@ -1,4 +1,4 @@
-import { afterAll, expect } from "vitest"
+import { aroundAll, expect } from "vitest"
 import { loadAllDefs } from "@/schematic/registry"
 import { inRepo, noteParts, readPartsByTest, unlisted } from "./lib/parts-asked"
 
@@ -6,7 +6,8 @@ import { inRepo, noteParts, readPartsByTest, unlisted } from "./lib/parts-asked"
 await loadAllDefs()
 
 const asked = globalThis.__partsAsked = new Set<string>()
-afterAll(() => {
+aroundAll(async (tests) => {
+  await tests()
   const file = inRepo(expect.getState().testPath!)
   const listed = readPartsByTest()[file]
   const missing = unlisted(asked, listed)

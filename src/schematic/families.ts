@@ -7,7 +7,7 @@ import type { ComponentDef } from "./types"
  * by; the family only gathers them. The inspector offers every variant (`variantChoices`): one with
  * the same pins in the same places swaps in place, wires and all; one with other pins swaps only
  * after a warning, and the part's wires are removed.
- * `tests/sim/catalogue.test.ts` fails when two parts with the same pins are left as two rows.
+ * `tests/looks/catalogue.test.ts` fails when two parts with the same pins are left as two rows.
  *
  * The first variant is the one a click on the row places.
  */

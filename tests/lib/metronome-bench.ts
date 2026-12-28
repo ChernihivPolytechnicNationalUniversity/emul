@@ -4,6 +4,7 @@ import { partKey, type Schematic } from "@/schematic/types"
 import type { BuzzerSnapshot } from "@/sim/buzzer"
 import type { Engine } from "@/sim/engine"
 import { SimLoop } from "@/sim/loop"
+import { engineOn } from "./core-on"
 
 export function metronome(tempo = "0.5", pitch = "0.5", volume = "0.8") {
   const { doc, parts } = buildMetronome(GRID, { tempo, pitch, volume })
@@ -25,7 +26,7 @@ export function run(doc: Schematic, seconds: number, each: (loop: SimLoop) => vo
   return loop
 }
 
-export const engineOf = (loop: SimLoop) => (loop as unknown as { engine: Engine }).engine
+export const engineOf = engineOn
 
 export function record(doc: Schematic, m: ReturnType<typeof metronome>, seconds: number) {
   const edges = new Map<string, { high: boolean; time: number }[]>([m.u1, m.u2, m.u3].map((u) => [u.id, []]))

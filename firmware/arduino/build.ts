@@ -6,7 +6,7 @@
  * carries no licence at all, so nothing here is redistributed, only fetched. Every source is
  * pinned to a commit or a release tag, or is this repository's own.
  *
- * Sources and wiring: tests/sim/nano-popular.test.ts.
+ * Sources and wiring: tests/boards/nano-popular.test.ts.
  */
 import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"

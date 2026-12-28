@@ -40,4 +40,4 @@ The 22 bare sensors and 22 breakout boards on the field use this case. Their ele
 | 5 to below 12 | Main rings, vents and tab |
 | Below 5 | Case |
 
-The [tests](../tests/sim/gas-sensor.test.ts) check the sizes, the nesting, the colours and the three levels.
+The [tests](../tests/parts/gas-sensor-case.test.ts) check the sizes, the nesting, the colours and the three levels.

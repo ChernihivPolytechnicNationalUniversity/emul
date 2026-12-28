@@ -204,16 +204,18 @@ export function useObjectSim(store: SimStore, objectId: string): ObjectSim {
 
 export function useObjectLive(store: SimStore, objectId: string): boolean {
   const subscribe = React.useCallback((listener: () => void) => store.subscribe(objectId, listener), [store, objectId])
-  return React.useSyncExternalStore(subscribe, () => store.viewOf(objectId).live)
+  const read = React.useCallback(() => store.viewOf(objectId).live, [store, objectId])
+  return React.useSyncExternalStore(subscribe, read, read)
 }
 
 export function useObjectDamage(store: SimStore, objectId: string): Damage | undefined {
   const subscribe = React.useCallback((listener: () => void) => store.subscribe(objectId, listener), [store, objectId])
-  return React.useSyncExternalStore(subscribe, () => store.viewOf(objectId).damage)
+  const read = React.useCallback(() => store.viewOf(objectId).damage, [store, objectId])
+  return React.useSyncExternalStore(subscribe, read, read)
 }
 
 export function useObjectReadings(store: SimStore, objectId: string): readonly Reading[] {
   const subscribe = React.useCallback((listener: () => void) => store.subscribeReadings(objectId, listener), [store, objectId])
   const read = React.useCallback(() => store.readingsOf(objectId), [store, objectId])
-  return React.useSyncExternalStore(subscribe, read)
+  return React.useSyncExternalStore(subscribe, read, read)
 }

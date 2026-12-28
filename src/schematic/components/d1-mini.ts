@@ -106,7 +106,7 @@ export const d1Mini: ComponentDef = boardDef(layout, {
       { kind: "ioPins", value: { typ: 11 }, cite: { doc: "lolin-d1-mini", at: "Technical specs" } },
       { kind: "pinCurrent", value: { max: e.pinCurrentMax }, per: "pin", cite: { doc: "espressif-esp8266ex", page: 24, at: "Table 5-1" } },
     ],
-    modelled: [...espClaims("lolin-d1-mini-sch", "tests/sim/esp-boards.test.ts"), { what: "ME6211 and the LED", cite: { doc: "lolin-d1-mini-sch", page: 1 }, test: "tests/sim/esp-boards.test.ts" }],
+    modelled: [...espClaims("lolin-d1-mini-sch", "tests/boards/esp-boards.test.ts"), { what: "ME6211 and the LED", cite: { doc: "lolin-d1-mini-sch", page: 1 }, test: "tests/boards/esp-boards.test.ts" }],
     notModelled: [...ESP_NOT_MODELLED, { what: "F1 taken for an MF-MSMF050" }, { what: "No sleep jumper" }],
   },
 })

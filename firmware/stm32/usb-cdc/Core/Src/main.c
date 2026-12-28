@@ -6,7 +6,7 @@
  * upper-cased; "?" answers with the line coding and DTR the PC set. PC13 (the blue LED, active
  * low) toggles on each tick.
  *
- * USB_CLOCK selects the PLL (tests/sim/usb-otgfs.test.ts builds three):
+ * USB_CLOCK selects the PLL (tests/chips/usb-otgfs.test.ts builds three):
  *   0  96 MHz, PLLQ 4: 48.000 MHz
  *   1  100 MHz, PLLN 200, PLLQ 4: 50 MHz (+4.2 %, the classic F411-at-100-MHz mistake)
  *   3  84 MHz, PLLN 336, PLLP 4, PLLQ 7: 48.000 MHz, for the F401

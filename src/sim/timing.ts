@@ -27,7 +27,7 @@ export type Precision = {
   /**
    * What one step may leave of it. The steps' errors along a curve add up, and the finer the
    * setting the more steps a curve takes: a smaller share each (measured on an RC behind a
-   * 7 kHz square, tests/sim/adaptive-timing.test.ts).
+   * 7 kHz square, tests/chips/timing.test.ts).
    */
   readonly share: number
   /** Current tolerance for inductors (A), against the same relative share. */

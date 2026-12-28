@@ -20,8 +20,11 @@ const FIRMWARE_IMAGES = [
   ["pic", "firmware/pic/build", "pnpm firmware-pic"],
   ["arduino", "firmware/arduino/build", "pnpm firmware-arduino"],
   ["stm32duino", "firmware/stm32/build/stm32duino-usb-serial.elf", "pnpm firmware-stm32duino"],
+  ["esp8266", "firmware/esp8266/build", "pnpm firmware-esp8266"],
 ]
-const needsBrowser = file => !/^tests\/(sim|firmware)\//.test(file)
+const inNode = file => /^tests\/(?!app\/|compilers\/|field\/|storage\/)\w+\/[^/]+\.test\.ts$/.test(file)
+const drawnOrDescribed = file => /^tests\/(looks|standards)\//.test(file)
+const needsBrowser = file => !/^tests\/\w+\/[^/]+\.test\.ts$/.test(file) && !/^tests\/(app|field|storage)\//.test(file)
 const PARTS_BY_TEST = "tests/data/parts-by-test.json"
 const flag = name => `.vitest/affected/${name}.failed`
 
@@ -41,22 +44,17 @@ function changes(paths, since) {
 }
 
 const shared = /^(tests\/(setup\.ts|field\/(mouse|setup)\.ts|storybook\/theme\.ts)|src\/schematic\/(registry|parts|catalogue\.gen)\.ts)$/
-const mapped = /^(src\/.*\.(tsx?|css|mdx)|tests\/(sim|field|storage|app|lib|firmware|storybook)\/.*\.(tsx?|json)|(?:tests\/data|docs|site\/(src|dist)|dist|firmware\/(?:[^/]+\/)?build)\/.+)$/
+const mapped = /^(src\/.*\.(tsx?|css|mdx)|tests\/(?!data\/)\w+\/.*\.(tsx?|json)|(?:tests\/data|docs|site\/(src|dist)|dist|firmware\/(?:[^/]+\/)?build)\/.+)$/
 
 const sourceReaders = [
-  [/^src\/.*\.tsx?$/, "board-gate", "circuit-source", "library-only", "router"],
-  [/^src\/schematic\/(boards|components)\//, "board-placement"],
-  [/^src\/(components\/field|schematic\/boards)\//, "board-components", "board-renderers"],
+  [/^src\/.*\.tsx?$/, "board-components", "circuit-source", "part-library-drawing"],
+  [/^src\/(components\/field|schematic\/boards)\//, "board-renderers"],
   [/^src\/schematic\/components\//, "catalogue-lazy", "docs-pages"],
   [/^src\/schematic\/code\/part-pins\.gen\.ts$/, "circuit-code"],
-  [/^src\/components\/inspector\/Inspector\.tsx$/, "family-variants"],
-  [/^src\/schematic\/use-schematic\.ts$/, "body-rule", "fields", "wiring-paths", "wire-edit"],
-  [/^src\/components\/field\/DotField\.tsx$/, "wire-edit"],
-  [/^src\/.*\.css$/, "library-only", "mounted-part", "smd-led", "wires"],
-  [/^tests\/sim\/.*\.test\.ts$/, "library-only"],
+  [/^src\/.*\.css$/, "part-library-drawing"],
+  [/^tests\/\w+\/.*\.test\.ts$/, "part-library-drawing"],
   [/^tests\/.*\.test\.tsx?$/, "datasheets"],
-  [/^tests\/sim\/(boards|modules)\//, "board-renderers", "module-assemblies"],
-  [/^tests\/lib\/router-before-edge-bound\.ts$/, "router-edge-bound"],
+  [/^tests\/data\/(boards|modules)\//, "board-renderers", "module-assemblies"],
   [/^site\//, "docs-pages"],
   [/^docs\//, "part-standard"],
 ]
@@ -64,7 +62,7 @@ const sourceReaders = [
 const TABLES_OF_PARTS = ["src/schematic/parts.ts", "src/schematic/boards/layouts.ts", "src/schematic/boards/module-layouts.ts"]
 const IMPORTS = /(?:^|\n)\s*(?:import|export)\s+(?!type\b)[^"'`;]*?["']([^"'\n]+)["']|\bimport\(\s*["']([^"'\n]+)["']/g
 
-function imports(file) {
+export function imports(file) {
   if (TABLES_OF_PARTS.includes(file) || !/\.tsx?$/.test(file)) return []
   return [...readFileSync(file, "utf8").matchAll(IMPORTS)].flatMap(([, fixed, lazy]) => {
     const name = (fixed ?? lazy).split("?")[0]
@@ -95,7 +93,7 @@ export function partsBuiltFrom(files) {
 
 function testsAskingFor(parts, layoutsToo) {
   const listed = JSON.parse(readFileSync(PARTS_BY_TEST, "utf8"))
-  return tests.filter(file => /^tests\/(sim|firmware)\//.test(file) && (!listed[file] || listed[file].some(id => parts.has(id) || id === "every part" || layoutsToo && id === "every board")))
+  return tests.filter(file => inNode(file) && (!listed[file] || listed[file].some(id => parts.has(id) || id === "every part" || layoutsToo && id === "every board")))
 }
 
 function everything(reason) {
@@ -110,7 +108,7 @@ export async function select(edits) {
   }
   const files = [...edits.keys()]
   const touches = pattern => files.some(file => pattern.test(file))
-  const sources = files.filter(file => /^(src|tests)\//.test(file) && (/\.tsx?$/.test(file) || file.startsWith("tests/sim/hdl/")))
+  const sources = files.filter(file => /^(src|tests)\//.test(file) && (/\.tsx?$/.test(file) || file.startsWith("tests/data/hdl/")))
   if (touches(/^src\/mcu\//)) sources.push("scripts/lib/core-threads.ts", "tests/lib/tripping-core.ts")
   if (touches(/^tests\/lib\/tripping-core-worker\.ts$/)) sources.push("tests/lib/tripping-core.ts")
   const selected = new Set()
@@ -145,12 +143,15 @@ export async function select(edits) {
   }
 
   for (const [pattern, ...names] of sourceReaders) {
-    if (touches(pattern)) for (const name of names) selected.add(`tests/sim/${name}.test.ts`)
+    if (touches(pattern)) for (const name of names) {
+      const file = tests.find(test => test.endsWith(`/${name}.test.ts`))
+      if (!file) throw new Error(`scripts/test-affected.mjs names a test that is gone: ${name}`)
+      selected.add(file)
+    }
   }
   if (touches(/^tests\/data\/|^firmware\//)) {
     explain("Tests enumerate fixtures and open images through helpers. Including sim and firmware.")
-    add("tests/sim/")
-    add("tests/firmware/")
+    tests.filter(inNode).forEach(file => selected.add(file))
   }
   if (touches(/^site\/|^src\/(schematic\/(components\/|categories\.ts$|projects\.ts$)|lib\/part-link\.ts$|project\/template\.ts$)/) || existsSync(flag("site"))) {
     explain("Including the built site's links and tables.")
@@ -186,15 +187,14 @@ const workersThatFit = () => Math.max(1, Math.min(Math.floor(availableParallelis
 function execute(plan, files, runsWhole) {
   const builtOnly = dir => files.length && files.every(file => file.startsWith(dir + "/"))
   const test = (...args) => run("exec", "vitest", "run", "--maxConcurrency=2", ...args)
-  for (const project of ["sim", "firmware", "field", "storage", "app"]) {
-    const group = plan.filter(file => file.startsWith(`tests/${project}/`))
+  for (const project of ["sim", "standards", "compilers", "field", "storage", "app"]) {
+    const group = plan.filter(file => project === "sim" || project === "standards" ? inNode(file) && drawnOrDescribed(file) === (project === "standards") : file.startsWith(`tests/${project}/`))
     if (!group.length) continue
     const runGroup = () => {
       if (needsBrowser(group[0])) return test("--project", project, "--maxWorkers=2", ...group)
-      const projects = project === "firmware" ? ["--project", "firmware", "--project", "compilers"] : ["--project", project]
       const whole = group.filter(runsWhole)
       const quick = group.filter(file => !runsWhole(file))
-      return [!whole.length || test(...projects, ...whole), !quick.length || test(...projects, "--tags-filter=!slow && !timed", ...quick)].every(Boolean)
+      return [!whole.length || test("--project", project, ...whole), !quick.length || test("--project", project, "--tags-filter=!slow && !timed", ...quick)].every(Boolean)
     }
     if (project === "app") check(project, () => (builtOnly("dist") || run("exec", "vite", "build")) && runGroup())
     else runGroup()

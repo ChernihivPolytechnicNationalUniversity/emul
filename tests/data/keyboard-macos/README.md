@@ -21,7 +21,7 @@ pressed.
 `Shift+R`…). Each entry is `[key, code, keyCode, modifiers]`, and `modifiers` holds the letters
 `s` Shift, `m` Meta, `c` Control, `a` Alt and `g` AltGraph.
 
-`tests/sim/keyboard-macos.test.ts` replays every press through emul's matcher. Regenerate the file
+`tests/editor/keyboard-macos.test.ts` replays every press through emul's matcher. Regenerate the file
 from the job's artifacts:
 
 ```sh

@@ -1,10 +1,54 @@
 {
-  "plugins": ["jest"],
-  "categories": { "correctness": "off" },
+  "plugins": [
+    "jest"
+  ],
+  "categories": {
+    "correctness": "off"
+  },
   "rules": {
-    "jest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expect*", "assert*", "check*"] }],
+    "jest/expect-expect": [
+      "error",
+      {
+        "assertFunctionNames": [
+          "expect",
+          "expect*",
+          "assert*",
+          "check*"
+        ]
+      }
+    ],
     "jest/no-conditional-expect": "error",
     "jest/no-disabled-tests": "error",
-    "jest/no-focused-tests": "error"
+    "jest/no-focused-tests": "error",
+    "jest/no-identical-title": "error",
+    "jest/valid-title": "error",
+    "jest/consistent-test-it": [
+      "error",
+      {
+        "fn": "it",
+        "withinDescribe": "it"
+      }
+    ],
+    "jest/require-top-level-describe": "error",
+    "jest/max-nested-describe": [
+      "error",
+      {
+        "max": 2
+      }
+    ],
+    "jest/valid-describe-callback": "error",
+    "jest/valid-expect": [
+      "error",
+      {
+        "maxArgs": 2
+      }
+    ],
+    "jest/no-standalone-expect": "error",
+    "jest/no-commented-out-tests": "error",
+    "jest/no-duplicate-hooks": "error",
+    "jest/no-test-return-statement": "error",
+    "jest/no-alias-methods": "error",
+    "jest/prefer-to-be": "error",
+    "jest/prefer-to-have-length": "error"
   }
 }

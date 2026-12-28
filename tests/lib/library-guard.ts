@@ -13,13 +13,14 @@ const BOARD = FIELD + "board/"
 const drawn = new Set(["path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "image", "use", "foreignObject", "canvas", "img"])
 const byHand = new Set(["createElement", "cloneElement", "createElementNS", "jsx", "jsxs"])
 
-const parsed = new Map<string, ts.SourceFile>()
+const parsed = new Map<string, Map<string, ts.SourceFile>>()
 export function parse(file: string, text: string) {
-  const key = file + "\n" + text
-  const known = parsed.get(key)
+  const versions = parsed.get(file) ?? new Map<string, ts.SourceFile>()
+  parsed.set(file, versions)
+  const known = versions.get(text)
   if (known) return known
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
-  parsed.set(key, source)
+  versions.set(text, source)
   return source
 }
 
@@ -60,9 +61,10 @@ export function resolved(file: string, specifier: string, sources: Sources): str
   return [path, path + ".ts", path + ".tsx", path + "/index.ts", path + "/index.tsx"].find(f => sources.has(f)) ?? specifier
 }
 
-export function importsOf(file: string, text: string, sources: Sources): Import[] {
+const COMPUTED = "a computed path"
+const statedImports = perSource(source => {
   const found: Import[] = []
-  each(parse(file, text), node => {
+  each(source, node => {
     if (ts.isImportDeclaration(node)) {
       const { importClause: clause } = node
       if (clause?.isTypeOnly) return
@@ -70,20 +72,23 @@ export function importsOf(file: string, text: string, sources: Sources): Import[
       const named = bindings && ts.isNamedImports(bindings) ? bindings.elements.filter(e => !e.isTypeOnly).map(e => (e.propertyName ?? e.name).text) : []
       const names = [...clause?.name ? ["default"] : [], ...named]
       const whole = !!bindings && ts.isNamespaceImport(bindings)
-      if (!clause || names.length || whole) found.push({ from: resolved(file, (node.moduleSpecifier as ts.StringLiteral).text, sources), names, whole })
+      if (!clause || names.length || whole) found.push({ from: (node.moduleSpecifier as ts.StringLiteral).text, names, whole })
     }
     if (ts.isExportDeclaration(node) && node.moduleSpecifier && !node.isTypeOnly) {
       const names = node.exportClause && ts.isNamedExports(node.exportClause) ? node.exportClause.elements.filter(e => !e.isTypeOnly).map(e => (e.propertyName ?? e.name).text) : []
       if (names.length || !node.exportClause || ts.isNamespaceExport(node.exportClause))
-        found.push({ from: resolved(file, (node.moduleSpecifier as ts.StringLiteral).text, sources), names, whole: !names.length, passedOn: true })
+        found.push({ from: (node.moduleSpecifier as ts.StringLiteral).text, names, whole: !names.length, passedOn: true })
     }
     if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const [target] = node.arguments
-      found.push({ from: target && ts.isStringLiteralLike(target) ? resolved(file, target.text, sources) : "a computed path", names: [], whole: true })
+      found.push({ from: target && ts.isStringLiteralLike(target) ? target.text : COMPUTED, names: [], whole: true })
     }
   })
   return found
-}
+})
+
+export const importsOf = (file: string, text: string, sources: Sources): Import[] =>
+  statedImports(file, text).map(item => item.from === COMPUTED ? item : { ...item, from: resolved(file, item.from, sources) })
 
 type Found = { node: ts.Node; file: string }
 const peeled = (node: ts.Expression): ts.Expression => ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node) ? peeled(node.expression) : node

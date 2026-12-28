@@ -1,6 +1,6 @@
 # Kingbright L-154A4SURKQBDZGW, transcribed and digitised
 
-The datasheet `rgb-led` is modelled on and `tests/sim/rgb-led.test.ts` checks it against.
+The datasheet `rgb-led` is modelled on and `tests/parts/rgb-led.test.ts` checks it against.
 
 | | |
 |---|---|

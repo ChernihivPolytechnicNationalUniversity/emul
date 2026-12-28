@@ -35,7 +35,7 @@ To reproduce [JMP5 on Open746I-C](http://localhost:6006/?path=/story/field-assem
 |---|---|---|---|---|---|---|
 | Circuit | PB8 | PB9 | A5 | A4 | PF6 | PF7 |
 
-The [Waveshare schematic, sheet 4](https://files.waveshare.com/upload/1/12/Open746I-C-Schematic.pdf#page=4) and the [simulated switches](../src/schematic/components/open746i-c.ts) connect A5 to PF6 or PB8, and A4 to PF7 or PB9. The photographed baseboard prints A4 beside PF6 and A5 beside PF7. The preview follows the circuit. Electrical continuity on that physical sample remains unverified. The [model test](../tests/sim/jumper.test.ts) checks the four switch routes.
+The [Waveshare schematic, sheet 4](https://files.waveshare.com/upload/1/12/Open746I-C-Schematic.pdf#page=4) and the [simulated switches](../src/schematic/components/open746i-c.ts) connect A5 to PF6 or PB8, and A4 to PF7 or PB9. The photographed baseboard prints A4 beside PF6 and A5 beside PF7. The preview follows the circuit. Electrical continuity on that physical sample remains unverified. The [model test](../tests/looks/jumper.test.ts) checks the four switch routes.
 
 ## Inline SWD links
 

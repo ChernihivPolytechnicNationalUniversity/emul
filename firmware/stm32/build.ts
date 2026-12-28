@@ -3,22 +3,23 @@
  * (backend/worker/src/build.ts) with the worker's toolchain and HAL, in the emul-stm32 image
  * (firmware/stm32/Dockerfile): `pnpm firmware-stm32`. ELFs land in firmware/stm32/build/.
  *
- *   onewire-uart   DS18B20 over USART1 in half-duplex on a Black Pill (tests/sim/ds18b20-boards.test.ts)
- *   usb-cdc        CubeMX-style USB CDC on a Black Pill, ST's device library (tests/sim/usb-otgfs.test.ts);
+ *   onewire-uart   DS18B20 over USART1 in half-duplex on a Black Pill (tests/boards/ds18b20-boards.test.ts)
+ *   usb-cdc        CubeMX-style USB CDC on a Black Pill, ST's device library (tests/chips/usb-otgfs.test.ts);
  *                  -50mhz / -48m5: PLLQ off 48 MHz; -vbus: VBUS sensing on (PA9 is free on the board)
- *   tinyusb-cdc-hid TinyUSB 0.21.0's DWC2 driver on a Black Pill: CDC port + HID keyboard (tests/sim/usb-tinyusb.test.ts)
- *   olimex-disc     PC11 low on an Olimex H405 (its DISC pull-up on D+), USB never started (tests/sim/usb-olimex-disc.test.ts)
- *   libopencm3-cdc  libopencm3's own USB stack, polled, on a Black Pill (tests/sim/usb-libopencm3.test.ts): as is, it
+ *   tinyusb-cdc-hid TinyUSB 0.21.0's DWC2 driver on a Black Pill: CDC port + HID keyboard (tests/chips/usb-tinyusb.test.ts)
+ *   olimex-disc     PC11 low on an Olimex H405 (its DISC pull-up on D+), USB never started (tests/chips/usb-olimex-disc.test.ts)
+ *   libopencm3-cdc  libopencm3's own USB stack, polled, on a Black Pill (tests/chips/usb-libopencm3.test.ts): as is, it
  *                   turns VBUS sensing on and PA9 is free, so the PC sees nothing; -fix adds NOVBUSSENS
- *   usb-cdc-f746   the same CDC program on the Open746I-C's Core746I, 48 MHz from PLLSAI P (tests/sim/usb-otgfs-f746.test.ts,
+ *   usb-cdc-f746   the same CDC program on the Open746I-C's Core746I, 48 MHz from PLLSAI P (tests/chips/usb-otgfs.test.ts,
  *                  board-usb.test.ts); -pllq: CK48MSEL left at PLLQ (50 MHz); -42mhz: PLLSAI P at 42 MHz;
  *                  -vbus: VBUS sensing on (PA9 needs the module's OTG JMP VBUS cap)
  *   usb-cdc-nucleo the same CDC program on a NUCLEO-F429ZI's CN13 (8 MHz HSE bypass, 168 MHz, PLLQ 7), VBUS sensing on PA9,
- *                  and the ST-LINK's VCP on USART3 beside it (tests/sim/nucleo-usb.test.ts)
+ *                  and the ST-LINK's VCP on USART3 beside it (tests/boards/nucleo-usb.test.ts)
  *   usb-cdc-disco  the same CDC program on the STM32F4-Discovery's CN5: HSE 8 MHz → 168 MHz, PLLQ 7, and VBUS
- *                  sensing on PA9 as CubeMX sets it up for the board (tests/sim/discovery-usb.test.ts)
+ *                  sensing on PA9 as CubeMX sets it up for the board (tests/boards/discovery-usb.test.ts)
+ *   serial-f746    a line and an upper-case echo on USART1 behind the Open746I-C's CP2102 (tests/boards/board-serial.test.ts)
  *   eth-hello-*    a web page over Ethernet and a neighbour found and pinged, with a router or board to board: the
- *                  NUCLEO-F429ZI's own MAC on ST's HAL, the Netduino Plus 2's ENC28J60 (tests/sim/ethernet-boards.test.ts)
+ *                  NUCLEO-F429ZI's own MAC on ST's HAL, the Netduino Plus 2's ENC28J60 (tests/boards/board-ethernet.test.ts)
  */
 import { execFileSync } from "node:child_process"
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
@@ -56,6 +57,7 @@ const PROGRAMS: Program[] = [
   { name: "usb-cdc-olimex", dir: "usb-cdc-disco", target: "stm32f405rg", usbd: ["CDC"], defines: { NO_VBUS_SENSING: "1" } },
   { name: "usb-cdc-netduino", dir: "usb-cdc-disco", target: "stm32f405rg", usbd: ["CDC"], defines: { HSE_MHZ: "25" } },
   { name: "usb-cdc-f401", dir: "usb-cdc", target: "stm32f401cc", usbd: ["CDC"], defines: { USB_CLOCK: "3" } },
+  { name: "serial-f746", target: "stm32f746ig" },
   { name: "eth-hello-nucleo", dir: "eth-hello", target: "stm32f429zi" },
   { name: "eth-hello-netduino", dir: "eth-hello", target: "stm32f405rg" },
   { name: "l476-clocks", dir: "l476-hal", target: "stm32l476rg", defines: { CLOCKS: "1" } },

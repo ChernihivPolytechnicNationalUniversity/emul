@@ -125,5 +125,5 @@ After a change to a lab or its circuit, run this from the root of a full clone w
 ```sh
 (cd firmware/nucleo-l476rg && cargo build --release --locked)
 pnpm exec tsx --tsconfig tsconfig.app.json firmware/nucleo-l476rg/package.ts
-pnpm exec vitest run tests/sim/nucleo-l476rg.test.ts tests/firmware/stm32l476.test.ts
+pnpm exec vitest run tests/boards/nucleo-l476rg.test.ts tests/chips/stm32l476-peripherals.test.ts
 ```

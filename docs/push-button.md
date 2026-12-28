@@ -42,4 +42,4 @@ The motion represents the actuator. The button's `pressed` state closes the swit
 | 4 to below 10 | Case, recess and actuator |
 | Below 4 | Case and actuator |
 
-The case stays stationary. On top-actuated cases the actuator and its print shrink together when pressed. The scale factor represents visible motion and has no mechanical units. The [geometry tests](../tests/sim/push-button.test.ts) check package dimensions, visibility, containment and states. The interaction suite exercises keyboard release, focus loss, the package gallery and placement on Uno.
+The case stays stationary. On top-actuated cases the actuator and its print shrink together when pressed. The scale factor represents visible motion and has no mechanical units. The [geometry tests](../tests/looks/push-button.test.ts) check package dimensions, visibility, containment and states. The interaction suite exercises keyboard release, focus loss, the package gallery and placement on Uno.

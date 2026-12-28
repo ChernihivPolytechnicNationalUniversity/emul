@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build each sketch here for a Black Pill F411 with USB CDC as Serial; ELFs to firmware/stm32/build/
-# as stm32duino-<sketch>.elf (tests/sim/usb-stm32duino.test.ts). Run in the emul-stm32duino image.
+# as stm32duino-<sketch>.elf (tests/chips/usb-stm32duino.test.ts). Run in the emul-stm32duino image.
 set -eu
 here=$(dirname "$0")
 out="$here/../stm32/build"

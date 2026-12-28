@@ -3,18 +3,17 @@ import * as Y from "yjs"
 type Status = "connected" | "connecting" | "disconnected"
 type Settings = { document: Y.Doc; onSynced: (e: { state: boolean }) => void; onStatus: (e: { status: Status }) => void; onClose: (e: { event: { code: number } }) => void; onAwarenessChange: (e: { states: object[] }) => void }
 
-const CONNECTS_IN_MS = 20
-
 class Service {
   ydoc = new Y.Doc()
-  answersInMs = 0
+  /** What a change waits for on its way to the server. */
+  slow: Promise<void> | null = null
   online = true
   someoneElse: object | null = null
   readonly tabs = new Set<HocuspocusProvider>()
 
   restart() {
     this.ydoc = new Y.Doc()
-    this.answersInMs = 0
+    this.slow = null
     this.online = true
     this.someoneElse = null
     this.tabs.clear()
@@ -56,7 +55,7 @@ export class HocuspocusProvider {
     service.tabs.add(this)
     settings.document.on("update", this.fromTheTab)
     this.server.on("update", this.fromTheServer)
-    setTimeout(() => this.connect(), CONNECTS_IN_MS)
+    setTimeout(() => this.connect(), 0)
   }
 
   connect() {
@@ -101,7 +100,7 @@ export class HocuspocusProvider {
       this.hasUnsyncedChanges = this.sending > 0
       for (const listener of this.listeners) listener()
     }
-    if (service.answersInMs) setTimeout(arrives, service.answersInMs)
+    if (service.slow) void service.slow.then(arrives)
     else arrives()
   }
 }

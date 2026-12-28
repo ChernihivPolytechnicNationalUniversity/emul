@@ -11,7 +11,7 @@
  * every 200 ms; bytes from the PC come back upper-cased; "?" answers with the line coding and
  * DTR the PC set. LED1 (PB6, active high behind JMP3) toggles on each tick.
  *
- * USB_CLOCK selects the 48 MHz clock (tests/sim/usb-otgfs-f746.test.ts):
+ * USB_CLOCK selects the 48 MHz clock (tests/chips/usb-otgfs.test.ts):
  *   0  PLLSAI P, PLLSAIN 192, PLLSAIP 8: 48.000 MHz
  *   1  CK48MSEL left at its reset value, PLLQ: 400 MHz / 8 = 50 MHz (+4.2 %)
  *   2  PLLSAI P with PLLSAIN 168: 336 MHz / 8 = 42 MHz (-12.5 %)

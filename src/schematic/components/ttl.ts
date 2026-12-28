@@ -324,7 +324,7 @@ export const ls47: ComponentDef = (() => {
 
 export const defs: ComponentDef[] = [ls00, ls08, ls32, ls86, ls04, ls74, ls76, ls90, ls93, ls47]
 
-const TEST = "tests/sim/ttl.test.ts"
+const TEST = "tests/parts/ttl.test.ts"
 const MAKER = "Texas Instruments"
 const LOGIC = DOCS["ti-sdya009c"]
 

@@ -35,4 +35,4 @@ There is no mirror. A display never shows a reflected picture, and the angle cov
 | 4 to below 10 | Body, window and ledge |
 | Below 4 | Body and window |
 
-The picture stays at every level. The [tests](../tests/sim/display-panel.test.ts) check the drawings' dimensions, the slot and the three levels.
+The picture stays at every level. The [tests](../tests/looks/display-panel.test.ts) check the drawings' dimensions, the slot and the three levels.

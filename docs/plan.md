@@ -37,4 +37,4 @@ a firmware or circuit test, and its row in `docs/coverage.md` flipped; then it l
 - Anything detectable at run time (unmodelled block, unclaimed AF pin, unsupported instruction) is reported in
   the inspector, never swallowed.
 - `pnpm test` stays green after every step.
-- Test the bench, not just the palette: a part's readout and rating say nothing about what happens when a switch opens on a coil, a supply is reversed, or an output is shorted. `tests/sim/physics.test.ts` holds those scenarios; every new part gets one.
+- Test the bench, not just the palette: a part's readout and rating say nothing about what happens when a switch opens on a coil, a supply is reversed, or an output is shorted. `tests/parts` holds those scenarios; every new part gets one.

@@ -85,7 +85,7 @@ A control stands above the ones it reveals and stays in place when they appear. 
 
 Storybook drops an argument whose condition is false, so a preview must draw without it. When a control depends on two others, the story keeps a hidden argument for the combined condition, as [Pin](../src/components/field/Pin.stories.tsx) and [PCB](../src/components/field/PCB.stories.tsx) do.
 
-A control and the [layout reader](../src/schematic/boards/layout.ts) keep the same limits. A [sim test](../tests/sim/layout-fields.test.ts) changes every field a layout may store and fails when the board stays the same.
+A control and the [layout reader](../src/schematic/boards/layout.ts) keep the same limits. A [sim test](../tests/looks/layout-fields.test.ts) changes every field a layout may store and fails when the board stays the same.
 
 
 
@@ -111,7 +111,7 @@ The [part policies](../src/schematic/part-library.ts) declare dependency names a
 
 ## Case sources
 
-Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here, and every row has a case. A [test](../tests/sim/part-standard.test.ts) compares the two in both directions, sizes and leads included. Sizes are the case with its terminals, width first, as drawn at 0°. Add the maker's sheet before adding a case.
+Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here, and every row has a case. A [test](../tests/standards/part-standard.test.ts) compares the two in both directions, sizes and leads included. Sizes are the case with its terminals, width first, as drawn at 0°. Add the maker's sheet before adding a case.
 
 | Parts | Case | Size, mm | Leads | Source |
 |---|---|---|---|---|

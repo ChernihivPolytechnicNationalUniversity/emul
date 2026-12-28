@@ -37,4 +37,4 @@ The 8-LED stick, the three rings and the 8 × 8 matrix place this component thro
 
 A lit LED keeps its [halo](board-assembly.md#zoom-and-lettering) at all three sizes.
 
-Angle and Mirror move the cut corner and the contacts together. The [tests](../tests/sim/addressable-led.test.ts) check the sizes, the light, live writes and the three levels.
+Angle and Mirror move the cut corner and the contacts together. The [tests](../tests/looks/addressable-led.test.ts) check the sizes, the light, live writes and the three levels.

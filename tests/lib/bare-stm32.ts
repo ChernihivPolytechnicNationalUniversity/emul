@@ -5,26 +5,28 @@ const FLASH_BASE = 0x08000000
 const VECTORS = 16 + 110
 const CODE = 0x200
 const WFI = 0xbf30
-const BRANCH_TO_WFI = 0xe7fd
+const NOP = 0xbf00
+const BRANCH_BACK = 0xe7fd
 const BX_LR = 0x4770
 const ISER = 0xe000e100
 const ISPR = 0xe000e200
 const ICPR = 0xe000e280
 
-function wfiLoop(stackTop: number): ArrayBuffer {
+function idleLoop(stackTop: number, idle: number): ArrayBuffer {
   const image = new DataView(new ArrayBuffer(CODE + 8))
   image.setUint32(0, stackTop, true)
   for (let v = 1; v < VECTORS; v++) image.setUint32(4 * v, FLASH_BASE + CODE + (v === 1 ? 1 : 5), true)
-  for (const [i, op] of [WFI, BRANCH_TO_WFI, BX_LR, BX_LR].entries()) image.setUint16(CODE + 2 * i, op, true)
+  for (const [i, word] of [idle, BRANCH_BACK, BX_LR, BX_LR].entries()) image.setUint16(CODE + 2 * i, word, true)
   return image.buffer
 }
 
 export type BareStm32 = ReturnType<typeof bareStm32>
 
-export function bareStm32(chip: ChipProfile) {
+/** A chip looping on WFI, or on NOP when `busy`, from the top of its own SRAM. */
+export function bareStm32(chip: ChipProfile, { busy = false } = {}) {
   const mcu = new Stm32(chip)
   const ram = chip.memory.find((m) => m.kind === "ram" && m.base === 0x20000000)!
-  mcu.load(wfiLoop(ram.base + ram.size), "wfi-loop.bin")
+  mcu.load(idleLoop(ram.base + ram.size, busy ? NOP : WFI), busy ? "nop-loop.bin" : "wfi-loop.bin")
   mcu.run(1e-5)
   const read = (addr: number) => mcu.bus.read(addr, 4) >>> 0
   const write = (addr: number, value: number) => mcu.bus.write(addr, value >>> 0, 4)

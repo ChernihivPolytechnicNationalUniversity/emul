@@ -1,7 +1,7 @@
 # Kingbright 0.56" seven-segment displays, transcribed and digitised
 
 The sheets `seven-segment-ca`, `-cc`, `-4-ca` and `-4-cc` are modelled on
-(`src/schematic/components/seven-segment.ts`) and `tests/sim/seven-segment.test.ts` checks them against.
+(`src/schematic/components/seven-segment.ts`) and `tests/parts/seven-segment.test.ts` checks them against.
 
 | Part | Common | Colour (material) | Spec, rev, date |
 |---|---|---|---|

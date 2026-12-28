@@ -9,6 +9,8 @@ const CAPABILITIES = {
   ethernet: (d: ComponentDef) => !!d.ethernet,
   usb: (d: ComponentDef) => !!d.nativeUsb,
   power: (d: ComponentDef) => !!d.chip,
+  serial: (d: ComponentDef) => d.pins.some((p) => p.hostSerial),
+  wifi: (d: ComponentDef) => /^esp/i.test(d.chip ?? ""),
 } satisfies Record<string, (d: ComponentDef) => boolean>
 export type Capability = keyof typeof CAPABILITIES
 

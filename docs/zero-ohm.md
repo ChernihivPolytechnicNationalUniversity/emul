@@ -25,4 +25,4 @@ The zero moves with the chip. Show zero preserves the 25–100% print scale and 
 
 The [geometry](../src/schematic/fixed-link.ts) follows the studio’s field thresholds in screen pixels per grid cell. On the selector, Full begins at 14 pixels and Simple at 6. On the link, Full begins at 10 and Simple at 5. Full shows the zero and metal ends when fitted. Simple drops the lettering and simplifies the contacts. Silhouette keeps the chosen side or a visible gap. The zoom slider spans 10–400% and starts at 300% so the small print can be inspected. The local focus behaviour follows the [shared interaction rule](part-standard.md#focus-on-momentary-controls).
 
-[Model tests](../tests/sim/fixed-link.test.ts) check dimensions, three zoom tiers, orientation, switching and containment.
+[Model tests](../tests/looks/fixed-link.test.ts) check dimensions, three zoom tiers, orientation, switching and containment.

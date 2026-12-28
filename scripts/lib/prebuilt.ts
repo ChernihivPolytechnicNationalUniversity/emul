@@ -2,7 +2,7 @@
  * What a prebuilt example image depends on, as hashes for firmware/prebuilt/manifest.json:
  * the sources a board is given, and the build service's own files for its target (the code,
  * the batteries, the pinned HAL or Arduino core). Shared by scripts/example-firmware.ts, which
- * writes them, and tests/firmware/prebuilt.test.ts, which fails when they no longer hold.
+ * writes them, and tests/projects/prebuilt.test.ts, which fails when they no longer hold.
  */
 import { createHash } from "node:crypto"
 import { readdirSync, readFileSync, statSync } from "node:fs"

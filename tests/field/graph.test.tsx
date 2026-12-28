@@ -1,12 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { commands, page, userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 import { builder } from "@/schematic/builder"
 import { resolvePin, type Point } from "@/schematic/geometry"
 import { GRID } from "@/schematic/grid"
 import type { PlacedObject } from "@/schematic/types"
-import { closeDrawing, openDrawing } from "./drawing"
-
-afterEach(closeDrawing)
+import { clickAt, closeDrawing, openDrawing } from "./drawing"
 
 /** 5 V behind 1 kΩ charges 2.2 µF, all in one row. */
 function charging() {
@@ -25,12 +23,7 @@ const TAU = 2.2e-3
 
 type Field = Awaited<ReturnType<typeof openDrawing>>
 
-async function click(f: Field, world: Point) {
-  const { x, y } = f.onScreen(world)
-  await commands.mouse("move", x, y)
-  await commands.mouse("down", x, y)
-  await commands.mouse("up", x, y)
-}
+const click = (f: Field, world: Point) => clickAt(f.onScreen(world))
 const pinOf = (f: Field, part: PlacedObject, pin: string) => resolvePin(f.now().objects, { object: part.id, pin }, GRID)!.point
 const body = (f: Field, part: PlacedObject) => ({ x: (pinOf(f, part, "1").x + pinOf(f, part, "2").x) / 2, y: pinOf(f, part, "1").y })
 const tab = (f: Field) => f.host.querySelector<HTMLElement>("[data-slot=graph]")!
@@ -65,6 +58,8 @@ async function run(f: Field) {
 }
 
 describe("the Graph tab", () => {
+  afterEach(closeDrawing)
+
   it("adds what is clicked on the field while it is armed to, and leaves the drawing and the bench alone", async () => {
     const { f, onWire, r } = await withCurves()
     const before = f.now()

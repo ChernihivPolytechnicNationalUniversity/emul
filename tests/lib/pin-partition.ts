@@ -4,6 +4,7 @@ import { legacyNets } from "@/schematic/nets"
 import { getDef } from "@/schematic/registry"
 import type { LegacySchematic, PlacedObject, Point, Schematic } from "@/schematic/types"
 import { pinPartition as partitionOf, wireNets } from "@/schematic/wires/graph"
+import { joined } from "./joined"
 
 export type Partition = string[][]
 
@@ -185,20 +186,7 @@ export function pinOnSegmentConnects(pin: RefPin, s: RefSegment): boolean {
 export const segmentsConnect = (s: RefSegment, t: RefSegment) => onSegment(s.a, t) || onSegment(s.b, t) || onSegment(t.a, s) || onSegment(t.b, s)
 
 export function geometricGroups(pins: readonly RefPin[], segments: readonly RefSegment[], joins: readonly (readonly [string, string])[] = []): string[][] {
-  const n = pins.length + segments.length
-  const parent = Array.from({ length: n }, (_, i) => i)
-  const find = (i: number): number => {
-    while (parent[i] !== i) {
-      parent[i] = parent[parent[i]]
-      i = parent[i]
-    }
-    return i
-  }
-  const union = (i: number, j: number) => {
-    const a = find(i)
-    const b = find(j)
-    if (a !== b) parent[a] = b
-  }
+  const { find, join: union } = joined<number>()
   const P = pins.length
   const isConductor = (s: RefSegment) => !same(s.a, s.b)
   for (let i = 0; i < P; i++) for (let j = i + 1; j < P; j++) if (!pins[i].nc && !pins[j].nc && same(pins[i].at, pins[j].at)) union(i, j)

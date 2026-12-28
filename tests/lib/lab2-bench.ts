@@ -1,3 +1,4 @@
+import { vi } from "vitest"
 import { LogicStore } from "@/components/logic/logic-store"
 import { parseElf } from "@/mcu/elf"
 import { builder, connect, connections } from "@/schematic/builder"
@@ -107,7 +108,7 @@ export class Lab2Bench {
 
   async boot() {
     this.loop.advance(this.clock)
-    while (this.loop.booting) await new Promise((resolve) => setTimeout(resolve, 10))
+    await vi.waitUntil(() => !this.loop.booting, { interval: 10, timeout: 60_000 })
   }
 
   get time() {

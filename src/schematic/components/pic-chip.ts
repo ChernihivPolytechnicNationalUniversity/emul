@@ -215,10 +215,10 @@ function picCharacteristics(chip: PicProfile, s: PicSheet): Characteristic[] {
   ]
 }
 
-const claim = (what: string, test: string): Claim => ({ what, test: `tests/firmware/${test}.test.ts` })
+const claim = (what: string, test: string): Claim => ({ what, test: `tests/chips/${test}.test.ts` })
 const PIC_MODELLED: Claim[] = [
   claim("PIC16 core, 35 instructions", "pic-flags"),
-  { what: "Runs real HEX firmware", test: "tests/sim/pic-bench.test.ts" },
+  { what: "Runs real HEX firmware", test: "tests/boards/pic-bench.test.ts" },
   claim("Timer0, Timer1, Timer2 and CCP", "pic-timers"),
   claim("USART asynchronous and synchronous", "pic-usart"),
   claim("Comparators and voltage reference", "pic-analog"),
@@ -227,8 +227,8 @@ const PIC_MODELLED: Claim[] = [
   claim("Clock limits by supply reported", "pic-clock"),
   claim("Resets, watchdog and Sleep", "pic-soc"),
 ]
-const MODELLED_A: Claim[] = [...PIC_MODELLED, { what: "Supply current follows the core", test: "tests/sim/core-supply-load.test.ts" }]
-const MODELLED_ORIGINAL: Claim[] = [...PIC_MODELLED, claim("Original silicon errata", "pic-original")]
+const MODELLED_A: Claim[] = [...PIC_MODELLED, { what: "Supply current follows the core", test: "tests/chips/core-supply-load.test.ts" }]
+const MODELLED_ORIGINAL: Claim[] = [...PIC_MODELLED, claim("Original silicon errata", "pic-errata")]
 
 function picNotModelled(s: PicSheet): Claim[] {
   const cite = (p: Page) => (s.doc ? { doc: s.doc, ...p } : p)

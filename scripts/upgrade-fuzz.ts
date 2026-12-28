@@ -4,7 +4,7 @@ import { basename, join } from "node:path"
 import { setImmediate as nextTurn } from "node:timers/promises"
 import { parseArgs } from "node:util"
 import { currentCode, releasedCode } from "../tests/lib/released/code"
-import { checkDamaged, damaged, damages } from "../tests/lib/released/damaged"
+import { damageFindings, damaged, damages } from "../tests/lib/released/damaged"
 import { generated, type Saved } from "../tests/lib/released/documents"
 import { isBoard } from "../tests/lib/released/editor"
 import { ACROSS_A_CROWDED_PART, check, COUNTED_LOOKS, crowdedParts, type Checked } from "../tests/lib/released/findings"
@@ -164,7 +164,7 @@ async function alone() {
         const damage = random.pick(damages)
         const text = damaged(saved, damage, random)
         writeFileSync(beingRead, text)
-        for (const finding of await checkDamaged(released, current, text)) {
+        for (const finding of await damageFindings(released, current, text)) {
           checked.findings.push({ property: finding.property, detail: `${damage}: ${finding.detail}` })
           writeFileSync(join(values.out, `damaged-${damage.replaceAll(" ", "-")}.json`), text)
         }

@@ -104,7 +104,7 @@ function model(): ModelElement[] {
   return els
 }
 
-const TEST = "tests/sim/ch341a.test.ts"
+const TEST = "tests/parts/ch341a.test.ts"
 
 export const CH341A: ComponentDef = boardDef(moduleLayouts["usb-i2c-spi-ch341a"], {
   id: "usb-i2c-spi-ch341a",

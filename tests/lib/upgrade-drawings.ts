@@ -3,6 +3,7 @@ import { join } from "node:path"
 import { brotliDecompressSync } from "node:zlib"
 import { GRID } from "@/schematic/geometry"
 import type { PlacedObject, Point, Rotation, Schematic } from "@/schematic/types"
+import { randomised } from "./randomised"
 import { RELEASED_DATA, type SchematicCode } from "./released/code"
 import { generated } from "./released/documents"
 import { savedByReleases, savedFiles } from "./released/recorded"
@@ -28,14 +29,6 @@ export function recordedDrawings(): Drawing[] {
 
 export const generatedDrawings = (released: SchematicCode, first: number, count: number, kind?: string): Drawing[] =>
   Array.from({ length: count }, (_, i) => ({ name: `${kind ?? "random"} ${first + i}`, saved: generated(released, first + i, kind).saved }))
-
-function randomised(seed: number) {
-  let s = seed
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0
-    return s / 2 ** 32
-  }
-}
 
 const cornerWires = (from: Point, to: Point) => {
   const corner = { x: to.x, y: from.y }

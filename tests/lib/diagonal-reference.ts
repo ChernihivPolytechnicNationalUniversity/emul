@@ -1,6 +1,7 @@
 import type { Point } from "@/schematic/types"
 import type { WirePin, WireSegment } from "@/schematic/wires/segment"
 import { canonical } from "./pin-partition"
+import { joined } from "./joined"
 
 const LATTICE = 12
 
@@ -94,18 +95,7 @@ const pinJoins = (pin: { at: Point; socket?: boolean }, s: { a: Point; b: Point 
 
 export function diagonalPartition(wires: readonly { a: Point; b: Point }[], pins: readonly { key: string; at: Point; socket?: boolean }[]): string[][] {
   const segments = wires.filter((s) => !same(s.a, s.b))
-  const n = pins.length + segments.length
-  const parent = Array.from({ length: n }, (_, i) => i)
-  const find = (i: number): number => {
-    while (parent[i] !== i) {
-      parent[i] = parent[parent[i]]
-      i = parent[i]
-    }
-    return i
-  }
-  const union = (i: number, j: number) => {
-    parent[find(i)] = find(j)
-  }
+  const { find, join: union } = joined<number>()
   const P = pins.length
   for (let i = 0; i < P; i++) for (let j = i + 1; j < P; j++) if (same(pins[i].at, pins[j].at)) union(i, j)
   for (let i = 0; i < P; i++) for (let s = 0; s < segments.length; s++) if (pinJoins(pins[i], segments[s])) union(i, P + s)

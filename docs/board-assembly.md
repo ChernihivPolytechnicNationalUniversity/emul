@@ -43,7 +43,7 @@ The [saved projects](../tests/data/esp8266-v5) use the version 5 contact grid. T
 
 On D1 R1 and R2 the IOH and IOL numbers increase from left to right. The internal IDs still run from right to left so an existing reference to IOH-10 addresses contact 1. R2 has a parallel row of plated holes one pitch inside each of its four shield headers. The header sockets remain the wiring targets. The LoLin V3 uses S3 on GPIO10, S2 on GPIO9 and SK on GPIO6. These assignments describe the simulator. Continuity on other V3 variants is unconfirmed.
 
-Four boards carry a shielded RadioModule. The mini has a PrintedAntenna on its PCB. The [footprint checks](../tests/sim/esp-radio-layouts.test.ts) verify their positions in all eight orientations. The working LEDs use SmdLed and remain connected. Case markings follow the shared readability rule when a board turns.
+Four boards carry a shielded RadioModule. The mini has a PrintedAntenna on its PCB. The [footprint checks](../tests/looks/esp-radio-layouts.test.ts) verify their positions, the [board faults](../tests/looks/board-faults.test.ts) all eight orientations. The working LEDs use SmdLed and remain connected. Case markings follow the shared readability rule when a board turns.
 
 The [photographs](../tests/lib/sources.ts) identify the front print and cases. The R1 specimen has LM358 on the case and a zero link at the fuse site. The circuit still models the MCP6002 from the schematic. Printed case markings alone do not establish electrical ratings.
 
@@ -53,7 +53,7 @@ The [photographs](../tests/lib/sources.ts) identify the front print and cases. T
 
 A typical background part starts to appear at six pixels across its short side. ICs have a two-pixel threshold. All positions reach full opacity by 25 px/mm. The two electrolytic cans on Uno stay at least 65% opaque and lose their lettering, bases and polarity bands together. Focus can enlarge an LED by up to half without moving its centre or touching its neighbour.
 
-All parts keeps every placement visible. Both modes still use the field’s zoom thresholds for device detail, print and names. See the [model tests](../tests/sim/board-focus.test.ts).
+All parts keeps every placement visible. Both modes still use the field’s zoom thresholds for device detail, print and names. See the [model tests](../tests/looks/board-focus.test.ts).
 
 ## Zoom and lettering
 
@@ -99,7 +99,7 @@ The [H405 Rev. C front](https://www.olimex.com/Products/ARM/ST/STM32-H405/images
 
 Each placement calls its registered renderer. A missing capability belongs in the shared component and its own Storybook examples first. The board can supply the selected parameters. It cannot supply a custom renderer, additional SVG, styles, code or a replacement for a component. An unavailable feature stays under Soon. The temporary P15 connector requested for Open746I-C is a distinct registered component. It is restricted to that single placement and has no general design approval.
 
-The [source tests](../tests/sim/board-components.test.ts) check layouts and drawing code. One [guard](../tests/sim/library-only.test.ts) checks that the field, stories and PNG export use BoardView, that only BoardView imports BoardFace, and that fitted previews and exported boards use full detail. The [renderer tests](../tests/sim/board-renderers.test.ts) replace every component with a marker, compare the markers with the independent inventories and reject other drawing output. Together these are regression checks for the checked-in previews. Changes inside a library component still require its own review.
+The [source tests](../tests/standards/board-components.test.ts) check layouts and drawing code. One [guard](../tests/standards/part-library-drawing.test.ts) checks that the field, stories and PNG export use BoardView, that only BoardView imports BoardFace, and that fitted previews and exported boards use full detail. The [renderer tests](../tests/looks/board-renderers.test.ts) replace every component with a marker, compare the markers with the independent inventories and reject other drawing output. Together these are regression checks for the checked-in previews. Changes inside a library component still require its own review.
 
 ## Modules
 
@@ -139,15 +139,15 @@ A module prints only what the real one prints on that side. The displays print p
 
 The LEDs of all three rings are turned by half a step, so that each pin stands between two of them. The first LED is beside DIN.
 
-The [module tests](../tests/sim/module-assemblies.test.ts) compare every pin and size with [the positions before the change](../tests/data/module-contacts.json). The [released drawings](../tests/data/released-modules.json) are the second reference: a [test](../tests/sim/released-modules.test.ts) compares every printed text, LED name and logo, and each one left out needs a reason there.
+The [module tests](../tests/looks/module-assemblies.test.ts) compare every pin and size with [the positions before the change](../tests/data/module-contacts.json).
 
 ## Authoring contract
 
 1. Start a data-only version 1 layout in [boards](../src/schematic/boards). List active model IDs once. Use one top-left origin, millimetres, positive X right, positive Y down, clockwise degrees in [0, 360). Coordinates locate case centres, including socket bodies and pin strips. The [profile adapter](../src/schematic/boards/profile.ts) owns the contour and cut locations. The [first view](../src/schematic/boards/fit.ts) makes room for an unplugged cable and for parts that overhang the board.
 2. Name each position with a unique physical reference. Qualify repeated designators by board on stacked hardware. Choose a registered kind and supply only its permitted fields. The [reader](../src/schematic/boards/model.ts) checks values before rendering, copies and freezes the result. A JSON round trip retains the layout. View position, zoom and control state stay outside the layout.
 3. Bind each working control to its schematic part ID. Use `legend`, `labelSide` and `labelAngle` to place the physical inscription independently from the binding. The reader consumes every part and pin exactly once for every variant. Rows retain their pitch, signal, type, order and pin number. A header can move as one group. Pin centres must remain on the 2.54 mm grid. VCP contacts on Uno, Nano and Nucleo are individual Pin placements. On Open746I-C the serial contacts appear when their caps come off. The two POWER JMP caps expose VBAT and VREF+ independently. BOOT0 is a separate contact.
-4. Record each unavailable region separately in `soon`. Every existing field reservation must survive. Additional names have a per-board allowlist. A reservation provides no binding, action or pin. This keeps [Soon](soon.md) out of the approved parts inventory. Choose a reviewed [drawing](../src/schematic/boards/reservations.ts) by model and reference. The label identifies the feature for validation and screen readers. Only an explicit caption adds visible text below the badge. The Discovery microphone remains simulated where covered by [audio tests](../tests/sim/discovery-audio.test.ts). A marker alone makes no claim about electrical coverage.
-5. Review the references and repetitions against a [separate inventory](../tests/sim/boards). Add one example per layout to the [story](../src/components/field/BoardAssembly.stories.tsx) and update the page text. Run the [model tests](../tests/sim/board-assembly.test.ts) and [hardware comparisons](../tests/sim/board-layouts.test.ts). Check both themes and the extremes of the zoom range.
+4. Record each unavailable region separately in `soon`. Every existing field reservation must survive. Additional names have a per-board allowlist. A reservation provides no binding, action or pin. This keeps [Soon](soon.md) out of the approved parts inventory. Choose a reviewed [drawing](../src/schematic/boards/reservations.ts) by model and reference. The label identifies the feature for validation and screen readers. Only an explicit caption adds visible text below the badge. The Discovery microphone remains simulated where covered by [audio tests](../tests/boards/discovery-audio.test.ts). A marker alone makes no claim about electrical coverage.
+5. Review the references and repetitions against a [separate inventory](../tests/data/boards). Add one example per layout to the [story](../src/components/field/BoardAssembly.stories.tsx) and update the page text. Run the [model tests](../tests/looks/board-assembly.test.ts) and [hardware comparisons](../tests/looks/board-layouts.test.ts). Check both themes and the extremes of the zoom range.
 
 ## Evidence and limits
 
