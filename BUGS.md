@@ -24,6 +24,10 @@ A project opened while the landing is on its way stays; the landing is dropped. 
 waited only for the field to draw and so measured the showcase for its 30-object and board
 documents until it learnt to wait for the landing and then for its own document's title.
 
+**Fixed** (2026-12-24, `ee5882c5`): once the landing has come, `useProjects`' boot looks whether a
+project is on the screen by then, and drops the landing if one is
+(`tests/storage/projects.test.tsx`).
+
 ## Compile on a running board freezes the simulation
 
 Found 2026-09-23 on https://emul.digituni.org/ (release of `b7b1055`), Chrome 153, Windows 11.
@@ -76,7 +80,7 @@ with DevTools open from the start to see whether a worker threw.
   caught mid-edit, time stopped at 11.741 s, exactly as above. Now an error inside a run halts
   that core with "emulator error: …" and the worker answers; a worker silent for 10 s is given up
   on ("the core's worker stopped answering"), and the bench runs on
-  (`tests/sim/core-failure.test.ts`).
+  (`tests/chips/core-failure.test.ts`).
 
 ## Wheel zoom can freeze the page for good
 
@@ -98,7 +102,7 @@ zoom of a branch run hung the same way.
 **Fixed** (2026-10-13): `use-viewport.ts` and `wire-flow.ts` take their step from `easeFactor`
 (`src/components/field/easing.ts`), 0 for an interval that is not positive and never past 1, and
 keep their reference time from going backwards; the wire flow's slide is clamped the same way;
-`dotGridStyle` draws nothing for a scale it cannot draw (`tests/sim/field-easing.test.ts`).
+`dotGridStyle` draws nothing for a scale it cannot draw (`tests/looks/field-easing.test.ts`).
 The clamp left two stalls (review, 2026-10-13): a wire-flow frame stamped before a push ended the
 loop with the dash where it was, and a zoom stood still for as long as the stamps lagged. Both now
 time from the first frame's own stamp (`frameClock`), the flow's slide starts on the first frame
@@ -123,8 +127,8 @@ Is·e^80, a fraction of a microamp, at any voltage.
 
 **Fixed** (2026-10-14): the cap is `max(80, vcrit / nVt + 10)` (`diodeExpCap`), so it moves only
 for junctions whose critical voltage lies past e^80 and every existing part keeps its 80.
-`tests/sim/seven-segment.test.ts` now drives a segment of every colour on the bench, and
-`tests/sim/nucleo-lcd-i2c.test.ts` checks the backlight's current, not just that it is above zero.
+`tests/parts/seven-segment.test.ts` now drives a segment of every colour on the bench, and
+`tests/boards/nucleo-lcd-i2c.test.ts` checks the backlight's current, not just that it is above zero.
 
 ## The first key press on a keypad prints a whole column
 
@@ -140,7 +144,7 @@ left on the nets by the old core, and column 1 reads low for every row.
 
 **Fixed** (2026-10-14): a core that a switch could couple — a key, a button or a jumper between
 two of its pads — is moved when the document is mapped, before it runs, so a press never moves
-it. `tests/sim/nucleo-keypad.test.ts` presses `1` with the core in a worker thread.
+it. `tests/boards/nucleo-keypad.test.ts` presses `1` with the core in a worker thread.
 
 ## A pulse source slows the whole bench to a crawl
 
@@ -157,7 +161,7 @@ between a 50 Hz pulse's edges where the source is DC.
 part of the switch mask (an edge ends a settled run as a switch does), its voltage is matched
 as a live value against a remembered point, the RMS averages move on through the settled steps,
 and a lone core runs ahead no further than the next edge. The bench takes 0.87 s for 1 s.
-`tests/sim/led-eye.test.ts` checks the LED's eye level, current and RMS readings against full
+`tests/parts/led-eye.test.ts` checks the LED's eye level, current and RMS readings against full
 solves.
 
 ## Widely used I²C LCD code prints garbage
@@ -176,7 +180,7 @@ a half, and every instruction and character after it was split across two.
 
 **Fixed** (2026-10-14): the backpack primes the module's lines high at power-on (the first
 write's timing is not reported, no program set it up), and a nibble sent while busy is dropped
-without counting as a half. `tests/sim/lcd1602.test.ts` replays both on the backpack.
+without counting as a half. `tests/parts/lcd1602.test.ts` replays both on the backpack.
 
 ## The call stack goes on below Reset_Handler
 
@@ -189,4 +193,23 @@ an EXC_RETURN and walked a hardware frame read from past the top of RAM. The tes
 their stop view did not fetch the memory the unwinding missed, as the session does.
 
 **Fixed** (2026-10-15): an EXC_RETURN ends in 1, 9 or D (ARMv7-M B1.5.8); the tests' stop views
-fetch what the unwinding missed and walk again (`tests/sim/debug.test.ts`).
+fetch what the unwinding missed and walk again (`tests/chips/debug.test.ts`).
+
+## A new program wipes the RTC and the backup registers of a board that keeps its supply
+
+Found 2026-12-28 while looking for a test of the reset that follows a new image.
+
+**Steps**
+
+1. Run a board whose program writes an RTC backup register or sets the RTC
+   (`firmware/examples/open746-backup.elf` on the Open746I-C).
+2. With the bench running, press Compile, or load another image.
+
+**What happens**
+
+The new program finds the backup registers at 0 and the RTC stopped, as after a power-on. On the
+board only BDRST, or VDD and VBAT both gone, reset the backup domain (RM0385 §5.1.3).
+
+**Fixed** (2026-12-28): `Stm32.load` reset the chip as at power-on before the loop's own reset, which
+does keep the backup domain, came to it. An image put over another now resets with the supply kept
+(`tests/boards/nucleo-reflash.test.ts`).

@@ -752,12 +752,14 @@ export class Stm32 {
    * with it, the option bytes go back to factory values, and the MCU powers on.
    */
   load(data: ArrayBuffer, name = "") {
+    // A programmer writes flash and resets: it takes no supply away, so the backup domain lives on.
+    const programmed = this.firmware !== null
     this.firmware = parseFirmware(data, name)
     this.firmwareName = name
     this.bus.clearMemories()
     for (const seg of this.firmware.segments) this.bus.load(seg.addr, seg.data)
     this.flash.restoreOptions()
-    this.reset()
+    this.reset("por", { backup: programmed, supplyKept: programmed })
     // Breakpoints go onto the new image before its first instruction runs.
     this.cpu.dbg?.onLoad(this.firmware)
   }
