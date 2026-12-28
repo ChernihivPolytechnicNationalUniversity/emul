@@ -27322,6 +27322,14 @@
    "documents": [
     {
      "kind": "datasheet",
+     "maker": "Infineon (International Rectifier)",
+     "id": "IRLZ44NPbF",
+     "title": "IRLZ44NPbF HEXFET logic-level N-channel power MOSFET",
+     "rev": "Rev. 2.1 (2026-08-12)",
+     "url": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725"
+    },
+    {
+     "kind": "datasheet",
      "maker": "Vishay Siliconix",
      "id": "2N7000",
      "title": "2N7000 / 2N7002 N-channel MOSFET",

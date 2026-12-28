@@ -2,7 +2,7 @@
 title: "WS2816"
 description: "Drive WS2816 pixels from an Arduino Nano in εmul. Decode 16-bit GRB levels, check the average current and test the backup wire between two pixels."
 part: ws2816
-verified: 2026-12-24
+verified: 2026-12-27
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -39,7 +39,7 @@ The width of the high pulse encodes the bit. Allow at least 1.25 µs for the hig
 
 Choose a version under *Properties → Part*. The examples use the default **WS2816B**. Under *LEDs*, the *Input* line calls DI `DIN` and BI `BIN`. Both versions need a high of at least $0.7 V_{\mathrm{DD}}$, or 3.5 V with a 5 V supply.
 
-| Part | Package | VDD | Per channel at full duty |
+| Part | Package | VDD | Three channels at full duty |
 | --- | --- | --- | --- |
 | WS2816B | 5050 | 3.3–5.5 V | 20 mA |
 | WS2816C-2121 | 2121 | 3.7–5.5 V | 10.5 mA |
@@ -48,7 +48,7 @@ Choose a version under *Properties → Part*. The examples use the default **WS2
 
 ### Model and datasheets
 
-The [WS2816B datasheet](https://datasheet.lcsc.com/datasheet/pdf/33bcf57fa38933354736aabd35a09e83.pdf?productCode=C22371534#page=3) and the [archived WS2816C-2121 datasheet](https://web.archive.org/web/20260213034704id_/http://www.world-semi.com/web/userfiles/productfile/WS2816C_21Datasheet_EN_V1.1.pdf#page=3) both list output current for `OUTR+OUTG+OUTB`. εmul applies that value to **each** channel at full duty and adds 0.8 mA for the controller. The *Supply* reading is the resulting average over a PWM cycle. Both sheets specify idle current below 0.8 mA and internal 4-bit gamma correction. εmul omits that correction. Check the current on hardware before sizing a supply.
+The [WS2816B datasheet](https://datasheet.lcsc.com/datasheet/pdf/33bcf57fa38933354736aabd35a09e83.pdf?productCode=C22371534#page=3) and the [archived WS2816C-2121 datasheet](https://web.archive.org/web/20260213034704id_/http://www.world-semi.com/web/userfiles/productfile/WS2816C_21Datasheet_EN_V1.1.pdf#page=3) both list output current for `OUTR+OUTG+OUTB`. εmul reads it as the sum: a third of it per channel, so all three together draw 20 mA in the WS2816B. The sheet's 100 mW at 5 V agrees. The controller adds 0.8 mA. The *Supply* reading is the resulting average over a PWM cycle. Both sheets specify idle current below 0.8 mA and internal 4-bit gamma correction. εmul omits that correction. Check the current on hardware before sizing a supply.
 
 εmul checks high and low times separately. Check the 1.25 µs minimum bit period yourself. Also keep data inputs below the datasheet limit of $V_{\mathrm{DD}} + 0.7\,\mathrm{V}$. The model uses a fixed 6.2 V damage threshold.
 
@@ -57,7 +57,7 @@ The [WS2816B datasheet](https://datasheet.lcsc.com/datasheet/pdf/33bcf57fa389333
 <Example id="ws2816-half" title="Why does 80 00 set green to half duty?">
 Connect 5V on the [Arduino Nano](part:arduino-nano) to VDD, GND to both GND and BI, and D7 to DI. The Nano sends `80 00 00 00 00 00` four times with about 0.5 ms low between frames. Each bit lasts 1.25 µs, with 250 ns high for zero and 625 ns high for one.
 
-Select the green pixel and look for `G 8000 R 0000 B 0000`. The first two bytes together give 32,768 out of 65,535. Green conducts for about half of each PWM cycle. Its 10 mA average plus the controller's 0.8 mA explains the 10.8 mA under *Supply*.
+Select the green pixel and look for `G 8000 R 0000 B 0000`. The first two bytes together give 32,768 out of 65,535. Green conducts for about half of each PWM cycle. A channel at full duty takes 6.67 mA, so green averages 3.33 mA. With the controller's 0.8 mA that explains the 4.13 mA under *Supply*.
 </Example>
 
 <Example id="ws2816-pair" title="Which wire keeps the second pixel blue?">

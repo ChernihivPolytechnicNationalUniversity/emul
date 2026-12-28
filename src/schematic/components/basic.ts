@@ -361,22 +361,34 @@ const avalancheEnergy = (p: Record<string, string>) => {
   const rated = parseValue(p.eas)
   return Number.isFinite(rated) && rated > 0 ? rated : totalDissipation(p) * UNRATED_AVALANCHE_SECONDS
 }
-const BODY_DIODE_LIMITS = { current: "{idmax}", power: totalDissipation, tau: (p: Record<string, string>) => avalancheEnergy(p) / totalDissipation(p), fail: "short" } as const
+/** Heat alone breaks it: a pulse by its energy (EAS), whatever its power. */
+const BODY_DIODE_LIMITS = { current: "{idmax}", power: totalDissipation, tau: (p: Record<string, string>) => avalancheEnergy(p) / totalDissipation(p), slow: true, fail: "short" } as const
 const avalancheVolts = (p: Record<string, string>) => AVALANCHE_OVER_RATED_VDS * (parseValue(p.vdsmax) || 60)
 const MOSFET_FIELDS: PropField[] = [
   { key: "value", label: "Part", type: "text", placeholder: "e.g. IRLZ44N" },
   { key: "vth", label: "Gate threshold |Vgs(th)|", type: "quantity", unit: "V" },
   { key: "rdson", label: "Rds(on) at Vgs = 10 V", type: "quantity", unit: "Ω" },
+  { key: "idon", label: "Rds(on) test current", type: "quantity", unit: "A", placeholder: "half the max drain current" },
   { key: "idmax", label: "Max drain current", type: "quantity", unit: "A" },
   { key: "vdsmax", label: "Max Vds", type: "quantity", unit: "V" },
   { key: "pmax", label: "Max dissipation", type: "quantity", unit: "W" },
   { key: "eas", label: "Avalanche energy, single pulse (EAS)", type: "quantity", unit: "J", placeholder: "not rated: Pmax × 1 ms" },
 ]
-/** Transconductance parameter from the datasheet's Rds(on): in deep triode R = 1 / (2k(Vgs − Vth)). */
+const CHANNEL_LENGTH_MODULATION = 0.01
+/** Sheets rate a drain pulse at three to four times the continuous current: a test current above that belongs to another part. */
+const PULSE_OVER_RATED = 4
+/** The current the sheet measures Rds(on) at: typed, or half the rated one, where most sheets do. */
+const onTestCurrent = (p: Record<string, string>) => {
+  const rated = parseValue(p.idmax) || 1
+  const typed = parseValue(p.idon)
+  return typed > 0 && typed <= PULSE_OVER_RATED * rated ? typed : rated / 2
+}
+/** Transconductance parameter from the datasheet's Rds(on): the triode equation solved for k at Vgs = 10 V and the sheet's test current. */
 const mosK = (p: Record<string, string>) => {
-  const vth = Math.abs(parseValue(p.vth)) || 2
+  const overdrive = Math.max(1, 10 - (Math.abs(parseValue(p.vth)) || 2))
   const r = parseValue(p.rdson) || 0.1
-  return 1 / (2 * r * Math.max(1, 10 - vth))
+  const vds = Math.min(onTestCurrent(p) * r, overdrive / 2)
+  return 1 / (r * (2 * overdrive - vds) * (1 + CHANNEL_LENGTH_MODULATION * vds))
 }
 
 export const nmos: ComponentDef = {
@@ -387,7 +399,7 @@ export const nmos: ComponentDef = {
   category: "semis",
   icon: NmosIcon,
   prefix: "Q",
-  defaults: { value: "IRLZ44N", vth: "2 V", rdson: "22 mΩ", idmax: "47 A", vdsmax: "55 V", pmax: "110 W", eas: "210 mJ" },
+  defaults: { value: "IRLZ44N", vth: "2 V", rdson: "22 mΩ", idon: "25 A", idmax: "47 A", vdsmax: "55 V", pmax: "110 W", eas: "210 mJ" },
   fields: MOSFET_FIELDS,
   width: 4,
   height: 4,
@@ -395,7 +407,7 @@ export const nmos: ComponentDef = {
   parts: [],
   body: [...MOSFET_BODY, { type: "path", d: "M1.85 2 L2.4 1.75 V2.25 Z", fill: "foreground" }],
   model: [
-    { kind: "M", polarity: "nmos", g: "G", d: "D", s: "S", vth: "{vth}", k: mosK, limits: M_LIMITS },
+    { kind: "M", polarity: "nmos", g: "G", d: "D", s: "S", vth: "{vth}", k: mosK, lambda: CHANNEL_LENGTH_MODULATION, limits: M_LIMITS },
     { kind: "D", anode: "S", cathode: "D", vf: 0.8, zener: avalancheVolts, label: "Body diode", limits: BODY_DIODE_LIMITS },
   ],
 }
@@ -408,7 +420,7 @@ export const pmos: ComponentDef = {
   category: "semis",
   icon: PmosIcon,
   prefix: "Q",
-  defaults: { value: "IRF9540N", vth: "3.7 V", rdson: "117 mΩ", idmax: "23 A", vdsmax: "100 V", pmax: "140 W", eas: "430 mJ" },
+  defaults: { value: "IRF9540N", vth: "3.7 V", rdson: "117 mΩ", idon: "11 A", idmax: "23 A", vdsmax: "100 V", pmax: "140 W", eas: "430 mJ" },
   fields: MOSFET_FIELDS,
   width: 4,
   height: 4,
@@ -420,7 +432,7 @@ export const pmos: ComponentDef = {
     { type: "path", d: "M2.6 2 L2.05 1.75 V2.25 Z", fill: "foreground" },
   ],
   model: [
-    { kind: "M", polarity: "pmos", g: "G", d: "D", s: "S", vth: "{vth}", k: mosK, limits: M_LIMITS },
+    { kind: "M", polarity: "pmos", g: "G", d: "D", s: "S", vth: "{vth}", k: mosK, lambda: CHANNEL_LENGTH_MODULATION, limits: M_LIMITS },
     { kind: "D", anode: "D", cathode: "S", vf: 0.8, zener: avalancheVolts, label: "Body diode", limits: BODY_DIODE_LIMITS },
   ],
 }

@@ -165,6 +165,10 @@ const PSEUDO_FLOOR = 100 * GMIN
 const MODE_FREEZE = 20
 const ABS_TOL = 1e-6
 const REL_TOL = 1e-3
+/** How far a junction in breakdown may still move on the last iterate, in thermal voltages: its current is then within 0.1 % of the tangent's. */
+const JUNCTION_TOL = 0.045
+/** A junction under this current is off, wherever its voltage is. */
+const JUNCTION_OFF = 1e-6
 /**
  * A circuit that has stopped moving is not solved again until something drives it: after
  * SETTLED_STEPS consecutive steps that moved no node by more than SETTLED_DV and left every
@@ -633,6 +637,8 @@ export class Engine {
   /** Switch/pad hash of the current step, and how many steps in a row ended at a fixed point. */
   private stepMask = 0
   private settledRun = 0
+  /** Solve every step in full, though nothing changed: slower, and what the skipped steps are measured against. */
+  solveEveryStep = false
   /**
    * Leaf nodes: only resistors, capacitors and pads on them, every other end on ground or a node
    * that is not a leaf (a pad into an LCD's input with its pull-up and the pin's capacitance).
@@ -2125,7 +2131,7 @@ export class Engine {
    */
   private settledAfter(dt: number, leaves: boolean): boolean {
     // A pulse source between its edges is a DC one: its edge changes the switch mask, which ends the run.
-    if (!this.converged || this.struck || this.sine || this.drifting || this.eventful) return false
+    if (this.solveEveryStep || !this.converged || this.struck || this.sine || this.drifting || this.eventful) return false
     const n = this.net.nodes
     const tail = this.tailPath
     // Within the strict rule: nodes still to a microvolt, capacitors under SETTLED_DRIFT.
@@ -2286,7 +2292,7 @@ export class Engine {
    * circuit at rest between them, where the fixed step's three steps to a microvolt never come.
    */
   private settledWithin(dt: number, leaves: boolean): boolean {
-    if (!this.converged || this.struck || this.sine || this.drifting || this.eventful || !(dt > 0)) return false
+    if (this.solveEveryStep || !this.converged || this.struck || this.sine || this.drifting || this.eventful || !(dt > 0)) return false
     const elements = this.net.elements
     let moving = false
     for (let i = 0; i < elements.length; i++) {
@@ -3212,7 +3218,7 @@ export class Engine {
     // with, it is where the iteration starts, which spares it the junction limiting of a
     // cold start. A PWM dithering a pad flips between two such points every step.
     // A pulse source holds its level between edges, so its points recur: its voltage is matched as a live value.
-    const memo = this.linear || this.sine ? undefined : this.memo.get(mask)
+    const memo = this.linear || this.sine || this.solveEveryStep ? undefined : this.memo.get(mask)
     if (memo !== undefined && this.memoMatches(memo)) {
       if (this.stateless) {
         this.v.set(memo.v)
@@ -3250,7 +3256,7 @@ export class Engine {
 
     this.v.set(guess.subarray(0, n))
     if (this.linear) for (let i = 0; i < n; i++) this.v[i] = x[i]
-    if (converged && !this.linear && !this.sine) this.remember(mask)
+    if (converged && !this.linear && !this.sine && !this.solveEveryStep) this.remember(mask)
     return converged
   }
 
@@ -3290,7 +3296,8 @@ export class Engine {
           const nvt = el.n * VT
           const vcrit = nvt * Math.log(nvt / (Math.SQRT2 * el.is))
           let vd = limit(g(el.anode) - g(el.cathode), this.jA[i], nvt, vcrit)
-          if (el.zener) vd = Math.max(vd, -el.zener - 1)
+          // The breakdown is a junction of its own, mirrored and offset by Vz, and is limited as one.
+          if (el.zener) vd = -limit(-vd - el.zener, -this.jA[i] - el.zener, nvt, vcrit) - el.zener
           this.jA[i] = vd
           const ef = Math.exp(Math.min(vd / nvt, diodeExpCap(vcrit / nvt)))
           let id = el.is * (ef - 1)
@@ -3385,7 +3392,7 @@ export class Engine {
         if (err > maxErr) maxErr = err
         guess[i] = x[i]
       }
-      if ((maxErr <= 0 && !clamped) || this.linear) {
+      if ((maxErr <= 0 && !clamped && this.breakdownsHeld()) || this.linear) {
         converged = true
         break
       }
@@ -3399,6 +3406,23 @@ export class Engine {
       guess.set(this.best.subarray(0, n))
     }
     return converged
+  }
+
+  /**
+   * Whether every junction in breakdown stands where its tangent was drawn. The node test is a share
+   * of the node's volts: at 66 V it lets a breaking-down diode be 66 mV off, and its current, an
+   * exponential of 26 mV, thirteen times what the circuit gives it.
+   */
+  private breakdownsHeld(): boolean {
+    for (const i of this.junctionElements) {
+      const el = this.net.elements[i]
+      if (el.kind !== "D" || !el.zener) continue
+      const nvt = el.n * VT
+      const now = this.vol(el.cathode, this.guess) - this.vol(el.anode, this.guess) - el.zener
+      const then = -this.jA[i] - el.zener
+      if (Math.abs(now - then) > JUNCTION_TOL * nvt && el.is * Math.exp(Math.min(Math.max(now, then) / nvt, 80)) >= JUNCTION_OFF) return false
+    }
+    return true
   }
 
   private pseudoTransient(dt: number, parts: PartReader): boolean {

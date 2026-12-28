@@ -448,9 +448,9 @@ const DOC_LIST: Record<string, Docs> = {
 }
 
 const TESTS = {
-  chain: "tests/sim/addressable.test.ts",
-  bench: "tests/sim/addressable-bench.test.ts",
-  variants: "tests/sim/addressable-variants.test.ts",
+  chain: "tests/parts/addressable.test.ts",
+  bench: "tests/parts/addressable-bench.test.ts",
+  variants: "tests/parts/addressable-variants.test.ts",
 } as const
 
 const COLOURS = { R: "red", G: "green", B: "blue" } as const

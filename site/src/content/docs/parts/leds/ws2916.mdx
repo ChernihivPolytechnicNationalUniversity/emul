@@ -2,7 +2,7 @@
 title: "WS2916"
 description: "Mix red and blue on a WS2916A in εmul. Read the 16-bit GRB levels, change the current gain and check the colour and supply current in the inspector."
 part: ws2916
-verified: 2026-12-24
+verified: 2026-12-27
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -45,7 +45,7 @@ Choose the revision under *Properties → Part*. Both use an input high threshol
 
 On page 5, the [WS2916A](https://www.world-semi.com/downloads/datasheets/en/ws2916a-2.1.pdf#page=5) and [WS2916B](https://www.world-semi.com/downloads/datasheets/en/ws2916b-v1.pdf#page=5) sheets show both words but leave the gain word out of the frame diagram. **εmul puts one 16-bit gain word at the start of the frame.** Every pixel reads it and passes it on through DO.
 
-Page 3 gives typical currents of 16 mA for A and 9 mA for B with the three outputs added together. εmul applies the full gain values on page 6 to each channel separately. For B, the model uses the maximum idle current of 1 µA, treats the uneven gain steps as linear and omits the internal gamma correction. It uses the 4 kHz figure from the feature list on page 1, where the introduction also mentions 10 kHz.
+Page 3 gives typical currents of 16 mA for A and 9 mA for B beside the names of all three outputs. Page 4 of the A sheet tests each colour at 16 mA, and page 6 gives the current for each gain code, up to 16.5 mA. So εmul takes the full gain value for each channel separately. For B, the model uses the maximum idle current of 1 µA, treats the uneven gain steps as linear and omits the internal gamma correction. It uses the 4 kHz figure from the feature list on page 1, where the introduction also mentions 10 kHz.
 
 In a chain, the simulated DO sends the header immediately, then stays low while the pixel takes its own 48 bits. At 1.25 µs per bit that adds 60 µs of silence. With a zero check bit, the second pixel can flag *T0L long* even when the first sees correct timing. Setting *Chip* to *Dead (no output)* stops both DO and BO, so the next pixel loses the backup signal too.
 
