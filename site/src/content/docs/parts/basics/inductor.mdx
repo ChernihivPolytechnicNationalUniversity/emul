@@ -2,7 +2,7 @@
 title: "Inductor"
 description: "Inductor in εmul: an ideal coil whose current cannot jump, the L/R time constant, the spike when its current is cut, and the rating that burns it."
 part: inductor
-verified: 2026-12-26
+verified: 2026-12-28
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -48,8 +48,9 @@ The inductor is a single ideal element of inductance $L$ between pins 1 and 2. I
 | --- | --- | --- |
 | Inductance | 10 µH | Sets $L$ |
 | Rated current | 1 A | Heats the part past it |
+| Winding resistance (DCR) | none | In series with the coil |
 
-- **No losses.** There is no winding resistance, no core loss and no self-resonance. A coil in εmul at steady DC drops 0 V, and only the rest of the circuit sets its current.
+- **Losses.** The winding has a resistance only if you type one. Without it a coil at steady DC drops 0 V, and only the rest of the circuit sets its current. There is no core loss and no self-resonance.
 - **No saturation.** The inductance stays the same at any current, and does not change with temperature or tolerance.
 - **Rated current.** The part heats with the square of the ratio of its current to *Rated current*, through a 35 ms time constant, and fails open once that heat passes the rating. There is no instant failure: a short burst far over the rating survives if it ends soon enough. The reading shows the current as a share of *Rated current*.
 - **Cutting the current.** What happens depends on what opens the circuit. A transistor that turns off sees the voltage rise until something conducts: its own breakdown, or a flyback diode. The open gap of a [switch](part:switch) or [pushbutton](part:pushbutton) in εmul arcs over at 300 V and then conducts as 15 V in series with 20 Ω until the current falls below 20 mA.
@@ -61,7 +62,7 @@ The inductor is a single ideal element of inductance $L$ between pins 1 and 2. I
 | Property | εmul | RLB0712-100KL |
 | --- | --- | --- |
 | Inductance | 10 µH, exact | 10 µH ± 10 % at 1 kHz |
-| DC resistance | 0 Ω | 0.07 Ω max. |
+| DC resistance | as typed, else 0 Ω | 0.07 Ω max. |
 | Rated current | 1 A, then fails open | 1.1 A max. |
 | Self-resonance | none | 16 MHz min. |
 | Q | no loss | 20, ref., at 2.52 MHz |
@@ -69,7 +70,7 @@ The inductor is a single ideal element of inductance $L$ between pins 1 and 2. I
 
 Where they disagree:
 
-- **Resistance.** A real coil is also a [resistor](part:resistor): 0.07 Ω here, much more for coils of many turns. In εmul a coil straight across a supply meets only the supply's internal resistance, so its current grows until the part burns.
+- **Resistance.** A real coil is also a [resistor](part:resistor): 0.07 Ω here, much more for coils of many turns. Type it as *Winding resistance (DCR)*. Without it a coil straight across a supply meets only the supply's internal resistance, so its current grows until the part burns.
 - **What the rating means.** Bourns rates the RLB0712 by heating: 1.1 A gives at most 20 °C of temperature rise. It does not give a saturation current for this series. εmul uses 1 A by default and breaks the part when its heat model passes that rating.
 - **High frequency.** Above its self-resonant frequency, 16 MHz at minimum for this part, a real coil stops behaving as an inductor. εmul's coil stays ideal at every frequency.
 

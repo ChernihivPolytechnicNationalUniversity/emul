@@ -1,28 +1,75 @@
 import * as React from "react"
-import { ArrowLeftRightIcon, DownloadIcon, InfoIcon, PinIcon, PlayIcon, PlusIcon, ScanIcon, SquareIcon, TriangleAlertIcon, XIcon } from "lucide-react"
-import { useThemeName } from "@/components/field/field-palette"
+import { ArrowLeftRightIcon, DownloadIcon, PinIcon, PlayIcon, PlusIcon, ScanIcon, SquareIcon, XIcon } from "lucide-react"
 import type { Picking } from "@/components/field/use-measure"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { OverflowRow } from "@/components/ui/overflow-row"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { downloadBlob } from "@/lib/download"
 import { cn } from "@/lib/utils"
-import { formatSI } from "@/sim/units"
+import type { PlacedObject } from "@/schematic/types"
+import type { AcInput, SweepOption } from "@/sim/sweeps"
+import { chosenInput } from "./ac-settings"
 import type { GraphChannel } from "./channels"
 import { csvOf } from "./csv"
-import { rise, timeWriter, valueAt } from "./curve-math"
-import { endText, parseEnd } from "./end-time"
+import { CursorTable } from "./CursorTable"
+import { standsFor } from "./curve-math"
+import { GraphNotes } from "./GraphNotes"
+import { AcFields, EndField, SweepFields, TemperatureField } from "./GraphSettings"
 import type { GraphStore } from "./graph-store"
-import { lineInk, type Line } from "./paint"
+import type { Line } from "./paint"
 import { Plot } from "./Plot"
+import { chosenOption } from "./sweep-settings"
+import type { Analysis, AnalysisStore } from "./use-graph"
+import type { Change } from "./use-runs"
+
+/** What an analysis is called, what the tab says of it before there is anything to see, and where there is nothing in the circuit to run it with, and its file. */
+const ANALYSES: Record<Analysis, { name: string; what: string; run: string; about: string; nothing: string; file: string }> = {
+  transient: {
+    name: "Transient",
+    what: "Voltages and currents over time from power-on",
+    run: "Calculate the circuit from power-on, firmware included",
+    about: "The circuit is calculated from power-on, with its firmware and logic chips.",
+    nothing: "",
+    file: "graph.csv",
+  },
+  sweep: {
+    name: "DC sweep",
+    what: "Voltages and currents at rest while a source, a resistance or a slider goes through a range",
+    run: "Calculate the circuit at rest at every value of the range",
+    about: "The circuit is calculated at rest while a source, a resistance or a slider goes through a range.",
+    nothing: "Nothing here can be swept: that takes a source, a resistor, a potentiometer or a battery.",
+    file: "dc-sweep.csv",
+  },
+  ac: {
+    name: "AC",
+    what: "Gain and phase over frequency, for a small signal of one of the sources",
+    run: "Calculate how the circuit at rest answers a small signal at every frequency of the range",
+    about: "The circuit is calculated at rest, with a small signal of one of its sources going through a range of frequencies.",
+    nothing: "Nothing here can be the input: that takes a source, a power symbol or a battery.",
+    file: "ac.csv",
+  },
+}
+const ORDER: readonly Analysis[] = ["transient", "sweep", "ac"]
+/** What a column of the CSV is in. */
+const COLUMN_UNIT: Record<string, string> = { dBA: "dB of 1 A/V" }
 
 type GraphProps = React.ComponentProps<"div"> & {
-  store: GraphStore
+  /** The analysis shown, whose store this is. */
+  store: AnalysisStore
+  onAnalysis: (analysis: Analysis) => void
+  /** What a sweep can take through a range. */
+  options: readonly SweepOption[]
+  /** What an AC analysis can have for its input. */
+  inputs: readonly AcInput[]
+  /** The temperature of every analysis' next run. */
+  celsius: number
+  onCelsius: (celsius: number) => void
   channels: readonly GraphChannel[]
-  /** The bench has changed since the run. */
-  stale: boolean
+  /** The parts on the field. */
+  objects: readonly PlacedObject[]
+  /** What has changed since the run. */
+  stale: Change | null
   /** What a click on the field adds, while it is armed to. */
   picking: Picking
   onPick: (what: Picking) => void
@@ -37,32 +84,44 @@ type GraphProps = React.ComponentProps<"div"> & {
 }
 
 /**
- * The transient graph: the bench calculated from power-on to a chosen time at the solver's own pace,
- * not in real time, and the chosen voltages and currents drawn over it. The bench on the field runs
- * on or stands still beside it, untouched.
+ * The Graph tab: the bench calculated at the solver's own pace, not in real time, and the chosen
+ * voltages and currents drawn over it: from power-on to a chosen time, at rest over the range of one
+ * of its settings, or how much of a small signal arrives there, over its frequency. The bench on
+ * the field runs on or stands still beside it, untouched.
  */
-export function Graph({ store, channels, stale, picking, onPick, canAdd, onRun, onStop, onHold, onRelease, onTurn, className, ...props }: GraphProps) {
+export function Graph({ store, onAnalysis, options, inputs, celsius, onCelsius, channels, objects, stale, picking, onPick, canAdd, onRun, onStop, onHold, onRelease, onTurn, className, ...props }: GraphProps) {
   const version = React.useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion)
-  const { look, running } = store
+  const { look, running, axis } = store
+  const says = ANALYSES[store.kind]
+  const nothing = (store.kind === "sweep" && options.length === 0) || (store.kind === "ac" && inputs.length === 0)
+  /** Whether there is something to run, as the store stands: what was just typed is in it before the next render. */
+  const ready = () => {
+    if (store.running || channels.length === 0) return false
+    if (store.kind === "transient") return true
+    if (store.kind === "ac") return !!chosenInput(inputs, store.chosen) && store.band.from !== store.band.to
+    const option = chosenOption(options, store.chosen)
+    const range = option && store.rangeOf(option)
+    return !!range && range.from !== range.to
+  }
+  const enter = () => {
+    if (ready()) onRun()
+  }
   const lines = React.useMemo(
     () =>
-      channels.flatMap((c): Line[] => {
-        const curve = look.hidden.has(c.id) ? undefined : store.curve(c.curve)
-        return curve?.size ? [{ id: c.id, name: c.name, unit: c.unit, color: c.color, curve }] : []
-      }),
+      channels.flatMap(({ id, curve, unit, name, color }): Line[] =>
+        look.hidden.has(id) ? [] : store.traces(curve, unit).map((t) => ({ id: `${id} ${t.unit}`, channel: id, name, color, ...t })),
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the store's contents
     [channels, store, version],
   )
   const toggleCursors = () => {
-    const { end, span } = look.view ?? { end: store.end, span: store.end }
+    const { end, span } = look.view ?? { end: axis.to, span: axis.to - axis.from }
     store.setLook({ cursors: look.cursors ? null : [end - span * 0.7, end - span * 0.3] })
   }
   const save = () => {
-    const columns = channels.flatMap((c) => {
-      const curve = store.curve(c.curve)
-      return curve?.size ? [{ name: `${c.label} (${c.unit})`, curve }] : []
-    })
-    downloadBlob(new Blob(csvOf(columns), { type: "text/csv" }), "graph.csv")
+    const columns = channels.flatMap((c) => store.traces(c.curve, c.unit).map(({ unit, curve }) => ({ name: `${c.label} (${COLUMN_UNIT[unit] ?? unit})`, curve })))
+    const over = store.kind === "transient" ? "t (s)" : axis.unit ? `${axis.name} (${axis.unit})` : axis.name
+    downloadBlob(new Blob(csvOf(columns, over, (place) => standsFor(axis, place)), { type: "text/csv" }), says.file)
   }
   const any = channels.some((c) => store.curve(c.curve)?.size)
   // Nothing more can be added, or the tab is gone and with it who asked for it: the field is itself again.
@@ -89,13 +148,21 @@ export function Graph({ store, channels, stale, picking, onPick, canAdd, onRun, 
           ))}
           {channels.length === 0 && <span className="truncate text-[0.6875rem] text-muted-foreground">No curves yet.</span>}
         </div>
-        <Hint text={running ? "Stop here and keep the curves so far" : "Calculate the circuit from power-on, firmware included"}>
-          <Button size="xs" variant={running ? "outline" : "default"} className="h-6 gap-1 text-[0.6875rem]" disabled={!running && channels.length === 0} onClick={running ? onStop : onRun}>
+        <ToggleGroup size="sm" variant="outline" spacing={0} value={[store.kind]} onValueChange={(v) => (v as Analysis[])[0] && onAnalysis((v as Analysis[])[0])} aria-label="Analysis">
+          {ORDER.map((a) => (
+            <ToggleGroupItem key={a} value={a} title={ANALYSES[a].what} className="h-6 px-2 text-[0.6875rem] aria-pressed:bg-primary aria-pressed:text-primary-foreground">
+              {ANALYSES[a].name}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <Hint text={running ? "Stop here and keep the curves so far" : says.run}>
+          <Button size="xs" variant={running ? "outline" : "default"} className="h-6 gap-1 text-[0.6875rem]" disabled={!running && !ready()} onClick={running ? onStop : onRun}>
             {running ? <SquareIcon /> : <PlayIcon />}
             {running ? "Stop" : "Run"}
           </Button>
         </Hint>
-        <EndField store={store} onRun={() => !running && channels.length > 0 && onRun()} />
+        {store.kind === "transient" ? <EndField store={store} onRun={enter} /> : store.kind === "sweep" ? <SweepFields store={store} options={options} onRun={enter} /> : <AcFields store={store} inputs={inputs} onRun={enter} />}
+        <TemperatureField celsius={celsius} onCelsius={onCelsius} onRun={enter} />
         <PickButton what="voltage" hint="Click a pin or a wire on the field to see its voltage against ground" picking={picking} onPick={onPick} canAdd={canAdd} />
         <PickButton what="current" hint="Click a pin on the field to see the current into the part there, or a wire to see the current along it" picking={picking} onPick={onPick} canAdd={canAdd} />
         <Button variant={look.cursors ? "default" : "outline"} size="xs" className="h-6 text-[0.6875rem]" disabled={!any} aria-pressed={!!look.cursors} onClick={toggleCursors}>
@@ -113,9 +180,9 @@ export function Graph({ store, channels, stale, picking, onPick, canAdd, onRun, 
         </Hint>
       </OverflowRow>
       {running && (
-        <div role="progressbar" aria-label="Graph run" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor((store.time / store.end) * 100)} className="absolute top-8 z-10 h-0.5 w-full origin-left bg-primary" style={{ transform: `scaleX(${store.time / store.end})` }} />
+        <div role="progressbar" aria-label="Graph run" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(store.progress * 100)} className="absolute top-8 z-10 h-0.5 w-full origin-left bg-primary" style={{ transform: `scaleX(${store.progress})` }} />
       )}
-      <Notes store={store} channels={channels} stale={stale} />
+      <GraphNotes store={store} channels={channels} objects={objects} stale={stale} />
       <div className="@container flex min-h-0 flex-1">
         {any ? (
           <div className="flex min-w-0 flex-1 flex-col @2xl:flex-row">
@@ -124,11 +191,13 @@ export function Graph({ store, channels, stale, picking, onPick, canAdd, onRun, 
           </div>
         ) : (
           <p className="m-auto max-w-md px-4 text-center text-xs text-muted-foreground">
-            {channels.length === 0
-              ? "Add a voltage or a current by clicking it on the field, then press Run. The circuit is calculated from power-on, with its firmware and logic chips."
-              : running
-                ? "Calculating…"
-                : "Press Run to calculate the circuit from power-on."}
+            {running
+              ? "Calculating…"
+              : nothing
+                ? says.nothing
+                : channels.some((c) => store.asked.has(c.curve))
+                  ? "This run has no curves to show."
+                  : `${channels.length === 0 ? "Add a voltage or a current by clicking it on the field, then press Run." : "Press Run."} ${says.about}`}
           </p>
         )}
       </div>
@@ -191,155 +260,5 @@ function Chip({ channel: c, store, canHold, onHold, onRelease, onTurn }: { chann
         </Button>
       )}
     </span>
-  )
-}
-
-/** How far the next run goes. Enter runs it. */
-function EndField({ store, onRun }: { store: GraphStore; onRun: () => void }) {
-  /** What is being typed; null: nothing is, the field shows what holds. */
-  const [text, setText] = React.useState<string | null>(null)
-  const end = text === null ? store.until : parseEnd(text, store.until)
-  const settle = () => {
-    if (end !== null && end !== store.until) store.setUntil(end)
-    setText(null)
-  }
-  return (
-    <label className="flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
-      to
-      <Input
-        value={text ?? endText(store.until)}
-        className="h-6 w-20 rounded-md px-1.5 py-0 text-[0.6875rem] text-foreground tabular-nums md:text-[0.6875rem]"
-        aria-label="End time"
-        aria-invalid={end === null}
-        title="Simulated time from power-on to the end: 500 µs, 10 ms, 2 s"
-        onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => setText(e.currentTarget.value)}
-        onBlur={settle}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && text !== null) {
-            e.stopPropagation()
-            setText(null)
-          }
-          if (e.key !== "Enter" || end === null) return
-          settle()
-          onRun()
-        }}
-      />
-    </label>
-  )
-}
-
-/** What there is to know about the run besides its curves. */
-function Notes({ store, channels, stale }: { store: GraphStore; channels: readonly GraphChannel[]; stale: boolean }) {
-  const { state, end, time, warnings, unsettled, missing, offline, error } = store
-  const when = (t: number) => timeWriter(0, end, 1000)(t)
-  const out: React.ReactNode[] = []
-  const note = (key: string, icon: "info" | "warning" | "error", body: React.ReactNode) =>
-    out.push(
-      <span key={key} className="flex shrink-0 items-center gap-1">
-        {icon === "info" ? <InfoIcon className="size-3 text-muted-foreground" /> : <TriangleAlertIcon className={cn("size-3", icon === "error" ? "text-destructive" : "text-warning")} />}
-        {body}
-      </span>,
-    )
-  if (state === "failed") note("failed", "error", `The run broke off: ${error}`)
-  if (state === "stopped") note("stopped", "info", `Stopped at ${when(time)} of ${endText(end)}.`)
-  if (state === "full") note("full", "warning", `Stopped at ${when(time)}: the curves have more points than a run can keep. Shorten the run or show fewer curves.`)
-  if (state === "stuck") note("stuck", "error", `Stopped at ${when(time)}: the solver gets no further.`)
-  if (unsettled) note("unsettled", "warning", `The solver did not settle ${unsettled.steps === 1 ? "once" : `${unsettled.steps} times`}, first at ${when(unsettled.first)}: the curves may be wrong there.`)
-  if (warnings.length) note("ratings", "warning", <Ratings warnings={warnings} when={when} />)
-  if (offline.length) note("offline", "info", `A run has no Wi-Fi: ${offline.join(", ")} ${offline.length === 1 ? "finds" : "find"} no network.`)
-  const curveless = state === "none" ? [] : channels.filter((c) => !store.curve(c.curve)?.size)
-  const outside = curveless.filter((c) => missing.includes(c.curve))
-  const fresh = curveless.length - outside.length
-  if (outside.length) note("missing", "warning", `Not in the circuit: ${outside.map((c) => c.label).join(", ")}.`)
-  if (state !== "none" && state !== "running") {
-    if (stale) note("stale", "info", "The circuit has changed since this run.")
-    else if (fresh) note("fresh", "info", `Run again to see ${fresh === 1 ? "the new curve" : `the ${fresh} new curves`}.`)
-  }
-  if (!out.length) return null
-  return (
-    <div role="status" data-slot="graph-notes" className="flex h-6 shrink-0 items-center gap-4 overflow-x-auto border-b px-2 text-[0.6875rem] whitespace-nowrap">
-      {out}
-    </div>
-  )
-}
-
-/** Parts the run took past a rating. They work on here, where on the bench they would have burnt out. */
-function Ratings({ warnings, when }: { warnings: GraphStore["warnings"]; when: (t: number) => string }) {
-  const [first] = warnings
-  if (warnings.length === 1) return `${first.ref} would burn out at ${when(first.time)}: ${first.reason}`
-  return (
-    <Popover>
-      <PopoverTrigger render={<button type="button" className="rounded underline decoration-dotted underline-offset-2 outline-hidden focus-visible:ring-1 focus-visible:ring-ring" />}>
-        {warnings.length} parts would burn out, {first.ref} first at {when(first.time)}
-      </PopoverTrigger>
-      <PopoverContent align="start" className="max-w-md">
-        <table className="text-xs">
-          <tbody>
-            {warnings.map((w, i) => (
-              <tr key={i} className="align-top">
-                <th className="py-0.5 pr-3 text-left font-medium">{w.ref}</th>
-                <td className="py-0.5 pr-3 text-right text-muted-foreground tabular-nums">{when(w.time)}</td>
-                <td className="py-0.5">{w.reason}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </PopoverContent>
-    </Popover>
-  )
-}
-
-/** The curves at the two cursors, and between them. */
-function CursorTable({ store, lines, cursors: [a, b] }: { store: GraphStore; lines: readonly Line[]; cursors: readonly [number, number] }) {
-  const theme = useThemeName()
-  const { end, span } = store.look.view ?? { end: store.end, span: store.end }
-  const time = timeWriter(end - span, end, 1000)
-  const cell = "py-0.5 pl-3 text-right whitespace-nowrap"
-  return (
-    <div className="max-h-1/2 shrink-0 overflow-auto border-t px-2 py-1.5 @2xl:max-h-none @2xl:border-t-0 @2xl:border-l">
-      <table className="w-full text-[0.6875rem] tabular-nums">
-        <thead className="text-muted-foreground">
-          <tr>
-            <td />
-            <th className={cn(cell, "font-medium")}>A</th>
-            <th className={cn(cell, "font-medium")}>B</th>
-            <th className={cn(cell, "font-medium")}>B − A</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th className="py-0.5 text-left font-normal text-muted-foreground">Time</th>
-            <td className={cell}>{time(a)}</td>
-            <td className={cell}>{time(b)}</td>
-            <td className={cell}>{time(b - a)}</td>
-          </tr>
-          <tr className="border-b">
-            <th className="py-0.5 text-left font-normal text-muted-foreground">1 / (B − A)</th>
-            <td />
-            <td />
-            <td className={cell}>{a === b ? "" : formatSI(1 / Math.abs(b - a), "Hz", 3)}</td>
-          </tr>
-          {lines.map((l) => {
-            const at = valueAt(l.curve, a)
-            const bt = valueAt(l.curve, b)
-            const write = (v: number | null) => (v === null ? "–" : formatSI(v, l.unit, 3))
-            return (
-              <tr key={l.id}>
-                <th className="py-0.5 text-left font-normal">
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: lineInk(l.color, theme !== "dark") }} />
-                    <span className="max-w-36 truncate font-mono text-muted-foreground">{l.name}</span>
-                  </span>
-                </th>
-                <td className={cell}>{write(at)}</td>
-                <td className={cell}>{write(bt)}</td>
-                <td className={cell}>{write(at === null || bt === null ? null : rise(at, bt, l.unit))}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    </div>
   )
 }

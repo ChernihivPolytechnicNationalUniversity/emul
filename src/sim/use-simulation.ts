@@ -1,5 +1,4 @@
 import * as React from "react"
-import { SimStore } from "./sim-store"
 import { pinKey, type Damage, type PartState, type Schematic } from "@/schematic/types"
 import { FlowGate, TopologyGate } from "./topology"
 import type { Circuit } from "@/schematic/circuit"
@@ -7,7 +6,7 @@ import { benchAudio } from "./audio"
 import { useTimingSettings } from "./timing-settings"
 import { getDef } from "@/schematic/registry"
 import type { Failure, ProbeReading, Reading, TraceChunk } from "./engine"
-import type { BenchMark, LinePad, LogicChunk, McuStatus, PortStatus, Probe, Snapshot, UsbLogLine } from "./loop"
+import type { BenchMark, HeldPins, LinePad, LogicChunk, McuStatus, PortStatus, Probe, Snapshot, UsbLogLine } from "./loop"
 import { reportError, stage } from "@/lib/telemetry/report"
 import type { FromWorker, SimSecond, ToWorker } from "./worker"
 import type { SerialDelta } from "./serial-log"
@@ -21,6 +20,8 @@ export type DisplayFrame = { width: number; height: number; frame: Uint8ClampedA
 export type SimReadout = {
   /** Solver advancing. `live` also covers a paused simulation still showing its last state. */
   running: boolean
+  /** The voltages and currents are the DC operating point's (use-operating-point.ts), NaN where they never come to rest. */
+  atRest?: boolean
   live: boolean
   paused: boolean
   time: number
@@ -92,15 +93,20 @@ const idle: SimReadout = {
   display: () => undefined,
 }
 
-/** Turn the worker's plain data into the lookup shape the components expect. */
-function toReadout(s: Snapshot, displays: Map<string, DisplayFrame>): SimReadout {
+/** The readings by the object they are of, in model order. */
+export function readingsByObject(readings: readonly Reading[]): SimReadout["readings"] {
   const byObject = new Map<string, Reading[]>()
-  for (const r of s.readings) {
+  for (const r of readings) {
     const list = byObject.get(r.object)
     if (list) list.push(r)
     else byObject.set(r.object, [r])
   }
   for (const list of byObject.values()) list.sort((a, b) => a.element - b.element)
+  return (object) => byObject.get(object) ?? []
+}
+
+/** Turn the worker's plain data into the lookup shape the components expect. */
+function toReadout(s: Snapshot, displays: Map<string, DisplayFrame>): SimReadout {
   return {
     running: true,
     live: true,
@@ -114,7 +120,7 @@ function toReadout(s: Snapshot, displays: Map<string, DisplayFrame>): SimReadout
     wireCurrent: new Map(Object.entries(s.wireCurrent)),
     wireCurrentAbs: new Map(Object.entries(s.wireCurrentAbs)),
     wirePhase: new Map(Object.entries(s.wirePhase)),
-    readings: (object) => byObject.get(object) ?? [],
+    readings: readingsByObject(s.readings),
     pinVoltage: (object, pin) => s.pinVoltage[pinKey(object, pin)],
     pinVoltageRms: (object, pin) => s.pinVoltageRms[pinKey(object, pin)],
     pinCurrent: (object, pin) => s.pinCurrent[pinKey(object, pin)],
@@ -211,6 +217,7 @@ export function useSimulation(
   const workerRunning = React.useRef(false)
   const inspecting = React.useRef(new Map<number, (reply: InspectReply | null) => void>())
   const inspectSeq = React.useRef(0)
+  const holding = React.useRef(new Map<number, (held: HeldPins | null) => void>())
   /**
    * A restart sent and not yet acknowledged: snapshots the worker posted before it read the
    * message belong to the run thrown away. Taken, they would land in captures and logs already
@@ -265,6 +272,10 @@ export function useSimulation(
         const done = inspecting.current.get(msg.id)
         inspecting.current.delete(msg.id)
         done?.(msg.reply)
+      } else if (msg.t === "held") {
+        const done = holding.current.get(msg.id)
+        holding.current.delete(msg.id)
+        done?.(msg.held)
       } else onFailureRef.current?.(msg.failure)
     }
     return () => {
@@ -349,6 +360,18 @@ export function useSimulation(
     [send],
   )
 
+  /** What a DC analysis of the bench holds as it is (`SimLoop.heldPins`). */
+  const heldPins = React.useCallback(
+    () =>
+      new Promise<HeldPins | null>((resolve) => {
+        if (!workerRef.current) return resolve(null)
+        const id = ++inspectSeq.current
+        holding.current.set(id, resolve)
+        send({ t: "held", id })
+      }),
+    [send],
+  )
+
   const restart = React.useCallback(() => {
     // Only with a worker to acknowledge it: without one, nothing would ever end the wait.
     if (workerRef.current) restarting.current = true
@@ -381,8 +404,5 @@ export function useSimulation(
     return { ...readout, running: false, paused: true }
   }, [running, readout])
 
-  const [simStore] = React.useState(() => new SimStore())
-  React.useLayoutEffect(() => simStore.push(sim), [simStore, sim])
-
-  return { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug }
+  return { sim, heldPins, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug }
 }

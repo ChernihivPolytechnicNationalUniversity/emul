@@ -24,9 +24,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import type { Keys } from "@/lib/keys"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { familyOf, variantChoices, type VariantChoice } from "@/schematic/families"
@@ -38,9 +37,10 @@ import { partKey, type ComponentDef, type Damage, type PartState, type PlacedObj
 import { gasModuleOf } from "@/sim/gas-module"
 import { gasSensorProfile } from "@/sim/gas-sensor"
 import { HCSR04_AIR, HCSR04_TARGET, sonarProfile } from "@/sim/hcsr04"
+import { readCard } from "@/sim/model-card"
 import type { ClockSource } from "@/mcu/periph/rcc"
 import type { SimReadout } from "@/sim/use-simulation"
-import { formatSI, SI_PREFIXES, UNIT_PREFIXES, joinValue, splitValue } from "@/sim/units"
+import { formatSI, showReading } from "@/sim/units"
 
 /** "Run", "Sleep 97 %" (share of the time in WFI), "Stop (low-power regulator)", "Standby". */
 function powerLabel(p: PowerStatus): string {
@@ -58,6 +58,8 @@ import { RangeEditor } from "./RangeEditor"
 import { Ds18b20Panel } from "./Ds18b20Panel"
 import { GasSensorPanel } from "./GasSensorPanel"
 import { HcSr04Panel } from "./HcSr04Panel"
+import { ModelCardEditor } from "./ModelCardEditor"
+import { QuantityEditor } from "./QuantityEditor"
 import { useSectionsOpen, type SectionsOpen } from "./collapsed-sections"
 import { AddressablePanel } from "./AddressablePanel"
 import { AddressField } from "./AddressField"
@@ -287,14 +289,7 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
                   onChange={(v) => onChange(object.id, { ref: v })}
                 />
               )}
-              {def.fields?.map((f) => (
-                <PropEditor
-                  key={f.key}
-                  field={f}
-                  value={object.props?.[f.key] ?? def.defaults?.[f.key] ?? ""}
-                  onChange={(v) => onChange(object.id, { [f.key]: v })}
-                />
-              ))}
+              <PropEditors fields={def.fields?.filter((f) => !ofGraph(f))} object={object} def={def} onChange={onChange} />
               <AddressField def={def} object={object} />
               <Field data-slot="orientation">
                 <FieldLabel>Orientation</FieldLabel>
@@ -302,6 +297,14 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
               </Field>
             </FieldGroup>
           </Section>
+          {def.fields?.some(ofGraph) && (
+            <Section id="graph-model" label="Graph model" sections={sections} open={false}>
+              <FieldDescription className="text-xs">For the Graph tab and the DC operating point. On the running bench this part switches at once.</FieldDescription>
+              <FieldGroup className="gap-4">
+                <PropEditors fields={def.fields.filter(ofGraph)} object={object} def={def} onChange={onChange} />
+              </FieldGroup>
+            </Section>
+          )}
             </TabsPanel>
             <TabsPanel value="part">
               <PartTab def={def} />
@@ -387,7 +390,17 @@ function VariantEditor({ label, choices, value, wired, onChange }: { label: stri
   )
 }
 
-function PropEditor({ field, value, onChange }: { field: PropField; value: string; onChange: (v: string) => void }) {
+/** Whether only the graph's analyses take a setting. */
+const ofGraph = (f: PropField) => "graph" in f && !!f.graph
+
+/** Editors for some of a part's settings. A SPICE model card that can be read stands for the figures beside it. */
+function PropEditors({ fields = [], object, def, onChange }: { fields?: PropField[]; object: PlacedObject; def: ComponentDef; onChange: InspectorProps["onChange"] }) {
+  const props = { ...def.defaults, ...object.props }
+  const replaced = fields.some((f) => f.type === "model" && typeof (readCard(props[f.key], f.card) ?? "") !== "string")
+  return fields.map((f) => <PropEditor key={`${object.id} ${f.key}`} field={f} value={props[f.key] ?? ""} props={props} disabled={replaced} onChange={(v) => onChange(object.id, { [f.key]: v })} />)
+}
+
+function PropEditor({ field, value, props = {}, disabled, onChange }: { field: PropField; value: string; props?: Record<string, string>; disabled?: boolean; onChange: (v: string) => void }) {
   const id = React.useId()
   switch (field.type) {
     case "text":
@@ -397,54 +410,10 @@ function PropEditor({ field, value, onChange }: { field: PropField; value: strin
           <Input id={id} value={value} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value)} className="h-8" />
         </Field>
       )
-    case "quantity": {
-      const { number, prefix } = splitValue(value)
-      const invalid = value.trim() !== "" && number === ""
-      // A stored prefix outside the unit's usual range is still offered, so it can be read back.
-      const prefixes = UNIT_PREFIXES[field.unit] ?? SI_PREFIXES
-      const options = (prefixes.includes(prefix) ? prefixes : [prefix, ...prefixes]).map((p) => ({
-        value: p,
-        label: `${p}${field.unit}`,
-      }))
-      return (
-        <Field data-invalid={invalid || undefined}>
-          <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-          <InputGroup className="h-8">
-            <InputGroupInput
-              id={id}
-              inputMode="decimal"
-              value={number}
-              placeholder={field.placeholder}
-              aria-invalid={invalid || undefined}
-              onChange={(e) => onChange(joinValue(e.target.value, prefix, field.unit))}
-            />
-            <InputGroupAddon align="inline-end" className="pr-0">
-              <Select
-                value={prefix}
-                items={options}
-                onValueChange={(p) => p !== null && onChange(joinValue(number, String(p), field.unit))}
-              >
-                <SelectTrigger
-                  size="sm"
-                  aria-label={`Unit for ${field.label}`}
-                  className="h-7 min-w-16 justify-end gap-1 rounded-l-none border-0 bg-transparent px-2 shadow-none tabular-nums dark:bg-transparent"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="end">
-                  {options.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </InputGroupAddon>
-          </InputGroup>
-          {invalid && <FieldError>Enter a number.</FieldError>}
-        </Field>
-      )
-    }
+    case "quantity":
+      return <QuantityEditor field={field} value={value} props={props} disabled={disabled} onChange={onChange} id={id} />
+    case "model":
+      return <ModelCardEditor field={field} value={value} onChange={onChange} id={id} />
     case "select":
       return (
         <Field>
@@ -646,7 +615,7 @@ function TtlPanel({ object, sim }: { object: PlacedObject; sim: SimReadout }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="text-xs text-muted-foreground">
-        {snap.part} · VCC {formatSI(snap.vcc, "V")} · {snap.powered ? `ICC ${formatSI(icc, "A")}` : "unpowered"}
+        {snap.part} · VCC {formatSI(snap.vcc, "V")} · {snap.powered ? `ICC ${showReading(icc, "A")}` : "unpowered"}
       </div>
       {snap.state.length > 0 && (
         <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">

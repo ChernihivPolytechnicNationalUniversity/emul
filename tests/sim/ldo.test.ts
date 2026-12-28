@@ -6,13 +6,13 @@ import { Engine } from "@/sim/engine"
 import { buildNetlist, GROUND } from "@/sim/netlist"
 import { DT } from "@/sim/speeds"
 
-/** A regulator fed `vin` from a stiff source, `load` (a resistor value, or "short") from OUT to ground. */
-function bench(def: string, vin: number, load?: string, props: Record<string, string> = {}, en?: number) {
+/** A regulator fed `vin` through `rint`, `load` (a resistor value, or "short") from OUT to ground. */
+function bench(def: string, vin: number, load?: string, props: Record<string, string> = {}, en?: number, rint = "1 mΩ") {
   const b = builder(GRID)
   const u = b.place(def, 20, 10, props)
   const gnd = b.place("ground", 0, 60)
   b.wire(u, "GND", gnd, "GND")
-  const src = b.place("dc-source", 0, 10, { value: `${vin} V`, rint: "1 mΩ", imax: "100 A" })
+  const src = b.place("dc-source", 0, 10, { value: `${vin} V`, rint, imax: "100 A" })
   b.wire(src, "+", u, "IN")
   b.wire(src, "-", gnd, "GND")
   if (load === "short") {
@@ -34,7 +34,7 @@ function bench(def: string, vin: number, load?: string, props: Record<string, st
       b.wire(s, "-", gnd, "GND")
     }
   }
-  return { doc: b.doc, u, src }
+  return { ...b, u, gnd, src }
 }
 
 function simulate(doc: Schematic, seconds = 2e-3) {
@@ -216,5 +216,40 @@ describe("LP2985 against TI SLVS522S (new chip, typical, 25 °C)", () => {
   it("is destroyed past 18 V on its input, and not at 16 V", () => {
     expect.soft(damaged(bench("lp2985", 19, "1 kΩ", {}, 5).doc), "19 V").toEqual([expect.stringContaining("voltage")])
     expect.soft(damaged(bench("lp2985", 16, "1 kΩ", {}, 5).doc), "16 V").toEqual([])
+  })
+})
+
+describe("on a supply with some resistance", () => {
+  const fed = (def: string, vin: number, rint: string, load: string) => {
+    const b = bench(def, vin, load, {}, undefined, rint)
+    const e = simulate(b.doc)
+    return { vin: volts(e, b.u, "IN"), drawn: drawn(e, b.src), mode: regulator(e, b.u).extra?.mode }
+  }
+
+  it.each([
+    ["lp2985", 5, "2 Ω", "short", 4.25, 0.375],
+    ["lp2985", 5, "10 Ω", "1 Ω", 1.288, 0.3712],
+    ["ncp1117", 9, "4.7 Ω", "1 Ω", 3.023, 1.2718],
+    ["ncp1117", 7, "10 Ω", "1 Ω", 1.063, 0.5937],
+  ] as const)("an %s on %d V behind %s into %s limits its current, however far that pulls its input down", (def, vin, rint, load, input, amps) => {
+    const at = fed(def, vin, rint, load)
+    expect.soft(at.mode).toBe("current limit")
+    expect.soft(at.vin).toBeNear(input, 0.005)
+    expect.soft(at.drawn).toBeNearRel(amps, 0.005)
+  })
+
+  it("an LP2985 whose input its short would pull below the ON/OFF threshold passes what keeps it there, 0.72 V", () => {
+    const at = fed("lp2985", 5, "100 Ω", "short")
+    expect.soft(at.mode).toBe("starved input")
+    expect.soft(at.vin).toBeNear(0.72, 1e-3)
+    expect.soft(at.drawn).toBeNearRel((5 - 0.72) / 100, 0.005)
+  })
+
+  it("and starts from there with a capacitor on its output, which is a short until it has charged", () => {
+    const b = bench("lp2985", 5, "1 kΩ", {}, undefined, "100 Ω")
+    const c = b.place("capacitor", 60, 20, { value: "10 µF" })
+    b.wire(b.u, "OUT", c, "1")
+    b.wire(c, "2", b.gnd, "GND")
+    expect(volts(simulate(b.doc, 5e-3), b.u, "OUT")).toBeNear(3.3, 0.01)
   })
 })

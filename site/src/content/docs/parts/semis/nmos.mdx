@@ -3,7 +3,7 @@ title: "N-channel MOSFET"
 description: "N-channel MOSFET in εmul: a voltage-controlled switch with a gate threshold, an Rds(on) set in the inspector, a body diode and the limits that break it."
 part: nmos
 notParts: [switch]
-verified: 2026-12-26
+verified: 2026-12-28
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -44,7 +44,7 @@ An N-channel part turns on when the gate is positive relative to the source, and
 
 ## In the simulator
 
-The part is generic: no single product sets its numbers, they come from the inspector. The defaults are labelled IRLZ44N and are a threshold of 2 V, 22 mΩ at $V_{GS}$ = 10 V, 47 A, 55 V, 110 W and an avalanche energy of 210 mJ. This page does not check them against an IRLZ44N datasheet: it is not among the documents listed for the part.
+The part is generic: no single product sets its numbers, they come from the inspector. The defaults are labelled IRLZ44N and are a threshold of 2 V, 22 mΩ at $V_{GS}$ = 10 V, 47 A, 55 V, 110 W and an avalanche energy of 210 mJ. The Infineon datasheet, PD-94831, gives the same maximum $R_{DS(on)}$, drain current, breakdown voltage, dissipation and avalanche energy; for the threshold it gives a range, 1 to 2 V, and εmul takes its upper end.
 
 - **Channel.** A level-1 square-law model with channel-length modulation $\lambda = 0.01\ \text{V}^{-1}$, which makes the current in saturation rise slightly with $V_{DS}$. It has no subthreshold current: at or below the threshold the current is exactly zero.
 - **Transconductance.** εmul computes $k$ from the inspector's values so that the on-resistance at $V_{GS}$ = 10 V comes out as the one you typed:
@@ -55,25 +55,44 @@ $$
 
 With the defaults $k$ is about 2.84 A/V². At 3.3 V on the gate the channel then measures 0.136 Ω, at 5 V it measures 59 mΩ.
 - **Either way round.** If $V_{DS}$ goes negative, εmul swaps the roles of drain and source, so the channel conducts in reverse as well when the gate is above the threshold.
-- **Gate.** The gate takes no current and has no capacitance. An unconnected gate, or one behind an open [push button](part:pushbutton), sits at 0 V and the part is off. Gate charge and switching times are not modelled, and nor is the rise of $R_{DS(on)}$ with temperature.
+- **Gate.** The gate takes no current and has no capacitance. An unconnected gate, or one behind an open [push button](part:pushbutton), sits at 0 V and the part is off. Gate charge, switching times and the rise of $R_{DS(on)}$ with temperature are only in the Graph tab, see below.
 - **Body diode.** A [diode](part:diode) from source to drain with a 0.8 V forward setting sits across the channel. It carries current whenever the drain goes below the source and the gate is off. It breaks down at 1.2 times *Max Vds*; that avalanche, and what it does to a coil driver, is the subject of the [flyback lesson on the inductor page](part:inductor).
 - **Ratings.** Above *Max drain current* or *Max dissipation* the part fails short, drain to source. The body diode has its own limits on current, power and avalanche energy; with *Avalanche energy, single pulse (EAS)* empty it gets *Max dissipation* for 1 ms.
 - **Not checked.** The gate-source voltage is not limited: a 30 V gate on a part rated for ±20 V did not damage it in the model.
 
+### In the Graph tab
+
+On the running bench the channel follows the gate at once. The Graph tab and the DC operating point calculate with SPICE's VDMOS model, which adds the capacitances of the gate, the recovery of the body diode and the temperature. A blank field under *Graph model* in the inspector shows the typical figure that is used, and 0 takes the effect away.
+
+| Field | Blank | What it sets |
+| --- | --- | --- |
+| Input capacitance (Ciss) | 1700 pF | Delay before it switches |
+| Output capacitance (Coss) | 400 pF | Drain's edge once it is off |
+| Reverse capacitance (Crss) | 150 pF | Length of the edges |
+| Internal gate resistance | 2 Ω | Limit to the gate's speed |
+| Body diode recovery (trr) | 80 ns | Time it conducts backwards |
+| SPICE model card | none | Replaces all the figures |
+
+- **Typical figures.** They are the IRLZ44N's, the capacitances measured at 25 V. They are scaled with the size of the chip, which the on-resistance tells: half the resistance, twice the capacitance.
+- **Switching.** With 5 V driving the gate through 1 kΩ and a 10 Ω load at 28 V, the drain is half way down 2.2 µs after the drive goes high and half way up 7.5 µs after it goes low.
+- **High currents.** The channel keeps the law above, so that the bench and the graph agree at rest. At 25 A that law asks for about 4.7 V at the gate, where a real IRLZ44N takes about 3 V, so from a 5 V drive it switches on more slowly than the real part. For such currents paste a model card.
+- **Temperature.** It is set in the Graph tab, 27 °C unless you change it. The on-resistance at 125 °C is 1.7 times that at 25 °C.
+- **Model card.** Paste the maker's `.model` card, of type VDMOS or a level 1 or 3 NMOS, and the graph calculates with it instead of the part's own figures. The running bench does not use it.
+
 ### Model and datasheets
 
-The datasheet listed for the part is the Vishay 2N7000, a small TO-92 part with a threshold of 0.8 to 3 V and a typical $R_{DS(on)}$ of 2.4 Ω. The table sets it against εmul with the inspector filled in from that datasheet: threshold 2.1 V, $R_{DS(on)}$ 2.4 Ω, 200 mA, 60 V, 400 mW.
+The other datasheet listed for the part is the Vishay 2N7000, a small TO-92 part with a threshold of 0.8 to 3 V and a typical $R_{DS(on)}$ of 2.4 Ω. The table sets it against εmul with the inspector filled in from that datasheet: threshold 2.1 V, $R_{DS(on)}$ 2.4 Ω, 200 mA, 60 V, 400 mW.
 
 | Quantity | 2N7000 typical | εmul |
 | --- | --- | --- |
 | $R_{DS(on)}$, $V_{GS}$ = 10 V | 2.4 Ω (max 5 Ω) | 2.4 Ω |
 | $R_{DS(on)}$, $V_{GS}$ = 4.5 V | 4.5 Ω (max 5.3 Ω) | 9.2 Ω |
 | Threshold | 2.1 V (0.8–3 V) | one value |
-| Gate leakage, capacitance | ±10 nA max, 22 pF | none |
+| Gate leakage, capacitance | ±10 nA max, 22 pF | none; 16 pF in the Graph tab |
 
 Where they disagree:
 
-- **On-resistance below 10 V.** The model fixes $R_{DS(on)}$ at 10 V and scales it with $1/(V_{GS} - V_{GS(th)})$. For these 2N7000 numbers it gives 9.2 Ω at 4.5 V and 75 mA, about twice the datasheet's typical 4.5 Ω and well above its 5.3 Ω maximum. A simulated 2N7000 on a 5 V gate is therefore weaker than a real one. Raise the on-resistance you type in the inspector, or check the number in your own circuit.
+- **On-resistance below 10 V.** The model fixes $R_{DS(on)}$ at 10 V and scales it with $1/(V_{GS} - V_{GS(th)})$. For these 2N7000 numbers it gives 9.2 Ω at 4.5 V and 75 mA, about twice the datasheet's typical 4.5 Ω and well above its 5.3 Ω maximum. The default IRLZ44N has 59 mΩ at 5 V, where the datasheet allows 25 mΩ at most. A simulated part on a 5 V gate is therefore weaker than a real one. Raise the on-resistance you type in the inspector, or check the number in your own circuit.
 - **Threshold spread.** A real part has a threshold anywhere in a range (0.8 to 3 V for the 2N7000), and the model has the single value you type.
 - **Gate rating.** The datasheet limits $V_{GS}$ to ±20 V continuous. εmul does not.
 

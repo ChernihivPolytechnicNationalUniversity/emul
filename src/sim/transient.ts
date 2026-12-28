@@ -1,26 +1,25 @@
 import { espChipById } from "@/mcu/esp8266/chip"
-import type { Circuit } from "@/schematic/circuit"
 import { damageText } from "@/schematic/damage"
 import { getDef } from "@/schematic/registry"
-import type { PartState } from "@/schematic/types"
+import type { Bench } from "./bench"
+import { refsOf } from "./dc"
+import { NOMINAL } from "./devices"
 import { AMP_FLOOR, CurveRecorder, VOLT_FLOOR, type CurvePoints, type CurveReader, type CurveSpec } from "./graph-curve"
 import { SimLoop, type Probe } from "./loop"
 
 /**
  * The graph's transient analysis: a bench of its own from power-on to `end`, firmware and logic
- * chips included, as fast as the thread goes. The bench on the field is not touched.
+ * chips included, as fast as the thread goes. The bench on the field is not touched. Switches and
+ * buttons stay where they stand for the whole run.
  */
-export type TransientSetup = {
-  circuit: Circuit
-  /** Where the switches and buttons stand; they stay there for the whole run. */
-  parts: Record<string, PartState>
+export type TransientSetup = Bench & {
   curves: readonly CurveSpec[]
   /** Simulated seconds from power-on. */
   end: number
 }
 
 /** A part past a rating. On the bench it would have burnt out; here it works on, and is named once. */
-export type RatingWarning = { object: string; ref: string; reason: string; time: number }
+export type RatingWarning = { object: string; ref: string; reason: string; at: number }
 
 export type TransientNews = {
   time: number
@@ -29,6 +28,8 @@ export type TransientNews = {
   warnings: RatingWarning[]
   /** Steps the solver could not settle so far, and when the first was: the curves may be wrong there. */
   unsettled: { steps: number; first: number } | null
+  /** The parts that switch faster than the solver follows, and when the first was found to: the curves may be wrong from there. */
+  outrun: { refs: string[]; first: number } | null
 }
 
 /**
@@ -47,6 +48,7 @@ export class TransientRun {
   readonly missing: string[]
   /** Boards with Wi-Fi. The networks of the bench are the page's, which no run waits for: they find none. */
   readonly offline: string[]
+  private readonly circuit: TransientSetup["circuit"]
   private readonly end: number
   private readonly loop = new SimLoop()
   private readonly ids: string[] = []
@@ -56,14 +58,16 @@ export class TransientRun {
   private state: TransientState = "running"
   private readonly maxPoints: number
 
-  constructor({ circuit, parts, curves, end }: TransientSetup, maxPoints = MAX_POINTS) {
+  constructor({ circuit, parts, curves, end, celsius = NOMINAL }: TransientSetup, maxPoints = MAX_POINTS) {
+    this.circuit = circuit
     this.end = end
     this.maxPoints = maxPoints
     const loop = this.loop
     const defs = new Map(circuit.objects.map((o) => [o.id, getDef(o.def)]))
     this.offline = circuit.objects.filter((o) => espChipById(defs.get(o.id)?.chip ?? "")).map((o) => o.props?.ref || defs.get(o.id)!.name)
     loop.partsBreak = false
-    loop.onFailure = (f) => this.warnings.push({ object: f.object, ref: f.ref, reason: damageText(defs.get(f.object), f.damage), time: loop.now.time })
+    loop.celsius = celsius
+    loop.onFailure = (f) => this.warnings.push({ object: f.object, ref: f.ref, reason: damageText(defs.get(f.object), f.damage), at: loop.now.time })
     loop.onInstant = (time, jumped, strike) => {
       this.recorder.point(time, jumped, strike)
       if (loop.now.converged) return
@@ -105,11 +109,13 @@ export class TransientRun {
 
   /** What there is to show since the last call. */
   news(): TransientNews {
+    const { outrun } = this.loop
     return {
       time: this.loop.now.time,
       curves: this.recorder.lines.map((line, i) => ({ id: this.ids[i], tail: line.tail, ...line.take() })),
       warnings: this.warnings.splice(0),
       unsettled: this.unsettled && { ...this.unsettled },
+      outrun: outrun.size ? { refs: refsOf(this.circuit, [...outrun.keys()]), first: Math.min(...outrun.values()) } : null,
     }
   }
 

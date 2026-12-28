@@ -3,7 +3,7 @@ title: "Zener diode"
 description: "Zener diode in εmul: a breakdown voltage you set, read at 5 mA, a 0.7 V forward drop, and a power rating that shorts it when passed."
 part: zener
 notParts: [supply, switch]
-verified: 2026-12-26
+verified: 2026-12-28
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -60,8 +60,16 @@ Breakdown is a second junction of the same kind, mirrored and offset by the zene
 - **Heating.** The heat follows the power $V \cdot I$ in either direction, smoothed with a 3 s time constant like the diode's heating, and the part fails when it passes the *Power rating*. At 114 % of the rating it breaks after about 6.3 s, at 145 % after 3.5 s, at 211 % after 1.9 s; at or below 100 % it never does.
 - **Reverse voltage.** There is no reverse voltage rating: a zener is meant to break down, so only the power counts.
 - **How it fails.** Short: 0.01 Ω between the pins, so a regulator's output drops to the millivolts, and the part is drawn burnt out.
-- **Not modelled.** Voltage tolerance, the temperature coefficient of $V_Z$, noise and the derating of the power rating with temperature or lead length.
+- **Not modelled.** Voltage tolerance, noise and the derating of the power rating with temperature or lead length. The temperature coefficient of $V_Z$ is only in the Graph tab.
 - **Readings.** Select the part while the circuit runs to read its voltage, current and the share of the power rating in use.
+
+### In the Graph tab
+
+The Graph tab and the DC operating point calculate with SPICE's diode model, which adds the junction's capacitance and the drift with temperature. The inspector has two fields for it under *Graph model*: *Capacitance at 0 V*, where a blank field shows the typical figure that is used, and *SPICE model card*.
+
+- **Capacitance.** The typical figure follows Fig. 5 of the BZX55 datasheet by Zener voltage. At 2 V in reverse a 5 V part has 110 pF, a 10 V part 40 pF and a 20 V part 18 pF.
+- **Temperature.** It is set in the Graph tab, 27 °C unless you change it. The Zener voltage drifts as in Fig. 4 of the datasheet: not at all at 5 V, up by 0.055 % per kelvin at 10 V and by 0.078 % at 34 V, and down by 0.023 % at 4 V.
+- **Model card.** Paste the maker's `.model` line and the graph calculates with it instead of the part's own figures. The running bench does not use it.
 
 ### Model and datasheets
 
@@ -71,7 +79,7 @@ Breakdown is a second junction of the same kind, mirrored and offset by the zene
 | $r_Z$ at 5 mA | 7.9 Ω | max 35 Ω (B: 60 Ω) |
 | $r_Z$ at 1 mA | 38 Ω | max 550 Ω |
 | Leakage at 1 V | about 0 | max 0.1 µA |
-| Temperature coefficient | none | −0.02 to 0.02 %/K |
+| Temperature coefficient | 0.003 %/K, Graph tab only | −0.02 to 0.02 %/K |
 | Power | 0.125 to 5 W | 500 mW |
 | Forward voltage | 0.81 V, 190 mA | max 1.5 V, 200 mA |
 
@@ -80,7 +88,7 @@ Where they disagree:
 - **Tolerance.** The datasheet gives two grades: C, 4.8 to 5.4 V, and B, 5.0 to 5.2 V. εmul's part is exact, so a real regulator will land somewhere inside the band, not on 5.10 V.
 - **Sharpness.** The model's knee is far sharper than the datasheet's maximum: 38 Ω against 550 Ω at 1 mA. The datasheet figures are maxima, and the model's are the junction law, not a measured curve; a real part may hold its voltage worse at low current.
 - **Test current.** εmul reads every zener voltage at 5 mA, while the datasheet uses 2.5 mA for 39 V and above.
-- **Temperature.** The model's voltage is the same hot or cold; the datasheet's coefficient of up to 0.1 %/K moves a 10 V part by up to 0.1 V over 10 K.
+- **Temperature.** On the running bench the voltage is the same hot or cold; the datasheet's coefficient of up to 0.1 %/K moves a 10 V part by up to 0.1 V over 10 K. The Graph tab has the typical coefficient.
 - **Power.** The 500 mW is for 25 °C and 4 mm leads. The model rates a part at any of six fixed values and does not derate.
 - **Forward.** The datasheet only bounds the forward drop at 200 mA by 1.5 V.
 

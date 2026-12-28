@@ -2,8 +2,10 @@ import { circuitIn, type Circuit } from "@/schematic/circuit"
 import { getDef } from "@/schematic/registry"
 import { pinKey, type ComponentDef, type Damage, type Element, type Limits, type NodeRef, type PlacedObject, type ProtChip, type Schematic, type SwitchContact, type Value } from "@/schematic/types"
 import { chemistryById, defaultResistance, type Chemistry } from "./battery"
+import type { BjtAt, DiodeAt, MosAt } from "./devices"
 import { JUNCTION_VT as VT, saturationCurrent } from "./junction"
 import { opampSpec, type OpampSpec } from "./opamp"
+import { bjtModel, diodeModel, mosModel, realBjt, realDiode, realMos } from "./semiconductor"
 import { parseValue } from "./units"
 
 /** Net index; GROUND is the reference node and has no matrix row. */
@@ -31,15 +33,18 @@ export function ptcModel(hold: number, trip: number, at: number, within: number,
 }
 
 /** Common to every solved element: owner object, model element index, display ref, ratings. `hidden` keeps it out of the inspector. */
-type Base = { id: string; object: string; element: number; ref: string; limits?: ResolvedLimits; hidden?: boolean }
+export type Base = { id: string; object: string; element: number; ref: string; limits?: ResolvedLimits; hidden?: boolean }
 
 /** `keys` are the node keys ("objectId:pinId") of the terminals, in the order listed per kind. */
 export type Resolved =
   /** An R with `live` takes its value from the pin reader on every step (see `Element`). */
   /** `ptc`: a resettable fuse's trip current, thermal time constant (s), tripped dissipation (W) and reset heat (of the trip's). */
-  | (Base & { kind: "R" | "C" | "L"; a: number; b: number; value: number; live?: string; euler?: boolean; ptc?: Ptc; keys: [string, string] })
-  /** `amplitude` is 0 for a DC source. */
-  | (Base & { kind: "V"; plus: number; minus: number; value: number; amplitude: number; frequency: number; phase: number; shape: "sine" | "pulse"; duty: number; delay: number; index: number; keys: [string, string] })
+  /** `index` is a coil's own source row, in a DC analysis alone (`atDc`). */
+  /** `aPin`: the net of its pin at `a`, for a capacitor behind its ESR and a coil behind its winding's; readings report pin to pin. */
+  /** `quick`: a capacitance of a semiconductor's; `charge`: one that changes with its voltage, by law `slot` of the device with this id (`semiconductor.ts`); `spreadOf`: the base's resistance of this transistor, which its current spreads out. */
+  | (Base & { kind: "R" | "C" | "L"; a: number; b: number; value: number; live?: string; euler?: boolean; ptc?: Ptc; index?: number; aPin?: number; quick?: true; charge?: { of: string; slot: number }; spreadOf?: string; keys: [string, string] })
+  /** `amplitude` is 0 for a DC source; `stilled`: for an AC or a pulse one in a DC analysis. */
+  | (Base & { kind: "V"; plus: number; minus: number; value: number; amplitude: number; frequency: number; phase: number; shape: "sine" | "pulse"; duty: number; delay: number; index: number; stilled?: boolean; keys: [string, string] })
   /**
    * Battery pack: `chem` the chemistry, `capacity` the nameplate in Ah, `soc0` the starting
    * state of charge (0..1), `rFull` the pack's internal resistance when full, fresh and at
@@ -64,10 +69,11 @@ export type Resolved =
     })
   /** `index` is the extra unknown (secondary current) like a source's. */
   | (Base & { kind: "XFMR"; p1: number; p2: number; s1: number; s2: number; ratio: number; index: number; keys: [string, string, string, string] })
-  | (Base & { kind: "D"; anode: number; anodePin?: number; cathode: number; is: number; n: number; zener?: number; part?: string; keys: [string, string]; vf?: number })
+  /** `model`, here and for the transistors: SPICE's, for the graph's analyses, at their temperature; the figures beside it are the live bench's. */
+  | (Base & { kind: "D"; anode: number; anodePin?: number; cathode: number; is: number; n: number; zener?: number; part?: string; keys: [string, string]; vf?: number; model?: DiodeAt })
   /** With `rc`, `c` is an internal node behind the collector resistance and `cPin` the pin's net; readings report pin to pin. */
-  | (Base & { kind: "Q"; polarity: 1 | -1; b: number; c: number; e: number; beta: number; cPin: number; keys: [string, string, string] })
-  | (Base & { kind: "M"; polarity: 1 | -1; g: number; d: number; s: number; vth: number; k: number; lambda: number; keys: [string, string, string] })
+  | (Base & { kind: "Q"; polarity: 1 | -1; b: number; c: number; e: number; beta: number; bPin?: number; cPin: number; ePin?: number; keys: [string, string, string]; model?: BjtAt })
+  | (Base & { kind: "M"; polarity: 1 | -1; g: number; d: number; s: number; vth: number; k: number; lambda: number; gPin?: number; dPin?: number; sPin?: number; keys: [string, string, string]; model?: MosAt })
   /** `ron` is the contact resistance; `strike` the voltage the open gap arcs over at (Infinity for an ideal switch). */
   | (Base & { kind: "SW"; a: number; b: number; part: string; closed: SwitchContact; ron: number; strike: number; keys: [string, string] })
   /** MCU pad; what it drives is read live from the pin reader on every step. `vddNet` is the rail it switches to, when it has one. */
@@ -123,13 +129,15 @@ export type Netlist = {
   contacts: ReadonlyMap<string, string>
   conductorOf: ReadonlyMap<string, string>
   partShorts: readonly (readonly string[])[]
+  /** The source row of the ammeter in each pin that has one (`metered`); their nodes are the last ones. */
+  meters?: ReadonlyMap<string, number>
 }
 
 export type GroundTie = "schematic" | "reference"
 
 /** Contact resistance of a switch that does not state its own. */
 const SW_RON = 0.05
-const LEAST_OHMS = 1e-6
+export const LEAST_OHMS = 1e-6
 const conducting = (ohms: number) => Math.max(LEAST_OHMS, ohms)
 /**
  * Voltage at which the open gap of a small switch arcs over: the Paschen minimum for air is
@@ -293,11 +301,82 @@ function damaged(el: Element, index: number, dmg: Damage | undefined): Element |
 }
 
 /**
+ * The netlist for a DC analysis: every source at its DC value, a sine at its offset and a pulse at
+ * its low level, and every coil a branch with a current of its own, as a source is.
+ */
+export function atDc(net: Netlist): Netlist {
+  let sources = net.sources
+  const elements = net.elements.map((el): Resolved => (el.kind === "V" ? { ...el, amplitude: 0, frequency: 0, stilled: el.amplitude !== 0 } : el.kind === "L" ? { ...el, index: sources++ } : el))
+  return { ...net, sources, elements }
+}
+
+/** The fields that hold the nodes of an element's terminals, in the order of its `keys`. */
+const TERMINALS: Record<Resolved["kind"], readonly string[]> = {
+  R: ["a", "b"],
+  C: ["a", "b"],
+  L: ["a", "b"],
+  SW: ["a", "b"],
+  V: ["plus", "minus"],
+  BAT: ["plus", "minus"],
+  XFMR: ["p1", "p2", "s1", "s2"],
+  D: ["anode", "cathode"],
+  Q: ["b", "c", "e"],
+  M: ["g", "d", "s"],
+  GPIO: ["node", "vddNet", "gndNet"],
+  REG: ["in", "out", "gnd"],
+  CHG: ["in", "bat", "gnd", "progNet", "chrg", "stdby"],
+  PROT: ["vdd", "vss", "cs", "od", "oc"],
+  BOOST: ["in", "out", "gnd"],
+  TMR: ["vcc", "gnd", "out", "dis", "trig", "thres", "reset"],
+  OPAMP: ["inp", "inn", "out", "vcc", "vee"],
+}
+
+/** The nodes an element's terminals are on. */
+export const nodesOf = (el: Resolved): number[] => TERMINALS[el.kind].flatMap((field) => (el as unknown as Record<string, number | undefined>)[field] ?? [])
+
+/**
+ * The same circuit with an ammeter in each of these pins: a source of 0 V between the net and a node
+ * of the pin's own, so that the current into the part is an unknown like any other. It is how an AC
+ * analysis reads the parts' currents without a law of its own for every kind.
+ */
+export function metered(net: Netlist, pins: Iterable<string>): Netlist {
+  const wanted = new Set(pins)
+  if (!wanted.size) return net
+  const behind = new Map<string, number>()
+  const nodeNet = new Map(net.nodeNet)
+  const meters = new Map<string, number>()
+  const added: Resolved[] = []
+  const elements = net.elements.map((el): Resolved => {
+    // One whose program pin is tied to its ground is off, and draws nothing.
+    if (el.kind === "CHG" && el.progNet === el.gnd) return el
+    const own: Record<string, number> = {}
+    el.keys.forEach((key, k) => {
+      const field = TERMINALS[el.kind][k]
+      const at = wanted.has(key) ? (el as unknown as Record<string, number | undefined>)[field] : undefined
+      if (at === undefined) return
+      let node = behind.get(key)
+      if (node === undefined) {
+        node = net.nodes + behind.size
+        behind.set(key, node)
+        nodeNet.set(key, node)
+        meters.set(key, net.sources + meters.size)
+        const id = `${key}$meter`
+        added.push({ id, object: el.object, element: -1, ref: el.ref, hidden: true, kind: "V", plus: at, minus: node, value: 0, amplitude: 0, frequency: 0, phase: 0, shape: "sine", duty: 0.5, delay: 0, index: meters.get(key)!, keys: [id, id] })
+      }
+      own[field] = node
+    })
+    return { ...el, ...own }
+  })
+  return { ...net, nodes: net.nodes + behind.size, sources: net.sources + meters.size, elements: [...elements, ...added], nodeNet, meters }
+}
+
+/**
  * Turn the schematic into nets and solver elements. `watched` are pin keys something is
  * looking at (oscilloscope probes): an MCU pad on such a net is solved even with nothing
- * else attached, so a bare pin can be probed.
+ * else attached, so a bare pin can be probed. With `celsius`, the diodes and transistors are
+ * SPICE's at that temperature (`semiconductor.ts`).
  */
-export function buildNetlist(input: Schematic | Circuit, damage: Record<string, Damage> = {}, watched: Iterable<string> = []): Netlist {
+export function buildNetlist(input: Schematic | Circuit, damage: Record<string, Damage> = {}, watched: Iterable<string> = [], celsius?: number): Netlist {
   const doc = circuitIn(input)
   const uf = new UnionFind()
   const node = (obj: PlacedObject, ref: string) => `${obj.id}:${ref}`
@@ -453,7 +532,19 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
   let sources = 0
   // Internal nodes an element adds for itself come after the ones the wiring made.
   let nodes = index.size
-  for (const { obj, el, index, props } of pending) {
+  const fresh = (key: string) => {
+    nodeNet.set(key, nodes)
+    return nodes++
+  }
+  /** The diodes from a converter chip's switch pin to its output. */
+  const rectifiers = (chip: PlacedObject, pin: NodeRef) => {
+    const sw = uf.find(node(chip, pin))
+    return pending.flatMap((p) => (p.el.kind === "D" && uf.find(node(p.obj, p.el.anode)) === sw && uf.find(node(p.obj, p.el.cathode)) !== sw ? [{ of: p, cathode: p.el.cathode }] : []))
+  }
+  // The chip is averaged over its switching, and so is what they hold: in and out every cycle, it comes to nothing.
+  const averaged = new Set(celsius === undefined ? [] : pending.flatMap((p) => (p.el.kind === "BOOST" && !p.el.out ? rectifiers(p.obj, p.el.in).map((d) => d.of) : [])))
+  for (const item of pending) {
+    const { obj, el, index, props } = item
     const base: Base = {
       id: `${obj.id}:${index}`,
       object: obj.id,
@@ -469,19 +560,25 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
         const wireLink = el.kind === "L" && value === 0
         const kind = wireLink ? "R" : el.kind
         const leadsCurrent = kind === "R" ? value >= 0 : value > 0
-        if (Number.isFinite(value) && leadsCurrent)
-          elements.push({
-            ...base,
-            kind,
-            a: netOf(obj, el.a),
-            b: netOf(obj, el.b),
-            value: kind === "R" ? conducting(value) : value,
-            live: el.kind === "R" ? el.live : undefined,
-            euler: el.kind === "C" ? el.euler : undefined,
-            ptc: el.kind === "R" && el.ptc ? ptcModel(...([el.ptc.hold, el.ptc.trip, el.ptc.at, el.ptc.within, el.ptc.pd].map((v) => resolveValue(v, props)) as [number, number, number, number, number])) : undefined,
-            hidden: el.hidden,
-            keys: [node(obj, el.a), node(obj, el.b)],
-          })
+        if (!Number.isFinite(value) || !leadsCurrent) break
+        const given = el.kind === "R" || el.rs === undefined ? 0 : resolveValue(el.rs, props)
+        const rs = Number.isFinite(given) && given > 0 ? given : 0
+        const aPin = netOf(obj, el.a)
+        const inner = rs && !wireLink ? { key: `${node(obj, el.a)}$rs`, node: fresh(`${node(obj, el.a)}$rs`) } : undefined
+        elements.push({
+          ...base,
+          kind,
+          a: inner ? inner.node : aPin,
+          b: netOf(obj, el.b),
+          aPin: inner && aPin,
+          value: kind === "R" ? value + rs : value,
+          live: el.kind === "R" ? el.live : undefined,
+          euler: el.kind === "C" ? el.euler : undefined,
+          ptc: el.kind === "R" && el.ptc ? ptcModel(...([el.ptc.hold, el.ptc.trip, el.ptc.at, el.ptc.within, el.ptc.pd].map((v) => resolveValue(v, props)) as [number, number, number, number, number])) : undefined,
+          hidden: el.hidden,
+          keys: [inner ? inner.key : node(obj, el.a), node(obj, el.b)],
+        })
+        if (inner) elements.push({ ...base, id: `${base.id}$rs`, kind: "R", a: aPin, b: inner.node, value: rs, hidden: true, limits: undefined, keys: [node(obj, el.a), inner.key] })
         break
       }
       case "V": {
@@ -549,42 +646,57 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
         const is = saturationCurrent(Number.isFinite(vf) && vf > 0 ? vf : 0.7, n)
         const rs = el.rs === undefined ? 0 : resolveValue(el.rs, props)
         const anodePin = netOf(obj, el.anode)
+        const drop = Number.isFinite(vf) && vf > 0 ? vf : 0.7
+        const volts = zener && Number.isFinite(zener) ? zener : undefined
+        const own = { ...base, kind: "D" as const, anodePin, cathode: netOf(obj, el.cathode), is, n, zener: volts && zenerOffset(volts, is, n), part: el.part, vf: drop, hidden: el.hidden }
+        if (celsius !== undefined) {
+          const model = diodeModel(el, props, { vf: drop, n, rs: rs > 0 ? rs : 0, zener: volts ? { volts, amps: ZENER_IZT } : undefined })
+          elements.push(...realDiode({ ...own, anode: anodePin, keys: [node(obj, el.anode), node(obj, el.cathode)] }, averaged.has(item) ? { ...model, cjo: 0, tt: 0 } : model, celsius, fresh))
+          break
+        }
         const withRs = Number.isFinite(rs) && rs > 0 && anodePin !== GROUND
         let anode = anodePin
         let anodeKey = node(obj, el.anode)
         if (withRs) {
-          anode = nodes++
           anodeKey = `${node(obj, el.anode)}$rs`
-          nodeNet.set(anodeKey, anode)
+          anode = fresh(anodeKey)
         }
-        elements.push({ ...base, kind: "D", anode, anodePin, cathode: netOf(obj, el.cathode), is, n, zener: zener && Number.isFinite(zener) ? zenerOffset(zener, is, n) : undefined, part: el.part, vf: Number.isFinite(vf) && vf > 0 ? vf : 0.7, hidden: el.hidden, keys: [anodeKey, node(obj, el.cathode)] })
+        elements.push({ ...own, anode, keys: [anodeKey, node(obj, el.cathode)] })
         if (withRs) elements.push({ ...base, id: `${base.id}$rs`, kind: "R", a: anodePin, b: anode, value: rs, hidden: true, limits: undefined, keys: [node(obj, el.anode), anodeKey] })
         break
       }
       case "Q": {
-        const beta = el.beta !== undefined ? resolveValue(el.beta, props) : 200
+        const gain = el.beta !== undefined ? resolveValue(el.beta, props) : 200
+        const beta = Number.isFinite(gain) && gain > 0 ? gain : 200
         const rc = el.rc === undefined ? 0 : resolveValue(el.rc, props)
         const cPin = netOf(obj, el.c)
+        const own = { ...base, kind: "Q" as const, polarity: el.polarity === "npn" ? (1 as const) : (-1 as const), b: netOf(obj, el.b), e: netOf(obj, el.e), beta, cPin }
+        if (celsius !== undefined) {
+          elements.push(...realBjt({ ...own, c: cPin, keys: [node(obj, el.b), node(obj, el.c), node(obj, el.e)] }, bjtModel(el, props, { beta, rc: rc > 0 ? rc : 0 }), celsius, fresh))
+          break
+        }
         let c = cPin
         let cKey = node(obj, el.c)
         // The collector resistance sits between the pin and an internal node the junction sees.
         // It follows the transistor in the list, so the first reading of the element is the transistor's.
         const withRc = Number.isFinite(rc) && rc > 0 && cPin !== GROUND
         if (withRc) {
-          c = nodes++
           cKey = `${node(obj, el.c)}$rc`
-          nodeNet.set(cKey, c)
+          c = fresh(cKey)
         }
-        elements.push({ ...base, kind: "Q", polarity: el.polarity === "npn" ? 1 : -1, b: netOf(obj, el.b), c, e: netOf(obj, el.e), beta: Number.isFinite(beta) && beta > 0 ? beta : 200, cPin, keys: [node(obj, el.b), cKey, node(obj, el.e)] })
+        elements.push({ ...own, c, keys: [node(obj, el.b), cKey, node(obj, el.e)] })
         if (withRc) elements.push({ ...base, id: `${base.id}$rc`, kind: "R", a: cPin, b: c, value: rc, hidden: true, limits: undefined, keys: [node(obj, el.c), cKey] })
         break
       }
       case "M": {
         const vth = resolveValue(el.vth, props)
         const k = resolveValue(el.k, props)
-        const lambda = el.lambda === undefined ? 0.01 : resolveValue(el.lambda, props)
-        if (Number.isFinite(vth) && Number.isFinite(k) && k > 0)
-          elements.push({ ...base, kind: "M", polarity: el.polarity === "nmos" ? 1 : -1, g: netOf(obj, el.g), d: netOf(obj, el.d), s: netOf(obj, el.s), vth: Math.abs(vth), k, lambda: Number.isFinite(lambda) ? Math.max(0, lambda) : 0.01, keys: [node(obj, el.g), node(obj, el.d), node(obj, el.s)] })
+        const slope = el.lambda === undefined ? 0.01 : resolveValue(el.lambda, props)
+        const lambda = Number.isFinite(slope) ? Math.max(0, slope) : 0.01
+        if (!(Number.isFinite(vth) && Number.isFinite(k) && k > 0)) break
+        const own = { ...base, kind: "M" as const, polarity: el.polarity === "nmos" ? (1 as const) : (-1 as const), g: netOf(obj, el.g), d: netOf(obj, el.d), s: netOf(obj, el.s), vth: Math.abs(vth), k, lambda, keys: [node(obj, el.g), node(obj, el.d), node(obj, el.s)] as [string, string, string] }
+        if (celsius === undefined) elements.push(own)
+        else elements.push(...realMos(own, mosModel(el, props, { vth: own.vth, k, lambda }), celsius, fresh))
         break
       }
       case "SW": {
@@ -687,15 +799,10 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
         }
         let outKey = el.out ? node(obj, el.out) : undefined
         let out = el.out ? netOf(obj, el.out) : undefined
-        if (!el.out) {
-          const sw = uf.find(node(obj, el.in))
-          for (const p of pending) {
-            if (p.el.kind !== "D") continue
-            if (uf.find(node(p.obj, p.el.anode)) !== sw || uf.find(node(p.obj, p.el.cathode)) === sw) continue
-            outKey = node(p.obj, p.el.cathode)
-            out = netOf(p.obj, p.el.cathode)
-            break
-          }
+        const through = el.out ? undefined : rectifiers(obj, el.in)[0]
+        if (through) {
+          outKey = node(through.of.obj, through.cathode)
+          out = netOf(through.of.obj, through.cathode)
         }
         if (out === undefined || outKey === undefined) break
         elements.push({
@@ -757,6 +864,8 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
     if (root === groundRoot) nodeNet.set(key, GROUND)
     else if (index.has(root)) nodeNet.set(key, index.get(root)!)
   }
+
+  for (const el of elements) if (el.kind === "R") el.value = conducting(el.value)
 
   const pinNet = new Map<string, number>()
   for (const obj of doc.objects) {

@@ -40,6 +40,7 @@ const BINDINGS = {
   computer: { key: "p" },
   bus: { key: "b" },
   graph: { key: "g" },
+  operatingPoint: { key: "d" },
   code: { key: "j", mod: true },
   sidebar: { key: "b", mod: true },
   zoomIn: [

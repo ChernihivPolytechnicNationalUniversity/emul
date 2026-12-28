@@ -45,7 +45,7 @@ $$
 
   with $R_A$ between VCC and DISCH and $R_B$ between DISCH and the [capacitor](part:capacitor). The duty cycle comes out a little under $D$: the 0.5 µA bias current of TRIG flows out into the capacitor, so it charges a little faster and discharges a little slower.
 - **Monostable timing.** The pulse lasts $\ln 3 \cdot RC \approx 1.1\,RC$, the $t_w = 1.1 R_A C$ of the TI datasheet (SLFS022K §6.3.1). The astable formulas above are its equations (4) and (6) in §6.3.2.
-- **Not modelled.** Propagation and rise times, the 10 µs comparator storage time, temperature drift, the supply dependence of timing, and the minimum and maximum spreads of the datasheet: the values are the typical ones at 25 °C. A circuit fast enough to outrun the solver gets a `Timing` warning in the inspector instead of a wrong frequency.
+- **Not modelled.** Propagation and rise times, the 10 µs comparator storage time, temperature drift, the supply dependence of timing, and the minimum and maximum spreads of the datasheet: the values are the typical ones at 25 °C. A circuit fast enough to outrun the solver gets a `Timing` warning in the inspector, and a note in the Graph tab, instead of a wrong frequency.
 
 ## Examples
 

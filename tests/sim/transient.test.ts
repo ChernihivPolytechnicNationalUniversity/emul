@@ -41,11 +41,11 @@ function driven(source: Record<string, string>, ...parts: [def: string, props: R
 }
 
 /** A 12 V coil and its 120 Ω, switched by an NPN's collector with nothing to catch the kick. */
-function kick() {
+function kick(transistor: Record<string, string> = {}) {
   const { doc, place, wire } = builder(GRID)
   const src = place("pulse-source", 0, 0, { high: "5 V", low: "0 V", freq: "100 Hz", duty: "50", rint: "1 Ω" })
   const base = place("resistor", 10, 0, { value: "1 kΩ", power: "0.25" })
-  const q = place("npn", 20, 0)
+  const q = place("npn", 20, 0, transistor)
   const coil = place("inductor", 30, 0, { value: "10 mH", imax: "1 A" })
   const r = place("resistor", 40, 0, { value: "120 Ω", power: "3" })
   const rail = place("dc-source", 50, 0, { value: "12 V" })
@@ -102,6 +102,30 @@ describe("curves against exact ones", () => {
     expect.soft(worst(run.curves.coil, (t) => 5 - 100 * i(t) - v(t), end) / 5, "the coil's voltage").toBeLessThan(3.5e-4)
   })
 
+  it("a sine of 0.1 mV behind an amplifier, as round as a large one", () => {
+    const { doc, place, wire } = builder(GRID)
+    const src = place("ac-source", 0, 0, { value: "100 µV", freq: "1 kHz", rint: "1 mΩ" })
+    const [vcc, vee] = ["12 V", "-12 V"].map((value, i) => place("dc-source", 40 + 10 * i, 0, { value }))
+    const u = place("opamp-generic", 20, 0)
+    const [rg, rf] = ["1 kΩ", "99 kΩ"].map((value, i) => place("resistor", 14 + 10 * i, 20, { value }))
+    const ground = place("ground", 0, 40)
+    for (const [part, pin] of [[src, "-"], [vcc, "-"], [vee, "-"], [rg, "1"]] as const) wire(part, pin, ground, "GND")
+    wire(vcc, "+", u, "V+")
+    wire(vee, "+", u, "V-")
+    wire(src, "+", u, "IN+")
+    wire(rg, "2", u, "IN-")
+    wire(rf, "1", u, "IN-")
+    wire(rf, "2", u, "OUT")
+    const end = 3e-3
+    const run = graphRun(doc, { out: volts(u, "OUT") }, end)
+    // A hundred times as much, behind by the time its 10 MHz leave such a gain, from rest.
+    const [w, tau, peak] = [2 * Math.PI * 1e3, 100 / (2 * Math.PI * 10e6), 100 * 100e-6 * Math.SQRT2]
+    const behind = Math.atan(w * tau)
+    const out = (t: number) => peak * Math.cos(behind) * (Math.sin(w * t - behind) + Math.sin(behind) * Math.exp(-t / tau))
+    // Forty steps to a period: the lines between them leave a sine by 1 − cos(π / 40), 0.31 %.
+    expect(worst(run.curves.out, out, end) / peak).toBeLessThan(4e-3)
+  })
+
   it("a 555 turns where its thresholds are, and its output's edges stand upright", () => {
     const { doc, place, wire } = builder(GRID)
     const rail = place("dc-source", 0, 0, { value: "9 V" })
@@ -153,18 +177,34 @@ describe("what breaks on the bench works on here", () => {
     expect(run.warnings).toHaveLength(1)
     expect(run.warnings[0]).toMatchObject({ object: r.id, ref: "R1", reason: "power 2.27 W exceeds the 250.00 mW rating" })
     // 2.27 W warms it toward 9.07 times its rating with a time constant of 40 s.
-    expect(run.warnings[0].time).toBeNear(-40 * Math.log(1 - 1 / 9.07), 0.01)
+    expect(run.warnings[0].at).toBeNear(-40 * Math.log(1 - 1 / 9.07), 0.01)
     expect(valueAt(run.curves.i, 20)).toBeNearRel(0.476, 1e-3)
   })
 
-  it("a coil a transistor lets go: the peak is named however short, and the current ends there", () => {
+  it("a coil a transistor lets go: the transistor breaks down, which is named, until the coil has no current left", () => {
     const { doc, q, coil } = kick()
     const run = graphRun(doc, { c: volts(q, "C"), i: amps(coil, "1") }, 9e-3)
     const { c, i } = run.curves
     expect(run.warnings).toHaveLength(1)
     expect(run.warnings[0].reason).toMatch(/^voltage .* exceeds the 45\.00 V rating$/)
-    expect(run.warnings[0].time).toBeNear(5e-3, 1e-6)
+    expect(run.warnings[0].at, "once the base has let go").toBeNear(5.001e-3, 1e-6)
     expect(valueAt(i, 4.99e-3), "on: 12 V over the 120 Ω, the saturated transistor in series").toBeNear(95e-3, 1e-3)
+    // With its base open it breaks down at a fifth over its rating, 54 V, and at 92 V with none of the avalanche in its base.
+    const held = c.v.filter((_, k) => c.t[k] > 5.001e-3 && c.t[k] < 5.015e-3)
+    expect(Math.min(...held)).toBeGreaterThan(54)
+    expect(Math.max(...c.v)).toBeLessThan(93)
+    // What the coil gives up is what is across it over time: L·di = −(V − 12 V + R·i)·dt.
+    const gone = i.t[i.v.findIndex((amps, k) => i.t[k] > 5.001e-3 && amps < 1e-3)]
+    let flux = 0
+    for (let t = 5.001e-3; t < gone; t += 1e-8) flux += (valueAt(c, t) - 12 + 120 * valueAt(i, t)) * 1e-8
+    expect(gone - 5.001e-3, "95 mA through 10 mH against 50 V").toBeNear(16.5e-6, 1e-6)
+    expect(flux).toBeNearRel(10e-3 * (valueAt(i, 5.001e-3) - valueAt(i, gone)), 0.005)
+    for (const t of [6e-3, 9e-3]) expect.soft(valueAt(c, t), `the collector at ${t * 1e3} ms`).toBeNear(12, 0.05)
+  })
+
+  it("a coil that a switch with neither charge nor breakdown lets go: its current ends there", () => {
+    const { doc, q, coil } = kick({ ft: "0 Hz", ccb: "0 F", ceb: "0 F", ts: "0 s", vcemax: "100 MV" })
+    const { c, i } = graphRun(doc, { c: volts(q, "C"), i: amps(coil, "1") }, 9e-3).curves
     expect(Math.max(...c.v), "off: 95 mA with nowhere to go").toBeGreaterThan(200)
     // The next step used to carry half the kick on: −185 mA through the coil and the collector at −48 V.
     expect(Math.min(...i.v), "it never runs backward").toBeGreaterThan(-1e-6)

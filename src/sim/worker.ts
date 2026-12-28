@@ -5,7 +5,7 @@ import type { Failure } from "./engine"
 import { loadEsp8266, type CoreTransport, type FromCore } from "./core-host"
 import { espChipById } from "@/mcu/esp8266/chip"
 import { LoadProfile, type SimLoad } from "./load-profile"
-import { SimLoop, type Probe, type Snapshot } from "./loop"
+import { SimLoop, type HeldPins, type Probe, type Snapshot } from "./loop"
 import { defIds, defsQueue, getMeta } from "@/schematic/registry"
 import type { SoundMessage } from "./sound-stream"
 import type { TimingSettings } from "./timing"
@@ -47,6 +47,8 @@ export type ToWorker =
   | { t: "debug"; object: string; cmd: CoreDebugCommand }
   /** Registers and memory of a board's core; answered with `inspected` and the same id. */
   | { t: "inspect"; id: number; object: string; req: InspectRequest }
+  /** What a DC analysis of this bench holds as it is; answered with `held` and the same id. */
+  | { t: "held"; id: number }
   /** Reset one board's core (the debugger's restart). */
   | { t: "reset-core"; object: string }
   | { t: "audio"; port: MessagePort | null }
@@ -60,6 +62,7 @@ export type FromWorker =
   /** The bench started or stopped on its own account (a stop, a step): the UI's Run/Pause follows. */
   | { t: "running"; running: boolean }
   | { t: "inspected"; id: number; reply: InspectReply | null }
+  | { t: "held"; id: number; held: HeldPins | null }
   | { t: "second"; second: SimSecond }
   /** A core's own worker broke. */
   | { t: "core-error"; message: string }
@@ -206,6 +209,9 @@ function handle(msg: ToWorker) {
         const transfer = reply ? reply.memory.map((c) => c.bytes.buffer as ArrayBuffer) : []
         ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ t: "inspected", id: msg.id, reply } satisfies FromWorker, transfer)
       })
+      break
+    case "held":
+      post({ t: "held", id: msg.id, held: loop.heldPins() })
       break
     case "speed":
       loop.speed = msg.speed

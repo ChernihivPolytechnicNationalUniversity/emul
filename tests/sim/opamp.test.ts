@@ -5,16 +5,21 @@
  * the generic part (inverting, non-inverting and summing gain, the integrator, the comparator,
  * the Schmitt trigger's thresholds and the astable's period, timed within the solver's step),
  * and what a bench does to them: too much supply, a supply the wrong way round, a shorted
- * output, an input driven past a rail.
+ * output, an input driven past a rail. Last, what they do between a fixed step's ends, in the
+ * graph and under adaptive timing: a ramp at the slew rate and an exponential after it.
  */
 import { describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { pinKey, type PlacedObject, type Schematic } from "@/schematic/types"
 import { Engine, type Reading } from "@/sim/engine"
+import { SimLoop } from "@/sim/loop"
 import { buildNetlist, GROUND } from "@/sim/netlist"
 import { opampSpec } from "@/sim/opamp"
 import { DT } from "@/sim/speeds"
+import { PRECISIONS } from "@/sim/timing"
+import { graphRun, valueAt, volts as curveOf, type Curve } from "../lib/graph-run"
+import { crossings, runLoop } from "../lib/loop-trace"
 
 type Pin = [PlacedObject, string]
 
@@ -558,6 +563,241 @@ describe("the generic op amp in the textbook circuits, on ±15 V", () => {
   })
 })
 
+/**
+ * The generic part made slow enough to watch. Its output goes at w = 2π · GBW per volt of drive and no
+ * faster than it slews: a follower ramps until 0.5 V/µs ÷ w, 79.6 mV, is left, and is an exponential of
+ * 1 / w from there. The finite gain, 10⁶, leaves microvolts.
+ */
+describe("op amps between a fixed step's ends", () => {
+  const SLOW = { gbw: "1 MHz", slew: "0.5 V/µs" }
+  const SLEW = 0.5e6
+  const W = 2 * Math.PI * 1e6
+  const LAST = SLEW / W
+
+  /** On ±`rail`, with a 10 kHz square wave: `high` from 0 µs, `low` from 50 µs, `high` from 100 µs. */
+  function squared(rail: number, high: string, low: string, props: Record<string, string> = {}) {
+    const b = bench("generic", rail, -rail, { ...SLOW, ...props })
+    const s = b.place("pulse-source", 0, 0, { high, low, freq: "10 kHz", duty: "50", rint: "1 mΩ" })
+    b.wire(s, "-", b.gnd, "GND")
+    return { ...b, s }
+  }
+
+  function follower(rail = 12, props: Record<string, string> = {}) {
+    const b = squared(rail, "5 V", "0 V", props)
+    b.wire(b.s, "+", b.u, "IN+")
+    b.wire(b.u, "OUT", b.u, "IN-")
+    return b
+  }
+
+  const RAMP = (5 - LAST) / SLEW
+  /** How far a follower has gone `t` after a step of 5 V. */
+  const gone = (t: number) => (t < RAMP ? SLEW * t : 5 - LAST * Math.exp(-W * (t - RAMP)))
+
+  /** The most a curve is from `exact` after an edge at `edge`, for `span`. */
+  function off(curve: Curve, edge: number, exact: (t: number) => number, span = 48e-6) {
+    let most = 0
+    for (let k = 1; k <= 1000; k++) most = Math.max(most, Math.abs(valueAt(curve, edge + (k * span) / 1000) - exact((k * span) / 1000)))
+    return most
+  }
+
+  const passes = ({ t, v }: Curve, level: number, after: number) => crossings({ x: t, y: v }, level).find((c) => c.t > after)!.t - after
+
+  it.each([
+    ["nothing", ""],
+    ["an RC of 100 µs at rest", "100 nF"],
+    ["an RC of 1 µs at rest", "1 nF"],
+  ])("a follower ramps and settles as the equation has it, beside %s", (_, beside) => {
+    const b = follower()
+    if (beside) {
+      const r = b.resistor("1 kΩ", [b.vp!, "+"], [b.place("junction", 80, 50), "J"])
+      b.two("capacitor", { value: beside, vmax: "50 V" }, [r, "2"], b.ground)
+    }
+    const { out } = graphRun(b.doc, { out: curveOf(b.u, "OUT") }, 149e-6).curves
+    // Fine holds an element to 0.1 mV and 1/50,000 of its voltage: 0.2 mV here, at either end of the ramp.
+    expect.soft(off(out, 100e-6, gone) * 1e3, "rising (mV)").toBeLessThan(0.4)
+    expect.soft(off(out, 50e-6, (t) => 5 - gone(t)) * 1e3, "falling (mV)").toBeLessThan(0.4)
+  })
+
+  it.each(PRECISIONS.map((p, precision) => ({ ...p, precision })))("so does the oscilloscope's trace at $id precision", async ({ volts: within, precision }) => {
+    const b = follower()
+    const { x, ys } = await runLoop(b.doc, [pinKey(b.u.id, "OUT")], 2.1e-3, { mode: "adaptive", precision }, 1e-6)
+    const half = crossings({ x, y: ys[0] }, 2.5).filter((c) => c.rising && c.t > 0.09e-3)
+    expect(half.length, "rising edges").toBe(20)
+    for (const [k, c] of half.entries()) expect.soft((c.t - (k + 1) * 100e-6) * 1e6, "half way (µs)").toBeNear(5, 0.05)
+    const settled = Array.from(x.keys()).filter((i) => x[i] > 0.1e-3 && x[i] % 100e-6 > 15e-6 && x[i] % 100e-6 < 49e-6)
+    expect(settled.length).toBeGreaterThan(500)
+    for (const i of settled) expect(Math.abs(ys[0][i] - 5), `at ${x[i] * 1e6} µs`).toBeLessThan(within)
+  })
+
+  it("a logic gate behind it switches as the ramp passes its threshold", () => {
+    const b = follower()
+    const gate = b.place("74ls04", 100, 10)
+    const rail = b.source(5, [gate, "VCC"])!
+    b.wire(gate, "GND", b.gnd, "GND")
+    b.wire(b.u, "OUT", gate, "1A")
+    b.resistor("10 kΩ", [gate, "1Y"], [rail, "-"])
+    const loop = new SimLoop()
+    loop.setTiming({ mode: "adaptive", precision: 1 })
+    loop.setLogic(true)
+    loop.setProbes([{ id: "y", a: pinKey(gate.id, "1Y"), b: null }])
+    loop.setDoc(b.doc)
+    loop.setRunning(true)
+    for (const ms of [0, 1.02]) loop.advance(ms)
+    const { count, times, codes } = loop.snapshot()!.logic!
+    loop.dispose()
+    const falls = Array.from(times.subarray(0, count)).filter((t, k) => t > 1e-3 && !(codes[k] & 1))
+    // 1.05 V at 0.5 V/µs and the gate's own 10 ns. Its input takes 0.2 mA through the output's 10 Ω: 2 mV, 4 ns.
+    expect(falls.map((t) => Math.round((t - 1e-3) * 1e8) / 100)).toEqual([2.11])
+  })
+
+  it("an RC behind it lags the ramp", () => {
+    const b = follower()
+    const r = b.resistor("100 kΩ", [b.u, "OUT"], [b.place("junction", 80, 50), "J"])
+    const c = b.two("capacitor", { value: "100 pF", vmax: "50 V" }, [r, "2"], b.ground)
+    const { v } = graphRun(b.doc, { v: curveOf(c, "1") }, 149e-6).curves
+    const tau = 10e-6
+    const lagged = (t: number) => SLEW * (t - tau * (1 - Math.exp(-t / tau)))
+    const k = LAST / W / (tau - 1 / W)
+    const start = valueAt(v, 100e-6)
+    const exact = (t: number) =>
+      start * Math.exp(-t / tau) + (t < RAMP ? lagged(t) : 5 + k * Math.exp(-W * (t - RAMP)) + (lagged(RAMP) - 5 - k) * Math.exp(-(t - RAMP) / tau))
+    // The graph's 0.03 % for an RC behind a square wave.
+    expect(off(v, 100e-6, exact)).toBeLessThan(3e-4 * 5)
+  })
+
+  it("an inverter's small signal settles with the time its gain leaves it", () => {
+    const b = squared(12, "10 mV", "-10 mV")
+    b.resistor("10 kΩ", [b.s, "+"], [b.u, "IN-"])
+    b.resistor("90 kΩ", [b.u, "OUT"], [b.u, "IN-"])
+    b.wire(b.u, "IN+", b.gnd, "GND")
+    const { out } = graphRun(b.doc, { out: curveOf(b.u, "OUT") }, 149e-6).curves
+    // A tenth of the output comes back, so it moves at a tenth of w. Never fast enough to slew.
+    expect(off(out, 100e-6, (t) => -0.09 + 0.18 * Math.exp(-0.1 * W * t)) * 1e3, "mV").toBeLessThan(0.4)
+  })
+
+  // The steps first tried after the edge come of how much of the run is left.
+  it.each([
+    [2.51, 49],
+    [2.4988, 49],
+    [2.4988, 22],
+    [2.49876, 49],
+    [2.49876, 22],
+  ])("a Schmitt trigger gathers way before it slews: %d V against 2.49875 V, %d µs before the run ends", (volts, left) => {
+    const b = squared(5, `${volts} V`, "-3 V")
+    b.wire(b.s, "+", b.u, "IN-")
+    b.resistor("10 kΩ", [b.u, "OUT"], [b.u, "IN+"])
+    b.resistor("10 kΩ", [b.u, "IN+"], b.ground)
+    const { out } = graphRun(b.doc, { out: curveOf(b.u, "OUT") }, (100 + left) * 1e-6).curves
+    // The 20 kΩ take 1/2001 of the output through its 10 Ω, and the 10 GΩ every node leaks through and
+    // the supply's 1 mΩ take 2 µV from half of it. A gain of 10⁶ needs 5 µV to stay up there.
+    const loaded = 20_000 / 20_010
+    const beta = loaded / 2
+    const drive = volts - (beta * 5 - 2e-6) + 5e-6
+    // The drive grows e-fold every 1 / βw until the output slews.
+    const falls = Math.log(LAST / drive) / (beta * W) + (5 - (LAST - drive) / beta) / SLEW
+    // In steps of a quarter of 1 / βw at most, 0.08 µs, the first of them by backward Euler: 12 ns, and as much for all the others.
+    const zero = passes(out, 0, 100e-6)
+    expect.soft((zero - falls) * 1e9, "through 0 V (ns)").toBeNear(0, 30)
+    expect.soft(off(out, 100e-6 + zero, (t) => Math.max(-5, -SLEW * t) * loaded, Math.min(20e-6, left * 1e-6 - zero)) * 1e3, "and down to its other rail (mV)").toBeLessThan(1)
+  })
+
+  it("one held at its current limit has wound up to its rail, and comes all the way back first", () => {
+    const b = follower(15, { isc: "10 mA" })
+    b.resistor("100 Ω", [b.u, "OUT"], b.ground)
+    const { out } = graphRun(b.doc, { out: curveOf(b.u, "OUT") }, 149e-6).curves
+    // 1 V at 10 mA is 1.1 V before the output's own 10 Ω: up at the slew rate, flat, and down from 15 V.
+    expect.soft(off(out, 100e-6, (t) => Math.min(1, (SLEW * t) / 1.1)) * 1e3, "rising (mV)").toBeLessThan(1)
+    expect.soft(off(out, 50e-6, (t) => Math.min(1, (15 - SLEW * t) / 1.1), 29.5e-6) * 1e3, "falling (mV)").toBeLessThan(1)
+  })
+
+  it("one just short of what it is asked for is not at rest: nothing moves but its way to the rail", () => {
+    const b = squared(15, "1.01 V", "0 V", { isc: "10 mA" })
+    b.s.props!.freq = "1 kHz"
+    b.wire(b.s, "+", b.u, "IN+")
+    b.wire(b.u, "OUT", b.u, "IN-")
+    b.resistor("100 Ω", [b.u, "OUT"], b.ground)
+    const { out } = graphRun(b.doc, { out: curveOf(b.u, "OUT") }, 0.6e-3).curves
+    // The 10 mV it is short by take it up at w · 10 mV, to 15 V in 221 µs of the 500.
+    expect(passes(out, 0.5, 0.5e-3) * 1e6, "0.5 V again (µs)").toBeNear((15 - 0.55) / 0.5, 0.01)
+  })
+
+  it("what charges beside one that slews is followed as closely as without it", () => {
+    const b = follower(12, { slew: "0.005 V/µs" })
+    b.s.props!.freq = "100 Hz"
+    // Behind 50 mΩ of its own the capacitor looks far quicker than it is: how long it takes is read off the circuit.
+    const r = b.resistor("1 kΩ", [b.s, "+"], [b.place("junction", 80, 50), "J"])
+    const esr = b.resistor("50 mΩ", [r, "2"], [b.place("junction", 80, 60), "J"])
+    const c = b.two("capacitor", { value: "1 µF", vmax: "50 V" }, [esr, "2"], b.ground)
+    const { v } = graphRun(b.doc, { v: curveOf(c, "1") }, 4.9e-3).curves
+    expect(off(v, 0, (t) => 5 * (1 - Math.exp(-t / 1.00005e-3)), 4.8e-3)).toBeLessThan(3e-4 * 5)
+  })
+
+  it("a comparator leaves its rail as soon as its input turns, at the pace the input allows", () => {
+    const b = bench("generic", 15, -15, SLOW)
+    const s = b.place("ac-source", 0, 0, { value: "35.35534 mV", freq: "1 kHz", rint: "1 mΩ" })
+    b.wire(s, "-", b.gnd, "GND")
+    b.wire(s, "+", b.u, "IN+")
+    b.wire(b.u, "IN-", b.gnd, "GND")
+    const { out } = graphRun(b.doc, { out: curveOf(b.u, "OUT") }, 1.4e-3).curves
+    // w times the integral of 50 mV · sin from −15 V, 50 V · (1 − cos): 0 V where that is 15.
+    expect.soft(passes(out, 0, 1e-3) * 1e6, "through 0 V (µs)").toBeNear((Math.acos(1 - 15 / 50) / (2 * Math.PI * 1e3)) * 1e6, 0.1)
+    // The graph's lines may leave a bend by 1/2000 of the 30 V the output can span, and the points by the precision.
+    expect.soft(off(out, 1e-3, (t) => Math.min(15, -15 + 50 * (1 - Math.cos(2 * Math.PI * 1e3 * t))), 390e-6) * 1e3, "mV").toBeLessThan(20)
+  })
+
+  it("a sine through a follower takes the steps the sine does", () => {
+    const b = bench("generic", 15, -15)
+    const s = b.place("ac-source", 0, 0, { value: "3 V", freq: "1 kHz", rint: "1 mΩ" })
+    b.wire(s, "-", b.gnd, "GND")
+    b.wire(s, "+", b.u, "IN+")
+    b.wire(b.u, "OUT", b.u, "IN-")
+    const loop = new SimLoop()
+    loop.setTiming({ mode: "adaptive", precision: 2 })
+    loop.setDoc(b.doc)
+    loop.setRunning(true)
+    let steps = 0
+    for (const ms of [0, 5, 10]) steps += Math.abs(loop.advance(ms))
+    loop.dispose()
+    // 4.2 V of it to a tenth of a millivolt are about 450 steps a period. Its lag of 16 ns, kept to that at every step, would be 1600.
+    expect(steps).toBeLessThan(6000)
+  })
+
+  it("an inverter asked for more than its rails is cut off flat and back on the sine at once", () => {
+    const b = bench("generic", 15, -15)
+    const s = b.place("ac-source", 0, 0, { value: "1.414214 V", freq: "1 kHz", rint: "1 mΩ" })
+    b.wire(s, "-", b.gnd, "GND")
+    b.resistor("1 kΩ", [s, "+"], [b.u, "IN-"])
+    b.resistor("10 kΩ", [b.u, "OUT"], [b.u, "IN-"])
+    b.wire(b.u, "IN+", b.gnd, "GND")
+    const { out } = graphRun(b.doc, { out: curveOf(b.u, "OUT") }, 3e-3).curves
+    // Behind by the time 10 MHz leave a gain of ten, eleven times 1 / w; at the rail less what the 11 kΩ draw through its 10 Ω.
+    const late = 11 / (2 * Math.PI * 10e6)
+    let most = 0
+    for (let t = 0.1e-3; t < 3e-3; t += 0.31e-6) {
+      const vin = 2 * Math.sin(2 * Math.PI * 1e3 * (t - late))
+      const rail = 15 - (10 * (15 + Math.abs(vin))) / 11_010
+      most = Math.max(most, Math.abs(valueAt(out, t) - Math.max(-rail, Math.min(rail, -10 * vin))))
+    }
+    // The graph's lines leave the output by 1/2000 of the 30 V it can span.
+    expect(most * 1e3, "mV").toBeLessThan(15)
+  })
+
+  it("an LM358 as an astable turns when LTspice's does", () => {
+    const b = bench("lm358", 12, -12)
+    b.resistor("10 kΩ", [b.u, "OUT"], [b.u, "IN+"])
+    b.resistor("10 kΩ", [b.u, "IN+"], b.ground)
+    b.resistor("10 kΩ", [b.u, "OUT"], [b.u, "IN-"])
+    b.two("capacitor", { value: "10 nF", vmax: "50 V" }, [b.u, "IN-"], b.ground)
+    const { out } = graphRun(b.doc, { out: curveOf(b.u, "OUT") }, 1e-3).curves
+    const turns = crossings({ x: out.t, y: out.v }, 0).map((c) => c.t * 1e6)
+    // LTspice on the same equations, from rest, in steps of at most 50 ns.
+    const reference = [124.6193, 285.439, 446.9408, 607.7636, 769.2626, 930.0825]
+    expect(turns.length).toBe(reference.length)
+    for (const [k, t] of turns.entries()) expect.soft(t, `turn ${k + 1} (µs)`).toBeNearRel(reference[k], 1e-3)
+    expect.soft(turns[4] - turns[2], "a period (µs)").toBeNearRel(reference[4] - reference[2], 1e-4)
+  })
+})
+
 describe("op amps on the bench", () => {
   const damaged = (doc: Schematic, seconds: number) => {
     const e = new Engine(buildNetlist(doc))
@@ -600,6 +840,21 @@ describe("op amps on the bench", () => {
   ] as const)("an %s survives its output shorted to ground for three seconds", (part, vplus, vminus) => {
     const { b } = shorted(part, vplus, vminus, true, 0)
     expect(damaged(b.doc, 3)).toEqual([])
+  })
+
+  it.each([
+    ["lm358", 20e-9, 1.5],
+    ["lmv358", 15e-9, 0.8],
+  ] as const)("an %s follower with its input left open: the bias current pulls it up until it runs out, just short of V+", (part, ib, room) => {
+    const b = bench(part, 5, 0)
+    b.wire(b.u, "OUT", b.u, "IN-")
+    b.resistor("10 kΩ", [b.u, "OUT"], b.ground)
+    let unsolved = 0
+    const e = simulate(b.doc, 1e-3, (e) => {
+      if (!e.converged) unsolved++
+    })
+    expect.soft(unsolved, "steps without a solution").toBe(0)
+    expect.soft(5 - volts(e, b.u, "IN+"), "where ib falling to none over the room it needs meets the 10 GΩ leak").toBeNearRel((0.5e-9 / ib) * room, 0.02)
   })
 
   it("an MCP6002 input pulled 5 V below VSS: through 10 kΩ its diode holds, through 100 Ω it burns", () => {

@@ -2,7 +2,7 @@ import type { Clamp, HeldChannel, Tips } from "@/components/field/use-measure"
 import type { Run } from "@/schematic/circuit"
 import { pinName } from "@/schematic/registry"
 import { pinKey, type PlacedObject } from "@/schematic/types"
-import type { CurveSource } from "@/sim/graph-curve"
+import type { CurveSource, CurveSpec } from "@/sim/graph-curve"
 import { countsAgainst, isOnWire } from "./clamp"
 import type { Unit } from "./curve-math"
 
@@ -23,6 +23,9 @@ export type GraphChannel = {
   /** The probe being placed rather than a held channel. */
   live?: boolean
 }
+
+/** The curves a run is to calculate for these channels, each once. */
+export const curvesOf = (channels: readonly GraphChannel[]): CurveSpec[] => [...new Map(channels.map((c) => [c.curve, { id: c.curve, of: c.of }])).values()]
 
 type Placed = { held: readonly HeldChannel[]; tips: Tips; clamps: readonly Clamp[] }
 /** The wires as they lie: a segment's run, and what a run's two ends are called, first and last. */
