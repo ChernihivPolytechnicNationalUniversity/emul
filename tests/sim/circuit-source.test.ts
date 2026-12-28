@@ -6,7 +6,7 @@ import { GRID } from "@/schematic/grid"
 import { withDefs } from "@/schematic/registry"
 import { loadedAtOnce, sourceFaults, sourceRules, type SourceRule } from "../lib/circuit-source"
 
-const sources = (readdirSync("src", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `src/${f}`)
+const sources = (readdirSync("src", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `src/${f.replaceAll("\\", "/")}`)
 const faults = sources.flatMap((file) => sourceFaults(file, readFileSync(file, "utf8")))
 
 const allowed: Record<SourceRule, Record<string, string>> = {

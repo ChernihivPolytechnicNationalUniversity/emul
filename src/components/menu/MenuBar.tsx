@@ -356,8 +356,12 @@ export function MenuBar({
               Oscilloscope
               <MenubarShortcut>{labelFor(KEYMAP.scope)}</MenubarShortcut>
             </MenubarCheckboxItem>
+            <MenubarCheckboxItem checked={state.operatingPoint} disabled={state.isEmpty} onClick={act((f) => f.toggleOperatingPoint())}>
+              DC operating point
+              <MenubarShortcut>{labelFor(KEYMAP.operatingPoint)}</MenubarShortcut>
+            </MenubarCheckboxItem>
             <MenubarCheckboxItem checked={state.graph} onClick={act((f) => f.toggleGraph())}>
-              Transient graph
+              Graph: transient, DC sweep, AC
               <MenubarShortcut>{labelFor(KEYMAP.graph)}</MenubarShortcut>
             </MenubarCheckboxItem>
             <MenubarCheckboxItem checked={state.logic} onClick={act((f) => f.toggleLogic())}>

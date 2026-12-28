@@ -2,7 +2,7 @@
 title: "Resistor"
 description: "Resistor in εmul: an ideal Ohm's-law element with a power rating, how it heats and burns out, and what the datasheets add that the model leaves out."
 part: resistor
-verified: 2026-12-26
+verified: 2026-12-28
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -79,7 +79,7 @@ Where they disagree:
 
 - **Voltage limit.** Both datasheets limit the continuous voltage to $\sqrt{P R}$ or the maximum working voltage, whichever is less. A 1 MΩ, 0.25 W CFR-25 would reach its power rating only at 500 V, but its 250 V voltage limit comes first. εmul checks only the power, so a high-value resistor in εmul survives voltages a real one is not rated for.
 - **Tolerance and temperature.** A real 1 kΩ, ±5 % resistor can be anywhere from 950 Ω to 1050 Ω, and its value drifts with temperature. εmul's resistor is exactly its value, so real measurements will differ a little from εmul's numbers.
-- **Derating.** The ratings hold up to 70 °C ambient. εmul has no ambient temperature and always allows the full rating.
+- **Derating.** The ratings hold up to 70 °C ambient. εmul does not derate: it allows the full rating at any temperature you set in the Graph tab.
 - **Heating time.** The datasheets listed give no thermal time constant, so εmul's 40 s cannot be checked against them. The Yageo short-time overload test, 2.5 times the rated voltage (6.25 times the power) for 5 s, agrees with it: in εmul that load takes about 7 s to burn the resistor out, so it survives the test as the real part does.
 - **How it fails.** The Vishay NFR25 is a fusible resistor: under overload it is built to fuse, its resistance rising at least 100 times, without risk of fire. εmul's open failure behaves like that. The CFR and MBB datasheets do not say how their parts fail under overload, so for them the open failure is εmul's choice, not a datasheet value.
 

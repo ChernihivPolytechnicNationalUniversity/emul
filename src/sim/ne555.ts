@@ -19,6 +19,8 @@ export const NE555 = {
   power: 1.27,
   current: 0.225,
   divider: 5e3,
+  /** What its output takes to rise or to fall, typically (TI SLFS022K, §5.6): it cannot switch any faster. */
+  rise: 100e-9,
 }
 
 const SOURCE_DROP = new LogCurrentCurve([

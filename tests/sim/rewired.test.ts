@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import { relative } from "node:path"
+import { join, relative, sep } from "node:path"
 import { describe, expect, it } from "vitest"
 import { readProjectFile } from "@/project/project-store"
 import { GRID } from "@/schematic/geometry"
@@ -14,8 +14,8 @@ import { seededIds, type WireSegment } from "@/schematic/wires/segment"
 import { circuitFrozen, emulFiles, readFixture, standingBeforeTheLayouts } from "../lib/partition-documents"
 import { partitionDiff, pinPartition } from "../lib/pin-partition"
 
-const root = new URL("../data", import.meta.url).pathname
-const files = emulFiles().map((file) => ({ file, path: relative(root, file) }))
+const root = join(import.meta.dirname, "..", "data")
+const files = emulFiles().map((file) => ({ file, path: relative(root, file).split(sep).join("/") }))
 const part = (id: string, def: string, x: number, y: number): PlacedObject => ({ id: `id-${id}`, def, x: x * GRID, y: y * GRID, props: { ref: id } })
 const board = part("U1", "arduino-uno", 40, 40)
 const loads = ["R1", "R2", "R3"].map((id, i) => part(id, "resistor", 5, 40 + 5 * i))

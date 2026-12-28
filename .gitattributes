@@ -1,0 +1,2 @@
+# Text files have Linux line ends on every machine: tests, part pages and firmware hashes compare their bytes.
+* text=auto eol=lf

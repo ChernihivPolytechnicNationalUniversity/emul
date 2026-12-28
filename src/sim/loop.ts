@@ -11,10 +11,11 @@ import { crystalStartup, RESONATOR_STARTUP } from "@/schematic/clock-startup"
 import { parseValue } from "./units"
 import { DT } from "./speeds"
 import { DEFAULT_PRECISION, PRECISIONS, precisionAt, type Precision, type TimingMode, type TimingSettings } from "./timing"
-import { currentEnds, Engine, GMIN, R_PULL, switchClosed, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type TraceChunk } from "./engine"
+import { currentEnds, Engine, GMIN, R_PULL, switchClosed, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type SmallSignal, type TraceChunk } from "./engine"
 import { FlowSolver } from "./flow"
 import type { CurveReader, CurveSource } from "./graph-curve"
-import { buildNetlist, GROUND, type GpioState, type Resolved } from "./netlist"
+import { atDc, buildNetlist, GROUND, metered, nodesOf, type GpioState, type Resolved } from "./netlist"
+import { holdsCharge } from "./semiconductor"
 import { encodeBreak, encodeFrame, formatName, frameSeconds, parseFormatName, uartFormat, UartReceiver, type Edge, type UartFormat } from "./uart-frame"
 import { SerialOutbox, type SerialDelta } from "./serial-log"
 import { nominalBaud, SAME_RATE } from "./usart-line"
@@ -701,6 +702,45 @@ type HostPort = TerminalInstance & {
   pulseUntil: number
 }
 
+/**
+ * What a DC analysis takes from the bench on the field and leaves as it is: what each pin of its
+ * boards, terminals and chips with a memory drives, and what they draw, by `object:node`, at `time`.
+ */
+export type HeldPins = { time: number; pins: Record<string, GpioState> }
+
+/**
+ * How a DC analysis ended up (`SimLoop.settle`): the circuit at rest, still switching on and on
+ * (`busy`: the parts that do), or without a solution.
+ */
+export type Settled = { state: "rest" | "restless" | "unsolved"; busy: string[] }
+
+/** A curve of an AC analysis as a sum over the unknowns of its equations (`SimLoop.smallSignal`). */
+export type SignalSum = readonly { at: number; times: number }[]
+
+/**
+ * What an AC analysis works with (`SimLoop.smallSignal`): the equations, the rows of the input's
+ * sources, each curve as a sum, null for one that is not in the circuit, and the nodes of every
+ * part whose own limits at high frequencies the solver does not know.
+ */
+export type SignalBench = { equations: SmallSignal; inputs: number[]; sums: (SignalSum | null)[]; ideal: { object: string; nodes: number[] }[] }
+
+/** Regulators and converters have no bandwidth here, nor have diodes and transistors that hold no charge. */
+const IDEAL: ReadonlySet<Resolved["kind"]> = new Set<Resolved["kind"]>(["D", "Q", "M", "REG", "BOOST", "CHG"])
+
+/** Rounds a DC analysis takes at most, and more for each logic chip: a level passes one gate a round. */
+const REST_ROUNDS = 200
+const ROUNDS_PER_PART = 12
+/** Rounds without a change that make a rest with logic chips on the bench: one that finds its level overruled gives in after four (ttl.ts). */
+const QUIET_ROUNDS = 6
+/** Rounds in a row the solver may find nothing in: what a latch or a chip does next may still help it out. */
+const LOST_ROUNDS = 8
+/** An output or a latch that has switched this often in one analysis will never stop. */
+const SWITCHES = 32
+/** Rounds watched of a circuit that never rests, to see what in it moves. */
+const WATCH_ROUNDS = 48
+/** A round that still moves a node by this much (V) is no rest, whatever switches. */
+const RESTLESS_DV = 1e-3
+
 export type Snapshot = {
   time: number
   converged: boolean
@@ -961,9 +1001,17 @@ export class SimLoop {
   /** Off, a part past a rating is only reported, each element once, and works on (the graph). */
   partsBreak = true
   /**
-   * Called at every instant an adaptive step, or a part of one (`Engine.onPart`), ends at: its time,
-   * whether what led there began with a jump, and every node as a gap broke down on the way, if one did.
-   * Set it before the document: the boards made from that are told their edges are looked at (`observed`).
+   * A DC analysis (`settle`): the circuit at rest, no firmware, and every part that does not answer
+   * from its inputs alone held as `held` has it. Set both before the document.
+   */
+  dc = false
+  held: HeldPins | null = null
+  /** With a temperature (°C) the semiconductors are SPICE's at it (`buildNetlist`): the graph's analyses, never the bench on the field. Set it before the document. */
+  celsius: number | undefined = undefined
+  /**
+   * Called at every instant an adaptive step ends at: its time, whether the step began with a jump,
+   * and every node as a gap broke down on the way, if one did. Set it before the document: the
+   * boards made from that are told their edges are looked at (`observed`).
    */
   onInstant: ((time: number, jumped: boolean, strike: Float64Array | null) => void) | null = null
   /** Called when cores stop for the debugger; the bench is paused by then. */
@@ -1007,6 +1055,7 @@ export class SimLoop {
 
   /** Panel instances follow the document. */
   private syncPanels() {
+    if (this.dc) return
     const seen = new Set<string>()
     for (const obj of this.doc.objects) {
       const def = getDef(obj.def)
@@ -1024,7 +1073,9 @@ export class SimLoop {
   /** Digital parts follow the document: created for known definitions, reconfigured on prop edits. */
   private syncDigitalParts() {
     const seen = new Set<string>()
+    const held = new Set(Object.keys(this.held?.pins ?? {}).map((key) => key.slice(0, key.indexOf(":"))))
     for (const obj of this.doc.objects) {
+      if (held.has(obj.id)) continue
       const props = obj.props ?? {}
       let part = this.digitalParts.get(obj.id)
       if (!part || this.partDefs.get(obj.id) !== obj.def || part.outdated?.(props)) {
@@ -1161,6 +1212,7 @@ export class SimLoop {
    * one, load it when the image changes, and drop MCUs whose board left the document.
    */
   private syncFirmware() {
+    if (this.dc) return
     const seen = new Set<string>()
     for (const obj of this.doc.objects) {
       const data = obj.props?.firmwareData
@@ -2778,6 +2830,8 @@ export class SimLoop {
   }
   private pinReaders: (() => GpioState)[] = []
   private resolvePin(object: string, node: string): () => GpioState {
+    const held = this.held?.pins[pinKey(object, node)]
+    if (held !== undefined) return () => held
     // A bridge's DTR#: high (idle) unless the PC asserts DTR on an open port.
     for (const port of this.ports.values())
       if (port.board === object && port.dtrNode === node) return () => (this.dtrAsserted(port) ? "low" : "high")
@@ -3422,15 +3476,12 @@ export class SimLoop {
     this.digitalNow = 0
     this.pinReaders = []
     const prev = this.engine
-    const next = new Engine(buildNetlist(this.doc, this.damage, this.probeKeys()))
+    const net = buildNetlist(this.doc, this.damage, this.probeKeys(), this.celsius)
+    const next = this.dc ? new Engine(atDc(net), true) : new Engine(net)
     if (adopt && prev) next.adopt(prev)
     next.setPrecision(this.timingMode === "adaptive" ? this.precision : null)
     this.engine = next
     next.peaksCount = !this.partsBreak
-    next.onPart = (span) => {
-      this.accumulateFlow(next, span)
-      this.onInstant?.(next.time + span, next.jumped, next.strikeVolts)
-    }
     this.stale = false
     this.applyProbes()
     this.mapInputs()
@@ -3513,12 +3564,8 @@ export class SimLoop {
       if (a === undefined || b === undefined) return null
       return (at = engine.v) => (a === GROUND ? 0 : at[a]) - (b === GROUND ? 0 : at[b])
     }
-    const { current, index } = engine.terminalSlots
-    const slot = of.kind === "pin" ? index.get(of.pin) : undefined
-    const form =
-      of.kind === "wire"
-        ? this.flow.find((f) => f.id === of.wire)
-        : (this.leads.find((l) => l.key === of.pin) ?? (slot === undefined ? undefined : { slots: [slot], coefs: [1] }))
+    const { current } = engine.terminalSlots
+    const form = this.currentForm(engine, of)
     if (!form) return null
     const { slots, coefs } = form
     return () => {
@@ -3528,7 +3575,44 @@ export class SimLoop {
     }
   }
 
-  /** Accumulate every wire's current over a step just taken, or over a part of it (`Engine.onPart`). */
+  /** The current of a pin or a wire as a sum of terminal currents; null for one that is not in the circuit. */
+  private currentForm(engine: Engine, of: Exclude<CurveSource, { kind: "voltage" }>): { slots: ArrayLike<number>; coefs: ArrayLike<number> } | null {
+    if (of.kind === "wire") return this.flow.find((f) => f.id === of.wire) ?? null
+    const slot = engine.terminalSlots.index.get(of.pin)
+    return this.leads.find((l) => l.key === of.pin) ?? (slot === undefined ? null : { slots: [slot], coefs: [1] })
+  }
+
+  /**
+   * The circuit's answer to small signals once `settle` has found the rest, with the sources of these
+   * objects for the input; null when they have none.
+   *
+   * The equations are those of a copy of the circuit with an ammeter in every pin whose current goes
+   * into a curve. The loop's logic chips stay out of it: it settles at the levels they have.
+   */
+  smallSignal(objects: readonly string[], curves: readonly CurveSource[]): SignalBench | null {
+    const engine = this.engine!
+    const sources = engine.net.elements.filter((el): el is Extract<Resolved, { kind: "V" | "BAT" }> => (el.kind === "V" || el.kind === "BAT") && objects.includes(el.object))
+    if (!sources.length) return null
+    const { keys } = engine.terminalSlots
+    const forms = curves.map((of) => (of.kind === "voltage" ? null : this.currentForm(engine, of)))
+    const net = metered(engine.net, forms.flatMap((f) => (f ? Array.from(f.slots, (slot) => keys[slot]) : [])))
+    const copy = new Engine(net, true)
+    copy.adopt(engine)
+    for (let round = 0; round < REST_ROUNDS && !copy.resting; round++) copy.step(DT, this.readPart, this.pinState)
+    const { nodes, pinNet, meters } = net
+    const sums = curves.map((of, i) => {
+      if (of.kind === "voltage") {
+        const ends = of.b === null ? [pinNet.get(of.a)] : [pinNet.get(of.a), pinNet.get(of.b)]
+        return ends.includes(undefined) ? null : ends.flatMap((node, k) => (node === GROUND ? [] : [{ at: node!, times: k ? -1 : 1 }]))
+      }
+      const form = forms[i]
+      return form && Array.from(form.slots, (slot, k) => ({ at: nodes + meters!.get(keys[slot])!, times: form.coefs[k] }))
+    })
+    const ideal = engine.net.elements.flatMap((el) => (IDEAL.has(el.kind) && !holdsCharge(el) ? [{ object: el.object, nodes: nodesOf(el) }] : []))
+    return { equations: copy.smallSignal(this.readPart), inputs: sources.map((el) => nodes + el.index), sums, ideal }
+  }
+
+  /** Accumulate every wire's current over a step just taken. */
   private accumulateFlow(engine: Engine, dt: number) {
     const tc = engine.terminalSlots.current
     const flow = this.flow
@@ -3569,6 +3653,11 @@ export class SimLoop {
     // What this tick actually delivered against the wall clock, blended in by how long it took.
     const achieved = (steps * DT) / wall
     this.rate = this.rate === null ? achieved : this.rate + (achieved - this.rate) * (1 - Math.exp(-wall / RATE_TAU))
+    return this.runFixed(engine, steps)
+  }
+
+  /** `steps` steps of DT, or as many as it takes until a part burns out or a core stops for the debugger: how many. */
+  private runFixed(engine: Engine, steps: number): number {
     const read = this.readPart
     const laps = (this.laps = this.profile?.sample() ?? null)
     const mcus = [...this.mcus.values()].filter((m) => m.mcu.loaded)
@@ -3640,7 +3729,7 @@ export class SimLoop {
       engine.step(DT, read, this.pinState, refresh || this.padsDirty)
       laps?.lap("solver")
       if (this.latestDrive.size) this.showLatest()
-      this.accumulateFlow(engine, DT)
+      if (!this.dc) this.accumulateFlow(engine, DT)
       if (mcus.length) this.sampleInputs(engine)
       this.senseParts(engine)
       this.collectAudio()
@@ -3930,9 +4019,96 @@ export class SimLoop {
     return !(engine.time < until - leastStep(engine.time))
   }
 
+  /**
+   * A DC analysis: rounds of the circuit at rest (`Engine.restRound`) and of what the logic chips
+   * make of it, until some change nothing. A 555 running free or a ring of gates never gets there;
+   * `watch` is called after each of a few more rounds then, to see what moves.
+   */
+  settle(watch?: () => void): Settled {
+    this.build()
+    const engine = this.engine!
+    const quiet = this.digitalParts.size ? QUIET_ROUNDS : 1
+    const most = REST_ROUNDS + ROUNDS_PER_PART * this.digitalParts.size
+    const switched = new Map<string, number>()
+    let often = 0
+    for (let round = 0, still = 0, lost = 0; round < most && often <= SWITCHES && lost < LOST_ROUNDS; round++) {
+      still = this.restRound(engine, switched) ? still + 1 : 0
+      if (still >= quiet) return { state: "rest", busy: [] }
+      lost = engine.converged ? 0 : lost + 1
+      often = Math.max(0, ...switched.values())
+    }
+    if (!engine.converged) return { state: "unsolved", busy: [] }
+    if (often <= SWITCHES && engine.moved <= RESTLESS_DV) return { state: "rest", busy: [] }
+    switched.clear()
+    for (let round = 0; round < WATCH_ROUNDS; round++) {
+      this.restRound(engine, switched)
+      watch?.()
+    }
+    return { state: "restless", busy: [...new Set([...switched].flatMap(([key, times]) => (times > 1 ? [key.slice(0, key.indexOf("/"))] : [])))] }
+  }
+
+  /** One round of a DC analysis, what switched in it counted in `switched` by object and pin or element. True when it changed nothing. */
+  private restRound(engine: Engine, switched: Map<string, number>): boolean {
+    const drives = new Map(this.appliedDrive)
+    this.runFixed(engine, 1)
+    const count = (key: string) => switched.set(key, (switched.get(key) ?? 0) + 1)
+    for (const i of engine.flipped) count(`${engine.net.elements[i].object}/#${i}`)
+    for (const [driver, level] of this.appliedDrive) if (drives.get(driver) !== level) count(driver)
+    return engine.resting && !this.padsDirty && !this.deferred.length && !this.pendingEdges.length && !this.partEdges.length
+  }
+
+  /** Holds the circuit as a DC analysis left it against the ratings: `onFailure`, each element once. */
+  judge() {
+    const engine = this.engine!
+    engine.judge(this.readPart)
+    this.takeFailures(engine)
+  }
+
+  /** Other settings of a part, which change nothing but the values of its resistors and sources: a DC sweep's next point. */
+  retune(object: string, props: Record<string, string>) {
+    const obj = this.doc.objects.find((o) => o.id === object)
+    if (obj) this.engine?.retune(buildNetlist({ objects: [{ ...obj, props: { ...obj.props, ...props } }], nets: [], wired: [], flow: { runs: [], pins: {} } }).elements)
+  }
+
+  /**
+   * What a DC analysis of this bench holds as it is. Null before the bench has run: every chip then
+   * powers up in the analysis itself, and no firmware has set a pin yet.
+   */
+  heldPins(): HeldPins | null {
+    const time = this.engine?.time ?? 0
+    if (!(time > 0)) return null
+    const pins: Record<string, GpioState> = {}
+    for (const obj of this.doc.objects) {
+      const part = this.digitalParts.get(obj.id)
+      if (part && (part.combinational || this.freshParts.has(part))) continue
+      for (const el of getDef(obj.def)?.model ?? []) {
+        const node = el.kind === "GPIO" ? el.node : el.kind === "R" ? el.live : undefined
+        if (node !== undefined) pins[pinKey(obj.id, node)] = this.resolvePin(obj.id, node)()
+      }
+    }
+    return { time, pins }
+  }
+
+  /** Objects whose AC or pulse source a DC analysis holds still. */
+  stilled(): string[] {
+    return [...new Set((this.engine?.net.elements ?? []).flatMap((el) => (el.kind === "V" && el.stilled ? [el.object] : [])))]
+  }
+
+  /** The pins on the drawing's ground. None when it has none in use: the first source's minus is the reference then. */
+  groundPins(): string[] {
+    const net = this.engine?.net
+    if (!net || ![...net.groundTies.keys()].some((key) => (net.pinNet.get(key) ?? net.nodeNet.get(key)) === GROUND)) return []
+    return [...net.pinNet].flatMap(([key, node]) => (node === GROUND ? [key] : []))
+  }
+
   /** Where the solver stands, and whether its last step settled. */
   get now(): { time: number; converged: boolean } {
     return { time: this.engine?.time ?? 0, converged: this.engine?.converged ?? true }
+  }
+
+  /** The parts that switch faster than the solver follows (`Engine.countFlip`), and when it first gave up on each. */
+  get outrun(): ReadonlyMap<string, number> {
+    return this.engine?.outrun ?? new Map()
   }
 
   /**
@@ -4066,9 +4242,9 @@ export class SimLoop {
    * The solver across a window to `end`, step by step: each step ends at the next core edge, pulse
    * source edge, part event or terminal bit, where the error estimate says
    * (`Engine.proposedStep`), or a lead on while a digital part reads a net no pad drives,
-   * whichever comes first — and the engine cuts a step short when
-   * it begins with a change (`Engine.step` returns what it took). Returns the steps taken, negated when one broke
-   * a part and the bench was rebuilt.
+   * whichever comes first — and the engine cuts a step short when it begins with a change, or where
+   * a latch switches in it (`Engine.step` returns what it took). Returns the steps taken, negated
+   * when one broke a part and the bench was rebuilt.
    */
   private solveWindow(engine: Engine, end: number, read: PartReader, refresh: boolean, unchangedUntil: number): number {
     const p = this.precision
@@ -4144,6 +4320,7 @@ export class SimLoop {
       }
       laps?.lap("bench")
       const changed = this.analogFed ? p.lead : Infinity
+      engine.drawn = this.onInstant !== null
       const taken = engine.step(stop - t, read, this.pinState, dirty, this.onInstant ? Math.min(changed, JUMP_STEP_SHARE * (stop - t)) : changed)
       laps?.lap("solver")
       // Land on the instant itself, whatever the sum of the spans rounded to; a step the engine
@@ -4154,11 +4331,11 @@ export class SimLoop {
       landed = !short && LANDINGS.has(reason)
       steps++
       if (this.stepReasons) {
-        const name = short ? "first step after a change" : STEP_REASONS[reason]
+        const name = short ? "after a change, or up to a latch's" : STEP_REASONS[reason]
         this.stepReasons[name] = (this.stepReasons[name] ?? 0) + 1
       }
-      this.accumulateFlow(engine, engine.stepTail)
-      if (engine.stepTail > 0) this.onInstant?.(stop, engine.jumped, engine.strikeVolts)
+      this.accumulateFlow(engine, taken)
+      this.onInstant?.(stop, engine.stepBroke, engine.strikeVolts)
       this.senseParts(engine, false)
       if (gridded) this.senseGrid(engine, t, stop, engine.stepBroke)
       // What the step did to the digital parts' supplies and to the nets no pad drives, in the
@@ -4177,14 +4354,16 @@ export class SimLoop {
 
   /**
    * When a node crossed `threshold` along the step just taken: on the line from where it began to
-   * where it ended, or at its start when it began with a change (a pulse source's edge, a pad's).
+   * where it ended, or at its start when the change it began with (a pulse source's edge, a pad's)
+   * took the node across.
    */
   private readonly crossAt = (node: number, threshold: number): number => {
     const t0 = this.crossFrom
     const t1 = this.crossTo
-    if (this.crossJumped || node === GROUND) return t0
-    const v0 = this.stepFrom[node]
+    if (node === GROUND) return t0
+    const v0 = this.crossJumped && this.engine ? this.engine.startOf(node) : this.stepFrom[node]
     const v1 = this.engine?.v[node] ?? v0
+    if (this.crossJumped && v0 > threshold === v1 > threshold) return t0
     if (v1 === v0) return t1
     const f = (threshold - v0) / (v1 - v0)
     return f <= 0 ? t0 : f >= 1 ? t1 : t0 + f * (t1 - t0)
@@ -4198,22 +4377,24 @@ export class SimLoop {
 
   /**
    * The parts with a fixed rate (a buzzer's filters run on 20 µs) at each grid point the step from
-   * `from` to `to` crossed, their nodes taken along the step from where it began (`gridFrom`) to
-   * where it ended — or as it ended, when it began with a pad's change, which moves a pin at
-   * once — and the audio sampled there. The grid does not cut the steps.
+   * `from` to `to` crossed, their nodes taken along the step from where it began (`stepFrom`) to
+   * where it ended — or, when it began with a pad's change, which moves a pin at once, from where
+   * that left them — and the audio sampled there. The grid does not cut the steps.
    */
   private senseGrid(engine: Engine, from: number, to: number, jumped: boolean) {
     const v0 = this.stepFrom
     const v1 = engine.v
     while (this.gridNext <= to + ADAPTIVE_MIN_STEP) {
       const at = this.gridNext
-      const f = jumped || !(to > from) ? 1 : Math.min(1, Math.max(0, (at - from) / (to - from)))
+      const f = to > from ? Math.min(1, Math.max(0, (at - from) / (to - from))) : 1
       for (const part of this.gridParts) {
         const nodes = this.senseNodes.get(part)
         if (!nodes) continue
         part.sense!((pin) => {
           const node = nodes.get(pin)
-          return node === undefined || node === GROUND ? 0 : v0[node] + (v1[node] - v0[node]) * f
+          if (node === undefined || node === GROUND) return 0
+          const began = jumped ? engine.startOf(node) : v0[node]
+          return began + (v1[node] - began) * f
         }, at)
       }
       this.collectAudio()

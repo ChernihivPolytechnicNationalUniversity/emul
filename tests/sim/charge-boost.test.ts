@@ -3,6 +3,7 @@ import { builder, rewire } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey, type PartState, type Schematic } from "@/schematic/types"
 import { SimLoop, type Snapshot } from "@/sim/loop"
+import { amps, graphRun, valueAt, volts as voltsOf } from "../lib/graph-run"
 
 function start(doc: Schematic) {
   const loop = new SimLoop()
@@ -235,7 +236,8 @@ describe("bare power ICs", () => {
     expect.soft(Math.abs(kindReading(snap, bat.id, "BAT").current), "cell cut off (A)").toBeLessThan(0.01)
   })
 
-  it("MT3608 with an inductor, a Schottky and a 75k/10k divider boosts 3.7 V to 5.1 V", () => {
+  /** From a cell through 22 µH and an SS34 into 51 Ω, by a 75k/10k divider. */
+  function boosted(ohms = "51 Ω", output?: string) {
     const { doc, place, wire } = builder(GRID)
     const u = place("mt3608", 10, 10)
     const bat = place("battery", 0, 10, { chem: "li-ion", capacity: "2 Ah", soc: "60" })
@@ -243,7 +245,7 @@ describe("bare power ICs", () => {
     const d = place("diode", 18, 4, { value: "SS34", vf: "0.3", imax: "3 A", vrev: "40 V" })
     const r1 = place("resistor", 24, 10, { value: "75 kΩ" })
     const r2 = place("resistor", 24, 16, { value: "10 kΩ" })
-    const load = place("resistor", 30, 4, { value: "51 Ω", power: "1" })
+    const load = place("resistor", 30, 4, { value: ohms, power: "5" })
     const gnd = place("ground", 10, 30)
     wire(bat, "+", u, "IN")
     wire(u, "IN", u, "EN")
@@ -258,11 +260,40 @@ describe("bare power ICs", () => {
     wire(load, "2", gnd, "GND")
     wire(u, "GND", gnd, "GND")
     wire(bat, "-", gnd, "GND")
+    if (output) {
+      const c = place("capacitor", 36, 4, { value: output })
+      wire(d, "2", c, "1")
+      wire(c, "2", gnd, "GND")
+    }
+    return { doc, u, bat, l, d, r1, load }
+  }
+
+  it("MT3608 with an inductor, a Schottky and a 75k/10k divider boosts 3.7 V to 5.1 V", () => {
+    const { doc, u, l, d } = boosted()
     const snap = start(doc).run(0.05)
     expect.soft(JSON.stringify(snap.damage), "nothing burnt").toBe("{}")
     expect.soft(volts(snap, d.id, "2"), "output (V)").toBeNear(5.1, 0.05)
     expect.soft(kindReading(snap, u.id, "BOOST").extra?.mode).toBe("regulating")
     expect.soft(Math.abs(kindReading(snap, l.id, "L").current), "inductor carries the input current (A)").toBeNear(5.1 * 0.1 / 0.9 / 3.8, 0.02)
+  })
+
+  it.each([
+    ["51 Ω", undefined],
+    ["10 Ω", "10 µF"],
+  ])("the same in the graph into %s, with %s at the output: up to 5.1 V, its switch pin between ground and the output all the way", (ohms, output) => {
+    const { doc, bat, l, d } = boosted(ohms, output)
+    const began = performance.now()
+    const run = graphRun(doc, { sw: voltsOf(d, "1"), out: voltsOf(d, "2"), cell: voltsOf(bat, "+"), coil: amps(l, "1") }, 5e-3)
+    const took = performance.now() - began
+    const { sw, out, cell, coil } = run.curves
+    expect([run.state, run.unsettled, run.warnings]).toEqual(["done", null, []])
+    expect.soft(valueAt(out, 5e-3), "output (V)").toBeNear(5.1, 0.05)
+    expect.soft(valueAt(sw, 5e-3), "averaged over the switching, the pin is at the cell's voltage (V)").toBeNear(valueAt(cell, 5e-3), 0.02)
+    expect.soft(valueAt(coil, 5e-3), "the coil carries the input's current (A)").toBeNearRel(5.1 ** 2 / Number.parseFloat(ohms) / 0.9 / 3.8, 0.1)
+    // It once swung from -48 V to 989 V, and a millisecond of it took 23 s. The chip's own diode holds it at ground.
+    expect.soft(Math.min(...sw.v)).toBeGreaterThan(-1)
+    expect.soft(Math.max(...sw.v), "the output's overshoot, and the Schottky's drop").toBeLessThan(8)
+    expect.soft(took, "milliseconds").toBeLessThan(3000)
   })
 })
 

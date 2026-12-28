@@ -25,6 +25,7 @@ export const UNIT_PREFIXES: Record<string, readonly SiPrefix[]> = {
   H: ["n", "µ", "m", ""],
   J: ["µ", "m", ""],
   Hz: ["", "k", "M"],
+  s: ["n", "µ", "m", ""],
   Ah: ["m", ""],
   VA: ["", "k"],
   dB: [""],
@@ -65,6 +66,9 @@ export function formatSI(v: number, unit: string, digits = 2): string {
   const [scale, prefix] = DISPLAY_PREFIXES[k]
   return `${(v / scale).toFixed(digits)} ${prefix}${unit}`
 }
+
+/** A reading as it is shown: a DC analysis has NaN for what never comes to rest. */
+export const showReading = (v: number, unit: string, digits?: number) => (Number.isNaN(v) ? "varies" : formatSI(v, unit, digits))
 
 const DISPLAY_PREFIXES = [
   [1e9, "G"],

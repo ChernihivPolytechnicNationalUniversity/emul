@@ -265,7 +265,8 @@ const TOOLS: (ToolHint & { words: string[] })[] = [
   { name: "Oscilloscope", where: "Simulate → Oscilloscope", shortcut: "O", words: ["oscilloscope", "scope", "waveform"] },
   { name: "Logic analyser", where: "Simulate → Logic analyser", shortcut: "L", words: ["logic analyser", "logic analyzer", "analyser", "analyzer"] },
   { name: "Probe", where: "Simulate → Probe two points", shortcut: "M", words: ["probe"] },
-  { name: "Transient graph", where: "Simulate → Transient graph", shortcut: "G", words: ["graph", "transient", "plot", "chart"] },
+  { name: "Graph", where: "Simulate → Graph", shortcut: "G", words: ["graph", "transient", "plot", "chart", "sweep", "dc sweep", "ac sweep", "ac analysis", "bode", "frequency response"] },
+  { name: "DC operating point", where: "Simulate → DC operating point", shortcut: "D", words: ["operating point", "dc operating point", "dc analysis"] },
 ]
 
 /** Tools the query names, so the palette can point to them rather than come back empty. */

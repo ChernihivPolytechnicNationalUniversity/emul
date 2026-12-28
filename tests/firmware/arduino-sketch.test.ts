@@ -4,6 +4,7 @@
  * holding setup() first, a prototype for each function so one may be called above its
  * definition, and #line marks so the compiler's messages point into the .ino files.
  */
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { arduinoDefines, functionDefinitions, sketchToCpp, variantDir } from "../../backend/worker/src/arduino"
 import { buildOptions } from "../../src/project/board-build"
@@ -63,8 +64,8 @@ describe("the board a sketch is built for", () => {
   })
 
   it("takes the board's variant folder", () => {
-    expect(variantDir("/opt/arduino", "uno")).toBe("/opt/arduino/core/variants/standard")
-    expect(variantDir("/opt/arduino", "nano")).toBe("/opt/arduino/core/variants/eightanaloginputs")
+    expect(variantDir("/opt/arduino", "uno")).toBe(join("/opt/arduino/core/variants/standard"))
+    expect(variantDir("/opt/arduino", "nano")).toBe(join("/opt/arduino/core/variants/eightanaloginputs"))
   })
 
   it("is the board the Compile button sends for", () => {

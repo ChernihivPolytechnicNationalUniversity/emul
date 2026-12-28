@@ -5,13 +5,10 @@ import { scopePalette } from "@/components/scope/screen"
 import { useElementSize } from "@/hooks/use-element-size"
 import { useEvent } from "@/hooks/use-event"
 import { cn } from "@/lib/utils"
-import { formatSI } from "@/sim/units"
-import { timeWriter, valueAt } from "./curve-math"
+import { axisWriter, plainText, readingText, valueAt } from "./curve-math"
 import type { GraphStore } from "./graph-store"
-import { FONT, layOut, lineInk, paintCurves, paintMarks, timeAt, xAt, type Line, type Palette } from "./paint"
+import { FONT, layOut, lineInk, paintCurves, paintMarks, ROOMY, timeAt, xAt, type Line, type Palette } from "./paint"
 
-/** Zoomed in as far as this share of the run, and no further than the nanoseconds the solver steps in. */
-const CLOSEST = 1e-7
 /** A press this near a cursor takes it, in pixels: under a mouse, under a finger. */
 const REACH = { mouse: 6, touch: 18 }
 /** A press moved no further than this is a click. */
@@ -37,11 +34,24 @@ function contextOf(el: HTMLCanvasElement | null, width: number, height: number) 
   return ctx
 }
 
+/** What each channel reads at a place on the axis: a value, or a gain, as a plain number as well, and a phase. */
+function readingsAt(lines: readonly Line[], place: number) {
+  const channels = new Map<string, { line: Line; values: { text: string; plain: string }[] }>()
+  for (const line of lines) {
+    const v = valueAt(line.curve, place)
+    if (v === null) continue
+    const own = channels.get(line.channel) ?? { line, values: [] }
+    own.values.push({ text: readingText(v, line.unit), plain: plainText(v, line.unit) })
+    channels.set(line.channel, own)
+  }
+  return [...channels.values()]
+}
+
 /** What the pointer has hold of. */
 type Grip = { kind: "pan"; x: number; view: View; moved: boolean } | { kind: "cursor"; which: 0 | 1 } | { kind: "pinch"; a: number; b: number; view: View }
 
 /**
- * The curves of a run over time, volts and amps in panes of their own. Wheel or pinch to zoom, drag
+ * The curves of a run over its axis, each unit in a pane of its own. Wheel or pinch to zoom, drag
  * to pan, as in the logic analyser; the values under the pointer are written beside it. Two
  * canvases: the curves, and over them what moves with the pointer, so that a mouse passing over
  * does not draw a million points again.
@@ -53,13 +63,15 @@ export function Plot({ store, lines, className }: { store: GraphStore; lines: re
   const { width, height } = useElementSize(host)
   const theme = useThemeName()
   const palette = React.useRef<Palette | null>(null)
-  const { end } = store
+  const { name, unit, from: first, to: last, closest, log } = store.axis
+  /** The name of the axis; seconds and hertz speak for themselves. */
+  const title = unit === "s" || unit === "Hz" ? "" : name
   const { view, cursors } = store.look
-  const from = view ? view.end - view.span : 0
-  const to = view ? view.end : end
-  const layout = React.useMemo(() => (width && height && to > from ? layOut(textWidth, width, height, lines, from, to) : null), [lines, width, height, from, to])
+  const from = view ? view.end - view.span : first
+  const to = view ? view.end : last
+  const layout = React.useMemo(() => (width && height && to > from ? layOut(textWidth, width, height, lines, from, to, { unit, title, log }) : null), [lines, width, height, from, to, unit, title, log])
 
-  /** Where the mouse is across the plot, or where a finger last tapped it, and the instant there. */
+  /** Where the mouse is across the plot, or where a finger last tapped it, and the place on the axis there. */
   const [pointer, setPointer] = React.useState<number | null>(null)
   const over = layout && pointer !== null && pointer >= layout.left && pointer <= layout.right ? timeAt(layout, pointer) : null
   const [gripped, setGripped] = React.useState<Grip["kind"] | null>(null)
@@ -77,11 +89,12 @@ export function Plot({ store, lines, className }: { store: GraphStore; lines: re
   }, [layout, theme, width, height, hover, cursors])
 
   // Several events can come before the next render: each goes on from the store's view, not the drawn one.
-  const viewNow = (): View => store.look.view ?? { end: store.end, span: store.end }
-  const spans: Spans = { min: Math.max(1e-9, end * CLOSEST), max: end, step: (span, out) => span * (out ? 2 : 0.5) }
+  const all = last - first
+  const viewNow = (): View => store.look.view ?? { end: last, span: all }
+  const spans: Spans = { min: closest, max: all, step: (span, out) => span * (out ? 2 : 0.5) }
   const show = (v: View) => {
-    const span = Math.min(end, v.span)
-    store.setLook({ view: span > end * (1 - 1e-9) ? null : { span, end: Math.min(end, Math.max(span, v.end)) } })
+    const span = Math.min(all, v.span)
+    store.setLook({ view: span > all * (1 - 1e-9) ? null : { span, end: Math.min(last, Math.max(first + span, v.end)) } })
   }
   /** The cursor the arrow keys move: the last one touched. */
   const chosen = React.useRef<0 | 1>(0)
@@ -89,7 +102,7 @@ export function Plot({ store, lines, className }: { store: GraphStore; lines: re
     const now = store.look.cursors
     if (!now) return
     chosen.current = which
-    const at = Math.min(end, Math.max(0, t))
+    const at = Math.min(last, Math.max(first, t))
     store.setLook({ cursors: which ? [now[0], at] : [at, now[1]] })
   }
   const cursorNear = (x: number, reach: number): 0 | 1 | null => {
@@ -204,22 +217,25 @@ export function Plot({ store, lines, className }: { store: GraphStore; lines: re
       {layout && hover !== null && lines.length > 0 && (
         <div
           data-slot="graph-values"
-          className="pointer-events-none absolute top-1 z-10 flex max-w-64 flex-col gap-0.5 rounded-md border bg-popover/95 px-2 py-1 text-[0.6875rem] text-popover-foreground shadow-sm"
+          className={cn("pointer-events-none absolute top-1 z-10 flex flex-col gap-0.5 rounded-md border bg-popover/95 px-2 py-1 text-[0.6875rem] text-popover-foreground shadow-sm", log ? "max-w-80" : "max-w-64")}
           style={pointer! > width / 2 ? { right: width - pointer! + 12 } : { left: pointer! + 12 }}
         >
-          <span className="text-muted-foreground tabular-nums">{timeWriter(from, to, layout.right - layout.left)(hover)}</span>
-          {lines.map((l) => {
-            const v = valueAt(l.curve, hover)
-            return (
-              v !== null && (
-                <span key={l.id} className="flex items-center gap-1.5">
-                  <span className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: lineInk(l.color, theme !== "dark") }} />
-                  <span className="shrink-0 font-medium tabular-nums">{formatSI(v, l.unit, 3)}</span>
-                  <span className="truncate text-muted-foreground">{l.name}</span>
-                </span>
-              )
-            )
-          })}
+          <span className="truncate text-muted-foreground tabular-nums">
+            {title && `${title} `}
+            {axisWriter({ unit, log }, from, to, layout.right - layout.left).at(hover)}
+          </span>
+          {readingsAt(lines, hover).map(({ line, values }) => (
+            <span key={line.channel} className="flex items-center gap-1.5">
+              <span className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: lineInk(line.color, theme !== "dark") }} />
+              {values.map(({ text, plain }) => (
+                <React.Fragment key={text}>
+                  <span className="shrink-0 font-medium tabular-nums">{text}</span>
+                  {plain && width >= ROOMY && <span className="shrink-0 text-muted-foreground tabular-nums">{plain}</span>}
+                </React.Fragment>
+              ))}
+              <span className="truncate text-muted-foreground">{line.name}</span>
+            </span>
+          ))}
         </div>
       )}
     </div>

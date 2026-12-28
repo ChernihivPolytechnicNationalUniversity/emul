@@ -41,8 +41,8 @@ The price is the input range. The inputs may go up to the positive supply but no
 εmul draws a single-pole model of the amplifier. The input stage amplifies $V_+ - V_- + V_{OS}$ and moves an internal target at $2\pi \cdot \text{GBW}$ volts a second per volt of input, never faster than the slew rate, settling at the open-loop gain times the input. The target stays a fixed distance short of each rail, and the output stage drives it through an output resistance, up to a current limit. The figures are the datasheet's typical values at 25 °C and ±15 V:
 
 - **Gain and bandwidth.** Open-loop gain 200 V/mV (106 dB), gain-bandwidth 3 MHz. A circuit with gain 1000 is therefore 3 dB down at about 3 kHz.
-- **Slew rate.** 20 V/µs. εmul steps time in 20 µs, so the limit is 400 V a step: it never matters for a ±15 V output.
-- **Time resolution.** With 20 µs steps a 3 kHz signal gets about 17 steps a cycle. The response comes out a few percent low near the corner: about 8 % at 3 kHz in the example below.
+- **Slew rate.** 20 V/µs. εmul steps time in 20 µs, so the limit is 400 V a step: it never matters for a ±15 V output. With *Adaptive* timing and in the Graph tab the output is followed on its way: 10 V take 0.5 µs.
+- **Time resolution.** With 20 µs steps a 3 kHz signal gets about 17 steps a cycle. The response comes out a few percent low near the corner: about 8 % at 3 kHz in the example below. *Adaptive* timing and the Graph tab take steps as short as the signal needs.
 - **Offset and bias.** 3 mV of input offset, as if in series with +. Each input draws 65 pA, flowing into the pin, and it fades to zero within the lowest 3 V above V−. There is no input resistance between the inputs.
 - **Output swing.** Unloaded, the output stops 1.06 V short of each rail. A 323 Ω output resistance makes it sag further under load: on ±15 V it reaches ±13.5 V into 10 kΩ and ±12 V into 2 kΩ.
 - **Current limit.** The output sources and sinks up to 26 mA; beyond that it holds that current and its voltage gives way. An output shorted to ground does not break the part.

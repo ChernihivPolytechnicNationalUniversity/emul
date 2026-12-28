@@ -17,6 +17,8 @@ export type PartBusEvent = { kind: "stretch"; pin: string; from: number; to: num
 
 export interface DigitalPart {
   readonly object: string
+  /** Its outputs follow from its inputs alone, with no memory and no clock: a gate, a decoder. A DC analysis works those out and holds every other part as the bench has it. */
+  readonly combinational?: boolean
   /** Model node names the part listens on and drives. */
   readonly pins: readonly string[]
   /** What the part drives on a pin right now: true/false push-pull, null released. */

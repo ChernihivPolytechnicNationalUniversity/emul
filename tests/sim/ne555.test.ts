@@ -9,7 +9,10 @@ import { ledVisibleAmps } from "@/sim/led-light"
 import { LED_COLORS } from "@/schematic/components/basic"
 import { ne555Flasher } from "@/schematic/timers"
 import { DT } from "@/sim/speeds"
+import { DEFAULT_TIMING, PRECISIONS, type TimingSettings } from "@/sim/timing"
 import { sustainedReaches } from "../lib/eye"
+import { graphRun, jumpsOf, valueAt, volts as curveOf, type Curve } from "../lib/graph-run"
+import { crossings } from "../lib/loop-trace"
 
 type Edge = { high: boolean; time: number }
 
@@ -483,6 +486,146 @@ describe("NE555 monostable", () => {
   })
 })
 
+/** A 555 is a comparator pair and a latch: it flips in the middle of a step, and an adaptive step ends there. */
+describe("NE555 flips under adaptive timing and in the graph", () => {
+  /** RESET high, TRIG and THRES on a capacitor that a square wave charges through 10 kΩ: the output flips at either third of the 5 V. */
+  function shaper(farads = "10 nF", freq = "1 kHz") {
+    const b = bench(5)
+    b.wire(b.u, "RESET", b.u, "VCC")
+    b.wire(b.u, "TRIG", b.u, "THRES")
+    const s = b.place("pulse-source", 60, 30, { high: "5 V", low: "0 V", freq, duty: "50", rint: "1 Ω" })
+    b.wire(s, "-", b.gnd, "GND")
+    b.resistor("10 kΩ", [s, "+"], [b.u, "THRES"])
+    b.capacitor(farads, [b.u, "THRES"], [b.gnd, "GND"])
+    return b
+  }
+  const flipsOf = (out: Curve) => jumpsOf(out).filter((j) => Math.abs(j.to - j.from) > 2 && j.t > 20e-6)
+
+  it.each([
+    ["100 pF", 0.1e-6],
+    ["1 nF", 1e-6],
+    ["10 nF", 10e-6],
+  ] as const)("an RC of 1 kΩ and %s on the output follows each flip from its instant on", (farads, tau) => {
+    const b = shaper()
+    const c = b.capacitor(farads, [b.resistor("1 kΩ", [b.u, "OUT"], [b.place("junction", 80, 40), "J"]), "2"], [b.gnd, "GND"])
+    const { out, cap } = graphRun(b.doc, { out: curveOf(b.u, "OUT"), cap: curveOf(c, "1") }, 1.9e-3).curves
+    const flips = flipsOf(out)
+    expect(flips.length).toBe(4)
+    for (const { t } of flips) {
+      // The exponential behind whatever the output does, which sags a little as it gives the capacitor its charge.
+      const n = 2000
+      const h = (8 * tau) / n
+      let v = valueAt(cap, t)
+      let most = 0
+      for (let k = 1; k <= n; k++) {
+        const drive = (valueAt(out, t + k * h) + valueAt(out, t + (k - 1) * h)) / 2
+        v = drive + (v - drive) * Math.exp(-h / tau)
+        most = Math.max(most, Math.abs(valueAt(cap, t + k * h) - v))
+      }
+      expect.soft(most * 1e3, `after ${(t * 1e6).toFixed(1)} µs (mV)`).toBeLessThan(1.5)
+    }
+  })
+
+  it("switches a transistor as a pulse source with its levels does", () => {
+    const delays = (timer: boolean) => {
+      const b = timer ? shaper("1 nF", "10 kHz") : bench(5)
+      const q = b.place("npn", 80, 40)
+      b.wire(q, "E", b.gnd, "GND")
+      b.resistor("1 kΩ", [b.supply, "+"], [q, "C"])
+      // The output at the 3 mA this base takes, and what holds it down when the base gives up its charge.
+      const drive = timer ? b.u : b.place("pulse-source", 60, 40, { high: "3.6854 V", low: "0 V", freq: "10 kHz", duty: "50", rint: "7 Ω" })
+      if (!timer) b.wire(drive, "-", b.gnd, "GND")
+      const pin = timer ? "OUT" : "+"
+      b.resistor("1 kΩ", [drive, pin], [q, "B"])
+      const { out, c } = graphRun(b.doc, { out: curveOf(drive, pin), c: curveOf(q, "C") }, 0.21e-3).curves
+      const edges = jumpsOf(out).filter((j) => Math.abs(j.to - j.from) > 2 && j.t > 45e-6)
+      const half = crossings({ x: c.t, y: c.v }, 2.5)
+      const after = (falls: boolean) => {
+        const { t } = edges.find((j) => j.to < j.from === falls)!
+        return half.find((x) => x.t > t && x.rising === falls)!.t - t
+      }
+      return { off: after(true) * 1e9, on: after(false) * 1e9 }
+    }
+    const [mine, pulse] = [delays(true), delays(false)]
+    expect.soft(pulse.off, "the transistor's stored charge takes about a microsecond (ns)").toBeGreaterThan(500)
+    expect.soft(mine.off, "off (ns)").toBeNearRel(pulse.off, 0.01)
+    expect.soft(mine.on, "on (ns)").toBeNearRel(pulse.on, 0.02)
+  })
+
+  it.each(PRECISIONS.map((p, precision) => ({ ...p, precision })))("a one-shot rises as its trigger falls at $id precision, stray capacitance or not", ({ gap, precision }) => {
+    for (const stray of [false, true]) {
+      const b = monostable("10 kΩ", "100 nF", { freq: "250 Hz", duty: "99" })
+      if (stray) b.capacitor("10 pF", [b.u, "TRIG"], [b.gnd, "GND"])
+      const { loop, run } = start(b.doc, { mode: "adaptive", precision })
+      const { engine } = loop as unknown as { engine: Engine }
+      const rises: number[] = []
+      engine.onTimer = (_, high, time) => high && time > 1e-3 && rises.push(time)
+      run(10e-3)
+      loop.dispose()
+      expect(rises.length).toBe(2)
+      // It falls after 99 % of each 4 ms. The 100 Ω before it take 10 pF to a third of VCC in one or two
+      // nanoseconds, somewhere in a step of microseconds: the crossing is placed to the precision's gap.
+      for (const [k, t] of rises.entries()) {
+        expect.soft((t - (k + 0.99) * 4e-3) * 1e9, `with${stray ? "" : "out"} 10 pF (ns)`).toBeGreaterThan(-1e-3)
+        expect.soft((t - (k + 0.99) * 4e-3) * 1e9, `with${stray ? "" : "out"} 10 pF (ns)`).toBeLessThan((stray ? 2 : 0) + gap * 1e9 + 1e-3)
+      }
+    }
+  })
+
+  it("an oscillator through its own output keeps its rate at every precision", () => {
+    const period = (precision: number) => {
+      const b = bench(5)
+      b.wire(b.u, "RESET", b.u, "VCC")
+      b.wire(b.u, "TRIG", b.u, "THRES")
+      b.resistor("10 kΩ", [b.u, "OUT"], [b.u, "THRES"])
+      b.capacitor("1 nF", [b.u, "THRES"], [b.gnd, "GND"])
+      const { loop, run } = start(b.doc, { mode: "adaptive", precision })
+      const edges: Edge[] = []
+      const { engine } = loop as unknown as { engine: Engine }
+      engine.onTimer = (_, high, time) => edges.push({ high, time })
+      run(1e-3)
+      loop.dispose()
+      return cycles(edges, 5).period * 1e6
+    }
+    const finest = period(PRECISIONS.length - 1)
+    // Up to two thirds and down to one towards what the output's Darlington leaves of the supply and 0 V.
+    expect.soft(finest, "period (µs)").toBeGreaterThan(20)
+    expect.soft(finest, "period (µs)").toBeLessThan(25)
+    PRECISIONS.forEach((p, k) => expect.soft(period(k), `${p.label} (µs)`).toBeNearRel(finest, 0.005))
+  })
+
+  it("one wired to itself gets through a graph run, which names it, and says so on the bench", () => {
+    // The 1 kΩ and 1 nF on the output have each of its flips followed in steps of nanoseconds.
+    const wired = () => {
+      const b = bench(5)
+      b.wire(b.u, "RESET", b.u, "VCC")
+      b.wire(b.u, "TRIG", b.u, "THRES")
+      b.wire(b.u, "OUT", b.u, "TRIG")
+      b.capacitor("1 nF", [b.resistor("1 kΩ", [b.u, "OUT"], [b.place("junction", 80, 40), "J"]), "2"], [b.gnd, "GND"])
+      return b
+    }
+    const b = wired()
+    const run = graphRun(b.doc, { out: curveOf(b.u, "OUT") }, 1e-3)
+    expect.soft(run.state).toBe("done")
+    expect.soft(run.outrun?.refs).toEqual([b.u.props!.ref])
+    expect.soft(run.outrun?.first, "from the start").toBeLessThan(1e-6)
+    const calm = shaper()
+    expect.soft(graphRun(calm.doc, { out: curveOf(calm.u, "OUT") }, 1e-3).outrun, "and no other").toBeNull()
+    for (const precision of [0, 1]) {
+      const live = wired()
+      const { loop } = start(live.doc, { mode: "adaptive", precision })
+      let steps = 0
+      for (const ms of [0.4, 1, 2, 3, 4]) {
+        steps += Math.abs(loop.advance(ms))
+        const reading = loop.snapshot()!.readings.find((x) => x.object === live.u.id && x.kind === "TMR")
+        expect.soft(reading?.extra?.Timing, `${PRECISIONS[precision].label}, ${ms} ms`).toMatch(/too fast/)
+      }
+      expect.soft(loop.snapshot()!.time, "keeps up").toBeNear(4e-3, 1e-4)
+      expect.soft(steps, "steps, where following it would take a hundred thousand").toBeLessThan(1000)
+    }
+  })
+})
+
 describe("NE555 power", () => {
   it("stays off below 1.8 V, runs but warns below the 4.5 V minimum", () => {
     const off = astable(1.5, "1 kΩ", "10 kΩ", "10 nF")
@@ -509,8 +652,9 @@ describe("NE555 power", () => {
 })
 
 type Run = { loop: SimLoop; run: (seconds: number) => ReturnType<SimLoop["snapshot"]> & object }
-function start(doc: Schematic): Run {
+function start(doc: Schematic, timing: TimingSettings = DEFAULT_TIMING): Run {
   const loop = new SimLoop()
+  loop.setTiming(timing)
   loop.setDoc(doc)
   loop.setParts(doc.parts)
   loop.setRunning(true)
