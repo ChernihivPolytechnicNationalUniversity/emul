@@ -5,7 +5,7 @@
  * Timer1, prints a tick a second at 9600 baud and echoes what is typed upper-cased. Then the bench
  * is changed the way a student would: MCLR pulled low, the supply dropped.
  */
-import { beforeAll, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { GRID } from "@/schematic/geometry"
 import { builder, connect, copied, rewire } from "@/schematic/builder"
 import { getDef } from "@/schematic/registry"
@@ -39,13 +39,15 @@ function bench() {
 }
 
 describe("PIC16F628A on the bench: INTOSC, LED, serial terminal", () => {
-  const b = bench()
-  const { loop, run } = started(b.doc)
-  const rb3 = () => loop.snapshot()!.pinVoltage[pinKey(b.dd.id, "RB3")]
-
-  beforeAll(() => run(2.4))
+  function running(seconds: number) {
+    const b = bench()
+    const { loop, run } = started(b.doc)
+    run(seconds)
+    return { b, loop, run }
+  }
 
   it("runs at 4 MHz on the internal oscillator, with the HEX image's configuration word", () => {
+    const { b, loop } = running(0.2)
     const st = loop.snapshot()!.mcus[b.dd.id]
     expect(st.halted).toBeNull()
     expect(st.running).toBe(true)
@@ -55,30 +57,34 @@ describe("PIC16F628A on the bench: INTOSC, LED, serial terminal", () => {
   })
 
   it("prints a tick a second at 9600 baud without framing errors", () => {
+    const { b, loop } = running(2.4)
     const t = loop.snapshot()!.terminals[b.term.id]
     expect(t.text).toMatch(/^tick 0\r\ntick 1\r\n/)
     expect(t.framingErrors).toBe(0)
   })
 
   it("blinks the LED: RB3 spends about half of each second high", () => {
+    const { b, loop, run } = running(0.2)
     let high = 0
     let n = 0
     for (let i = 0; i < 100; i++) {
       run(0.01)
       n++
-      if (rb3() > 2.5) high++
+      if (loop.snapshot()!.pinVoltage[pinKey(b.dd.id, "RB3")] > 2.5) high++
     }
     expect(high / n).toBeGreaterThan(0.3)
     expect(high / n).toBeLessThan(0.7)
   })
 
   it("echoes typed text upper-cased", () => {
+    const { b, loop, run } = running(0.2)
     loop.sendSerial(b.term.id, "pic")
     run(0.05)
     expect(loop.snapshot()!.terminals[b.term.id].text.replace(/tick \d+\r\n/g, "")).toBe("PIC")
   })
 
   it("MCLR pulled low holds the part; released, it restarts with an MCLR reset (§14.3)", () => {
+    const { b, loop, run } = running(0.2)
     const before = loop.snapshot()!.mcus[b.dd.id].resets
     const doc = copied(b.doc)
     const gnd = doc.objects.find((o) => o.def === "ground")!

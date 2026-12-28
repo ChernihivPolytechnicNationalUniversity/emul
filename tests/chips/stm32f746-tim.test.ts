@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest"
+import { beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { parsePad } from "@/mcu/stm32f429"
 import { WiredCore, type Edge } from "../lib/wired-core"
 
@@ -31,14 +31,15 @@ describe("STM32F746 TIM1 dead time and break", () => {
   const DEAD_TIME = 32 * TICK
   const BREAK_FILTER = 8 * TICK
   const MOE = 1 << 15
-  const core = new WiredCore("timers-advanced.elf", { watch: ["PE9", "PE8", "PE11"] })
+  let core: WiredCore
   const bdtr = () => core.timer("TIM1").read("BDTR")
   const breaks = () => core.word("advanced_bench", 1)
   const after = (edges: Edge[], t: number, level: boolean) => edges.find((e) => e.time > t && e.level === level)!.time
   let firstUpdate = 0
   const nextUpdate = (from: number) => firstUpdate + Math.ceil((from - firstUpdate) / PERIOD) * PERIOD
 
-  beforeAll(() => {
+  beforeEach(() => {
+    core = new WiredCore("timers-advanced.elf", { watch: ["PE9", "PE8", "PE11"] })
     core.until(() => core.word("advanced_bench") === 1, 0.01)
     core.run(10 * PERIOD)
     firstUpdate = core.edges("PE8").filter((e) => !e.level)[1].time
@@ -111,7 +112,7 @@ describe("STM32F746 input capture", () => {
   const ticks = (seconds: number) => Math.round(seconds / TICK)
   const FIELD = { ready: 0, widthPeriod: 1, widthHigh: 2, widthCount: 3, gapPeriod: 4, gapLow: 5, gapCount: 6, filteredCount: 7, filteredAt: 8, prescaledCount: 9, bothEdgesCount: 10, trcCount: 11, trcLast: 12, trcDelta: 13 } as const
   const FILTER_SAMPLES = 8
-  const core = new WiredCore("timers-capture.elf")
+  let core: WiredCore
   const field = (name: keyof typeof FIELD) => core.word("capture_bench", FIELD[name])
 
   const square = (pad: string, start: number, period: number, high: number, count: number) => {
@@ -122,7 +123,8 @@ describe("STM32F746 input capture", () => {
     return start + count * period
   }
 
-  beforeAll(() => {
+  beforeEach(() => {
+    core = new WiredCore("timers-capture.elf")
     core.until(() => field("ready") === 1, 0.01)
   })
 
@@ -210,7 +212,7 @@ describe("STM32F746 encoder interface", () => {
     [false, false],
   ]
   const DIR = 1 << 4
-  const core = new WiredCore("timers-encoder.elf")
+  let core: WiredCore
   const cnt = (tim: string) => core.timer(tim).read("CNT")
   const signed = (value: number, bits: number) => (value >= 2 ** (bits - 1) ? value - 2 ** bits : value)
 
@@ -225,7 +227,8 @@ describe("STM32F746 encoder interface", () => {
     core.runUntil(t + 10 * US)
   }
 
-  beforeAll(() => {
+  beforeEach(() => {
+    core = new WiredCore("timers-encoder.elf")
     core.until(() => core.word("encoder_bench") === 1, 0.01)
   })
 
@@ -312,9 +315,10 @@ describe("STM32F746 timers as masters", () => {
 
 describe("STM32F746 timers as slaves", () => {
   const ONE_SHOT = { delay: 160 * TICK, end: 800 * TICK }
-  const core = new WiredCore("timers-slave.elf", { watch: ["PH9"] })
+  let core: WiredCore
   const cnt = (tim: string) => core.timer(tim).read("CNT")
-  beforeAll(() => {
+  beforeEach(() => {
+    core = new WiredCore("timers-slave.elf", { watch: ["PH9"] })
     core.until(() => core.word("slave_bench") === 1, 0.01)
   })
 
