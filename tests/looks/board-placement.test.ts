@@ -21,7 +21,7 @@ const pinOf = (def: ComponentDef, id: string) => def.pins.find(p => p.id === id)
 const asMade: Record<keyof typeof layouts,[width: number,height: number]> = {
   "nodemcu-devkit": [25.4,48.26],"nodemcu-v3": [30.85,57.65],"d1-mini": [25.6,34.2],"d1-r1": [68.6,53.4],"d1-r2": [68.6,53.4],
   "arduino-uno": [68.58,53.34],"arduino-nano": [17.78,43.18],"weact-blackpill": [52.81,20.78],"stm32f4-discovery": [66,97],
-  "nucleo-f429zi": [70,133.32],"nucleo-l476rg": [70,82.5],"olimex-stm32-h405": [60.96,34.29],"netduino-plus-2": [68.58,53.34],"open746i-c": [185,135],
+  "nucleo-f429zi": [70,133.32],"nucleo-l476rg": [70,82.5],"olimex-stm32-h405": [60.96,34.29],"olimex-stm32-e407": [101.6,85.598],"netduino-plus-2": [68.58,53.34],"open746i-c": [185,135],
 }
 
 const rightOf = [1,0], under = [0,1], leftOf = [-1,0], above = [0,-1]
@@ -39,6 +39,8 @@ const strides: Record<string,[from: string,to: string,step: number[]][]> = {
   "nucleo-l476rg": [["CN5-1","CN5-10",[0,-9]],["CN9-1","CN9-8",[0,-7]],["CN6-1","CN6-8",[0,7]],["CN8-1","CN8-6",[0,5]],["CN7-1","CN7-2",rightOf],["CN7-1","CN7-37",[0,18]],
     ["CN10-1","CN10-2",rightOf],["CN10-1","CN10-37",[0,18]],["CN11-1","CN11-2",above],["CN12-1","CN12-2",above]],
   "olimex-stm32-h405": [["EXT2-1","EXT2-2",above],["EXT2-1","EXT2-3",leftOf],["EXT1-1","EXT1-2",under],["EXT1-1","EXT1-3",rightOf],["JTAG-1","JTAG-2",rightOf],["JTAG-1","JTAG-19",[0,9]]],
+  "olimex-stm32-e407": [["PD-1","PD-2",above],["PD-1","PD-3",rightOf],["PE-1","PE-19",[9,0]],["PF-1","PF-2",under],["PF-1","PF-3",leftOf],["PG-1","PG-19",[-9,0]],["CON1-1","CON1-2",rightOf],["CON2-1","CON2-2",rightOf],
+    ["CON3-1","CON3-2",leftOf],["CON4-1","CON4-2",leftOf],["CON4-1","CON3-8",[2,0]],["UEXT-1","UEXT-2",rightOf],["UEXT-1","UEXT-3",under],["JTAG-1","JTAG-2",rightOf],["JTAG-1","JTAG-3",under],["BOOT-1","BOOT-2",rightOf],["3V_BAT-1","3V_BAT-2",above]],
   "weact-blackpill-f411": [["P1-1","P1-2",rightOf],["P2-1","P2-2",rightOf],["P1-1","P2-1",[0,7]],["P3-1","P3-2",above]],
   "open746i-c": [["P2-1","P2-7",[0,-6]],["P8-1","P8-4",[0,-3]],["P4-1","P4-2",leftOf],["P4-1","P4-9",[0,-4]],["P13-1","P13-2",leftOf],["P13-1","P13-23",[0,-11]],
     ["CN1-1","CN1-10",[0,-9]],["CN4-1","CN4-8",[0,-7]],["P5-1","P5-2",above],["P12-1","P12-19",[-9,0]]],

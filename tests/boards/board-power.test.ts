@@ -13,14 +13,14 @@ import { FIRMWARE } from "../lib/firmware"
 const ESP = { image: "prebuilt/esp-relay.U1.elf", reset: "RST" }
 const D1 = { ...ESP, reset: "RESET" }
 
-type Setup = { image: string; reset: string | null; set?: Record<string, PartState> }
+type Setup = { image: string; reset: string | null; set?: Record<string, PartState>; cables?: string[] }
 
-function followsItsPower(id: string, { image, reset, set: switches = {} }: Setup) {
+function followsItsPower(id: string, { image, reset, set: switches = {}, cables: named }: Setup) {
   const b = builder(GRID)
   const board = b.place(id, 0, 0, { firmware: image, firmwareData: readFileSync(join(FIRMWARE, image)).toString("base64") })
   const loop = new SimLoop()
   // The cable a board comes with: 5 V into the chip's own socket of an unpowered board burns it.
-  const cables = getDef(id)!.parts.filter((p) => p.type === "usb" && p.initial?.on).map((p) => p.id)
+  const cables = named ?? getDef(id)!.parts.filter((p) => p.type === "usb" && p.initial?.on).map((p) => p.id)
   let states: Record<string, PartState> = { ...b.doc.parts }
   const set = (parts: readonly string[], state: PartState) => {
     states = { ...states, ...Object.fromEntries(parts.map((part) => [partKey(board.id, part), state])) }
@@ -68,6 +68,7 @@ eachBoardWith<Setup>("power", {
   "nodemcu-devkit": ESP, "nodemcu-v3": ESP,
   "nucleo-f429zi": { image: "examples/nucleo-blink.elf", reset: "RESET" },
   "nucleo-l476rg": { image: "nucleo-l476rg/blink.elf", reset: "RESET" },
+  "olimex-stm32-e407": { image: "prebuilt/e407-blink.U1.elf", reset: "RESET", set: { DC: { on: false }, PWR_DC: { on: false }, PWR_OTG1: { on: true } }, cables: ["USB_OTG1"] },
   "olimex-stm32-h405": { image: "prebuilt/discovery-running-light.U1.elf", reset: "RESET" },
   "open746i-c": { image: "examples/lab1-f746.elf", reset: "RESET", set: { BOOT: { on: false } } }, // to FLASH: it ships at SYSTEM
   "stm32f4-discovery": { image: "prebuilt/discovery-running-light.U1.elf", reset: "B2" },

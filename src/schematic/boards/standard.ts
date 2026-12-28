@@ -42,12 +42,12 @@ const hanging = /[_gjpqy,;()[\]{}|@Q]/
 const edgeMounted = new Set(["UsbConnector","DcConnector","EthernetConnector","TemporaryRibbon","FfcTail","SealedProbe","Soon"])
 const drilled = new Set<string>(["Mount","Unplated bore","Plated bore","Via"])
 const designators: Partial<Record<Placement["kind"],RegExp>> = {
-  ChipResistor: /^(?:R|H|SB|JMP)\d+$/, ZeroOhmLink: /^(?:R|H|SB|D)\d+$/, ZeroOhmSelector: /^(?:R|H|SB|JP)\d+$/, ResistorArray: /^(?:RN|RP|R|RR)\d+[A-Z]?$/,
+  ChipResistor: /^(?:R|H|SB|JMP)\d+$/, ZeroOhmLink: /^(?:R|H|SB|D)\d+$/, ZeroOhmSelector: /^(?:R|H|SB|JP)\d+$/, ResistorArray: /^(?:RN|RP|RM|R|RR)\d+[A-Z]?$/,
   ChipCapacitor: /^C[A-Z]?\d+$/, PolarisedCapacitor: /^P?C[A-Z]?\d+$/, TantalumCapacitor: /^P?C[A-Z]?\d+$/, ElectrolyticCan: /^P?C[A-Z]?\d+$/,
   FerriteBead: /^(?:FB|L)\d+$/, Inductor: /^L\d+$/, Transformer: /^(?:T|U)\d+$/, Fuse: /^F\d+$/, EsdSuppressor: /^(?:D|ESD|U)\d+$/,
-  Varistor: /^(?:RV|Z)\d+$/, ChipDiode: /^(?:D|CR)\d+$/, Transistor: /^(?:Q|T)\d+$/, Crystal: /^(?:Y|X|Q)\d+$/, Accelerometer: /^U\d+$/,
+  Varistor: /^(?:RV|Z)\d+$/, ChipDiode: /^(?:D|CR)\d+$/, Transistor: /^(?:Q|T|D)\d+$/, Crystal: /^(?:Y|X|Q|CD)\d+$/, Accelerometer: /^U\d+$/,
   IcPackage: /^(?:(?:Z?U|IC|D|Q|T)\d+|VR\d*)$/, SmdLed: /^(?:LED|LD|D)\d+$/, AddressableLed: /^(?:LED|LD|D)\d+$/, PushButton: /^(?:SW|S|B|K)\d+$/, SlideSwitch: /^(?:SW|S)\d+$/, Joystick: /^S\d+$/,
-  UsbConnector: /^(?:J|X|CN|P)\d+$/, DcConnector: /^(?:J|X|CN|P)\d+$/, EthernetConnector: /^(?:J|X|CN|P)\d+$/, PinHeader: /^(?:J|X|CN|P|JP|EXT)\d+$/, Jumper: /^(?:JP|JMP|J|P)\d+$/, SolderBridge: /^(?:SB|SJ|JP|B)\d+$/,
+  UsbConnector: /^(?:J|X|CN|P)\d+$/, DcConnector: /^(?:J|X|CN|P)\d+$/, EthernetConnector: /^(?:J|X|CN|P)\d+$/, PinHeader: /^(?:J|X|CN|CON|P|JP|EXT)\d+$/, Jumper: /^(?:JP|JMP|J|P|B)\d+$/, SolderBridge: /^(?:SB|SJ|JP|B)\d+$/,
 }
 const mayCarryWord = new Set<string>(["SmdLed","PushButton","SlideSwitch","Joystick","UsbConnector","DcConnector","EthernetConnector","PinHeader","Jumper","SolderBridge"])
 const readsAsDesignator = /^[A-Z]{1,3}\d+$/

@@ -1,0 +1,175 @@
+---
+title: "STM32F407ZG"
+description: "Drive an LED from PG13 of the 144-pin STM32F407ZG in εmul, measure the output under load and toggle the light with a debounced button on PF0."
+part: stm32f407zg
+verified: 2026-12-28
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f407zg" />
+
+The STM32F407ZG is the 144-pin version of the Cortex-M4F microcontroller in the [STM32F407VG](part:stm32f407vg). It has the same 1 MB of flash, 192 KB of SRAM and 168 MHz ceiling. The larger package adds Ports F and G, for 114 general-purpose pins instead of 82. The [Olimex STM32-E407](part:olimex-stm32-e407) is built around it.
+
+## Pinout
+
+<Pinout id="stm32f407zg" notes={{
+  "VDD": "Digital supply. Stands for all twelve VDD pins of the package.",
+  "VSS": "Digital ground. Stands for every VSS pin of the package.",
+  "VDDA": "Analog supply. Connect to 3.3 V with VDD here.",
+  "VSSA": "Analog ground. Connect to VSS.",
+  "VBAT": "Backup supply. Tie to VDD when using a single supply.",
+  "BOOT0": "Low selects main flash at reset.",
+  "NRST": "Active-low reset with an internal pull-up.",
+  "PA0": "USART2_CTS (AF7) or UART4_TX (AF8).",
+  "PA1": "USART2_RTS (AF7) or UART4_RX (AF8).",
+  "PA2": "USART2_TX (AF7) or TIM2_CH3 (AF1).",
+  "PA3": "USART2_RX (AF7) or TIM2_CH4 (AF1).",
+  "PA4": "USART2_CK (AF7) or SPI1_NSS (AF5).",
+  "PA5": "SPI1_SCK (AF5) or TIM2_CH1 (AF1).",
+  "PA6": "SPI1_MISO (AF5) or TIM13_CH1 (AF9).",
+  "PA7": "SPI1_MOSI (AF5) or TIM14_CH1 (AF9).",
+  "PA8": "USART1_CK (AF7) or I2C3_SCL (AF4).",
+  "PA9": "USART1_TX (AF7) or I2C3_SMBA (AF4).",
+  "PA10": "USART1_RX (AF7) or TIM1_CH3 (AF1).",
+  "PA11": "USART1_CTS (AF7) or CAN1_RX (AF9).",
+  "PA12": "USART1_RTS (AF7) or CAN1_TX (AF9).",
+  "PA13": "SYS_JTMS (AF0).",
+  "PA14": "SYS_JTCK (AF0).",
+  "PA15": "SPI1_NSS (AF5) or SPI3_NSS (AF6).",
+  "PB0": "TIM1_CH2N (AF1) or TIM3_CH3 (AF2).",
+  "PB1": "TIM1_CH3N (AF1) or TIM3_CH4 (AF2).",
+  "PB2": "BOOT1 at reset.",
+  "PB3": "SPI1_SCK (AF5) or SPI3_SCK (AF6).",
+  "PB4": "SPI1_MISO (AF5) or SPI3_MISO (AF6).",
+  "PB5": "SPI1_MOSI (AF5) or SPI3_MOSI (AF6).",
+  "PB6": "USART1_TX (AF7) or I2C1_SCL (AF4).",
+  "PB7": "USART1_RX (AF7) or I2C1_SDA (AF4).",
+  "PB8": "I2C1_SCL (AF4) or CAN1_RX (AF9).",
+  "PB9": "SPI2_NSS (AF5) or I2C1_SDA (AF4).",
+  "PB10": "USART3_TX (AF7) or SPI2_SCK (AF5).",
+  "PB11": "USART3_RX (AF7) or I2C2_SDA (AF4).",
+  "PB12": "USART3_CK (AF7) or SPI2_NSS (AF5).",
+  "PB13": "USART3_CTS (AF7) or SPI2_SCK (AF5).",
+  "PB14": "USART3_RTS (AF7) or SPI2_MISO (AF5).",
+  "PB15": "SPI2_MOSI (AF5) or TIM12_CH2 (AF9).",
+  "PC0": "Analog input 10 for ADC1, ADC2 or ADC3.",
+  "PC1": "Analog input 11 for ADC1, ADC2 or ADC3.",
+  "PC2": "SPI2_MISO (AF5) or ETH_TXD2 (AF11).",
+  "PC3": "SPI2_MOSI (AF5) or ETH_TX_CLK (AF11).",
+  "PC4": "ETH_RXD0 (AF11).",
+  "PC5": "ETH_RXD1 (AF11).",
+  "PC6": "USART6_TX (AF8) or TIM3_CH1 (AF2).",
+  "PC7": "USART6_RX (AF8) or TIM3_CH2 (AF2).",
+  "PC8": "USART6_CK (AF8) or TIM3_CH3 (AF2).",
+  "PC9": "I2C3_SDA (AF4) or TIM3_CH4 (AF2).",
+  "PC10": "USART3_TX (AF7) or UART4_TX (AF8).",
+  "PC11": "USART3_RX (AF7) or UART4_RX (AF8).",
+  "PC12": "USART3_CK (AF7) or UART5_TX (AF8).",
+  "PC13": "RTC_OUT output or RTC_TS timestamp input.",
+  "PC14": "OSC32_IN, low-speed oscillator input.",
+  "PC15": "OSC32_OUT, low-speed oscillator output.",
+  "PD0": "CAN1_RX (AF9) or FSMC_D2 (AF12).",
+  "PD1": "CAN1_TX (AF9) or FSMC_D3 (AF12).",
+  "PD2": "UART5_RX (AF8) or TIM3_ETR (AF2).",
+  "PD3": "USART2_CTS (AF7) or FSMC_CLK (AF12).",
+  "PD4": "USART2_RTS (AF7) or FSMC_NOE (AF12).",
+  "PD5": "USART2_TX (AF7) or FSMC_NWE (AF12).",
+  "PD6": "USART2_RX (AF7) or FSMC_NWAIT (AF12).",
+  "PD7": "USART2_CK (AF7) or FSMC_NCE2 (AF12).",
+  "PD8": "USART3_TX (AF7) or FSMC_D13 (AF12).",
+  "PD9": "USART3_RX (AF7) or FSMC_D14 (AF12).",
+  "PD10": "USART3_CK (AF7) or FSMC_D15 (AF12).",
+  "PD11": "USART3_CTS (AF7) or FSMC_A16 (AF12).",
+  "PD12": "USART3_RTS (AF7) or TIM4_CH1 (AF2).",
+  "PD13": "TIM4_CH2 (AF2) or FSMC_A18 (AF12).",
+  "PD14": "TIM4_CH3 (AF2) or FSMC_D0 (AF12).",
+  "PD15": "TIM4_CH4 (AF2) or FSMC_D1 (AF12).",
+  "PE0": "TIM4_ETR (AF2) or FSMC_NBL0 (AF12).",
+  "PE1": "FSMC_NBL1 (AF12) or DCMI_D3 (AF13).",
+  "PE2": "ETH_TXD3 (AF11) or FSMC_A23 (AF12).",
+  "PE3": "FSMC_A19 (AF12) or SYS_TRACED0 (AF0).",
+  "PE4": "FSMC_A20 (AF12) or DCMI_D4 (AF13).",
+  "PE5": "TIM9_CH1 (AF3) or FSMC_A21 (AF12).",
+  "PE6": "TIM9_CH2 (AF3) or FSMC_A22 (AF12).",
+  "PE7": "TIM1_ETR (AF1) or FSMC_D4 (AF12).",
+  "PE8": "TIM1_CH1N (AF1) or FSMC_D5 (AF12).",
+  "PE9": "TIM1_CH1 (AF1) or FSMC_D6 (AF12).",
+  "PE10": "TIM1_CH2N (AF1) or FSMC_D7 (AF12).",
+  "PE11": "TIM1_CH2 (AF1) or FSMC_D8 (AF12).",
+  "PE12": "TIM1_CH3N (AF1) or FSMC_D9 (AF12).",
+  "PE13": "TIM1_CH3 (AF1) or FSMC_D10 (AF12).",
+  "PE14": "TIM1_CH4 (AF1) or FSMC_D11 (AF12).",
+  "PE15": "TIM1_BKIN (AF1) or FSMC_D12 (AF12).",
+  "PF0": "Button input. Reads low while pressed.",
+  "PF1": "I2C2_SCL (AF4) or FSMC_A1 (AF12).",
+  "PF2": "I2C2_SMBA (AF4) or FSMC_A2 (AF12).",
+  "PF3": "Analog input 9 for ADC3.",
+  "PF4": "Analog input 14 for ADC3.",
+  "PF5": "Analog input 15 for ADC3.",
+  "PF6": "Analog input 4 for ADC3.",
+  "PF7": "Analog input 5 for ADC3.",
+  "PF8": "Analog input 6 for ADC3.",
+  "PF9": "Analog input 7 for ADC3.",
+  "PF10": "Analog input 8 for ADC3.",
+  "PF11": "DCMI_D12 (AF13).",
+  "PF12": "FSMC_A6 (AF12).",
+  "PF13": "FSMC_A7 (AF12).",
+  "PF14": "FSMC_A8 (AF12).",
+  "PF15": "FSMC_A9 (AF12).",
+  "PG0": "FSMC_A10 (AF12).",
+  "PG1": "FSMC_A11 (AF12).",
+  "PG2": "FSMC_A12 (AF12).",
+  "PG3": "FSMC_A13 (AF12).",
+  "PG4": "FSMC_A14 (AF12).",
+  "PG5": "FSMC_A15 (AF12).",
+  "PG6": "FSMC_INT2 (AF12).",
+  "PG7": "USART6_CK (AF8) or FSMC_INT3 (AF12).",
+  "PG8": "USART6_RTS (AF8) or ETH_PPS_OUT (AF11).",
+  "PG9": "USART6_RX (AF8) or FSMC_NCE3 (AF12).",
+  "PG10": "FSMC_NCE4_1 (AF12) or FSMC_NE3 (AF12).",
+  "PG11": "ETH_TX_EN (AF11) or FSMC_NCE4_2 (AF12).",
+  "PG12": "USART6_RTS (AF8) or FSMC_NE4 (AF12).",
+  "PG13": "Drives the LED in both examples.",
+  "PG14": "USART6_TX (AF8) or ETH_TXD1 (AF11).",
+  "PG15": "USART6_CTS (AF8) or DCMI_D13 (AF13).",
+  "PH0": "OSC_IN, high-speed oscillator input.",
+  "PH1": "OSC_OUT, high-speed oscillator output."
+}} />
+
+## How it works
+
+A pin name gives the port and the bit. PG13 is bit 13 of Port G and PF0 is bit 0 of Port F. After reset both are inputs, and their ports have no clock. A program first enables the port in `RCC_AHB1ENR` and then sets the direction in `MODER`.
+
+| Port | Clock bit | Used here for |
+| --- | --- | --- |
+| F | `GPIOFEN` | Button on PF0 |
+| G | `GPIOGEN` | LED on PG13 |
+
+Ports F and G are more than spare pins. PF3 to PF10 reach the third analog converter, ADC3. Port G carries part of the external memory bus and two of the Ethernet signals. A program written for the 100-pin chip runs here unchanged as long as it stays with Ports A to E.
+
+## In the simulator
+
+The symbol groups the supply pins and leaves out VREF+, VCAP_1, VCAP_2 and PDR_ON. Connect the [3.3 V rail](part:supply) to VDD, VDDA and VBAT, and connect VSS, VSSA and BOOT0 to [ground](part:ground). For a physical board, follow the [LQFP144 pinout in DS8626](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf#page=45) and fit the [capacitors](part:capacitor) it asks for.
+
+Both programs run from the internal 16 MHz oscillator. εmul models a driven pin with 25 Ω in series and an internal pull-up of 40 kΩ.
+
+## Examples
+
+<Example id="stm32f407zg-drive" title="Load an output and watch its voltage">
+
+PG13 drives a red [LED](part:led) through a 330 Ω [resistor](part:resistor). The [ammeter](part:ammeter) in the return path reads **4.061 mA**, and the [voltmeter](part:voltmeter) shows **3.198 V** on the pin instead of the full 3.3 V. The missing tenth of a volt stays inside the chip, across the resistance of its output.
+
+Change R1 to **1 kΩ** and run again. The current drops to **1.454 mA** and the pin rises to **3.264 V**. The program has not changed. A lighter load takes less from the output, so less is lost inside.
+
+</Example>
+
+<Example id="stm32f407zg-toggle" title="Toggle a light once per press">
+
+Press the [pushbutton](part:pushbutton) on PF0. The green LED on PG13 lights. Release it and press again, and the light goes out. The button connects PF0 to ground, while the pull-up inside the chip holds the pin near 3.3 V the rest of the time.
+
+The program looks at PF0 every millisecond and believes a new level only after ten equal samples. Contacts bounce when they close, and without this check one press could count as several. Holding the button does nothing more, because the program acts only at the moment the level changes.
+
+</Example>

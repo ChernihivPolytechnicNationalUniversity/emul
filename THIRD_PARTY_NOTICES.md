@@ -264,3 +264,10 @@ The MIT License text is reproduced above (wokwi-elements). The two-clause BSD Li
     AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
     NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
     OF THE POSSIBILITY OF SUCH DAMAGE.
+
+## Olimex STM32-E407
+
+The part positions, outline, print and connections of the STM32-E407 drawing come from the Rev. F
+[design files](https://github.com/OLIMEX/STM32F4/tree/master/HARDWARE/STM32-E407) by Olimex Ltd,
+[CC BY-SA 3.0 US](https://creativecommons.org/licenses/by-sa/3.0/us/). The drawing was made anew from them,
+stretched for the names of the pins and simplified.

@@ -124,6 +124,9 @@ const drawings: Record<string,Record<string,Drawing>> = {
     SB8: across(openBridge), SB9: across(openBridge), SB16: across(openBridge), SB17: across(openBridge),
   },
   "nucleo-l476rg": { "ST-LINK": { shapes:nucleo64Link }, LD1: { shapes:twoColourLed } },
+  "olimex-stm32-e407": {
+    "SD/MMC": { shapes:[rect(metal,0,0,92,100),rect(light,3,4,88,96),rect(dark,0,30,12,70),...comb(1,92,12,1,8,5),...Array.from({ length:7 },(_,i) => rect(light,92,20+i*8,100,25+i*8))] },
+  },
   "usb-i2c-spi-ch341a": { MODE: header(3,1), V3: header(3,1) },
   "open746i-c": {
     "core:P1": header(10,2,true),

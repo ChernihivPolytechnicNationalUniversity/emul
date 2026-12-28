@@ -12,7 +12,7 @@ import { FAMILIES, familyOf, pinLayout, variantChoices } from "@/schematic/famil
 const NAME_BUDGET = 26
 const VARIANT_BUDGET = 20
 // Different parts that happen to have the same pins in the same places: not variants of one thing.
-const DISTINCT = new Set(["resistor", "capacitor", "capacitor-polarized", "inductor", "led", "pushbutton", "switch", "diode", "zener", "voltmeter", "ammeter", "battery", "dc-source", "ac-source", "pulse-source"])
+const DISTINCT = new Set(["stm32f407zg", "stm32f429zi", "resistor", "capacitor", "capacitor-polarized", "inductor", "led", "pushbutton", "switch", "diode", "zener", "voltmeter", "ammeter", "battery", "dc-source", "ac-source", "pulse-source"])
 // Parts the palette shows with no description; the list only shrinks.
 const NO_DESCRIPTION = new Set(["resistor", "potentiometer", "capacitor", "capacitor-polarized", "inductor", "diode", "zener", "led", "npn", "pnp", "pushbutton", "switch", "ground", "supply"])
 

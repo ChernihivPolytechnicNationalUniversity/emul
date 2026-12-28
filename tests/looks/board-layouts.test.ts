@@ -19,6 +19,7 @@ const aliases: Record<string, Record<string,string>> = {
   "stm32f4-discovery": { CN1: "USB" },
   "nucleo-f429zi": { B2: "RESET", CN1: "USB" },
   "nucleo-l476rg": { B2: "RESET", CN1: "USB" },
+  "olimex-stm32-e407": { PWR_JACK: "DC" },
   "netduino-plus-2": { SW1: "BTN", D2: "PWR", D3: "LED", D7: "ACT", J1: "DC", J3: "USB", J9: "ETH" },
   "open746i-c": {
     "base:P17": "BOOT0", "base:Power1": "DC", "core:USB.J1": "MUSB", "base:POW_LED1": "PWR",
@@ -29,11 +30,11 @@ const aliases: Record<string, Record<string,string>> = {
 }
 
 describe("board layouts", () => {
-  it("publishes every active board once across the fourteen reviewed top faces", () => {
+  it("publishes every active board once across the fifteen reviewed top faces", () => {
     const expected = CATALOGUE.filter(b => b.board && !b.retired).map(b => b.id).sort()
     expect(Object.values(layouts).flatMap(l => l.models).sort()).toEqual(expected)
     expect([...byModel.keys()].sort()).toEqual(expected)
-    expect(Object.keys(layouts)).toHaveLength(14)
+    expect(Object.keys(layouts)).toHaveLength(15)
   })
 
   for (const [key,layout] of Object.entries(layouts)) {
@@ -88,12 +89,12 @@ describe("board layouts", () => {
     })
   }
 
-  it("Open746I-C, MB997 and MB1136 assign each removable cap to the shipped circuit", () => {
+  it("Open746I-C, MB997, MB1136 and the STM32-E407 assign each removable cap to the shipped circuit", () => {
     const bindings = Object.values(layouts).flatMap(l => l.parts.flatMap(p => p.kind === "Jumper" ? [[p.ref,p.links]] : []))
     const strip = (bank: number, n: number) => Object.fromEntries(Array.from({ length: n },(_,i) =>
       [`base:JMP${bank}.${2*i+1}-${2*i+2}`, [`JMP${bank}_${i+1}`]]))
     expect(Object.fromEntries(bindings)).toEqual({
-      JP1: ["JP1"], JP5: ["JP5","JP5"], JP6: ["JP6"], ...strip(2,4), ...strip(3,4), ...strip(4,5),
+      JP1: ["JP1"], JP5: ["JP5","JP5"], JP6: ["JP6"], B0: ["B0","B0"], B1: ["B1","B1"], "PWR_SEL.1": ["PWR_DC"], "PWR_SEL.3": ["PWR_JTAG"], "PWR_SEL.5": ["PWR_OTG2"], "PWR_SEL.7": ["PWR_OTG1"], ...strip(2,4), ...strip(3,4), ...strip(4,5),
       "base:JMP5": ["JMP5_A5_PB8","JMP5_A5","JMP5_A4_PB9","JMP5_A4"], "base:JMP6.1-2": ["JMP6"],
       "core:POWER JMP": ["VBATJ","VREFJ"], "core:USB.P1.1-2": ["OTG_PWR"],
       "core:USB.P2.1-2": ["OTG_FLG"], "core:USB.P3.1-2": ["OTG_VBUS"],

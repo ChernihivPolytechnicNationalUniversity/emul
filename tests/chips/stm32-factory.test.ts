@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { BusFault } from "@/mcu/bus"
-import { STM32F405RG, STM32F407VG, STM32F429ZI, STM32F746IG, type ChipProfile } from "@/mcu/chip"
+import { STM32F405RG, STM32F407VG, STM32F407ZG, STM32F429ZI, STM32F746IG, type ChipProfile } from "@/mcu/chip"
 import { Stm32 } from "@/mcu/stm32f429"
 import { OBJECT_PROP } from "@/net/air-props"
 import { BENCH_SINGLE_READING_SPREAD_LSB as SPREAD } from "../lib/adc-bench"
@@ -166,7 +166,7 @@ describe("firmware calibrating the ADC with them on the F746", () => {
 })
 
 describe("STM32F4 factory-programmed bytes (RM0090 §39, DS8626 §6.3.21–22, DS9405)", () => {
-  const CHIPS: [chip: ChipProfile, flashKb: number][] = [[STM32F405RG, 1024], [STM32F407VG, 1024], [STM32F429ZI, 2048]]
+  const CHIPS: [chip: ChipProfile, flashKb: number][] = [[STM32F405RG, 1024], [STM32F407VG, 1024], [STM32F407ZG, 1024], [STM32F429ZI, 2048]]
   const UID = 0x1fff7a10
   const uidOf = (chip: ChipProfile, object?: string) => {
     const { mcu, read } = bareStm32(chip)

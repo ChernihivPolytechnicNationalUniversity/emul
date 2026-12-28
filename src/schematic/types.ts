@@ -1,4 +1,5 @@
 import type { RmiiPads } from "@/mcu/periph/eth"
+import type { PhyModel } from "@/mcu/periph/lan8742a"
 import type { EthernetSocket } from "./ethernet-connector"
 import type { Characteristic } from "./characteristics"
 import type { OptLevel, SourceFile } from "emul-shared/source"
@@ -633,7 +634,7 @@ export type ComponentDef = {
    * gives it a port. The controller is the board's digital part (`DigitalPart.ethernet`), or, with
    * `pads`, the MCU's own MAC with a LAN8742A on those RMII pads.
    */
-  ethernet?: { part: string; pads?: RmiiPads }
+  ethernet?: { part: string; pads?: RmiiPads; phy?: PhyModel }
   /** Pin whose voltage powers the on-board MCU; the core holds in reset while it is low. */
   mcuPower?: string
   /** Pin that is the MCU's NRST; the core holds in reset while it is low. */

@@ -5,6 +5,7 @@ import discovery from "./stm32f4-discovery"
 import nucleo from "./nucleo-f429zi"
 import nucleo64 from "./nucleo-l476rg"
 import h405 from "./olimex-stm32-h405"
+import e407 from "./olimex-stm32-e407"
 import netduino from "./netduino-plus-2"
 import open746 from "./open746i-c"
 import nodemcu from "./nodemcu-devkit"
@@ -21,6 +22,7 @@ export const layouts = {
   "nucleo-f429zi": nucleo,
   "nucleo-l476rg": nucleo64,
   "olimex-stm32-h405": h405,
+  "olimex-stm32-e407": e407,
   "netduino-plus-2": netduino,
   "open746i-c": open746,
   "nodemcu-devkit": nodemcu,

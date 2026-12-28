@@ -27,6 +27,7 @@ The [index](../src/schematic/boards/layouts.ts) maps every active board model to
 | [Nucleo-F429ZI](../src/schematic/boards/nucleo-f429zi.ts) | 1 |
 | [Nucleo-L476RG](../src/schematic/boards/nucleo-l476rg.ts) | 1 |
 | [Olimex STM32-H405](../src/schematic/boards/olimex-stm32-h405.ts) | 1 |
+| [Olimex STM32-E407](../src/schematic/boards/olimex-stm32-e407.ts) | 1 |
 | [Netduino Plus 2](../src/schematic/boards/netduino-plus-2.ts) | 1 |
 | [Open746I-C](../src/schematic/boards/open746i-c.ts) | 1 |
 | [NodeMCU DevKit 1.0](../src/schematic/boards/nodemcu-devkit.ts) | 1 |
@@ -92,6 +93,8 @@ The approach draws on [React Flow memoization](https://reactflow.dev/learn/advan
 ## Connector captions
 
 The [Uno R3 front](https://store.arduino.cc/cdn/shop/files/A000066_03.front.jpg) has POWER and ANALOG IN on the same line and one DIGITAL - PWM~ label. The [library print](../src/schematic/boards/uno-print.ts) supplies both inverse blocks, rules and GND plates. IOH-7 and the paired POWER-6 and POWER-7 retain their own contacts when their shared printing is visible. The reset button centre is 6.35 mm from the left edge and 3.937 mm from the top. Its caption runs up the left side. The L, TX and RX captions sit to the left of their lamps, ON to the right. The [Nano](https://store.arduino.cc/cdn/shop/files/A000005_03.front.jpg) has no J1, J2 or J4 heading. The Black Pill keeps the visible SW legend. The [Discovery](https://www.kartalotomasyon.com.tr/shop/ah/60/myassets/products/951/pr_01_58951.jpg?revision=1697143329) and [Nucleo](https://media.rs-online.com/F9173775-01.jpg) use inline names on both sides. The grouped titles on Open follow the front drawing. Only POWER and AIN use a bracket. The power strips show their three voltages or ground once each.
+
+The [STM32-E407](../src/schematic/boards/olimex-stm32-e407.ts) follows the [Rev. F board file](https://github.com/OLIMEX/STM32F4/tree/master/HARDWARE/STM32-E407): part centres, outline, holes and print. Its connectors already share one 2.54 mm grid, so they moved by at most 0.4 mm. The board grew by 7.6 mm in height and 5.1 mm in width for the names of PD, PE, PF, PG, UEXT and JTAG, which the real one does not print. The second row of Arduino holes (U4) and parts marked NA are left out.
 
 The [H405 Rev. C front](https://www.olimex.com/Products/ARM/ST/STM32-H405/images/STM32-H405-3.jpg) and the [manual cover](https://www.olimex.com/Products/ARM/ST/STM32-H405/resources/STM32-H405_UM.pdf#page=1) show JTAG along the left side of its socket. The two rows of pin assignments face outwards. The two expansion banks retain the simulator’s inward tables without EXT headings. The crossed bin and outline ESD symbol above U1 are approximate vector transcriptions for the [logo catalogue](../src/schematic/boards/board-logos.ts). PCB prints them through its normal silkscreen layer.
 

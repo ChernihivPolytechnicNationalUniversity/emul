@@ -11,6 +11,7 @@ export const PART_FILES: Record<string, () => Promise<{ defs: ComponentDef[] }>>
   "nucleo-f429zi": () => import("./components/nucleo-f429zi"),
   "nucleo-l476rg": () => import("./components/nucleo-l476rg"),
   "stm32f4-discovery": () => import("./components/stm32f4-discovery"),
+  "olimex-stm32-e407": () => import("./components/olimex-stm32-e407"),
   "olimex-stm32-h405": () => import("./components/olimex-stm32-h405"),
   "netduino-plus-2": () => import("./components/netduino-plus-2"),
   "weact-blackpill": () => import("./components/weact-blackpill"),

@@ -49,6 +49,10 @@ export const partPrints: PartPrints = {
     C16: "E106", C17: "C106", R10: "363", R11: "01A", R12: "103", R15: "01D", R16: "18B", R17: "0", R18: "0", R19: "0", R20: "01A", R21: "01A",
     R24: "01A", R25: "01A", R28: "472", R29: "01A", R30: "472", R31: "511", R32: "01B", R33: "103", R34: "0", R36: "0",
   },
+  "olimex-stm32-e407": {
+    JTAG: "JTAG", WKUP: "WKUP", RESET: "RESET", LED: "LED", PWR_LED: "PWR_LED", "3.3V_E": "3.3V_E", AGND_E: "AGND_E", AREF_EN: "AREF_EN",
+    U1: "STM32F407ZGT6", U3: "LAN8710A", U14: "MP1584EN",
+  },
   "olimex-stm32-h405": {
     JTAG: "JTAG", BUT: "BUT", Q1: "8.000", R1: "153", R9: "391", R12: "105", R15: "333", R28: "333", R29: "223", RESET: "RESET", U1: "STM32F405RGT6",
     USBP_E: "USBP_E", PWR: "PWR", STAT: "STAT",

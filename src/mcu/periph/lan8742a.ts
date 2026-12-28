@@ -7,7 +7,9 @@ import type { LinkPartner } from "@/net/wire"
 
 const BCR = 0, BSR = 1, ID1 = 2, ID2 = 3, ANAR = 4, ANLPAR = 5, ANER = 6, MCSR = 17, SMR = 18, SECR = 26, SCSIR = 27, ISFR = 29, IMR = 30, PHYSCSR = 31
 const RESET = 0x8000, LOOPBACK = 0x4000, SPEED_100 = 0x2000, AUTO = 0x1000, POWER_DOWN = 0x0800, ISOLATE = 0x0400, RESTART = 0x0200, FULL = 0x0100
-const ID = [0x0007, 0xc131] as const
+const ID1_SMSC = 0x0007
+const ID2_OF = { LAN8742A: 0xc131, LAN8710A: 0xc0f1 } as const
+export type PhyModel = keyof typeof ID2_OF
 /** 100BASE-TX and 10BASE-T, full and half duplex, able to negotiate, extended registers. */
 const ABILITIES = 0x7809
 const ADVERTISED = 0x01e1
@@ -31,7 +33,10 @@ export class Lan8742a {
   private dropped = true
   onChange: () => void = () => {}
 
-  constructor() {
+  readonly model: PhyModel
+
+  constructor(model: PhyModel = "LAN8742A") {
+    this.model = model
     this.reset(0)
   }
 
@@ -107,9 +112,9 @@ export class Lan8742a {
         return ABILITIES | (negotiated ? DONE : 0) | (up ? LINK : 0)
       }
       case ID1:
-        return ID[0]
+        return ID1_SMSC
       case ID2:
-        return ID[1]
+        return ID2_OF[this.model]
       case ANLPAR:
         return !negotiated ? 0 : this.partner === "10-half" ? 0x0021 : 0x45e1
       case ANER:

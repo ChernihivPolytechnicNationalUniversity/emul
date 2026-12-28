@@ -30,6 +30,11 @@ export const template = (target: Target): SourceFile[] =>
         { path: "Core/Inc/main.h", content: MAIN_H },
         { path: "Core/Src/main.c", content: DISCOVERY_MAIN_C },
       ]
+    : target === "stm32f407zg"
+    ? [
+        { path: "Core/Inc/main.h", content: MAIN_H },
+        { path: "Core/Src/main.c", content: E407_MAIN_C },
+      ]
     : target === "stm32f405rg"
     ? [
         { path: "Core/Inc/main.h", content: MAIN_H },
@@ -309,6 +314,38 @@ void Error_Handler(void)
   }
 }
 `
+
+const E407_MAIN_C = `/* Olimex STM32-E407: 168 MHz from the 12 MHz crystal. LED blinks; hold WKUP to blink faster. */
+#include "main.h"
+
+void Error_Handler(void);
+static void SystemClock_Config(void);
+
+int main(void)
+{
+  HAL_Init();
+  SystemClock_Config();
+  __HAL_RCC_GPIOA_CLK_ENABLE();
+  __HAL_RCC_GPIOC_CLK_ENABLE();
+
+  GPIO_InitTypeDef led = {0};
+  led.Pin = GPIO_PIN_13;
+  led.Mode = GPIO_MODE_OUTPUT_PP;
+  HAL_GPIO_Init(GPIOC, &led);
+
+  GPIO_InitTypeDef button = {0};
+  button.Pin = GPIO_PIN_0;
+  button.Mode = GPIO_MODE_INPUT;
+  HAL_GPIO_Init(GPIOA, &button);
+
+  while (1)
+  {
+    HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
+    HAL_Delay(HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0) == GPIO_PIN_SET ? 100 : 500);
+  }
+}
+
+${F40X_CLOCK.replace("PLLM = 8", "PLLM = 12")}`
 
 const DISCOVERY_MAIN_C = `/*
  * STM32F4-Discovery (MB997) on the ST HAL: 168 MHz from the 8 MHz crystal X2, SysTick at 1 kHz.

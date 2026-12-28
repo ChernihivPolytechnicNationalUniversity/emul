@@ -3,7 +3,7 @@
  * package at its datasheet number, and the board's own firmware running on the chip with
  * nothing but a crystal and an LED drawn around it.
  *
- * Pin numbers: DS8626 Rev 9 Table 7 (STM32F405/407, LQFP64 and LQFP100 columns), DS10314 Rev 8
+ * Pin numbers: DS8626 Rev 9 Table 7 (STM32F405/407, LQFP64, LQFP100 and LQFP144 columns), DS10314 Rev 8
  * Table 8 (STM32F411, UFQFPN48), DS9716 Rev 11 and DS10086 Rev 5 Table 8 (STM32F401xC/xE,
  * UFQFPN48). I/O counts: Table 2 of each (F407Vx 82, F405RG 51, F411Cx and F401Cx 36).
  */
@@ -20,11 +20,13 @@ import { FIRMWARE } from "../lib/firmware"
 import { patchWords } from "../lib/patch-elf"
 
 const LQFP100 = { VBAT: 6, PC13: 7, PH0: 12, PH1: 13, NRST: 14, VSSA: 20, VDDA: 22, PA0: 23, PA13: 72, PA14: 76, PD2: 83, BOOT0: 94, PE1: 98, PE2: 1 }
+const LQFP144 = { VBAT: 6, PC13: 7, PF0: 10, PH0: 23, PH1: 24, NRST: 25, VSSA: 31, VDDA: 33, PA0: 34, PG13: 128, BOOT0: 138, PE1: 142, PE2: 1 }
 const LQFP64 = { VBAT: 1, PC13: 2, PH0: 5, PH1: 6, NRST: 7, VSSA: 12, VDDA: 13, PA0: 14, PA13: 46, PA14: 49, PD2: 54, BOOT0: 60, PB9: 62 }
 const UFQFPN48 = { VBAT: 1, PC13: 2, PH0: 5, PH1: 6, NRST: 7, VSSA: 8, VDDA: 9, PA0: 10, PA13: 34, PA14: 37, BOOT0: 44, PB9: 46 }
 
 const CHIPS = [
   { id: "stm32f407vg", name: "STM32F407VG", pkg: "LQFP100", io: 82, at: LQFP100, vdd: [11, 19, 28, 50, 75, 100], vss: [10, 27, 74, 99], ports: "ABCDEH" },
+  { id: "stm32f407zg", name: "STM32F407ZG", pkg: "LQFP144", io: 114, at: LQFP144, vdd: [17, 30, 39, 52, 62, 72, 84, 95, 108, 121, 131, 144], vss: [16, 38, 51, 61, 83, 94, 107, 120, 130], ports: "ABCDEFGH" },
   { id: "stm32f405rg", name: "STM32F405RG", pkg: "LQFP64", io: 51, at: LQFP64, vdd: [19, 32, 48, 64], vss: [18, 63], ports: "ABCDH" },
   { id: "stm32f411ce", name: "STM32F411CE", pkg: "UFQFPN48", io: 36, at: UFQFPN48, vdd: [24, 36, 48], vss: [23, 35, 47], ports: "ABCH" },
   { id: "stm32f401cc", name: "STM32F401CC", pkg: "UFQFPN48", io: 36, at: UFQFPN48, vdd: [24, 36, 48], vss: [23, 35, 47], ports: "ABCH" },
@@ -67,7 +69,7 @@ describe("STM32 bare chips", () => {
   })
 })
 
-describe.each(["stm32f401cc", "stm32f401ce", "stm32f405rg", "stm32f407vg", "stm32f411ce", "stm32f429zi", "stm32f746ig"])("STM32 bare chip %s with a supply pin missing", (id) => {
+describe.each(["stm32f401cc", "stm32f401ce", "stm32f405rg", "stm32f407vg", "stm32f407zg", "stm32f411ce", "stm32f429zi", "stm32f746ig"])("STM32 bare chip %s with a supply pin missing", (id) => {
   const firmware = "exam-pvd.elf"
   const image = patchWords(readFileSync(join(FIRMWARE, "examples", firmware)), { g_pfnVectors: 0x20010000 })
   const chipOn = (pins: string[], more?: (at: { dd: PlacedObject; gnd: PlacedObject; v33: PlacedObject } & ReturnType<typeof builder>) => void) => {
@@ -177,6 +179,7 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
  */
 describe.each([
   { id: "stm32f407vg", elf: "discovery-running-light", xtal: "8 MHz", pin: "PD12", hclk: 168e6 },
+  { id: "stm32f407zg", elf: "e407-blink", xtal: "12 MHz", pin: "PC13", hclk: 168e6 },
   { id: "stm32f405rg", elf: "h405-blink", xtal: "8 MHz", pin: "PC12", hclk: 168e6 },
   { id: "stm32f411ce", elf: "blackpill-blink", xtal: "25 MHz", pin: "PC13", hclk: 100e6 },
   { id: "stm32f401cc", elf: "blackpill-f401cc-blink", xtal: "25 MHz", pin: "PC13", hclk: 84e6 },

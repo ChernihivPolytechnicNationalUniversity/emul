@@ -1,0 +1,200 @@
+---
+title: "Olimex STM32-E407"
+description: "在 εmul 中用直流插座或 USB 给 Olimex STM32-E407 供电，用旋钮调节 LED 亮度，测量距离，驱动流水灯，并回显串口文字。"
+part: olimex-stm32-e407
+verified: 2026-12-28
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="olimex-stm32-e407" />
+
+Olimex STM32-E407 采用 [STM32F407ZG](part:stm32f407zg) 单片机，可用引脚多达 114 个，板上有一个以太网插座、两个 USB 插座和一组 Arduino 风格的排针。不用接任何导线，就能先用绿色 [LED](part:led) 和 WKUP [按钮](part:pushbutton)试运行第一个程序。
+
+## 引脚
+
+<Pinout id="olimex-stm32-e407" notes={{
+  "3.3V": "各接口共用的 3.3 V 稳压电源。",
+  "GND": "电源和信号共用的地线。",
+  "5V": "由 PWR_SEL 选择的 5 V 电源。JTAG 第 19 脚是电源输入。",
+  "3V3": "同一条 3.3 V 电源。",
+  "VIN": "直流插座的电压，未经稳压。",
+  "RST": "低电平复位，与 RESET 按键和 JTAG 共用。",
+  "AREF": "ADC 和 DAC 的参考电压，经 AREF_EN 接到 3.3 V 模拟电源。",
+  "NC": "未连接，通往此脚的电阻没有焊接。",
+  "+": "时钟的 3 V 备用电池正极。",
+  "A0": "PC0，ADC 输入通道 10。",
+  "A1": "PF6，ADC3 输入通道 4。",
+  "A2": "PF7，ADC3 输入通道 5。",
+  "A3": "PF8，ADC3 输入通道 6。",
+  "A4": "PF9，ADC3 输入通道 7。",
+  "A5": "PF10，ADC3 输入通道 8。",
+  "D0": "PB7，USART1_RX（AF7）。",
+  "D1": "PB6，USART1_TX（AF7）。",
+  "D2": "PE2。",
+  "D3": "PE4。",
+  "D4": "PE5，TIM9_CH1（AF3）。",
+  "D5": "PE6，TIM9_CH2（AF3）。",
+  "D6": "PG7。",
+  "D7": "PG8。",
+  "D8": "PG12。",
+  "D9": "PG15。",
+  "D10": "PA4，SPI1_NSS（AF5）。",
+  "D11": "PB5，SPI1_MOSI（AF5）。",
+  "D12": "PA6，SPI1_MISO（AF5）。",
+  "D13": "PA5，SPI1_SCK（AF5）。",
+  "TX": "PC6，USART6_TX（AF8）。",
+  "RX": "PC7，USART6_RX（AF8）。",
+  "SCL": "PB8，I2C1_SCL（AF4），带 4.7 kΩ 上拉。",
+  "SDA": "PB9，I2C1_SDA（AF4），带 4.7 kΩ 上拉。",
+  "MISO": "PC2，SPI2_MISO（AF5）。",
+  "MOSI": "PC3，SPI2_MOSI（AF5）。",
+  "SCK": "PB10，SPI2_SCK（AF5），与 TX3 是同一引脚。",
+  "CS": "PG10，UEXT 的片选。",
+  "TX3": "PB10，USART3_TX（AF7）。",
+  "RX3": "PB11，USART3_RX（AF7），带 47 kΩ 上拉。",
+  "TRST": "PB4，JTAG 复位。",
+  "TDI": "PA15，JTAG 数据输入。",
+  "TMS": "PA13，JTAG 模式选择或 SWDIO。",
+  "TCK": "PA14，JTAG 时钟或 SWCLK。",
+  "RTCK": "经 10 kΩ 接地。",
+  "TDO": "PB3，JTAG 数据输出或 SWO。",
+  "PD0": "CAN1_RX（AF9）或FSMC_D2（AF12）。",
+  "PD1": "CAN1_TX（AF9）或FSMC_D3（AF12）。",
+  "PD3": "USART2_CTS（AF7）或FSMC_CLK（AF12）。",
+  "PD4": "USART2_RTS（AF7）或FSMC_NOE（AF12）。",
+  "PD5": "USART2_TX（AF7）或FSMC_NWE（AF12）。",
+  "PD6": "USART2_RX（AF7）或FSMC_NWAIT（AF12）。",
+  "PD7": "USART2_CK（AF7）或FSMC_NCE2（AF12）。",
+  "PD8": "USART3_TX（AF7）或FSMC_D13（AF12）。",
+  "PD9": "USART3_RX（AF7）或FSMC_D14（AF12）。",
+  "PD10": "USART3_CK（AF7）或FSMC_D15（AF12）。",
+  "PD11": "USART3_CTS（AF7）或FSMC_A16（AF12）。",
+  "PD12": "USART3_RTS（AF7）或TIM4_CH1（AF2）。",
+  "PD13": "TIM4_CH2（AF2）或FSMC_A18（AF12）。",
+  "PD14": "TIM4_CH3（AF2）或FSMC_D0（AF12）。",
+  "PD15": "TIM4_CH4（AF2）或FSMC_D1（AF12）。",
+  "PE0": "TIM4_ETR（AF2）或FSMC_NBL0（AF12）。",
+  "PE1": "FSMC_NBL1（AF12）或DCMI_D3（AF13）。",
+  "PE2": "ETH_TXD3（AF11）或FSMC_A23（AF12）。",
+  "PE3": "FSMC_A19（AF12）或SYS_TRACED0（AF0）。",
+  "PE4": "FSMC_A20（AF12）或DCMI_D4（AF13）。",
+  "PE5": "TIM9_CH1（AF3）或FSMC_A21（AF12）。",
+  "PE6": "TIM9_CH2（AF3）或FSMC_A22（AF12）。",
+  "PE7": "TIM1_ETR（AF1）或FSMC_D4（AF12）。",
+  "PE8": "TIM1_CH1N（AF1）或FSMC_D5（AF12）。",
+  "PE9": "TIM1_CH1（AF1）或FSMC_D6（AF12）。",
+  "PE10": "TIM1_CH2N（AF1）或FSMC_D7（AF12）。",
+  "PE11": "TIM1_CH2（AF1）或FSMC_D8（AF12）。",
+  "PE12": "TIM1_CH3N（AF1）或FSMC_D9（AF12）。",
+  "PE13": "TIM1_CH3（AF1）或FSMC_D10（AF12）。",
+  "PE14": "TIM1_CH4（AF1）或FSMC_D11（AF12）。",
+  "PE15": "TIM1_BKIN（AF1）或FSMC_D12（AF12）。",
+  "PF0": "I2C2_SDA（AF4）或FSMC_A0（AF12）。",
+  "PF1": "I2C2_SCL（AF4）或FSMC_A1（AF12）。",
+  "PF2": "I2C2_SMBA（AF4）或FSMC_A2（AF12）。",
+  "PF3": "ADC3 的模拟输入通道 9。",
+  "PF4": "ADC3 的模拟输入通道 14。",
+  "PF5": "ADC3 的模拟输入通道 15。",
+  "PF6": "ADC3 的模拟输入通道 4。",
+  "PF7": "ADC3 的模拟输入通道 5。",
+  "PF8": "ADC3 的模拟输入通道 6。",
+  "PF9": "ADC3 的模拟输入通道 7。",
+  "PF10": "ADC3 的模拟输入通道 8。",
+  "PF11": "DCMI_D12（AF13）。",
+  "PF12": "FSMC_A6（AF12）。",
+  "PF13": "FSMC_A7（AF12）。",
+  "PF14": "FSMC_A8（AF12）。",
+  "PF15": "FSMC_A9（AF12）。",
+  "PG0": "FSMC_A10（AF12）。",
+  "PG1": "FSMC_A11（AF12）。",
+  "PG2": "FSMC_A12（AF12）。",
+  "PG3": "FSMC_A13（AF12）。",
+  "PG4": "FSMC_A14（AF12）。",
+  "PG5": "FSMC_A15（AF12）。",
+  "PG6": "FSMC_INT2（AF12）。",
+  "PG7": "USART6_CK（AF8）或FSMC_INT3（AF12）。",
+  "PG8": "USART6_RTS（AF8）或ETH_PPS_OUT（AF11）。",
+  "PG9": "USART6_RX（AF8）或FSMC_NCE3（AF12）。",
+  "PG12": "USART6_RTS（AF8）或FSMC_NE4（AF12）。",
+  "PG15": "USART6_CTS（AF8）或DCMI_D13（AF13）。"
+}} />
+
+## 工作原理
+
+**PD**、**PE**、**PF**、**PG** 四个大接口各引出一个端口。中间是 Arduino 风格的排针：数字引脚 D0 到 D13、模拟输入 A0 到 A5 以及电源。**UEXT** 在一个 10 针接口里集中了串口、I²C 和 SPI，用来连接 Olimex 模块。**BOOT** 是单独的串口。
+
+电源有四种来源，由 `PWR_SEL` 上的跳线帽决定哪一路给 5 V 供电：
+
+| `PWR_SEL` | 电源来源 |
+| --- | --- |
+| 1–2 | 直流插座（出厂设置） |
+| 3–4 | JTAG 第 19 脚 |
+| 5–6 | USB_OTG2 |
+| 7–8 | USB_OTG1 |
+
+Olimex 手册规定直流插座的输入为 6 到 16 V。第一级转换器把它变成 5.2 V，第二级再从 5 V 得到 3.3 V。红色的 `PWR_LED` 指示 3.3 V 是否正常。
+
+绿色 LED 接在 3.3 V 和 PC13 之间，所以程序让 PC13 输出**低电平**时它才点亮。WKUP 正好相反：PA0 平时经[电阻](part:resistor)保持低电平，按下时变为**高电平**。处理器使用 12 MHz [晶振](part:crystal)，而许多 STM32 开发板用的是 8 MHz。从别的板子复制时钟配置时，要把 PLLM 改成 12。
+
+## 在仿真器中
+
+图形按照 F 版电路板绘制。实物在 PD、PE、PF、PG、UEXT 和 JTAG 旁边没有印引脚名称。εmul 加上了这些名称，并把电路板稍微拉大，以便留出位置。
+
+以太网通过 LAN8710A 收发器工作：在 Network 面板中把开发板连接到路由器即可。USB_OTG1 可以作为 USB 设备使用，程序能在 Computer 面板中显示为一个串口。两个启动跳线决定芯片从哪块存储器启动，背面的焊接跳线可以在开发板属性中设置。
+
+在 `3V_BAT` 上接一节 3 V [电池](part:battery)，开发板断电后实时时钟仍能继续走时。
+
+- **未建模。** microSD 卡座、USB_OTG2 上的 USB、USB 主机模式、JTAG 协议以及 ST 系统引导程序。
+- **芯片型号。** Olimex 出售的开发板装有 STM32F407ZGT6，闪存为 1 MB。F 版设计文件里写的却是 512 KB 的 STM32F407ZET6。εmul 以手册为准。
+- **断电时插入 USB。** 两个 USB 插座的 5 V 直接接到 PA9 和 PB13。ST 在 AN4879 中提醒，芯片没有供电时这样做可能造成损坏。εmul 中的开发板不会因此损坏。
+
+## 示例
+
+<Example id="olimex-stm32-e407-blink" title="让 LED 闪烁，按住 WKUP 加快" app="e407-blink">
+
+运行 **STM32-E407 blink**。绿色 LED 每 500 ms 改变一次状态，所以完整闪烁一次需要一秒。按住 WKUP，程序会把延时缩短到 100 ms。
+
+接着拔掉 `PWR_SEL` 1–2 上的跳线帽。直流插头虽然还插着，两个指示灯却都熄灭了。把跳线帽装到 7–8，再把电缆插入 USB_OTG1，开发板重新启动，这次由 USB 供电。
+
+</Example>
+
+<Example id="olimex-stm32-e407-dimmer" title="用旋钮调节 LED 亮度">
+
+[电位器](part:potentiometer) RV1 对 3.3 V 分压，送到 A0。程序把这个电压转换成 0 到 4095 之间的数值，取高十位作为定时器 TIM9 在 D4 上输出的脉冲宽度。定时器每秒重复约 977 次，人眼看不出闪烁，所以脉冲越宽，灯看起来越亮。
+
+| 滑动端位置 | A0 电压 |
+| --- | --- |
+| 25% | 0.83 V |
+| 50% | 1.66 V |
+| 75% | 2.49 V |
+
+在程序运行时移动滑动端。把示波器探针放到 D4 上，可以看到周期保持不变，只有脉冲变宽。
+
+</Example>
+
+<Example id="olimex-stm32-e407-distance" title="在 BOOT 串口上输出距离">
+
+[HC-SR04](part:hc-sr04) 使用 5 V 供电。D8 向它发出 12 µs 的触发脉冲，D4 测量返回的回声脉冲，每厘米对应 58 µs。回声是 5 V 信号。D4 对应的 PE5 能承受这个电压，开发板通电时不需要分压。
+
+结果通过 BOOT 接口上的 USART3 以 115200 波特率送出。[串口终端](part:serial-terminal)每秒显示四次 **100 cm**。选中传感器，修改 *Distance*，下一行就会随之变化。
+
+</Example>
+
+<Example id="olimex-stm32-e407-light" title="用三个引脚控制八个 LED">
+
+[74HC595](part:hc595) 把三路信号变成八路输出。处理器的 SPI 单元通过 D11 逐位送出一个字节，D13 提供时钟。随后 D10 上的一个短脉冲把整个字节同时送到输出端。
+
+程序只让其中一位为 1，每 200 ms 移动一次，于是一个亮点从 QA 走到 QH，再从头开始。每个 LED 各串联一个 330 Ω 电阻。在代码中把 `light` 的初值从 1 改成 3，重新编译后，相邻的两个灯会一起移动，直到走到末端。
+
+</Example>
+
+<Example id="olimex-stm32-e407-echo" title="通过串口用大写字母回答">
+
+终端和 BOOT 接口之间有两根导线，而且是交叉连接的：TX3 接终端的 RX，RX3 接终端的 TX。输入 `hello, e407` 并发送。程序每次接收一个字符，把小写字母变成大写，再逐个送回：**HELLO, E407**。
+
+每收到一个字符，绿色 LED 就改变一次状态。把终端改成 9600 波特率，再发送一次。双方对每一位持续时间的约定不再一致，收到的回答就变成了错误的字符。
+
+</Example>

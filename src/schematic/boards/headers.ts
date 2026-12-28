@@ -111,6 +111,11 @@ export const legends: Record<string, Legends> = {
     EXT1: { name: "EXT1", layout: "individual", table: { side: "Right" } },
     EXT2: { name: "EXT2", layout: "individual", table: { side: "Left", labels: { "EXT2-23": "+5V\nUSB" } } },
   },
+  "olimex-stm32-e407": {
+    PD: "PD", PE: "PE", PF: "PF", PG: "PG", CON1: "POWER", CON2: "ANALOG", CON3: "DIGITAL", CON4: "DIGITAL", BOOT: "BOOT", "3V_BAT": "3V_BAT",
+    JTAG: { name: "JTAG", layout: "individual", labelSide: "Left", placement: "Side", shroud: "Left" },
+    UEXT: { name: "UEXT", layout: "individual", labelSide: "Left", placement: "Side", shroud: "Left" },
+  },
   "netduino-plus-2": {
     J2: stepped("J2",Array(8).fill(1.2),"Digital I/O",-3.69),
     J4: stepped("J4",[1.2,1.2,1.2,1.65,1.2,1.2,1.2,1.2,1.2,1.2],""),

@@ -1075,10 +1075,10 @@ export class SimLoop {
     const macs = new Map<string, EthernetMac>()
     for (const [id, part] of this.digitalParts) if (part.ethernet) macs.set(id, part.ethernet)
     for (const inst of this.mcus.values()) {
-      const pads = getDef(inst.defId)?.ethernet?.pads
+      const { pads, phy } = getDef(inst.defId)?.ethernet ?? {}
       if (!pads || !inst.mcu.ethCommand) continue
       let mac = this.coreMacs.get(inst.object)
-      if (mac?.core !== inst.mcu) this.coreMacs.set(inst.object, (mac = new CoreEthernet(inst.mcu, pads)))
+      if (mac?.core !== inst.mcu) this.coreMacs.set(inst.object, (mac = new CoreEthernet(inst.mcu, pads, phy)))
       macs.set(inst.object, mac)
     }
     for (const id of [...this.coreMacs.keys()]) if (!macs.has(id)) this.coreMacs.delete(id)
