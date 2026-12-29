@@ -3,7 +3,7 @@ import { edited, moduleEdit, partEdit, projectEdit, unrecorded, type Edit, follo
 import * as React from "react"
 import { isOptLevel, type SourceFile } from "emul-shared/source"
 import { isNetlist } from "emul-shared/hdl"
-import { normalizeFiles } from "@/project/files"
+import { normalizeDrafts, normalizeFiles } from "@/project/files"
 import { normalizeDebug } from "@/debug/saved"
 import { GRID, objectPins, snap, type FlipAxis, type Point, type Rect, type Turn } from "./geometry"
 import { freeSpot, placementCheck, wireCheck, type PlacementScene } from "./placement"
@@ -44,11 +44,12 @@ import { pasteCoverRefusal, type EditRefusal } from "./covered-posts"
 /** A board as a file brings it: its project, build options and debugger settings re-checked. */
 function checked(saved: PlacedObject): PlacedObject {
   const o = migrated(saved)
-  if (!o.project && !o.build && !o.debug) return o
-  const { project, build, debug, ...rest } = o
+  if (!o.project && !o.drafts && !o.build && !o.debug) return o
+  const { project, drafts, build, debug, ...rest } = o
+  const kept = normalizeDrafts(drafts)
   const opt = build?.opt
   const repaired = normalizeDebug(debug)
-  return { ...rest, ...(project && { project: normalizeFiles(project) }), ...(isOptLevel(opt) && { build: { opt } }), ...(repaired && { debug: repaired }) }
+  return { ...rest, ...(project && { project: normalizeFiles(project) }), ...(kept && { drafts: kept }), ...(isOptLevel(opt) && { build: { opt } }), ...(repaired && { debug: repaired }) }
 }
 
 export function checkedLibrary(library: unknown): HdlModule[] | undefined {
@@ -452,6 +453,14 @@ export function useSchematic(grid: number) {
     )
   }, [setDoc])
 
+  const setCode = React.useCallback((id: string, change: (board: PlacedObject) => Pick<PlacedObject, "project" | "drafts"> | null) => {
+    setDoc((d) => {
+      const board = d.objects.find((o) => o.id === id)
+      const next = board && change(board)
+      return next ? { ...d, objects: d.objects.map((o) => (o === board ? { ...o, ...next } : o)) } : d
+    }, { slice: "project", key: id })
+  }, [setDoc])
+
   const setBuild = React.useCallback((id: string, build: NonNullable<PlacedObject["build"]>) => {
     setDoc((d) => ({ ...d, objects: d.objects.map((o) => (o.id === id ? { ...o, build } : o)) }), { slice: "build", key: id })
   }, [setDoc])
@@ -652,6 +661,7 @@ export function useSchematic(grid: number) {
     setVariant,
     wiredPinsOf,
     setProject,
+    setCode,
     setBuild,
     setDebug,
     setBuses,

@@ -108,6 +108,13 @@ describe("UART framing core", () => {
     expect.soft(decodeUart(series(edges, true), { baud: 9600 }, 0, end).map((f) => f.text), "analyser").toEqual(["0x41 'A'", "BREAK", "0x42 'B'"])
   })
 
+  it("takes a low shorter than half a bit for noise, not a start bit (ATmega328P DS40002061B, 19.8.1)", () => {
+    const fmt = uartFormat(9600)
+    const { edges, end } = line([0x54, 0x79], fmt)
+    const noise = [{ time: 0.9e-3, level: false }, { time: 0.9e-3 + 0.7e-6, level: true }]
+    expect(receive([...noise, ...edges], fmt, end)).toEqual(receive(edges, fmt, end))
+  })
+
   it("keeps a frame whose stop bit has not been sampled yet for the next poll", () => {
     const fmt = uartFormat(9600)
     const edges = encodeFrame(0x55, 0, fmt)

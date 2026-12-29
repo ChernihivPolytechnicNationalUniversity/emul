@@ -103,7 +103,8 @@ import type { NetBoard } from "@/components/network/NetworkPanel"
 import type { Page } from "@/components/network/page"
 import { useNetwork } from "@/net/use-network"
 import { withCables } from "@/schematic/ethernet-connector"
-import { PortNamer, serialSources, sourceOnNet, type PortFormat, type SerialSource } from "@/components/computer/sources"
+import { useComputerPrefs } from "@/components/computer/computer-prefs"
+import { PortNamer, serialSources, sourceOnNet, unopenedPorts, type PortFormat, type SerialSource } from "@/components/computer/sources"
 import { PanelLoading } from "@/components/code/PanelLoading"
 import { Button } from "@/components/ui/button"
 
@@ -655,8 +656,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     setKeptPage(null)
     setBrowseFrom(null)
   }
+  const [computerPrefs, setComputerPrefs] = useComputerPrefs()
   const { sim, heldPins, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug: debugApi } = useSimulation(sch.doc, committedField.circuit, simRunning && (!netBoards.length || !!network), {
     speed,
+    autoOpen: computerPrefs.autoOpen,
+    dtrOnOpen: computerPrefs.dtrOnOpen,
     air,
     probes: simProbes,
     onFailure,
@@ -2463,6 +2467,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       serial.setFormat(src.id, src.baud, src.frame)
     }
   }, [serial, serialList])
+  const portsToOpen = sim.live && computerPrefs.autoOpen ? unopenedPorts(serialList, serial.closedByUser).join("\n") : ""
+  const openPorts = useEvent((ids: string) => {
+    for (const id of ids.split("\n")) setPortLines(id, { open: true, dtr: computerPrefs.dtrOnOpen, rts: computerPrefs.dtrOnOpen })
+  })
+  React.useEffect(() => {
+    if (portsToOpen) openPorts(portsToOpen)
+  }, [portsToOpen, openPorts])
   // Each run starts its ports at 115200 8N1: put back what the user chose.
   React.useEffect(() => {
     if (!started) return
@@ -2905,6 +2916,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             version={serialVersion}
             live={sim.live}
             selected={serialSelected}
+            prefs={computerPrefs}
+            onPrefs={setComputerPrefs}
             onPick={setSerialSelected}
             onSend={onSerialSend}
             onBreak={sendBreak}
@@ -3623,6 +3636,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             boards={boards}
             onPick={(id) => sch.selectObject(id)}
             onFiles={sch.setProject}
+            onCode={sch.setCode}
             progress={codeBoard ? builds.progress.get(codeBoard.id) : undefined}
             onBuildJob={builds.run}
             onBuildCancel={builds.cancel}

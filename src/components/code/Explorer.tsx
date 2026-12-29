@@ -67,7 +67,7 @@ function visible(nodes: Node[], collapsed: ReadonlySet<string>, out: Node[] = []
   return out
 }
 
-const CODE = /\.(c|h|cpp|hpp|cc|s)$/i
+const CODE = /\.(c|h|cpp|hpp|cc|s|asm|ino|pde|rs)$/i
 
 function FileTypeIcon({ name, className }: { name: string; className?: string }) {
   const Icon = CODE.test(name) ? FileCodeIcon : FileIcon

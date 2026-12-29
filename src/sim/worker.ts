@@ -26,6 +26,8 @@ export type ToWorker =
   | { t: "logic"; on: boolean }
   | { t: "running"; running: boolean }
   | { t: "speed"; speed: number }
+  /** Open the boards' ports as a run starts, with DTR and RTS or without; null leaves them closed. */
+  | { t: "opensPorts"; lines: { dtr: boolean } | null }
   /** Fixed 20 µs steps or adaptive ones at a precision (src/sim/timing.ts). */
   | { t: "timing"; timing: TimingSettings }
   | { t: "restart" }
@@ -212,6 +214,9 @@ function handle(msg: ToWorker) {
       break
     case "held":
       post({ t: "held", id: msg.id, held: loop.heldPins() })
+      break
+    case "opensPorts":
+      loop.opensPorts = msg.lines
       break
     case "speed":
       loop.speed = msg.speed

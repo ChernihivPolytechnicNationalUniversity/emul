@@ -1,5 +1,5 @@
 name: "Compilers"
-description: "Projects built by the real STM32, PIC and ESP8266 compilers, then run on the bench."
+description: "Projects built by the real STM32, PIC, ESP8266 and Rust compilers, then run on the bench."
 
 runs:
   using: "composite"
@@ -29,5 +29,19 @@ runs:
       run: |
         docker build -q -t emul-esp8266-sdk --target esp8266 -f backend/worker/Dockerfile .
         docker cp "$(docker create emul-esp8266-sdk)":/opt/esp8266/. /opt/esp8266
+    - shell: bash
+      run: |
+        sudo install -d -o "$(id -un)" /opt/rust
+        sudo apt-get install -y --no-install-recommends gcc-avr avr-libc
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: rust
+      with:
+        path: /opt/rust
+        key: rust-${{ hashFiles('backend/worker/Dockerfile', 'backend/worker/toolchain/stage-rust.sh', 'backend/worker/rust/**') }}
+    - if: steps.rust.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        docker build -q -t emul-rust --target rust -f backend/worker/Dockerfile .
+        docker cp "$(docker create emul-rust)":/opt/rust/. /opt/rust
     - shell: bash
       run: pnpm test:compilers

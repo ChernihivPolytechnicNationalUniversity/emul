@@ -47,7 +47,7 @@ export function SourceMissing({ path, line, fn, loading, onAddFiles, onDisassemb
             The program was built from a file that is not in this board's project. Add it (or the folder it is in) and debugging goes on in the source: it is kept with the board, read-only, and never compiled.
           </p>
           <div className="flex flex-wrap justify-center gap-1.5">
-            <input ref={file} type="file" multiple accept=".c,.h,.cpp,.hpp,.cc,.s,.S,.inc" className="hidden" onChange={take} />
+            <input ref={file} type="file" multiple accept=".c,.h,.cpp,.hpp,.cc,.rs,.s,.S,.inc" className="hidden" onChange={take} />
             <input ref={folder} type="file" className="hidden" onChange={take} />
             <Button size="sm" onClick={() => file.current?.click()}>
               <FilePlusIcon />

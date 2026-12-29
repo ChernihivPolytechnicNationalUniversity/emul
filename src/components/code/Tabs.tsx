@@ -1,6 +1,6 @@
 import * as React from "react"
 import { toast } from "sonner"
-import { BinaryIcon, FileQuestionIcon, LockIcon, XIcon } from "lucide-react"
+import { BinaryIcon, FileQuestionIcon, LibraryIcon, LockIcon, XIcon } from "lucide-react"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { cn } from "@/lib/utils"
 
@@ -21,6 +21,7 @@ const DRAG_TYPE = "application/x-emul-tab"
  */
 function tabLabel(id: string): { name: string; dir: string; icon: React.ReactNode; title: string } {
   if (id === "@disasm") return { name: "Disassembly", dir: "", icon: <BinaryIcon className="size-3 shrink-0" />, title: "The instructions around the PC" }
+  if (id === "@libraries") return { name: "Libraries", dir: "", icon: <LibraryIcon className="size-3 shrink-0" />, title: "Libraries of this project" }
   const special = /^@(src|missing):(.*)$/.exec(id)
   const path = special ? special[2] : id
   const parts = path.split("/").filter(Boolean)

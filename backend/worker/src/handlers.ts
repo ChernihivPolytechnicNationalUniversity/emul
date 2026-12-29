@@ -4,10 +4,10 @@ import type { Job } from "bullmq"
 import { withoutDebug } from "emul-shared/elf"
 import { FULL_IMAGE, RUN_IMAGE, jobKeys, type Artifact, type JobData, type JobKind, type Outcome } from "emul-shared/jobs"
 import type { SourceFile } from "emul-shared/source"
-import { build } from "./build.ts"
-import { buildEsp8266 } from "./esp8266.ts"
+import { buildProject } from "./builders.ts"
 import { synth } from "./synth.ts"
 import { download, upload } from "./store.ts"
+import { buildInVm, hasVm, synthInVm } from "./vm.ts"
 
 type Handler = (job: Job<JobData>) => Promise<Outcome>
 
@@ -45,7 +45,8 @@ export const handlers: Record<JobKind, Handler> = {
   async build(job) {
     if (!job.data.target) throw new Error("a build job needs a target")
     const files = await sources(job)
-    const out = job.data.target === "esp8266ex" ? await buildEsp8266(files, job.data.options) : await build(job.data.target, files, job.data.options)
+    const { target, options } = job.data
+    const out = await (hasVm ? buildInVm(target, files, options, (stage, percent) => void job.updateProgress({ stage, percent }).catch(() => {})) : buildProject(target, files, options))
     const artifacts = [await emit(job, "build.log", out.log, TEXT)]
     const run = out.elf ? withoutDebug(out.elf) : null
     for (const [name, image] of [[RUN_IMAGE, run], [FULL_IMAGE, out.elf]] as const)
@@ -55,7 +56,9 @@ export const handlers: Record<JobKind, Handler> = {
     return { ok: out.ok, artifacts, error: out.error }
   },
   async synth(job) {
-    const out = await synth(await sources(job), job.data.options)
+    const files = await sources(job)
+    const { options } = job.data
+    const out = await (hasVm ? synthInVm(files, options) : synth(files, options))
     const artifacts = [await emit(job, "build.log", out.log, TEXT)]
     if (out.netlist) artifacts.push(await emit(job, "netlist.json", JSON.stringify(out.netlist), "application/json"))
     return { ok: out.ok, artifacts, error: out.error }

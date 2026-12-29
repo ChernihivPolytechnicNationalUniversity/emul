@@ -59,7 +59,7 @@ export function ProgramSources({ sources, active, tabOf, onOpen, onAdd, classNam
           <ChevronRightIcon className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
           Program sources
         </button>
-        <input ref={file} type="file" multiple accept=".c,.h,.cpp,.hpp,.cc,.s,.S,.inc" className="hidden" onChange={take} />
+        <input ref={file} type="file" multiple accept=".c,.h,.cpp,.hpp,.cc,.rs,.s,.S,.inc" className="hidden" onChange={take} />
         <input ref={folder} type="file" className="hidden" onChange={take} />
         <Button variant="ghost" size="icon-xs" aria-label="Add source files" title="Add the program's source files (read-only, for the debugger)" onClick={() => file.current?.click()}>
           <FilePlusIcon />

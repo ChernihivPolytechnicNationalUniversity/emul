@@ -4,7 +4,8 @@
 # build with Debian's gcc-avr 5.4 and avr-libc, the same as firmware/avr's test image; a sketch
 # (.ino) with ArduinoCore-avr and the libraries stage-arduino.sh pins. PIC16 targets build C with
 # SDCC 4.4 (pic14 only, with its "non-free" device headers and libraries derived from Microchip's)
-# and assembly with Debian's gputils, the same as firmware/pic's test image.
+# and assembly with Debian's gputils, the same as firmware/pic's test image. Rust is a pinned nightly
+# with the crates of backend/worker/rust compiled per board.
 ARG ESP8266=1
 
 FROM debian:bookworm-slim AS sdcc
@@ -35,6 +36,23 @@ RUN /toolchain/stage-st.sh /opt/st \
   && for t in /targets/stm32*; do /toolchain/build-hal.sh "${t##*/}" /targets /opt/st /opt/hal 2>/dev/null || exit 1; done \
   && /toolchain/stage-arduino.sh /opt/arduino
 
+FROM debian:bookworm-slim AS rust-toolchain
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gcc libc6-dev git gcc-avr binutils-avr avr-libc && rm -rf /var/lib/apt/lists/*
+COPY backend/worker/toolchain/stage-rust.sh /toolchain/
+RUN sh /toolchain/stage-rust.sh toolchain
+
+FROM rust-toolchain AS rust-arm
+COPY backend/worker/rust/arm/ /rust/arm/
+RUN sh /toolchain/stage-rust.sh arm
+
+FROM rust-toolchain AS rust-avr
+COPY backend/worker/rust/avr/ /rust/avr/
+RUN sh /toolchain/stage-rust.sh avr && sh /toolchain/stage-rust.sh slim
+
+FROM debian:bookworm-slim AS rust
+COPY --from=rust-avr /opt/rust /opt/rust
+COPY --from=rust-arm /opt/rust/crates /opt/rust/crates
+
 FROM node:22-bookworm-slim AS esp8266-0
 RUN mkdir /opt/esp8266
 
@@ -51,8 +69,8 @@ RUN node --experimental-strip-types backend/worker/scripts/prepare-esp8266.ts
 
 FROM esp8266-${ESP8266} AS esp8266
 
-FROM node:22-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib gcc-avr binutils-avr avr-libc gputils \
+FROM node:22-bookworm-slim AS tools
+RUN apt-get update && apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib gcc-avr binutils-avr avr-libc gputils gcc libc6-dev unzip ccache \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=hal /opt/st /opt/st
@@ -60,7 +78,31 @@ COPY --from=hal /opt/hal /opt/hal
 COPY --from=hal /opt/arduino /opt/arduino
 COPY --from=sdcc /opt/sdcc /opt/sdcc
 COPY --from=esp8266 /opt/esp8266 /opt/esp8266
+COPY --from=rust /opt/rust /opt/rust
 ENV PATH=/opt/sdcc/bin:$PATH
+COPY --from=deps /app/node_modules node_modules
+COPY --from=deps /app/backend/worker/node_modules backend/worker/node_modules
+COPY --from=deps /app/backend/shared/node_modules backend/shared/node_modules
+COPY backend/worker/ backend/worker/
+COPY backend/shared/ backend/shared/
+USER node
+CMD ["node", "--experimental-strip-types", "backend/worker/src/index.ts"]
+
+FROM debian:bookworm-slim AS machine
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl squashfs-tools && rm -rf /var/lib/apt/lists/*
+COPY backend/worker/vm/stage.sh /stage.sh
+RUN sh /stage.sh
+COPY --from=tools / /guest
+COPY backend/worker/vm/ /vm/
+RUN sh /vm/wrap-compilers.sh
+COPY --chmod=755 backend/worker/vm/init.sh /guest/sbin/emul-init
+RUN mkdir -p /guest/job /guest/work /guest/prepared /guest/builtin && mksquashfs /guest /opt/vm/root.sqfs -quiet -no-progress -comp zstd -Xcompression-level 6
+
+FROM node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates e2fsprogs && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=machine /opt/vm /opt/vm
+COPY --from=rust /opt/rust/toolchain/bin/cargo /opt/vm/cargo
 COPY --from=deps /app/node_modules node_modules
 COPY --from=deps /app/backend/worker/node_modules backend/worker/node_modules
 COPY --from=deps /app/backend/shared/node_modules backend/shared/node_modules

@@ -62,6 +62,7 @@ describe("Compile in the built app", () => {
 
     await page.locator("[data-def=nucleo-f429zi]").first().click()
     await button("Code…").click()
+    await page.locator("[data-slot=new-project]").getByRole("button", { name: /^Blink/ }).click()
     await compile("nucleo-blink.elf")
     await blinks("with the first program")
     await compile("nucleo-encoder.elf")

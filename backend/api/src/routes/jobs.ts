@@ -97,6 +97,7 @@ export async function jobs(app: FastifyInstance) {
       kind: job.data.kind,
       target: job.data.target,
       state: await job.getState(),
+      progress: !result && job.progress && typeof job.progress === "object" ? job.progress : null,
       result: result ? { ok: result.ok, error: result.error ?? null, finishedAt: result.finishedAt, durationMs: result.durationMs } : null,
       artifacts,
       error: job.failedReason || null,

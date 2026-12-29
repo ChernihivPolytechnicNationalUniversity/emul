@@ -3620,6 +3620,7 @@ export class SimLoop {
     // A pause must not bank wall-clock time, or resuming would fast-forward.
     this.last = null
     this.rate = null
+    if (running) this.openPortsAtStart()
     // Every run starts with intact parts.
     if (running && Object.keys(this.damage).length) {
       // A burnt chip comes back as a new one.
@@ -3749,6 +3750,16 @@ export class SimLoop {
     }
     // The boards power up anew: their bridges re-enumerate, and the PC's ports start closed.
     for (const port of this.ports.values()) Object.assign(port, { open: false, dtr: false, rts: false, pulseUntil: 0 })
+    if (this.running) this.openPortsAtStart()
+  }
+
+  /** Whether the PC listens on the boards' ports from the first instant of a run, and with which lines; null when a person opens them. */
+  opensPorts: { dtr: boolean } | null = null
+
+  private openPortsAtStart() {
+    if (!this.opensPorts || (this.engine?.time ?? 0) > 0) return
+    const { dtr } = this.opensPorts
+    for (const [id, port] of this.ports) if (!port.open && this.portPlugged(port)) this.setPortLines(id, { open: true, dtr, rts: dtr })
   }
 
   private rebuild(adopt: boolean) {

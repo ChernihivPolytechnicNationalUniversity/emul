@@ -13,11 +13,32 @@ RUN apt-get update && apt-get install -y --no-install-recommends ghdl libghdl-de
 RUN git clone https://github.com/ghdl/ghdl-yosys-plugin /src && cd /src && git checkout "$GHDL_YOSYS_PLUGIN" \
   && make GHDL=ghdl YOSYS_CONFIG=yosys-config
 
-FROM node:22-trixie-slim
+FROM node:22-trixie-slim AS tools
 RUN apt-get update && apt-get install -y --no-install-recommends ghdl yosys libghdl-5-0-1 \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=plugin /src/ghdl.so /usr/lib/yosys/plugins/ghdl.so
 WORKDIR /app
+COPY --from=deps /app/node_modules node_modules
+COPY --from=deps /app/backend/worker/node_modules backend/worker/node_modules
+COPY --from=deps /app/backend/shared/node_modules backend/shared/node_modules
+COPY backend/worker/ backend/worker/
+COPY backend/shared/ backend/shared/
+ENV WORKER_QUEUE=hdl
+USER node
+CMD ["node", "--experimental-strip-types", "backend/worker/src/index.ts"]
+
+FROM debian:trixie-slim AS machine
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl squashfs-tools && rm -rf /var/lib/apt/lists/*
+COPY backend/worker/vm/stage.sh /stage.sh
+RUN sh /stage.sh
+COPY --from=tools / /guest
+COPY --chmod=755 backend/worker/vm/init.sh /guest/sbin/emul-init
+RUN mkdir -p /guest/job /guest/work /guest/prepared /guest/builtin && mksquashfs /guest /opt/vm/root.sqfs -quiet -no-progress -comp zstd -Xcompression-level 6
+
+FROM node:22-trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates e2fsprogs && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=machine /opt/vm /opt/vm
 COPY --from=deps /app/node_modules node_modules
 COPY --from=deps /app/backend/worker/node_modules backend/worker/node_modules
 COPY --from=deps /app/backend/shared/node_modules backend/shared/node_modules

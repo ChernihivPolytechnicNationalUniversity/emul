@@ -56,7 +56,7 @@ You need [Rust](https://rustup.rs) and [Git](https://git-scm.com/downloads). Car
 
 For a program of your own, add `src/bin/my_lab.rs` and build again. Cargo turns every file in that folder into a program. Place a **Nucleo-L476RG** on an empty field and load your ELF with **Firmware → Load…**. Take the clock from MSI, HSI16 or the PLL. The board has no HSE clock, so a program that calls `.hse(…)` waits for it forever.
 
-The editor in εmul builds C and C++, not Rust. For the same board in C, open the [Nucleo-L476RG blink](https://emul.digituni.org/?example=nucleo-l476rg-blink) example.
+The editor in εmul builds Rust too: select the board, open **Code…** and pick a program under **Rust**. It has the HAL of these labs, and `heapless`, `nb` and `embedded-hal`, but no other crates.
 
 ## What to look at
 

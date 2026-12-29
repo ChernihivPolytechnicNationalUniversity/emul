@@ -17,7 +17,7 @@ let registered = false
 export function registerDebugHover() {
   if (registered) return
   registered = true
-  monaco.languages.registerHoverProvider(["c", "cpp"], {
+  monaco.languages.registerHoverProvider(["c", "cpp", "rust"], {
     provideHover(model, position) {
       if (!evaluate) return null
       const expr = expressionAt(model, position)

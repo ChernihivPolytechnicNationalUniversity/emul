@@ -1,4 +1,6 @@
 import type { BuildOptions, SourceFile, Target } from "emul-shared/source"
+import type { JobProgress } from "emul-shared/jobs"
+import type { Catalogue, LibraryHit, LibraryPick } from "emul-shared/libraries"
 import type { SynthOptions } from "emul-shared/hdl"
 import { HttpError, download, downloadResuming, gunzip, pause, persistently, type Progress } from "./download"
 import { browserParts } from "./download-store"
@@ -14,6 +16,7 @@ export type JobArtifact = { name: string; size: number; contentType: string; url
 export type JobStatus = {
   id: string
   state: string
+  progress?: JobProgress | null
   /** Null while the job is queued or running. */
   result: { ok: boolean; error: string | null; finishedAt: string; durationMs: number } | null
   artifacts: JobArtifact[]
@@ -53,6 +56,23 @@ export async function submitSynth(files: SourceFile[], options: SynthOptions = {
   return body.id
 }
 
+export async function searchLibraries(catalogue: Catalogue, query: string, target: Target, signal?: AbortSignal): Promise<LibraryHit[]> {
+  const res = await fetch(`/api/libraries/${catalogue}?${new URLSearchParams({ q: query, target })}`, { signal })
+  if (!res.ok) throw new Error(await readError(res))
+  return ((await res.json()) as { hits: LibraryHit[] }).hits
+}
+
+/** A crate with the settings its chip needs, on a version that fits the libraries beside it (which may have to move too). */
+export async function crateFor({ name, version }: LibraryPick, beside: LibraryPick[], target: Target): Promise<LibraryPick[]> {
+  const res = await fetch(`/api/libraries/rust/${encodeURIComponent(name)}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ version, target, beside: beside.filter((b) => b.name !== name && /^\d[\w.+-]*$/.test(b.version)).map((b) => ({ name: b.name, version: b.version })) }),
+  })
+  if (!res.ok) throw new Error(await readError(res))
+  return ((await res.json()) as { picks: LibraryPick[] }).picks
+}
+
 const POLL_TIMEOUT_MS = 30_000
 
 export async function getJob(id: string, signal?: AbortSignal): Promise<JobStatus> {
@@ -65,10 +85,11 @@ export async function getJob(id: string, signal?: AbortSignal): Promise<JobStatu
 const DONE = new Set(["completed", "failed"])
 
 /** Resolves with the job's final status; `signal` aborts the wait (the job itself runs on). */
-export async function waitForJob(id: string, signal?: AbortSignal, intervalMs = 1000): Promise<JobStatus> {
+export async function waitForJob(id: string, signal?: AbortSignal, intervalMs = 1000, onProgress?: (progress: JobProgress) => void): Promise<JobStatus> {
   for (;;) {
     const job = await persistently(() => getJob(id, signal), signal)
     if (DONE.has(job.state)) return job
+    if (job.progress) onProgress?.(job.progress)
     await pause(intervalMs, signal)
   }
 }

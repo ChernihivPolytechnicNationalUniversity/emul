@@ -138,6 +138,10 @@ function toReadout(s: Snapshot, displays: Map<string, DisplayFrame>): SimReadout
 export type SimOptions = {
   /** Simulated seconds per real second; 1 is real time. */
   speed?: number
+  /** Open the boards' ports as a run starts. */
+  autoOpen?: boolean
+  /** With DTR and RTS asserted. */
+  dtrOnOpen?: boolean
   air?: string
   /** Voltages to track across every solver step; the array identity drives the update. */
   probes?: Probe[]
@@ -179,7 +183,7 @@ export function useSimulation(
   doc: Schematic,
   circuit: Circuit,
   running: boolean,
-  { speed = 1, air, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning, onSecond }: SimOptions = {},
+  { speed = 1, autoOpen = false, dtrOnOpen = true, air, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning, onSecond }: SimOptions = {},
 ) {
   const [readout, setReadout] = React.useState<SimReadout>(idle)
   /** True once the worker has taken a step: there is then state a restart would throw away. */
@@ -312,6 +316,10 @@ export function useSimulation(
   React.useEffect(() => {
     send({ t: "speed", speed })
   }, [send, speed])
+
+  React.useEffect(() => {
+    send({ t: "opensPorts", lines: autoOpen ? { dtr: dtrOnOpen } : null })
+  }, [send, autoOpen, dtrOnOpen])
 
   // Fixed or adaptive steps, as set for this browser (the speed menu); taken live.
   const timing = useTimingSettings()

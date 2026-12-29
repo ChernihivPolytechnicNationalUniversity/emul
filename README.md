@@ -49,7 +49,7 @@ Proteus that runs in a browser tab.
 - Everything runs **client-side in a browser tab**. Nothing to install, no sign-up, free.
 - **Works on a phone**: drag a finger to pan, pinch to zoom, long-press for the field menu; the code and HDL editors take the whole screen, the oscilloscope and logic analyser fit its width. Box selection, dropping files onto the bench and keyboard shortcuts stay desktop-only (Edit → Select all works everywhere).
 - You can **short an output, reverse polarity, or put 12 V on a GPIO** safely; it does what it does on the desk, minus the magic smoke.
-- A built-in **Monaco editor and build service** compile a project the way CubeIDE and the Arduino IDE do.
+- A built-in **Monaco editor and build service** compile a project the way CubeIDE and the Arduino IDE do, in **C, C++, Rust or an Arduino sketch**. Start from a ready program, switch language without losing your code, add libraries from the Arduino Library Manager and crates.io or upload your own, and download the firmware as `.hex`, `.bin` or `.elf`.
 - Open a bench together with **live collaboration**: share a `/r/…` link and cursors, part moves and wiring sync in real time.
 - **Open source**, Apache-2.0.
 

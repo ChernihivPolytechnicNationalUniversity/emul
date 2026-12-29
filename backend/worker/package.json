@@ -9,6 +9,8 @@
   },
   "dependencies": {
     "bullmq": "^6.3.6",
-    "emul-shared": "workspace:*"
+    "emul-shared": "workspace:*",
+    "smol-toml": "1.9.1",
+    "yaml": "2.9.1"
   }
 }

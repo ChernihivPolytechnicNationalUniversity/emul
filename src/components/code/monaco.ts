@@ -5,6 +5,7 @@ import * as monaco from "monaco-editor/editor/editor.api"
 import "monaco-editor/features/register.all"
 import "monaco-editor/languages/definitions/cpp/register"
 import "monaco-editor/languages/definitions/markdown/register"
+import "monaco-editor/languages/definitions/rust/register"
 import EditorWorker from "monaco-editor/editor/editor.worker?worker"
 
 // Tokenization and word-based suggestions run off the main thread. One worker serves every model.
