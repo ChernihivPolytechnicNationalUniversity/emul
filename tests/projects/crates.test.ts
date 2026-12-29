@@ -1,9 +1,10 @@
 import { parse } from "../../backend/worker/node_modules/smol-toml"
 import { describe, expect, it } from "vitest"
+import { BUNDLED_HALS } from "emul-shared/crate-setup"
 import { boardManifest, ownCrates, requestedCrates } from "../../backend/worker/src/crates"
 
 type Dependency = { version?: string; features?: string[]; git?: string }
-const manifestFor = async (board: "nano" | "stm32f411ce", text: string) => parse(await boardManifest(board, requestedCrates(text))).dependencies as Record<string, Dependency>
+const manifestFor = async (board: "nano" | "stm32f411ce" | "stm32f746ig" | "stm32l476rg", text: string) => parse(await boardManifest(board, requestedCrates(text))).dependencies as Record<string, Dependency>
 
 describe("libraries a Rust project names in Cargo.toml", () => {
   it("takes a version, features and default-features", () => {
@@ -35,6 +36,13 @@ describe("libraries a Rust project names in Cargo.toml", () => {
     const own = await manifestFor("stm32f411ce", '[dependencies]\nstm32f4xx-hal = { version = "0.23", features = ["rtic2"] }')
     expect(own["stm32f4xx-hal"]!.features).toEqual(["stm32f411", "rtic2"])
     expect(Object.keys(own)).not.toContain("stm32f7xx-hal")
+  })
+
+  it("are matched to the same HAL release the board is built with", async () => {
+    const built = Object.assign({}, ...(await Promise.all((["stm32f411ce", "stm32f746ig", "stm32l476rg"] as const).map((board) => manifestFor(board, ""))))) as Record<string, Dependency>
+    const hals = Object.values(BUNDLED_HALS)
+    expect(hals).toHaveLength(3)
+    for (const { name, version } of hals) expect.soft(built[name]!.version, name).toBe(`=${version}`)
   })
 
   it("does not let a project replace the Arduino HAL's pinned source", async () => {

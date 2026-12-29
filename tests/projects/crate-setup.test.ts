@@ -1,7 +1,5 @@
-import { readFileSync } from "node:fs"
-import { parse } from "../../backend/worker/node_modules/smol-toml"
 import { describe, expect, it } from "vitest"
-import { BUNDLED_HALS, crateSetup, newestOn, otherLine } from "emul-shared/crate-setup"
+import { crateSetup, newestOn, otherLine } from "emul-shared/crate-setup"
 import { librariesOf, withLibrary } from "emul-shared/libraries"
 
 const needs = (crate_id: string, req: string) => [{ crate_id, req, kind: "normal" }]
@@ -30,11 +28,6 @@ describe("a crate as a chip can build it", () => {
     expect(otherLine(needs("smoltcp", "^0.12"), "smoltcp", "0.12.1")).toBeNull()
     expect(otherLine(needs("heapless", "^1.2"), "heapless", "1.9.0")).toBeNull()
     expect(newestOn(["0.14.0", "0.12.1-rc.1", "0.12.0", "0.11.0"], "0.12")).toBe("0.12.0")
-  })
-
-  it("knows the HALs the build service has", () => {
-    const { dependencies } = parse(readFileSync("backend/worker/rust/arm/Cargo.toml", "utf8")) as { dependencies: Record<string, { version: string }> }
-    for (const { name, version } of Object.values(BUNDLED_HALS)) expect.soft(dependencies[name]!.version).toBe(`=${version}`)
   })
 
   it("is written to Cargo.toml with its features and read back", () => {

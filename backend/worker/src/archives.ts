@@ -39,7 +39,7 @@ async function sourcesIn(dir: string, prefix: string, deep: boolean): Promise<So
 }
 
 /** A library a person uploaded stands in for the one of that name from the image or the catalogue. */
-function uploadedAmong(uploaded: SourceFile[]): (library: string) => boolean {
+export function uploadedAmong(uploaded: SourceFile[]): (library: string) => boolean {
   const names = new Set(uploaded.flatMap((f) => [f.path.split("/")[1]!, ...(HEADER.test(f.path) ? [path.parse(f.path).name] : [])]).map((n) => n.toLowerCase()))
   return (library) => names.has(library.toLowerCase())
 }

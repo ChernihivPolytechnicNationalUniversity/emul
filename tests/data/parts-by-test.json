@@ -381,6 +381,7 @@
   "tests/parts/ttl-bench.test.ts": ["74ls00","74ls04","74ls08","74ls32","74ls47","74ls86","74ls90","capacitor","ground","junction","led","logic-state","pulse-source","resistor","seven-segment-ca","supply"],
   "tests/parts/ttl.test.ts": ["74ls00","74ls04","74ls08","74ls32","74ls47","74ls74","74ls76","74ls86","74ls90","74ls93","capacitor","ground","junction","led","logic-state","pulse-source","resistor","seven-segment-ca","supply"],
   "tests/projects/api-jobs.test.ts": [],
+  "tests/projects/archives.test.ts": [],
   "tests/projects/arduino-catalogue.test.ts": [],
   "tests/projects/build-machine.test.ts": [],
   "tests/projects/circuit-code.test.ts": ["arduino-nano","arduino-uno","ground","hdl:shreg","junction","led","netduino-plus-2","nucleo-f429zi","nucleo-l476rg","olimex-stm32-h405","opamp-generic","open746i-c","resistor","serial-terminal","stm32f4-discovery","supply","weact-blackpill-f411"],

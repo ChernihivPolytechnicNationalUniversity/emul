@@ -55,7 +55,7 @@ describe("the ports a run opens by itself", () => {
     return { ...b, waiting: (byUser: string[] = []) => unopenedPorts(serialSources(b.doc, b.loop.snapshot()!.ports, new Map(), new PortNamer()), new Set(byUser)) }
   }
 
-  it("are all that are plugged in, until they are open, but not one the user closed", () => {
+  it("are all that are plugged in, until they are open, but not one closed by hand", () => {
     const { loop, port, nanoPort, run, waiting } = closed()
     expect(new Set(waiting())).toEqual(new Set([port, nanoPort]))
     expect(waiting([port])).toEqual([nanoPort])
