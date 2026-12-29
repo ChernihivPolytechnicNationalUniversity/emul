@@ -129,6 +129,26 @@
       "bytes": 1234388
     }
   },
+  "e407-display": {
+    "U1": {
+      "target": "stm32f407zg",
+      "options": {
+        "opt": "-O0"
+      },
+      "files": {
+        "log.c": "229bd4d9",
+        "log.h": "f056e8fa",
+        "main.c": "c89bb03d",
+        "tusb_config.h": "e21b79a8",
+        "net.c": "fb96858b",
+        "net.h": "e38596d8"
+      },
+      "sources": "5309de96a651fc0af0ed292ea6603d0921f0238e6a4475e2b19faa6130ea8481",
+      "toolchain": "62e63ad2577fa7f5e26e30b8ee1311442e11766b8ed580398f865d38b98fbdfd",
+      "elf": "e407-display.U1.elf",
+      "bytes": 1735712
+    }
+  },
   "esp-clock": {
     "DD1": {
       "target": "esp8266ex",

@@ -3,17 +3,19 @@ import { Network } from "@/net/network"
 import type { NetDoc } from "@/net/doc"
 import type { Schematic } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
+import { spawnNodeCore } from "../../scripts/lib/core-threads"
 
 let benches = 0
 
 /** A bench whose boards share one network with the page's computer. Close it, or its air stays open. */
-export function networkBench(doc: Schematic) {
+export function networkBench(doc: Schematic, { workers = false } = {}) {
   const air = `network-bench-${process.pid}-${benches++}`
   const network = new Network()
   const line = openAir(air)
   line.listen((m) => network.take(m))
   network.send = (m) => line.post(m)
   const loop = new SimLoop()
+  if (workers) loop.spawnCore = () => spawnNodeCore()
   loop.air = air
   loop.setDoc(doc)
   loop.setParts({ ...doc.parts })
@@ -27,6 +29,7 @@ export function networkBench(doc: Schematic) {
     }
   }
   return {
+    loop,
     network,
     advance,
     set(net: NetDoc) {
@@ -34,9 +37,9 @@ export function networkBench(doc: Schematic) {
       line.post({ t: "cabled", boards: network.cabled })
     },
     /** The page a board serves, as the computer's browser reads it. */
-    async page(address: string) {
+    async page(address: string, path = "") {
       let body = ""
-      void network.browse("computer-1", { method: "GET", url: `http://${address}/` }).then((r) => (body = new TextDecoder().decode(r.body)))
+      void network.browse("computer-1", { method: "GET", url: `http://${address}/${path}` }).then((r) => (body = new TextDecoder().decode(r.body)))
       await advance(3, () => !!body)
       return body
     },

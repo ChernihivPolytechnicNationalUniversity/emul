@@ -1,0 +1,16 @@
+{
+  "source": "example e407-display",
+  "objects": [
+    "DS1 (lcd-1602-i2c)",
+    "U1 (olimex-stm32-e407)",
+    "U2 (hc-sr04)"
+  ],
+  "nets": [
+    ["DS1.GND","U1.PD-20","U2.GND"],
+    ["DS1.SCL","U1.CON3-2"],
+    ["DS1.SDA","U1.CON3-1"],
+    ["DS1.VCC","U1.PD-19","U2.VCC"],
+    ["U1.PD-16","U2.ECHO"],
+    ["U1.PD-18","U2.TRIG"]
+  ]
+}

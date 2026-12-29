@@ -240,6 +240,7 @@ export const EXAMPLE_BOARDS: Record<string, string> = {
   "discovery-audio": "stm32f4-discovery",
   "h405-blink": "olimex-stm32-h405",
   "e407-blink": "olimex-stm32-e407",
+  "e407-display": "olimex-stm32-e407",
   "netduino-blink": "netduino-plus-2",
   "blackpill-blink": "weact-blackpill-f411",
   "blackpill-tinyusb": "weact-blackpill-f411",

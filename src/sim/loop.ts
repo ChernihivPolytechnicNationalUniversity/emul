@@ -479,7 +479,10 @@ class McuInstance {
     if (this.data) this.mcu.load(this.data.slice(0), this.name)
     if (this.settings) this.mcu.configure?.(this.settings)
     if (this.rc) this.mcu.setRcNetwork?.(...this.rc)
+    this.moved()
   }
+  /** The board has a new core: what hangs on the old one (the PHY behind its MAC) goes to it. */
+  moved = () => {}
   /** The part's own settings from the object (an AVR's fuses) and the RC network on its oscillator pin, for a new core. */
   settings: Record<string, string> | null = null
   rc: [hz: number | null, erOhms: number | null] | null = null
@@ -1300,6 +1303,7 @@ export class SimLoop {
       const reflash = !!inst && inst.loadedFrom !== ""
       if (!inst) {
         inst = new McuInstance(obj.id, obj.def, this.coreSpawner)
+        inst.moved = () => this.syncWires()
         const cfg = this.debugConfig.get(obj.id)
         if (cfg) {
           inst.debug = cfg

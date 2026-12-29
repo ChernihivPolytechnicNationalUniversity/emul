@@ -52,7 +52,7 @@
   "tests/boards/nucleo-usb.test.ts": ["nucleo-f429zi"],
   "tests/boards/nucleo-ws2812.test.ts": ["led-stick-8","nucleo-f429zi"],
   "tests/boards/nucleo.test.ts": ["battery","ground","led","logic-state","nucleo-f429zi","resistor"],
-  "tests/boards/olimex-e407.test.ts": ["dc-source","ground","olimex-stm32-e407"],
+  "tests/boards/olimex-e407.test.ts": ["dc-source","ground","hc-sr04","lcd-1602-i2c","led-ring-12","olimex-stm32-e407"],
   "tests/boards/olimex-h405-firmware.test.ts": ["battery","dc-source","ground","olimex-stm32-h405","resistor","switch"],
   "tests/boards/olimex-h405-power.test.ts": ["dc-source","ground","olimex-stm32-h405","resistor","switch"],
   "tests/boards/olimex-h405.test.ts": ["battery","dc-source","ground","logic-state","olimex-stm32-h405","resistor","switch"],

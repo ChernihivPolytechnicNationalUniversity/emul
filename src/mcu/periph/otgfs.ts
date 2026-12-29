@@ -338,7 +338,7 @@ export class OtgFs extends RegBlock {
         const e = this.inEp[ep.n]
         if (ep.reg === 0) return (e.ctl | (e.nak ? NAKSTS : 0) | (e.toggle ? DPID : 0) | (ep.n === 0 ? USBAEP : 0)) >>> 0
         if (ep.reg === 8) return (e.int & ~TXFE) | (this.txEmpty(ep.n) ? TXFE : 0)
-        if (ep.reg === 0x10) return e.tsiz
+        if (ep.reg === 0x10) return (e.tsiz - this.inFifo(ep.n)) >>> 0
         if (ep.reg === 0x18) return this.txSpace(ep.n)
       } else {
         const e = this.outEp[ep.n]
@@ -519,6 +519,20 @@ export class OtgFs extends RegBlock {
   }
   private fifoWordsOf(n: number) {
     return this.txFifo[this.fifoOf(n)] ?? []
+  }
+  /**
+   * Bytes of an IN transfer waiting in the FIFO as whole packets. XFRSIZ reads without them: it counts down as
+   * packets are written to the FIFO, PKTCNT as they leave it (RM0090, OTG_FS_DIEPTSIZx). TinyUSB goes by that.
+   */
+  private inFifo(n: number): number {
+    const e = this.inEp[n]
+    const mps = n === 0 ? ep0Mps(e.ctl) : e.ctl & 0x7ff
+    const left = e.tsiz & (n === 0 ? 0x7f : 0x7ffff)
+    const words = this.fifoWordsOf(n).length
+    if (!words || !mps) return 0
+    const whole = Math.floor(words / Math.ceil(mps / 4))
+    const last = left - whole * mps
+    return last <= 0 || (last < mps && words - whole * Math.ceil(mps / 4) >= Math.ceil(last / 4)) ? left : whole * mps
   }
   private txSpace(n: number) {
     const f = this.fifoOf(n)

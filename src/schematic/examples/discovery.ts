@@ -1,7 +1,8 @@
 import { CpuIcon, KeyboardIcon } from "lucide-react"
 import { template } from "@/project/template"
+import { i2c } from "../code/circuit"
 import { example } from "../example"
-import { discoveryProject, netduinoProject, tinyusbProject } from "../projects"
+import { discoveryProject, e407DisplayProject, netduinoProject, tinyusbProject } from "../projects"
 
 /**
  * The STM32F4-Discovery on its own, running the board's starting project (src/project/template.ts):
@@ -60,6 +61,29 @@ export const e407Blink = example({
   projects: [{ ref: "U1", load: async () => template("stm32f407zg") }],
   circuit(c) {
     c.part("olimex-stm32-e407", { at: [0, 0] })
+  },
+})
+
+/** The Olimex STM32-E407 as a parking display: an HC-SR04 on PD15 and PD13, a 1602 LCD on D1 and D0 (I2C1), and a page over Ethernet. */
+export const e407Display = example({
+  id: "e407-display",
+  name: "STM32-E407 parking display",
+  description: "An HC-SR04 measures the distance and an LCD draws it as a bar. The board serves a page over Ethernet, open in the Browser tab: text sent from it appears on the LCD. The log comes over USB, in the Computer tab.",
+  icon: CpuIcon,
+  opens: "browser",
+  cabled: "U1",
+  projects: [{ ref: "U1", load: e407DisplayProject }],
+  circuit(c) {
+    const u = c.part("olimex-stm32-e407", { at: [0, 0], states: { USB_OTG1: { on: true } } })
+    const sonar = c.part("hc-sr04", { at: [47, -13] })
+    const lcd = c.part("lcd-1602-i2c", { at: [48, 5] })
+    c.wire(u.pin("PD-19"), lcd.pin("VCC"), [{ x: 45 }])
+    c.wire(u.pin("PD-20"), lcd.pin("GND"), [{ x: 46 }])
+    c.wire(u.pin("PD-19"), sonar.pin("VCC"), [{ x: 45 }, { y: -2 }])
+    c.wire(u.pin("PD-20"), sonar.pin("GND"), [{ x: 46 }, { y: -1 }])
+    c.wire(u.pin("PD-18"), sonar.pin("TRIG"), [{ y: -3 }])
+    c.wire(u.pin("PD-16"), sonar.pin("ECHO"), [{ y: -4 }])
+    c.join(i2c(u.pin("CON3-2"), u.pin("CON3-1")), i2c(lcd.pin("SCL"), lcd.pin("SDA")), { scl: [{ y: 8 }, { x: 34 }, { y: 6 }, { x: 43 }], sda: [{ y: 5 }, { x: 44 }] })
   },
 })
 
