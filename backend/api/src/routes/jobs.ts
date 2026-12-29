@@ -3,6 +3,7 @@ import { ARDUINO_BOARDS, ESP8266_BOARDS, FCPU_RANGE, JOB_KINDS, JOB_URL_TTL, OPT
 import { checkSynthOptions, type SynthOptions } from "emul-shared/hdl"
 import { presignGet, presignRead, presignWrite, putJson, putObject } from "emul-shared/s3"
 import type { FastifyInstance } from "fastify"
+import { jobNow } from "../job-now.ts"
 
 type NewJob = { kind: JobKind; target?: Target; files: SourceFile[]; options?: BuildOptions & SynthOptions }
 
@@ -85,8 +86,9 @@ export async function jobs(app: FastifyInstance) {
   // A finished job lists its files with presigned URLs: the browser downloads from the store directly
   // (the bucket stays private, the URL expires), nothing streams through the API.
   app.get<{ Params: { id: string } }>("/jobs/:id", async (req, reply) => {
-    const job = (await Promise.all(QUEUES.map((q) => app.queues[q].getJob(req.params.id)))).find(Boolean)
-    if (!job) return reply.code(404).send({ ok: false, error: "not found" })
+    const found = await jobNow(QUEUES.map((q) => app.queues[q]), req.params.id)
+    if (!found) return reply.code(404).send({ ok: false, error: "not found" })
+    const { job, state } = found
     const result = job.returnvalue
     const artifacts = await Promise.all(
       (result?.artifacts ?? []).map(async ({ key, ...a }) => ({ ...a, url: await presignGet(key, a.name) })),
@@ -96,7 +98,7 @@ export async function jobs(app: FastifyInstance) {
       id: job.id,
       kind: job.data.kind,
       target: job.data.target,
-      state: await job.getState(),
+      state,
       progress: !result && job.progress && typeof job.progress === "object" ? job.progress : null,
       result: result ? { ok: result.ok, error: result.error ?? null, finishedAt: result.finishedAt, durationMs: result.durationMs } : null,
       artifacts,
