@@ -19,7 +19,7 @@ import { wiringFor } from "../lib/wire-bench"
 type Bench = ReturnType<typeof builder>
 
 function unplugged(doc: Schematic, obj: PlacedObject) {
-  for (const part of getDef(obj.def)?.parts ?? []) if (part.type === "usb") doc.parts[`${obj.id}:${part.id}`] = { on: false }
+  for (const part of getDef(obj.def)?.parts ?? []) if (part.type === "usb" || part.type === "dc") doc.parts[`${obj.id}:${part.id}`] = { on: false }
 }
 
 const ALKALINE_CELL_FRESH = 1.65
