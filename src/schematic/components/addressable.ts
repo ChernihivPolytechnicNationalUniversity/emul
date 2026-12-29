@@ -224,16 +224,16 @@ function model(p: Product, layout: Layout): Element[] {
   if (first.clamp !== undefined) els.push({ kind: "D", anode: "GND", cathode: supply, vf: 0.7, zener: (props) => spec(props).clamp ?? 100, limits: { power: 0.5, tau: 1, fail: "short" } })
   const rail = first.regulator !== undefined ? { vddNode: "VCC" } : pixel && first.supply.abs > 6 ? { vdd: 5 } : { vddNode: first.logic.pin }
   const inputMax = (props: Record<string, string>) => spec(props).inputMax
-  for (const pin of ["DIN", "BIN", "SET", "CKI", "SDI", "POL"]) if (pins.has(pin)) els.push({ kind: "GPIO", node: pin, ...rail, limits: { voltage: inputMax, fail: "open" } })
-  for (const pin of ["DO", "BO", "CKO", "SDO"]) if (pins.has(pin)) els.push({ kind: "GPIO", node: pin, ...rail, limits: { voltage: inputMax, fail: "open" } })
+  for (const pin of ["DIN", "BIN", "SET", "CKI", "SDI", "POL"]) if (pins.has(pin)) els.push({ kind: "GPIO", node: pin, ...rail, gndNode: "GND", limits: { voltage: inputMax, fail: "open" } })
+  for (const pin of ["DO", "BO", "CKO", "SDO"]) if (pins.has(pin)) els.push({ kind: "GPIO", node: pin, ...rail, gndNode: "GND", limits: { voltage: inputMax, fail: "open" } })
   if (first.strap?.pullUp) els.push({ kind: "R", a: first.strap.pin, b: first.logic.pin, value: first.strap.pullUp, hidden: true })
   if (first.light.kind === "sink") {
     const light = first.light
     light.outputs.forEach((o, i) => {
       const gate = sinkGate(0, i)
-      els.push({ kind: "GPIO", node: gate, vdd: 2 })
+      els.push({ kind: "GPIO", node: gate, vdd: 2, gndNode: "GND" })
       els.push({ kind: "M", polarity: "nmos", g: gate, d: o.pin, s: "GND", vth: 1, k: SINK_K, lambda: 0, limits: { voltage: (props) => (spec(props).light as { withstand: number }).withstand, fail: "short" } })
-      if (o.feedback) els.push({ kind: "GPIO", node: o.feedback, vdd: 1 })
+      if (o.feedback) els.push({ kind: "GPIO", node: o.feedback, vdd: 1, gndNode: "GND" })
     })
   }
   return els

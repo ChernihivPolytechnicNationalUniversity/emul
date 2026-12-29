@@ -1,6 +1,7 @@
 {
   "source": "example nucleo-i2c",
   "objects": [
+    "ground@-5,38 (ground)",
     "ground@47,20 (ground)",
     "R1 (resistor)",
     "R2 (resistor)",
@@ -9,6 +10,7 @@
     "U2 (eeprom-24c)"
   ],
   "nets": [
+    ["ground@-5,38.GND","U1.CN9-23"],
     ["ground@47,20.GND","U2.A0","U2.A1","U2.A2","U2.GND","U2.WP"],
     ["R1.1","R2.1","supply@42,-1.V","U2.VCC"],
     ["R1.2","U1.CN7-2","U2.SCL"],

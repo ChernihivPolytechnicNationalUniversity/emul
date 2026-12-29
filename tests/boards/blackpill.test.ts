@@ -11,6 +11,7 @@ import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey, type PlacedObject } from "@/schematic/types"
 import { SimLoop, type Snapshot } from "@/sim/loop"
 import { settling } from "../lib/run-bench"
+import { grounded } from "../lib/supply-bench"
 
 /** S31 P1 and P2, pin 1 to 20, as the BS31 silkscreen labels them. */
 const P1 = "5V G 3V3 B10 B2 B1 B0 A7 A6 A5 A4 A3 A2 A1 A0 R C15 C14 C13 VB"
@@ -72,6 +73,7 @@ describe.each([
 
 const { place, wire, doc } = builder(GRID)
 const u = place("weact-blackpill-f411", 0, 0)
+grounded({ place, wire }, u)
 const loop = new SimLoop()
 const failures: string[] = []
 loop.onFailure = (f) => failures.push(`${f.ref}: ${f.damage.reason}`)

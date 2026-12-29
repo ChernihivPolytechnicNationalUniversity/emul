@@ -64,6 +64,7 @@ function boardWith(load: Load, keep: string[] = [], unplugged: Record<string, Pa
 
 const source = (volts: number, pad: string, ohms?: number): Load => (u, b) => {
   const rail = b.place("supply", 96, 4, { value: `${volts} V`, voltage: `${volts} V`, imax: "10 A" })
+  b.wire(b.place("ground", 96, 12), "GND", u, STRIP_GND)
   if (ohms === undefined) return b.wire(rail, "V", u, stripPin(pad))
   const r = b.place("resistor", 100, 4, { value: `${ohms} Ω`, power: "10" })
   b.wire(rail, "V", r, "1")

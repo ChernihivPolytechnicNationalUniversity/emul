@@ -619,6 +619,7 @@ export type ComponentDef = {
    * lines are shorted to the header pins named here, so a probe on the pin reads the chip's line.
    */
   onboardBuses?: OnboardBus[]
+  virtual?: boolean
   /**
    * A USB logic analyser: plugged in (its `usb` part on), each of its `channels` that is wired is a
    * channel of the PC's Logic tab, in its lead's colour — no probe held on the field.

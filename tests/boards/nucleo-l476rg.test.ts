@@ -56,6 +56,7 @@ type Bench = { props?: Record<string, string>; states?: States; firmware?: Buffe
 function drawBench<T>(states: States, wiring: (c: Circuit, board: Board) => T) {
   return bench("nucleo-l476rg bench", (c) => {
     const board = c.part("nucleo-l476rg", { ref: "U1", at: [0, 0], states })
+    c.wire(board.pin("CN7-19"), c.ground(-8, 60))
     return { board, wired: wiring(c, board) }
   }, GRID)
 }

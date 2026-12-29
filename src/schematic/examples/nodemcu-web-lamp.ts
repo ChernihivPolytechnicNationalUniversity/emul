@@ -13,6 +13,7 @@ export const nodemcuWebLamp = example({
     const r = c.part("resistor", { at: [15, 9], props: { value: "220 Ω", power: "0.25" } })
     const led = c.part("led", { at: [21, 9], props: { value: "red", imax: "20 mA" } })
     const gnd = c.part("ground", { at: [26, 13] })
+    c.wire(u.pin("J1-10"), c.ground(-2, 13), [{ x: -2 }])
     c.wire(u.pin("J2-8"), r.pin("1"))
     c.wire(r.pin("2"), led.pin("1"))
     c.wire(led.pin("2"), gnd.pin("GND"), [[27, 10]])

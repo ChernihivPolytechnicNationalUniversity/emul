@@ -8,6 +8,7 @@ import { partKey, pinKey, type PartState, type PlacedObject, type Schematic } fr
 import { SimLoop, type Snapshot } from "@/sim/loop"
 import { BENCH_SINGLE_READING_SPREAD_LSB } from "../lib/adc-bench"
 import { buffer, example } from "../lib/firmware"
+import { grounded } from "../lib/supply-bench"
 
 const STRIP_COLUMNS = { left: { odd: 10, even: 11 }, right: { odd: 39, even: 38 } }
 const STRIP_ROWS = 18
@@ -383,6 +384,7 @@ describe("every strip pin reaches the MCU pad it names, read by the firmware", (
     const switches = new Map<string, PlacedObject>()
     const bench = portsBench((u, doc) => {
       const load = builder(GRID)
+      grounded(load, u)
       for (const p of stripGpios) {
         const strip = objectPins(u, GRID).find((q) => q.pin.id === p.id)!
         const sw = load.place("switch", 0, 0, {}, strip.pin.side === "left" ? 180 : undefined)

@@ -184,6 +184,7 @@ const sameFormat = (a: UartFormat, b: UartFormat) => a.baud === b.baud && a.data
  */
 class DigitalNet {
   readonly node: number
+  ground = GROUND
   /**
    * What each driver puts on the net. An MCU pad drives push-pull (`strong`); a digital part's
    * outputs are open-drain I²C-class drivers (rated to sink a few milliamps), so a pad driving
@@ -393,7 +394,7 @@ export function referenceProblem(volts: number, vdda: number, { grounded, wired 
 type ClockFeed = { source: ClockSource | null; vccNet?: number }
 
 /** An emulated MCU sitting on a board object, with the map from model nodes to its pads. */
-type PadInput = { pad: PadRef; node: number; key: string; digital: boolean; gpio: Extract<Resolved, { kind: "GPIO" }> }
+type PadInput = { pad: PadRef; node: number; key: string; digital: boolean; apart: boolean; gpio: Extract<Resolved, { kind: "GPIO" }> }
 
 class McuInstance {
   mcu: CoreHost
@@ -505,6 +506,7 @@ class McuInstance {
   padsLive = false
   /** Net of the pin that powers the MCU (undefined: unsolved, treated as powered), and whether it is up. */
   powerNet: number | undefined = undefined
+  groundNet = GROUND
   /** Net of NRST (undefined: unsolved, treated as released). */
   resetNet: number | undefined = undefined
   /** Net of BOOT0 (undefined: unsolved or absent, treated as low: boot from flash). */
@@ -551,8 +553,12 @@ class McuInstance {
     }
   }
 
+  volts(engine: Engine, net: number): number {
+    return engine.vol(net) - engine.vol(this.groundNet)
+  }
+
   status(): McuStatus {
-    const wiring = { grounded: this.vrefNet === GROUND, wired: this.vrefWired }
+    const wiring = { grounded: this.vrefNet === this.groundNet, wired: this.vrefWired }
     const rules = "line" in this.mcu.chip && this.mcu.chip.line === "f40x" ? DS8626_REFERENCE : DS10916_REFERENCE
     const reference = this.vref === undefined || this.vrefNet === undefined || this.vddDown || this.vddaDown ? null : this.mcu.referenceProblem ? this.mcu.referenceProblem(this.vref, wiring) : referenceProblem(this.vref, this.vdda, wiring, rules)
     const analogSupply = this.vddaDown && !this.vddDown ? `VDDA is at ${this.vdda.toFixed(2)} V` : null
@@ -580,6 +586,7 @@ const STEPS_PER_TICK = 1500
 /** What a part with no state set reads as. */
 const NO_STATE: PartState = {}
 const LINK_OHMS = 1
+const SHARED_GROUND_OHMS = 10
 /**
  * A resistor up to this between two digital pins (a pad, a part's data pin, a terminal) is a
  * series resistor in a signal line — the 33–470 Ω the LED datasheets put before DIN, a
@@ -1122,8 +1129,8 @@ export class SimLoop {
     const engine = this.engine
     if (!engine || !p.spec.power) return true
     const node = engine.net.pinNet.get(pinKey(p.object, p.spec.power))
-    if (node === undefined || node === GROUND) return false
-    return engine.v[node] > 2.7
+    if (node === undefined) return false
+    return engine.vol(node) - engine.vol(engine.net.groundOf.get(p.object) ?? GROUND) > 2.7
   }
 
   /** Panel instances follow the document. */
@@ -1402,8 +1409,8 @@ export class SimLoop {
         if ((el.kind !== "R" && el.kind !== "C") || el.object === inst.object) continue
         const other = el.a === osc ? el.b : el.b === osc ? el.a : null
         if (other === null) continue
-        if (el.kind === "C" && other === GROUND) farads += el.value
-        else if (el.kind === "R" && other === GROUND) toGnd = parallel(toGnd, el.value)
+        if (el.kind === "C" && other === inst.groundNet) farads += el.value
+        else if (el.kind === "R" && other === inst.groundNet) toGnd = parallel(toGnd, el.value)
         else if (el.kind === "R" && other === inst.powerNet) toVdd = parallel(toVdd, el.value)
       }
     inst.rc = [toVdd === null ? null : rcFrequency(toVdd, farads), toGnd]
@@ -1412,7 +1419,7 @@ export class SimLoop {
 
   private boot0High(inst: McuInstance) {
     const engine = this.engine
-    return !!engine && inst.boot0Net !== undefined && inst.boot0Net !== GROUND && engine.v[inst.boot0Net] > BOOT_HIGH
+    return !!engine && inst.boot0Net !== undefined && inst.volts(engine, inst.boot0Net) > BOOT_HIGH
   }
 
   /** Bind each MCU pad to the matrix node of its GPIO element, if that node is solved. */
@@ -1425,6 +1432,7 @@ export class SimLoop {
       const def = obj && getDef(obj.def)
       // A pin of the board, or a node of its model that reaches no pin ("$SWITCH1": a button on BOOT0).
       const netOf = (ref: string) => engine.net.pinNet.get(pinKey(inst.object, ref)) ?? engine.net.nodeNet.get(pinKey(inst.object, ref))
+      inst.groundNet = engine.net.groundOf.get(inst.object) ?? GROUND
       inst.powerNet = def?.mcuPower ? netOf(def.mcuPower) : undefined
       inst.resetNet = def?.mcuReset ? netOf(def.mcuReset) : undefined
       inst.enableNet = def?.mcuEnable ? netOf(def.mcuEnable) : undefined
@@ -1455,7 +1463,7 @@ export class SimLoop {
         if (el.kind !== "GPIO" || el.object !== inst.object) continue
         const pad = inst.pads.get(el.nodeKey)
         if (pad) {
-          const input = { pad, node: el.node, key: el.nodeKey, digital: false, gpio: el }
+          const input = { pad, node: el.node, key: el.nodeKey, digital: false, apart: false, gpio: el }
           inst.inputs.push(input)
           inst.padNode.set(pad.port * 16 + pad.pin, el.node)
           inst.inputByPad.set(pad.port * 16 + pad.pin, input)
@@ -1484,9 +1492,21 @@ export class SimLoop {
       }
       return n
     }
+    const sharedGround = engine && this.sharedGrounds(engine)
+    const grounds = new Map<number, number>()
+    const onLine = (object: string, node: number): boolean => {
+      const own = engine?.net.groundOf.get(object)
+      if (own === undefined) return true
+      const line = root(node)
+      const first = grounds.get(line)
+      if (first === undefined) grounds.set(line, own)
+      return first === undefined || first === own || sharedGround!(first) === sharedGround!(own)
+    }
     const padsByNet = new Map<number, { inst: McuInstance; pad: PadRef }[]>()
+    for (const inst of this.mcus.values()) for (const i of inst.inputs) i.apart = !onLine(inst.object, i.node)
+    const lineOf = (i: PadInput) => (i.apart ? undefined : nets.get(root(i.node)))
     for (const inst of this.mcus.values())
-      for (const { pad, node } of inst.inputs) padsByNet.set(root(node), [...(padsByNet.get(root(node)) ?? []), { inst, pad }])
+      for (const { pad, node } of inst.inputs.filter((i) => !i.apart)) padsByNet.set(root(node), [...(padsByNet.get(root(node)) ?? []), { inst, pad }])
     const shared = new Set<number>()
     /** Nets with pads of two cores or more: those cores run in lockstep, in this thread. */
     const peers = new Set<number>()
@@ -1549,8 +1569,9 @@ export class SimLoop {
       const tx = pins.find((p) => p.hostSerial === "out")
       // A pin nothing is wired to has no pin net; the board's own node behind it still does.
       const node = (pin: string) => engine?.net.pinNet.get(pinKey(port.board, pin)) ?? engine?.net.nodeNet.get(pinKey(port.board, pin))
-      port.rxNet = rx && node(rx.id)
-      port.txNet = tx && audible(node(tx.id))
+      const heard = (net: number | undefined) => (net !== undefined && onLine(port.board, net) ? net : undefined)
+      port.rxNet = rx && heard(node(rx.id))
+      port.txNet = tx && audible(heard(node(tx.id)))
       if (tx) port.txPad = driver(port.board, tx.hostDriver ?? tx.id)
       if (port.rxNet !== undefined) netFor(root(port.rxNet)).rx.push(port)
       // The TX net joins the exact-time path once the PC has sent something: until then the bridge
@@ -1585,7 +1606,7 @@ export class SimLoop {
     if (this.logicOn && engine)
       this.probes.forEach((p, i) => {
         const node = engine.net.pinNet.get(p.a)
-        if (node === undefined || node === GROUND) return
+        if (node === undefined || node === GROUND || !onLine(p.a.slice(0, p.a.indexOf(":")), node)) return
         netFor(root(node)).logic.push(i)
       })
     // Panels: which MCU pad sits on each signal pin's net.
@@ -1606,7 +1627,7 @@ export class SimLoop {
       const outputs = engine ? this.outputsOf(engine, part) : []
       for (const pin of part.pins) {
         const node = (engine?.net.pinNet.get(pinKey(part.object, pin)) ?? engine?.net.nodeNet.get(pinKey(part.object, pin)))
-        if (node === undefined) continue
+        if (node === undefined || !onLine(part.object, node)) continue
         netFor(root(node)).parts.push({ part, pin })
         if (outputs.includes(pin)) partNets.add(root(node))
       }
@@ -1630,6 +1651,7 @@ export class SimLoop {
       })
     })
     for (const [node, n] of nets) {
+      n.ground = grounds.get(node) ?? GROUND
       n.pads = padsByNet.get(node) ?? []
       n.lone = n.pads.length === 1 && n.padsOnly()
       n.slow = this.slowNets.has(node)
@@ -1671,14 +1693,14 @@ export class SimLoop {
       const watch: number[] = []
       let lockstep = false
       for (const i of inst.inputs) {
-        const net = nets.get(root(i.node))
+        const net = lineOf(i)
         i.digital = net !== undefined && !net.lone
         // Plain GPIO edges on those nets travel exactly too (a bit-banged chip select, a
         // bit-banged UART into the terminal), so they keep their order against the serial ones.
         if (net) watch.push(i.pad.port * 16 + i.pad.pin)
-        if (shared.has(root(i.node))) inst.coupled = true
-        if (peers.has(root(i.node))) lockstep = true
-        if (partNets.has(root(i.node))) inst.partPads.add(i.pad.port * 16 + i.pad.pin)
+        if (net && shared.has(root(i.node))) inst.coupled = true
+        if (net && peers.has(root(i.node))) lockstep = true
+        if (net && partNets.has(root(i.node))) inst.partPads.add(i.pad.port * 16 + i.pad.pin)
       }
       // Cores in lockstep with a peer run in this thread: a worker cannot yield per edge to another
       // worker. Two pads of one core on a net need no peer: a worker in step hands each edge over.
@@ -1745,7 +1767,7 @@ export class SimLoop {
     inst.exactPad.fill(0)
     if (this.timingMode !== "adaptive") return
     for (const i of inst.inputs) {
-      const net = nets.get(root(i.node))
+      const net = i.apart ? undefined : nets.get(root(i.node))
       if (net && !net.lone && !drawn.has(root(i.node))) continue
       const key = i.pad.port * 16 + i.pad.pin
       inst.exactPad[key] = 1
@@ -1909,7 +1931,7 @@ export class SimLoop {
         if (n.node === GROUND) continue
         const reads = (past: () => number) => (n.readsCircuit() ? past() : -1)
         const generic = n.parts.find(({ part }) => !part.thresholds)
-        if (generic) crossings.push({ object: generic.part.object, past: (v) => reads(() => (n.level ? LOGIC_LOW - v[n.node] : v[n.node] - LOGIC_HIGH)) })
+        if (generic) crossings.push({ object: generic.part.object, past: (v) => reads(() => (n.level ? LOGIC_LOW - v[n.node] + at(v, n.ground) : v[n.node] - at(v, n.ground) - LOGIC_HIGH)) })
         for (const { part, pin } of n.parts) {
           if (!part.thresholds) continue
           const key = `${part.object}/${pin}`
@@ -1938,7 +1960,7 @@ export class SimLoop {
       inst.release.fill(undefined)
       const codes = new Map<number, number>()
       for (const i of inst.inputs) {
-        const net = nets.get(root(i.node))
+        const net = i.apart ? undefined : nets.get(root(i.node))
         if (!surroundings || (net && !net.lone)) continue
         const key = i.pad.port * 16 + i.pad.pin
         const release = new PadRelease(surroundings.of(i.gpio))
@@ -2068,6 +2090,21 @@ export class SimLoop {
   private portLine(p: TerminalInstance): PortLine {
     const pads = (node: number | undefined) => (this.digitalNet(node)?.pads ?? []).map((x) => ({ mcu: x.inst.object, pad: x.pad }))
     return { listen: pads(p.rxNet), drive: pads(p.txNet) }
+  }
+
+  private sharedGrounds(engine: Engine): (ground: number) => number {
+    const up = new Map<number, number>()
+    const find = (node: number): number => {
+      while (up.has(node)) node = up.get(node)!
+      return node
+    }
+    for (const el of engine.net.elements) {
+      const joins = (el.kind === "R" && !el.live && el.value <= SHARED_GROUND_OHMS) || el.kind === "L" || (el.kind === "SW" && switchClosed(el.closed, this.readPart(partKey(el.object, el.part))))
+      if (!joins) continue
+      const [a, b] = [find(el.a), find(el.b)]
+      if (a !== b) up.set(a, b)
+    }
+    return find
   }
 
   private digitalNet(node: number | undefined) {
@@ -2228,16 +2265,17 @@ export class SimLoop {
       const released = this.releasedLevel(engine, n)
       const changed = released !== n.released
       n.released = released
-      const v = n.node === GROUND ? 0 : engine.v[n.node]
+      const ground = engine.vol(n.ground)
+      const v = engine.vol(n.node) - ground
       const level = v > LOGIC_HIGH ? true : v < LOGIC_LOW ? false : n.level
       if (n.followsCircuit() && !n.stillLettingGo(v, level, time)) {
         if (level !== n.level) {
           n.level = level
-          this.deliverLevel(n, level, cross ? cross(n.node, level ? LOGIC_HIGH : LOGIC_LOW) : time, "generic")
+          this.deliverLevel(n, level, cross ? cross(n.node, (level ? LOGIC_HIGH : LOGIC_LOW) + ground) : time, "generic")
         }
         for (const { part, pin } of n.parts)
           if (part.thresholds) {
-            this.thresholdInput(part, pin, v, time, cross && ((th) => cross(n.node, th)))
+            this.thresholdInput(part, pin, v + ground, time, cross && ((th) => cross(n.node, th)))
             // A part reading the net by its own thresholds can hold another level than the net's (an
             // open TTL input's 1.2 V is high to the chip, between the generic levels): the next drive
             // reaches it even when the net's level stays.
@@ -2264,7 +2302,7 @@ export class SimLoop {
     let up = false
     let down = false
     for (const other of n.pulls) {
-      const v = other === GROUND ? 0 : engine.v[other]
+      const v = engine.vol(other) - engine.vol(n.ground)
       if (v > LOGIC_HIGH) up = true
       else if (v < LOGIC_LOW) down = true
     }
@@ -2278,7 +2316,7 @@ export class SimLoop {
 
   private heldLow(n: DigitalNet): boolean {
     const engine = this.engine!
-    const v = engine.v[n.node]
+    const v = engine.vol(n.node) - engine.vol(n.ground)
     if (!(v < LOGIC_LOW)) return false
     let fed = n.pads.filter(({ inst, pad }) => inst.pullOf(pad) === "pullup").length * PAD_PULL_UP_AMPS
     let sunk = 0
@@ -2480,7 +2518,8 @@ export class SimLoop {
     const events = inst.mcu.drainBusEvents!()
     if (!events.length || !this.logicOn) return
     for (const e of events) {
-      const net = this.digitalNet(inst.padNode.get(e.pad.port * 16 + e.pad.pin))
+      const input = inst.inputByPad.get(e.pad.port * 16 + e.pad.pin)
+      const net = input?.apart ? undefined : this.digitalNet(input?.node)
       if (!net?.logic.length) continue
       if (this.logicEvents.length >= LOGIC_EVENTS) {
         this.logicDropped = true
@@ -2541,7 +2580,7 @@ export class SimLoop {
     for (const e of out) {
       const key = e.pad.port * 16 + e.pad.pin
       const node = inst.padNode.get(key)
-      const net = this.digitalNet(node)
+      const net = inst.inputByPad.get(key)?.apart ? undefined : this.digitalNet(node)
       const time = e.time + inst.base
       if (inst.exactPad[key]) this.queueAnalog(time, inst, key, edgeDrive(e))
       if (!net) continue
@@ -3198,8 +3237,8 @@ export class SimLoop {
 
   private backupDomainOhms(inst: McuInstance): number | null {
     const engine = this.engine
-    if (!engine || !inst.mcu.loaded || !inst.vddDown || inst.vbatNet === undefined || inst.vbatNet === GROUND) return null
-    const vbat = Math.round(engine.v[inst.vbatNet] / VBAT_LOAD_RESOLUTION) * VBAT_LOAD_RESOLUTION
+    if (!engine || !inst.mcu.loaded || !inst.vddDown || inst.vbatNet === undefined) return null
+    const vbat = Math.round(inst.volts(engine, inst.vbatNet) / VBAT_LOAD_RESOLUTION) * VBAT_LOAD_RESOLUTION
     if (!(vbat > VBAT_MIN)) return null
     const amps = inst.mcu.backupDomainCurrent?.(vbat) ?? 0
     return amps > 0 ? vbat / amps : null
@@ -3220,17 +3259,17 @@ export class SimLoop {
     for (const inst of this.mcus.values()) {
       if (!inst.mcu.loaded) continue
       const { rising, falling } = inst.mcu.chip.electrical.inputThresholdsOfVdd
-      const supply = inst.powerNet === undefined ? inst.mcu.chip.electrical.vdd : inst.powerNet === GROUND ? 0 : engine.v[inst.powerNet]
+      const supply = inst.powerNet === undefined ? inst.mcu.chip.electrical.vdd : inst.volts(engine, inst.powerNet)
       const own = inst.mcu.inputThresholds
       if (inst.bootPinsAt !== null && engine.time >= inst.bootPinsAt) {
         inst.bootPinsAt = null
         inst.weakBootPins = inst.inputs.flatMap(({ pad, node }) => {
-          const v = node === GROUND ? 0 : engine.v[node]
+          const v = inst.volts(engine, node)
           return pad.port === 0 && ESP_BOOT_PINS.includes(pad.pin) && v > falling * supply && v < rising * supply ? [`GPIO${pad.pin} at ${v.toFixed(2)} V`] : []
         })
       }
       for (const { pad, node, digital, key } of inst.inputs) {
-        const v = node === GROUND ? 0 : engine.v[node]
+        const v = inst.volts(engine, node)
         const { high, low } = own ? own.call(inst.mcu, pad, supply) : { high: rising * supply, low: falling * supply }
         // The ADC samples the pad's net as the last solve left it (a step old at most).
         inst.mcu.setAnalog(pad, v)
@@ -3259,7 +3298,7 @@ export class SimLoop {
   }
 
   private feedLevels(inst: McuInstance, engine: Engine, a: ExactAnalog) {
-    const v = engine.v[a.node]
+    const v = inst.volts(engine, a.node)
     const ohms = inst.sourceStamps.get(a.pad.port * 16 + a.pad.pin)?.ohms ?? NaN
     const swing = a.source.amplitude * (ohms > 0 && Number.isFinite(ohms) ? Math.min(1, ohms / a.rint) : 1)
     // The level the solve that left `v` had: at a fixed step's end; an adaptive step ends on the
@@ -3480,10 +3519,13 @@ export class SimLoop {
     const engine = this.engine
     if (!this.logicOn || !engine) return
     for (const n of new Set(this.digitalNets.values())) n.logic = []
+    const shared = this.sharedGrounds(engine)
     this.probes.forEach((p, i) => {
       const node = engine.net.pinNet.get(p.a)
       if (node === undefined || node === GROUND) return
-      const net = this.digitalNets.get(this.joined.get(node) ?? node)
+      const net = this.digitalNet(node)
+      const own = engine.net.groundOf.get(p.a.slice(0, p.a.indexOf(":")))
+      if (net && own !== undefined && shared(own) !== shared(net.ground)) return
       if (!net) {
         this.stale = true
         return
@@ -3502,6 +3544,11 @@ export class SimLoop {
     return keys
   }
 
+  private probeGround(engine: Engine, probe: Probe): number {
+    const object = this.doc.objects.find((o) => o.id === probe.a.slice(0, probe.a.indexOf(":")))
+    return object && getDef(object.def)?.analyser ? (engine.net.groundOf.get(object.id) ?? GROUND) : GROUND
+  }
+
   /** Point the engine's probes at the nets the pins ended up on; a rebuild renumbers them. */
   private applyProbes() {
     const engine = this.engine
@@ -3509,7 +3556,7 @@ export class SimLoop {
     const nodes = new Int32Array(this.probes.length * 2)
     this.probeLive = this.probes.map((p, i) => {
       const a = engine.net.pinNet.get(p.a)
-      const b = p.b === null ? GROUND : engine.net.pinNet.get(p.b)
+      const b = p.b === null ? this.probeGround(engine, p) : engine.net.pinNet.get(p.b)
       nodes[i * 2] = a ?? GROUND
       nodes[i * 2 + 1] = b ?? GROUND
       return a !== undefined && b !== undefined
@@ -4069,14 +4116,14 @@ export class SimLoop {
       }
       // Reset is held while VDD is below the POR threshold or NRST is pulled low; the core
       // starts from the vector table when both are released.
-      const vdd = inst.powerNet === undefined ? Infinity : inst.powerNet === GROUND ? 0 : engine.v[inst.powerNet]
-      const enable = inst.enableNet === undefined ? Infinity : inst.enableNet === GROUND ? 0 : engine.v[inst.enableNet]
-      const nrst = Math.min(enable, inst.resetNet === undefined || inst.mcu.resetPin === false ? Infinity : inst.resetNet === GROUND ? 0 : engine.v[inst.resetNet])
+      const vdd = inst.powerNet === undefined ? Infinity : inst.volts(engine, inst.powerNet)
+      const enable = inst.enableNet === undefined ? Infinity : inst.volts(engine, inst.enableNet)
+      const nrst = Math.min(enable, inst.resetNet === undefined || inst.mcu.resetPin === false ? Infinity : inst.volts(engine, inst.resetNet))
       // The backup domain lives on VBAT: with it up through an outage the RTC keeps counting.
-      const vbatUp = inst.vbatNet !== undefined && inst.vbatNet !== GROUND && engine.v[inst.vbatNet] > VBAT_MIN
+      const vbatUp = inst.vbatNet !== undefined && inst.volts(engine, inst.vbatNet) > VBAT_MIN
       // An AVR has its own power-on threshold (VPOT) and brown-out detector, handled in its model.
       const vddDown = vdd < (inst.mcu.chip.family === "avr" || inst.mcu.chip.family === "pic" || inst.mcu.chip.family === "esp8266" ? inst.mcu.porThreshold : Math.max(VDD_POR, inst.mcu.porThreshold))
-      inst.vdda = inst.vddaNet === undefined ? vdd : inst.vddaNet === GROUND ? 0 : engine.v[inst.vddaNet]
+      inst.vdda = inst.vddaNet === undefined ? vdd : inst.volts(engine, inst.vddaNet)
       inst.vddDown = vddDown
       inst.vddaDown = inst.vdda < VDD_POR && inst.vddaNet !== undefined
       const outage = vddDown || inst.vddaDown
@@ -4122,11 +4169,11 @@ export class SimLoop {
       }
       if (Number.isFinite(vdd)) inst.mcu.setSupply(vdd)
       // A part that reads its reset pin itself (a PIC's MCLR/VPP) gets the voltage on it.
-      if (inst.mcu.setResetVoltage && inst.resetNet !== undefined) inst.mcu.setResetVoltage(inst.resetNet === GROUND ? 0 : engine.v[inst.resetNet])
-      if (inst.vbatNet !== undefined) inst.mcu.setBattery(inst.vbatNet === GROUND ? 0 : engine.v[inst.vbatNet])
-      if (inst.vrefNet !== undefined) inst.setReference(inst.vrefNet === GROUND ? 0 : engine.v[inst.vrefNet])
+      if (inst.mcu.setResetVoltage && inst.resetNet !== undefined) inst.mcu.setResetVoltage(inst.volts(engine, inst.resetNet))
+      if (inst.vbatNet !== undefined) inst.mcu.setBattery(inst.volts(engine, inst.vbatNet))
+      if (inst.vrefNet !== undefined) inst.setReference(inst.volts(engine, inst.vrefNet))
       // An oscillator module clocks only while its own supply is up.
-      const feed = (f: ClockFeed) => (f.vccNet === undefined || (f.vccNet !== GROUND && engine.v[f.vccNet] > OSC_VCC_MIN) ? f.source : null)
+      const feed = (f: ClockFeed) => (f.vccNet === undefined || inst.volts(engine, f.vccNet) > OSC_VCC_MIN ? f.source : null)
       inst.mcu.setClockSources(feed(inst.hse), feed(inst.lse))
       if (inst.mcu.running) active.push(inst)
     }

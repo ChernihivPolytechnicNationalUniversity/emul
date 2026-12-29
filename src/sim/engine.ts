@@ -61,6 +61,7 @@ const R_DAC = 100
 export const R_PULL = 40e3
 /** Output resistance of an ideal regulator: keeps two in parallel solvable and sharing. */
 const R_REG = 0.01
+const PAD_LEAK = 1e-8
 const REG_MODES = ["regulating", "dropout", "current limit", "off", "starved input"] as const
 /** A regulator in its current limit saturates over its dropout voltage, or over this (V) if that is less. */
 const REG_VSAT = 0.2
@@ -1438,7 +1439,7 @@ export class Engine {
       if (el.kind === "SW") this.addG(el.a, el.b, 0)
       else if (el.kind === "GPIO") {
         if (el.vddNet !== undefined) this.addG(el.node, el.vddNet, 0)
-        this.addG(el.node, el.gndNet ?? GROUND, 0)
+        this.addG(el.node, el.gndNet, 0)
       }
     }
   }
@@ -1458,7 +1459,7 @@ export class Engine {
     if (q !== GROUND) A[this.cell(at, q)] -= gk
   }
 
-  private vol(i: number, from: Float64Array) {
+  vol(i: number, from: Float64Array = this.v) {
     return i === GROUND ? 0 : from[i]
   }
 
@@ -1711,11 +1712,12 @@ export class Engine {
           // Driver: 25 Ω to VDD or ground. Pull: 40 kΩ to VDD or ground. Floating: nothing.
           // With a rail node the high side is a conductance to that rail, so the pad follows it.
           const st = this.gpioState[i]
+          if (withA && el.gndNet !== GROUND) this.addG(el.node, el.gndNet, PAD_LEAK)
           if (st === 0) break
           if (st === GPIO_VOLTS) {
             // A sourced voltage: R_DAC to ground plus the current that sets the level.
-            if (withA) this.addG(el.node, GROUND, 1 / R_DAC)
-            if (withZ) this.addI(GROUND, el.node, this.gpioVolts[i] / R_DAC)
+            if (withA) this.addG(el.node, el.gndNet, 1 / R_DAC)
+            if (withZ) this.addI(el.gndNet, el.node, this.gpioVolts[i] / R_DAC)
             break
           }
           const r = st <= 2 ? this.ohms[i] : el.pull || R_PULL
@@ -1724,8 +1726,8 @@ export class Engine {
             if (withA) this.addG(el.node, el.vddNet, 1 / r)
             break
           }
-          if (withA) this.addG(el.node, el.gndNet ?? GROUND, 1 / r)
-          if (withZ && high) this.addI(GROUND, el.node, el.vdd / r)
+          if (withA) this.addG(el.node, el.gndNet, 1 / r)
+          if (withZ && high) this.addI(el.gndNet, el.node, el.vdd / r)
           break
         }
         case "CHG": {
@@ -3204,10 +3206,10 @@ export class Engine {
 
   /** What a pad in state `st` (`volts` for a sourced voltage) ties its node to: sets `linkG`, and `linkNode` or the fixed `linkV`. */
   private padLink(i: number, el: Pad, st: number, volts: number) {
-    this.linkNode = GROUND
+    this.linkNode = el.gndNet
     this.linkV = 0
     if (st === 0) {
-      this.linkG = 0
+      this.linkG = el.gndNet === GROUND ? 0 : PAD_LEAK
       return
     }
     if (st === GPIO_VOLTS) {
@@ -3220,7 +3222,7 @@ export class Engine {
     if (st === 1 || st === 3) {
       if (el.vddNet !== undefined) this.linkNode = el.vddNet
       else this.linkV = el.vdd
-    } else this.linkNode = el.gndNet ?? GROUND
+    }
   }
   private linkG = 0
   private linkNode = GROUND
@@ -3248,7 +3250,7 @@ export class Engine {
       } else if (el.kind === "GPIO") {
         this.padLink(i, el, i === override ? drive : this.gpioState[i], this.gpioVolts[i])
         g += this.linkG
-        j += this.linkG * (this.linkNode === GROUND ? this.linkV : v[this.linkNode])
+        j += this.linkG * (this.linkV + this.vol(this.linkNode, v))
       }
     }
     return farads / g > LEAF_TAU_SHARE * dt ? NaN : j / g
@@ -3262,6 +3264,7 @@ export class Engine {
       const el = elements[i]
       let rail = GROUND
       let g = 0
+      let above = 0
       if (el.kind === "R") {
         rail = el.a === node ? el.b : el.a
         g = 1 / this.ohms[i]
@@ -3270,13 +3273,14 @@ export class Engine {
         this.padLink(i, el, was ? this.leafWas[i] : this.gpioState[i], was ? this.leafWasVolts[i] : this.gpioVolts[i])
         rail = this.linkNode
         g = this.linkG
+        above = this.linkV
       }
       if (rail === GROUND || g === 0) continue
       if (!this.railMarked[rail]) {
         this.railMarked[rail] = 1
         this.railTouched.push(rail)
       }
-      this.leafDelta[rail] += sign * g * (v[rail] - vl)
+      this.leafDelta[rail] += sign * g * (v[rail] + above - vl)
     }
   }
   private readonly railTouched: number[] = []
@@ -3348,9 +3352,9 @@ export class Engine {
         } else if (el.kind === "C") this.record(el, i, 0, 0, this.vol(el.a, v) - this.vol(el.b, v), 0)
         else if (el.kind === "GPIO") {
           const vn = this.vol(el.node, v)
-          const rated = el.gndNet === undefined ? vn : vn - this.vol(el.gndNet, v)
+          const rated = vn - this.vol(el.gndNet, v)
           this.padLink(i, el, this.gpioState[i], this.gpioVolts[i])
-          const to = this.linkNode === GROUND ? this.linkV : v[this.linkNode]
+          const to = this.linkV + this.vol(this.linkNode, v)
           const cur = this.linkG === 0 ? 0 : (vn - to) * this.linkG
           this.record(el, i, 0, cur, vn, this.linkG === 0 ? 0 : (cur * cur) / this.linkG, rated, this.padVoltageMax(el, v))
         }
@@ -4042,7 +4046,7 @@ export class Engine {
     for (let k = 0; k < this.scaledPads.length; k++) {
       const i = this.scaledPads[k]
       const el = elements[i] as Pad
-      const supply = this.vol(el.vddNet!, this.v) - (el.gndNet === undefined ? 0 : this.vol(el.gndNet, this.v))
+      const supply = this.vol(el.vddNet!, this.v) - this.vol(el.gndNet, this.v)
       const scale = (el.ohmsAt - CMOS_VT) / Math.max(supply - CMOS_VT, 0.2)
       const steps = Math.round(Math.log(scale) / CMOS_STEP)
       if (steps === this.padSteps[i]) continue
@@ -5154,7 +5158,7 @@ export class Engine {
     // Sourcing: stay on, picking regulate/dropout by what the input can give. Only a
     // regulator asked to sink, or one idle under an output held higher, switches off.
     else if (iPrev > 1e-6) mode = regOrDrop
-    else if (avail <= 0.02) mode = REG_OPEN
+    else if (avail <= (prev === REG_DROPOUT ? 0 : 0.02)) mode = REG_OPEN
     else if (prev === REG_OPEN) mode = vout < target - 2e-3 ? regOrDrop : REG_OPEN
     else if (iPrev < -1e-6 || vout > target + 2e-3) mode = REG_OPEN
     else mode = regOrDrop
@@ -5745,7 +5749,7 @@ export class Engine {
         case "GPIO": {
           const st = this.gpioState[i]
           const vn = this.vol(el.node, this.v)
-          const rated = el.gndNet === undefined ? vn : vn - this.vol(el.gndNet, this.v)
+          const rated = vn - this.vol(el.gndNet, this.v)
           const voltageMax = this.padVoltageMax(el, this.v)
           if (st === 0) {
             this.record(el, i, dt, 0, vn, 0, rated, voltageMax)
@@ -5753,7 +5757,7 @@ export class Engine {
           }
           const back = this.padReturnSlot(i, el, st)
           if (st === GPIO_VOLTS) {
-            const cur = (vn - this.gpioVolts[i]) / R_DAC
+            const cur = (rated - this.gpioVolts[i]) / R_DAC
             tc[this.termOf[base]] += cur
             if (back >= 0) tc[back] -= cur
             this.record(el, i, dt, cur, vn, Math.abs(cur * cur * R_DAC), rated, voltageMax)
@@ -5761,7 +5765,7 @@ export class Engine {
           }
           const r = st <= 2 ? this.ohms[i] : el.pull || R_PULL
           const high = st === 1 || st === 3
-          const rail = high ? (el.vddNet !== undefined ? this.vol(el.vddNet, this.v) : el.vdd) : el.gndNet !== undefined ? this.vol(el.gndNet, this.v) : 0
+          const rail = high && el.vddNet !== undefined ? this.vol(el.vddNet, this.v) : this.vol(el.gndNet, this.v) + (high ? el.vdd : 0)
           const cur = (vn - rail) / r
           tc[this.termOf[base]] += cur
           if (back >= 0) tc[back] -= cur
@@ -6152,8 +6156,7 @@ export class Engine {
   private padVoltageMax(el: Pad, v: Float64Array): number | undefined {
     const lim = el.limits
     if (lim?.aboveSupply === undefined) return lim?.voltage
-    const gnd = el.gndNet === undefined ? 0 : this.vol(el.gndNet, v)
-    const supply = (el.vddNet === undefined ? el.vdd : this.vol(el.vddNet, v)) - gnd
+    const supply = el.vddNet === undefined ? el.vdd : this.vol(el.vddNet, v) - this.vol(el.gndNet, v)
     return Math.min(lim.voltage ?? Infinity, Math.max(0, supply) + lim.aboveSupply)
   }
 
@@ -6327,7 +6330,7 @@ export class Engine {
           mag = Math.abs(this.vol(el.d, v) - this.vol(el.s, v))
           break
         case "GPIO":
-          mag = Math.abs(this.vol(el.node, v) - (el.gndNet === undefined ? 0 : this.vol(el.gndNet, v)))
+          mag = Math.abs(this.vol(el.node, v) - this.vol(el.gndNet, v))
           break
         case "OPAMP":
           mag = Math.abs(this.vol(el.vcc, v) - this.vol(el.vee, v))
@@ -6538,12 +6541,12 @@ export class Engine {
       const high = this.leafSolve(at, dt, index, GPIO_CODE.high)
       if (Number.isFinite(low) && Number.isFinite(high)) return { low, high }
     }
-    const vdd = pad.vddNet === undefined ? pad.vdd : this.vol(pad.vddNet, this.v)
-    const gnd = pad.gndNet === undefined ? 0 : this.vol(pad.gndNet, this.v)
+    const swing = pad.vddNet === undefined ? pad.vdd : this.vol(pad.vddNet, this.v) - this.vol(pad.gndNet, this.v)
     const rhs = (this.unitRhs ??= new Float64Array(this.size))
     const out = (this.unitOut ??= new Float64Array(this.size))
     rhs.fill(0)
-    rhs[pad.node] = (vdd - gnd) / this.ohms[index]
+    rhs[pad.node] = swing / this.ohms[index]
+    if (pad.vddNet === undefined && pad.gndNet !== GROUND) rhs[pad.gndNet] = -swing / this.ohms[index]
     let lu = this.lu
     if (this.precision) {
       lu = this.padLu ??= new SparseLU(this.size)

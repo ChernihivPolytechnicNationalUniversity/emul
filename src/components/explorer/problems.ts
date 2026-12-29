@@ -49,6 +49,31 @@ const NOT_SUPPLIED = [/^rgb-led/, /^seven-segment/, /^resonator$/, /^ds18b20$/]
 
 const suppliedPart = (defId: string, category: string | undefined) => !!category && SUPPLIED_CATEGORIES.has(category) && !NOT_SUPPLIED.some((r) => r.test(defId))
 
+const GROUNDED_CATEGORIES = new Set(["boards", "instruments"])
+
+function meetsAnotherPart(o: PlacedObject, pin: PinDef, nets: Pick<NetMap, "netOfPin" | "pinsOf">): boolean {
+  const net = nets.netOfPin(pinKey(o.id, pin.id))
+  return !!net && nets.pinsOf(net).some((key) => !key.startsWith(`${o.id}:`))
+}
+
+function reachesAnotherGround(from: PlacedObject, byId: ReadonlyMap<string, PlacedObject>, nets: Pick<NetMap, "netOfPin" | "pinsOf">): boolean {
+  const seen = new Set([from.id])
+  const queue = [from]
+  for (const o of queue)
+    for (const pin of getDef(o.def)?.pins ?? []) {
+      const net = nets.netOfPin(pinKey(o.id, pin.id))
+      for (const key of net ? nets.pinsOf(net) : []) {
+        const next = byId.get(key.slice(0, key.indexOf(":")))
+        const def = next && getDef(next.def)
+        if (!next || !def || def.virtual || seen.has(next.id)) continue
+        if (def.pins.length === 1 || def.pins.some((p) => p.kind === "gnd")) return true
+        seen.add(next.id)
+        queue.push(next)
+      }
+    }
+  return false
+}
+
 const label = (p: PinDef) => p.label || p.mcu || p.id
 const listPins = (pins: PinDef[]) => {
   const names = [...new Set(pins.map(label))]
@@ -60,6 +85,7 @@ const nameOf = (o: PlacedObject) => o.props?.ref || getMeta(o.def)?.name || o.de
 /** Problems the bench shows without running: supply, ground, firmware. */
 export function staticProblems(objects: readonly PlacedObject[], nets: Pick<NetMap, "connected" | "netOfPin" | "pinsOf" | "kindsOf">): Problem[] {
   const out: Problem[] = [...oneWireProblems(objects, nets)]
+  const byId = new Map(objects.map((o) => [o.id, o]))
   for (const o of objects) {
     const def = getDef(o.def)
     if (!def) continue
@@ -78,6 +104,9 @@ export function staticProblems(objects: readonly PlacedObject[], nets: Pick<NetM
       if (ground.length && openGround.length === ground.length)
         out.push({ key: `${o.id}:no-ground`, severity: "error", object: o.id, pin: ground[0].id, title: `${who} has no ground`, detail: `${listPins(ground)} not wired.`, fix: `Wire ${label(ground[0])} to ground.` })
     }
+    const ground = def.pins.filter((p) => p.kind === "gnd")
+    if (GROUNDED_CATEGORIES.has(def.category) && ground.length && !ground.some((p) => meetsAnotherPart(o, p, nets)) && reachesAnotherGround(o, byId, nets))
+      out.push({ key: `${o.id}:no-ground`, severity: "error", object: o.id, pin: ground[0].id, title: `${who} has no ground`, detail: `${listPins(ground)} not wired to the circuit: the current has no way back to its source.`, fix: `Wire ${label(ground[0])} to the ground of the circuit.` })
     if (def.chip && !o.props?.firmware)
       out.push({ key: `${o.id}:no-firmware`, severity: "info", object: o.id, title: `${who} has no firmware`, detail: "Nothing runs until code is built or loaded.", fix: "Open its code (⌘J) and Compile, or drop an .elf on it." })
   }

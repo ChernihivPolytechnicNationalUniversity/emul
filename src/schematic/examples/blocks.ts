@@ -13,6 +13,12 @@ export const ledWithResistor = module({
   },
 })
 
+export function groundedNucleo(c: Circuit, at: readonly [number, number] = [0, 0]) {
+  const board = c.part("nucleo-f429zi", { at: [at[0], at[1]] })
+  c.wire(board.pin("CN9-23"), c.ground(at[0] - 4, at[1] + 38), [{ x: at[0] - 4 }])
+  return board
+}
+
 export const mainsRectifier = module({
   name: "rectifier",
   settings: {},
