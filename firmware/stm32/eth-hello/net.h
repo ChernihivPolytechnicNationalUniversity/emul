@@ -14,6 +14,8 @@ void net_init(const uint8_t mac[6]);
 void net_take(const uint8_t *frame, uint16_t n, uint32_t ms);
 /* At least every 50 ms. `link`: the cable leads somewhere. */
 void net_poll(uint32_t ms, int link);
+/* The answer to an HTTP request, up to 1400 bytes, and its length. net.c has a greeting; the driver may have its own. */
+uint16_t net_page(const char *request, char *to);
 
 enum { NET_NONE, NET_LINK_LOCAL, NET_DHCP };
 typedef struct {

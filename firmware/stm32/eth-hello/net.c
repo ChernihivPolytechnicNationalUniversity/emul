@@ -117,7 +117,8 @@ static void number(Text *t, uint32_t v) {
 }
 static void address(Text *t, const uint8_t *a) { for (int i = 0; i < 4; i++) { if (i) say(t, "."); number(t, a[i]); } }
 
-static uint16_t page(char *to) {
+__attribute__((weak)) uint16_t net_page(const char *request, char *to) {
+  (void)request;
   Text t = {to};
   say(&t, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n<!DOCTYPE html><html><head><title>");
   say(&t, port_board);
@@ -142,7 +143,7 @@ static void tcp_take(const uint8_t *in, const uint8_t *t, uint16_t n) {
   if (get16(t + 2) != 80) { reply = 0x14; ack += (flags & 3) != 0; }
   else if (flags & 2) { reply = 0x12; seq = 0x4E500000 + now; ack++; own = 24; }
   else if (size) {
-    if (size >= 4 && !memcmp(t + n - 4, "\r\n\r\n", 4)) { reply = 0x19; body = page((char *)o + own); }
+    if (size >= 4 && !memcmp(t + n - 4, "\r\n\r\n", 4)) { reply = 0x19; body = net_page((const char *)t + head, (char *)o + own); }
     if (flags & 1) ack++;
   } else if (flags & 1) ack++;
   else return;

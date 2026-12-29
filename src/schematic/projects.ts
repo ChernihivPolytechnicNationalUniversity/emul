@@ -30,6 +30,7 @@ const espSketches = glob(() => import.meta.glob("../../firmware/esp8266/examples
 const netduino = glob(() => import.meta.glob("../../firmware/netduino/Core/{Inc,Src}/*.{c,h}", { query: "?raw", import: "default" }) as Raw)
 const discovery = glob(() => import.meta.glob("../../firmware/discovery/*/Core/{Inc,Src}/*.{c,h}", { query: "?raw", import: "default" }) as Raw)
 const tinyusb = glob(() => import.meta.glob("../../firmware/stm32/tinyusb-cdc-hid/*.{c,h}", { query: "?raw", import: "default" }) as Raw)
+const ethernet = glob(() => import.meta.glob(["../../firmware/stm32/eth-display/*.{c,h}", "../../firmware/stm32/eth-hello/net.{c,h}"], { query: "?raw", import: "default" }) as Raw)
 const retarget = glob(() => import.meta.glob("../../firmware/lcd/retarget.c", { query: "?raw", import: "default" }) as Raw)
 
 const MAIN_H = '#ifndef MAIN_H\n#define MAIN_H\n\n#include "stm32f4xx_hal.h"\n\n#endif /* MAIN_H */\n'
@@ -65,6 +66,9 @@ export const netduinoProject: ProjectLoader = () => under(netduino, "../../firmw
  * tusb_config.h, descriptors and main, as TinyUSB's own examples do.
  */
 export const tinyusbProject: ProjectLoader = () => under(tinyusb, "../../firmware/stm32/tinyusb-cdc-hid/")
+
+/** The STM32-E407's parking display (`firmware/stm32/eth-display`) with the small network of `eth-hello` beside it. */
+export const e407DisplayProject: ProjectLoader = async () => (await Promise.all(["eth-display", "eth-hello"].map((dir) => under(ethernet, `../../firmware/stm32/${dir}/`)))).flat()
 
 /** One of the STM32F4-Discovery examples (`firmware/discovery/<name>`), Core/ only. */
 export const discoveryProject =
