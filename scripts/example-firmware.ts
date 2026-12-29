@@ -37,8 +37,7 @@ const ST_ROOT = (process.env.ST_ROOT ??= "/opt/st")
 const HAL_ROOT = (process.env.HAL_ROOT ??= "/opt/hal")
 const ARDUINO_ROOT = (process.env.ARDUINO_ROOT ??= "/opt/arduino")
 const ESP8266_ROOT = (process.env.ESP8266_ROOT ??= "/opt/esp8266")
-const { build } = await import("../backend/worker/src/build.ts")
-const { buildEsp8266 } = await import("../backend/worker/src/esp8266.ts")
+const { buildProject } = await import("../backend/worker/src/builders.ts")
 
 const runs = (cmd: string) => {
   try {
@@ -101,7 +100,7 @@ try {
         continue
       }
       const started = performance.now()
-      const out = b.target === "esp8266ex" ? await buildEsp8266(b.files, b.options) : await build(b.target, b.files, b.options)
+      const out = await buildProject(b.target, b.files, b.options)
       if (!out.ok || !out.elf) {
         failed = true
         keep()

@@ -183,9 +183,15 @@ importers:
       ioredis:
         specifier: ^6.0.0
         version: 6.0.0
+      smol-toml:
+        specifier: 1.9.1
+        version: 1.9.1
       ulid:
         specifier: ^3.0.2
         version: 3.0.2
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
   backend/worker:
     dependencies:
@@ -195,6 +201,12 @@ importers:
       emul-shared:
         specifier: workspace:*
         version: link:../shared
+      smol-toml:
+        specifier: 1.9.1
+        version: 1.9.1
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
   site:
     dependencies:

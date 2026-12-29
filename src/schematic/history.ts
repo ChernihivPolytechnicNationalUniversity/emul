@@ -46,7 +46,7 @@ function restored({ slice, key, doc, since, edit }: Step, now: Schematic): Schem
     }
     default: {
       const before = from.objects.find((o) => o.id === key)
-      return before ? { ...now, objects: now.objects.map((o) => (o.id === key ? { ...o, [slice]: before[slice] } : o)) } : now
+      return before ? { ...now, objects: now.objects.map((o) => (o.id === key ? { ...o, [slice]: before[slice], ...(slice === "project" && { drafts: before.drafts }) } : o)) } : now
     }
   }
 }
@@ -73,8 +73,8 @@ function keepLive(target: Schematic, current: Schematic, edit: Change): Schemati
       const now = live.get(saved.id)
       if (!now) return saved
       const o = withLiveSettings(saved, now, edit)
-      if (now.project === o.project && now.build === o.build && now.debug === o.debug) return o
-      return { ...o, project: now.project, build: now.build, debug: now.debug }
+      if (now.project === o.project && now.drafts === o.drafts && now.build === o.build && now.debug === o.debug) return o
+      return { ...o, project: now.project, drafts: now.drafts, build: now.build, debug: now.debug }
     }),
   }
 }

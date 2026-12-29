@@ -767,11 +767,14 @@ export type PlacedObject = {
    * Edited outside the undo history, like part state: ⌘Z on the field never touches the code.
    */
   project?: SourceFile[]
+  drafts?: Drafts
   /** How the project is compiled. Outside the undo history, like the project. */
   build?: { opt?: OptLevel }
   /** What the debugger keeps for the board. Outside the undo history, like the project. */
   debug?: BoardDebug
 }
+
+export type Drafts = Record<string, { at: number; files: SourceFile[] }>
 
 /** A board's debugger settings, saved with the schematic. */
 export type BoardDebug = {

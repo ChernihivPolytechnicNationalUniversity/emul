@@ -13,7 +13,7 @@ import { GRID } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
 import { partKey, pinKey } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
-import { serialSources, PortNamer } from "@/components/computer/sources"
+import { serialSources, PortNamer, unopenedPorts } from "@/components/computer/sources"
 import { ticking } from "../lib/run-bench"
 import { exampleBase64 } from "../lib/firmware"
 
@@ -48,6 +48,84 @@ function bench(def: string, parts: Record<string, { on: boolean }> = {}, wired =
   const volts = (pin: string) => loop.snapshot()!.pinVoltage[pinKey(adapter.id, pin)]
   return { doc, loop, run, port, nanoPort, adapter, nano, volts, status: () => loop.snapshot()!.ports[port] }
 }
+
+describe("the ports a run opens by itself", () => {
+  const closed = (parts: Record<string, { on: boolean }> = {}) => {
+    const b = bench("usb-uart-cp2102", parts)
+    return { ...b, waiting: (byUser: string[] = []) => unopenedPorts(serialSources(b.doc, b.loop.snapshot()!.ports, new Map(), new PortNamer()), new Set(byUser)) }
+  }
+
+  it("are all that are plugged in, until they are open, but not one closed by hand", () => {
+    const { loop, port, nanoPort, run, waiting } = closed()
+    expect(new Set(waiting())).toEqual(new Set([port, nanoPort]))
+    expect(waiting([port])).toEqual([nanoPort])
+    loop.setPortLines(nanoPort, { open: true })
+    run(0.02)
+    expect(waiting()).toEqual([port])
+  })
+
+  it("leave out an adapter whose cable is out", () => {
+    const { nanoPort, waiting } = closed({ USB: { on: false } })
+    expect(waiting()).toEqual([nanoPort])
+  })
+})
+
+describe("ports opened as a run starts", () => {
+  const start = (opensPorts: { dtr: boolean } | null) => {
+    const { doc, place } = builder(GRID)
+    const nano = place("arduino-nano", 10, 10, { firmware: "avr-blink.elf", firmwareData: exampleBase64("avr-blink.elf") })
+    const loop = new SimLoop()
+    loop.opensPorts = opensPorts
+    loop.setDoc(doc)
+    loop.setParts(doc.parts)
+    loop.setRunning(true)
+    loop.advance(0)
+    ticking(loop, 20)(0.02)
+    const port = () => loop.snapshot()!.ports[`${nano.id}:VCP-RX`]
+    return { loop, port }
+  }
+
+  it("are open from time zero, on the first run and after a restart", () => {
+    const { loop, port } = start({ dtr: true })
+    expect(port()).toMatchObject({ open: true, dtr: true, openedAt: 0 })
+    loop.restart()
+    loop.advance(1000)
+    ticking(loop, 20)(0.02)
+    expect(port()).toMatchObject({ open: true, openedAt: 0 })
+  })
+
+  it("are open from its first instant for a board put on a bench that has already run", () => {
+    const loop = new SimLoop()
+    loop.opensPorts = { dtr: true }
+    const bench = (def: string, firmware: string) => {
+      const { doc, place } = builder(GRID)
+      const board = place(def, 10, 10, { firmware, firmwareData: exampleBase64(firmware) })
+      loop.setDoc(doc)
+      loop.setParts(doc.parts)
+      return () => loop.snapshot()!.ports[`${board.id}:VCP-RX`]!
+    }
+    bench("arduino-uno", "avr-blink.elf")
+    loop.setRunning(true)
+    loop.advance(0)
+    const run = ticking(loop, 20)
+    run(0.1)
+    loop.setRunning(false)
+    const port = bench("arduino-nano", "avr-blink.elf")
+    loop.setRunning(true)
+    run(0.1)
+    const { open, openedAt } = port()
+    expect({ open, openedAt }).toEqual({ open: true, openedAt: expect.closeTo(0.1, 1) as number })
+    loop.setPortLines(port().board + ":VCP-RX", { open: false })
+    loop.setRunning(false)
+    loop.setRunning(true)
+    run(0.1)
+    expect(port().open).toBe(false)
+  })
+
+  it("stay closed when a person opens them", () => {
+    expect(start(null).port().open).toBe(false)
+  })
+})
 
 describe("usb-uart parts", () => {
   // The header of each board as photographed (2026-11-05), first pin to last.

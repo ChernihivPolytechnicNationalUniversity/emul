@@ -180,7 +180,7 @@ export function current() {
   return debt
 }
 
-if (import.meta.main) {
+if (process.argv[1] === import.meta.filename) {
   const broken = Object.entries(current()).flatMap(([rule, files]) => Object.entries(files).map(([file, n]) => `${file}: ${rule}${n > 1 ? ` (${n} times)` : ""}`))
   for (const line of broken.sort()) console.error(line)
   if (broken.length) process.exitCode = 1

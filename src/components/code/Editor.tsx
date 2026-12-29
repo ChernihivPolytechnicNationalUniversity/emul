@@ -4,7 +4,7 @@ import type { SourceFile, Target } from "emul-shared/source"
 import { monaco, type Editor as CodeEditor } from "./monaco"
 import { registerIntellisense, setContext } from "./intellisense"
 import { registerDebugHover } from "./debug-hover"
-import { expressionAt, isDoc, tabOf, uriOf } from "./models"
+import { editorLanguage, expressionAt, isDoc, tabOf, uriOf } from "./models"
 import type { Diagnostic } from "@/project/diagnostics"
 import { useEvent } from "@/hooks/use-event"
 import { cn } from "@/lib/utils"
@@ -223,8 +223,7 @@ export function Editor({ ref, objectId, files, docs, active, target, diagnostics
       if (model) leaving.delete(model)
       // LF whatever the browser's platform: the file goes to a Linux build, and the document's
       // text has to match the model's byte for byte or this effect would keep resetting it.
-      // An Arduino sketch (.ino, the old .pde) is C++ to the compiler: Monaco does not know the extension.
-      if (!model) monaco.editor.createModel(content, /\.(ino|pde)$/i.test(id) ? "cpp" : undefined, uri).setEOL(monaco.editor.EndOfLineSequence.LF)
+      if (!model) monaco.editor.createModel(content, editorLanguage(id), uri).setEOL(monaco.editor.EndOfLineSequence.LF)
       else if (model.getValue() !== content) {
         putText(model, content)
         model.setEOL(monaco.editor.EndOfLineSequence.LF)

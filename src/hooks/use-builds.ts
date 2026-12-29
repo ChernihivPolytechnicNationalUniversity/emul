@@ -1,5 +1,6 @@
 import * as React from "react"
 import { toast } from "sonner"
+import type { JobProgress } from "emul-shared/jobs"
 import type { BuildRecord } from "@/debug/sources"
 import { fetchFirmware, fetchFullFirmware, fetchText, waitForJob, type JobStatus } from "@/project/api"
 import { debugSourceText } from "@/project/debug-image"
@@ -8,7 +9,7 @@ import { buildKey, forgetBuild, pendingBuild, rememberBuild } from "@/project/pe
 import type { PlacedObject } from "@/schematic/types"
 import { useEvent } from "./use-event"
 
-export type BuildProgress = { percent?: number; detail?: string }
+export type BuildProgress = { building?: JobProgress; percent?: number; detail?: string }
 
 export type BuildOutcome = { job: JobStatus; log: string; ok: boolean; flashed: boolean }
 
@@ -34,7 +35,7 @@ export function useBuilds(project: string | undefined, shared: boolean, boards: 
   const put = React.useCallback((id: string, p: BuildProgress | null) => {
     setProgress((had) => {
       const old = had.get(id)
-      if (!!old === !!p && old?.percent === p?.percent && old?.detail === p?.detail) return had
+      if (!!old === !!p && old?.percent === p?.percent && old?.detail === p?.detail && old?.building?.stage === p?.building?.stage && old?.building?.percent === p?.building?.percent) return had
       const next = new Map(had)
       if (p) next.set(id, p)
       else next.delete(id)
@@ -63,7 +64,7 @@ export function useBuilds(project: string | undefined, shared: boolean, boards: 
     const meter = meterDownload((r) => running.current.get(key) === stop && put(key, r))
     toast.dismiss(`build-${key}`)
     try {
-      const job = await waitForJob(jobId, signal)
+      const job = await waitForJob(jobId, signal, undefined, (building) => running.current.get(key) === stop && put(key, { building }))
       const logFile = job.artifacts.find((a) => a.name === "build.log")
       const log = logFile ? fetchText(jobId, logFile, signal).catch(() => "") : ""
       let flashed = false

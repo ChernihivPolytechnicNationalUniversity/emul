@@ -3,6 +3,8 @@
  * symbol table for the debugger. Also parses Intel HEX and raw binaries into the same shape.
  */
 
+import { rustName } from "./rust-symbol"
+
 export type Segment = { addr: number; data: Uint8Array }
 export type Symbol = { name: string; value: number; size: number; type: "func" | "object" | "other"; /** STB_LOCAL: a `static`, one of possibly several of that name. */ local?: boolean }
 /** ARM mapping symbols (AAELF32 5.5.5): where Thumb code (`t`), ARM code (`a`) and data (`d`) start. */
@@ -94,7 +96,7 @@ export function parseElf(buf: ArrayBuffer, machines: readonly number[] = [EM_ARM
         if ((kind === "t" || kind === "a" || kind === "d") && (n.length === 2 || n[2] === ".")) mapping.push({ addr: value & ~1, kind })
         continue
       }
-      symbols.push({ name: n, value: type === STT_FUNC ? value & ~1 : value, size, type: type === STT_FUNC ? "func" : type === STT_OBJECT ? "object" : "other", local: info >>> 4 === STB_LOCAL })
+      symbols.push({ name: rustName(n), value: type === STT_FUNC ? value & ~1 : value, size, type: type === STT_FUNC ? "func" : type === STT_OBJECT ? "object" : "other", local: info >>> 4 === STB_LOCAL })
     }
   }
   symbols.sort((a, b) => a.value - b.value)

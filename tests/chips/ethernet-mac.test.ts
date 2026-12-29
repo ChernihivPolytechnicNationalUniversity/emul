@@ -162,6 +162,21 @@ describe("Ethernet MAC transmit", () => {
     expect(b.frames()).toEqual([[...plain(OTHER, 40), ...Array(20).fill(0)]])
     expect([b.read(TX) & OWN, b.read(TX + 16) & OWN, b.read(DMASR) & 1]).toEqual([0, 0, 1])
   })
+  it("goes back to the list's start after an end-of-ring descriptor that is marked chained too", () => {
+    const b = nucleo()
+    b.up()
+    const frames = [plain(OTHER, 60), plain(OTHER, 64)]
+    for (const frame of frames) {
+      words(frame).forEach((w, i) => b.write(DATA + 4 * i, w))
+      b.write(TX + 4, frame.length)
+      b.write(TX + 8, DATA)
+      b.write(TX + 12, 0)
+      b.write(TX, OWN | TX_FRAME | (1 << 21))
+      b.write(DMATPDR, 0)
+      b.run(20e-6)
+    }
+    expect(b.frames()).toEqual(frames)
+  })
   it("inserts the IPv4 and UDP checksums when asked, and leaves the frame alone when not", () => {
     const b = nucleo()
     b.up()
@@ -232,6 +247,16 @@ describe("Ethernet MAC receive", () => {
     b.arrive(plain(MINE, 150))
     expect([b.read(RX) & 0x300, b.read(RX + 16) & 0x300]).toEqual([0x200, 0x100])
     expect([...b.memory(ROOM, 100), ...b.memory(ROOM + 0x600, 50)]).toEqual(plain(MINE, 150))
+  })
+  it("goes back to the list's start after an end-of-ring descriptor that is marked chained too", () => {
+    const b = nucleo()
+    b.up()
+    b.write(RX + 16 + 4, CHAINED | (1 << 15) | 1536)
+    b.write(RX + 16 + 12, 0)
+    for (let i = 0; i < 2; i++) b.arrive(plain())
+    b.write(RX, OWN)
+    b.arrive(plain(MINE, 80))
+    expect(b.memory(ROOM, 80)).toEqual(plain(MINE, 80))
   })
   it("without a free descriptor counts the loss and suspends, and the next frame resumes it", () => {
     const b = nucleo()

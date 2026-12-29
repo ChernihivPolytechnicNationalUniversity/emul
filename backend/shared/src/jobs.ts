@@ -70,6 +70,10 @@ export type Artifact = { name: string; key: string; size: number; contentType: s
  * `ok: false` with a log is a job that ran and found the project wanting (compile errors);
  * a job that could not run at all fails in BullMQ instead and has no result.
  */
+export type BuildStage = "libraries" | "program"
+/** How far a running build is; `percent` is null while its steps are not counted yet. */
+export type JobProgress = { stage: BuildStage; percent: number | null }
+
 export type JobResult = {
   ok: boolean
   artifacts: Artifact[]

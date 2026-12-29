@@ -1,3 +1,4 @@
+import { LANGUAGES, languageOfPath } from "emul-shared/languages"
 import { monaco } from "./monaco"
 
 /**
@@ -8,6 +9,12 @@ import { monaco } from "./monaco"
 const DOC = "@doc"
 
 export const uriOf = (objectId: string, id: string) => (id.startsWith("@") ? monaco.Uri.file(`/${objectId}/${DOC}/${encodeURIComponent(id)}`) : monaco.Uri.file(`/${objectId}/${id}`))
+
+export function editorLanguage(path: string): string | undefined {
+  const language = languageOfPath(path)
+  if (language) return LANGUAGES[language].editor
+  return /\.(hh|hxx|tpp|ipp|inl|tcc)$/i.test(path) ? "cpp" : undefined
+}
 
 /** The tab id a model was created for: a project path, or a read-only document's id. */
 export const tabOf = (uri: monaco.Uri) => {

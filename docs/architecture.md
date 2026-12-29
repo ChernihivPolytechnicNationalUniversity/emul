@@ -166,6 +166,12 @@ Roll forward if at all possible. After a release that raised the schematic versi
 
 ## The build
 
+Every build and synthesis runs in a Firecracker micro-VM of its own (`worker/src/vm.ts`), because libraries bring code that runs while they compile.
+The VM has no network, a read-only image of the tools (`worker/vm/`) and one disk that is thrown away. The host needs `/dev/kvm`; the worker
+stops at start without it. Only the worker outside downloads: archives of the Arduino index checked by SHA-256 and crates by `cargo vendor`.
+It keeps finished results (`known-results.ts`) and disks with a project's libraries compiled (`prepared.ts`). A worker without the VM image
+(a plain checkout, CI) builds in its own process and refuses crates.
+
 `worker/src/build.ts` compiles a project the way STM32CubeIDE would, with GNU Arm Embedded (Debian's `gcc-arm-none-eabi`, newlib nano, libnosys for the system calls a project leaves out):
 the project's `.c`/`.cpp`/`.s` files, every folder holding a header on the include path and the one above it when a file includes `"folder/name.h"`, ST's HAL and CMSIS, `-g3 -Wall
 -ffunction-sections -fdata-sections` at the optimization level the job names (`options.opt`: `-O0`, `-Og`, `-O1`, `-O2`, `-O3` or `-Os`;

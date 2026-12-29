@@ -9,9 +9,12 @@ import { QUEUE, QUEUES, type JobData, type JobResult, type Outcome, type QueueNa
 import { connect } from "emul-shared/redis"
 import { handlers } from "./handlers.ts"
 import { uploadJson } from "./store.ts"
+import { checkVm } from "./vm.ts"
 
 const queue = (process.env.WORKER_QUEUE ?? QUEUE) as QueueName
 if (!QUEUES.includes(queue)) throw new Error(`WORKER_QUEUE must be one of ${QUEUES.join(", ")}`)
+
+await checkVm()
 
 const worker = new Worker<JobData, JobResult>(
   queue,

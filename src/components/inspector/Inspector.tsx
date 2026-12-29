@@ -19,6 +19,7 @@ import { chipById } from "@/mcu/chip"
 import { avrChipById } from "@/mcu/avr/chip"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { FirmwareDownload } from "@/components/code/FirmwareDownload"
 import { ButtonGroup } from "@/components/ui/button-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { Keys } from "@/lib/keys"
@@ -768,6 +769,7 @@ function FirmwarePanel({ object, chip, sim, sections, onChange, onFirmware, onCo
             <CpuIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="truncate">{name}</span>
             <span className="ml-auto shrink-0 text-muted-foreground">{formatSI(size, "B", 3)}</span>
+            <FirmwareDownload board={object} />
           </div>
           {status && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">

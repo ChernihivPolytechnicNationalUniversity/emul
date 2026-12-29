@@ -127,6 +127,10 @@ export function bridgeOf(obj: PlacedObject): { pin: string; chip: string; baud: 
 /** "Arduino Uno · ATmega16U2"; a part named after its bridge (a USB-UART adapter) is not named twice. */
 export const sourceDetail = (name: string, chip: string) => (name.includes(chip) ? name : `${name} · ${chip}`)
 
+/** The ports a run opens by itself: every one with its cable in, but those the user closed. */
+export const unopenedPorts = (sources: readonly SerialSource[], closedByUser: ReadonlySet<string>) =>
+  sources.filter((s) => s.kind === "port" && s.plugged && !s.open && !closedByUser.has(s.id)).map((s) => s.id)
+
 export const portId = (board: string, pin: string) => `${board}:${pin}`
 
 /**

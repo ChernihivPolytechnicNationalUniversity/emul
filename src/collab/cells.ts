@@ -26,7 +26,7 @@ const CHANGE_TOGETHER: Record<Kind, Record<string, string>> = {
 
 const KINDS = Object.keys(CHANGE_TOGETHER) as Kind[]
 
-const ONE_BY_ONE: readonly string[] = ["props", "project", "files", "fieldAt"]
+const ONE_BY_ONE: readonly string[] = ["props", "project", "drafts", "files", "fieldAt"]
 
 const FIRMWARE: readonly string[] = ["firmware", "firmwareData", "firmwareBuild", "firmwareDebug"]
 

@@ -219,6 +219,12 @@ export class UartReceiver {
       const t0 = this.frameAt
       const stopAt = t0 + stopSample(fmt) * bit
       if (now < stopAt) return
+      const middle = t0 + bit / 2
+      if (this.lineAt(middle) !== space) {
+        this.consumeBefore(middle)
+        this.frameAt = null
+        continue
+      }
       const word = sampleFrame((t) => this.lineAt(t), t0, fmt)
       this.words.push(word)
       if (word.break) this.breaks++

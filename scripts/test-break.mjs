@@ -173,4 +173,4 @@ async function main() {
   console.log(`${sites.length} breakages: ${sites.length - missed - undecided} noticed, ${missed} not${undecided ? `, ${undecided} left out for want of time` : ""}.`)
 }
 
-if (import.meta.main) await main().catch((error) => console.log(`::warning::test:break did not run: ${error.message}`))
+if (process.argv[1] === import.meta.filename) await main().catch((error) => console.log(`::warning::test:break did not run: ${error.message}`))

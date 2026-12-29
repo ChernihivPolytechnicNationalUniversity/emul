@@ -207,7 +207,7 @@ function execute(plan, files, runsWhole) {
   }
 }
 
-if (import.meta.main) {
+if (process.argv[1] === import.meta.filename) {
   process.env.VITEST_MAX_WORKERS ??= String(workersThatFit())
   const { values, positionals } = parseArgs({
     options: { list: { type: "boolean" }, since: { type: "string" }, every: { type: "boolean" }, slow: { type: "boolean" }, browser: { type: "boolean" } },

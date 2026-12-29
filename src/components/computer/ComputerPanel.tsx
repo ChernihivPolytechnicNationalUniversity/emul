@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { useElementSize } from "@/hooks/use-element-size"
 import { BAUDS, FRAMES, LINE_ENDINGS, parseHex, type LineEnding, type SerialSource } from "./sources"
 import type { HexRow, SerialStore, SourceLog, TextRow } from "./serial-store"
+import type { ComputerPrefs, StreamView } from "./computer-prefs"
 import { VirtualRows } from "./VirtualRows"
 import { cellTitle, ctrlTag, hexCells, type Cell } from "./hex-cells"
 import type { PortDiagnosis } from "./port-diagnosis"
@@ -19,20 +20,6 @@ import type { HidStore } from "./hid-store"
 import type { UsbLogStore } from "./usb-log-store"
 import type { HidLocks } from "@/sim/hid-log"
 
-export type StreamView = "text" | "hex" | "both"
-
-type Prefs = {
-  view: StreamView
-  stamps: boolean
-  eol: LineEnding
-  input: "text" | "hex"
-  /** Open a port when the tab shows it, as an IDE's monitor does. */
-  autoOpen: boolean
-  /** Assert DTR and RTS on opening (an OS and every IDE do by default; an Uno or a Nano resets). */
-  dtrOnOpen: boolean
-}
-const PREFS_KEY = "emul.computer.prefs"
-const DEFAULT_PREFS: Prefs = { view: "text", stamps: true, eol: "crlf", input: "text", autoOpen: true, dtrOnOpen: true }
 const HISTORY_MAX = 100
 /** Below this width the port list gives way to a picker above the terminal. */
 const NARROW = 760
@@ -51,6 +38,8 @@ type Props = React.ComponentProps<"div"> & {
   /** The simulation runs (or is paused on a live bench): sending makes sense. */
   live: boolean
   selected: string | null
+  prefs: ComputerPrefs
+  onPrefs: (p: Partial<ComputerPrefs>) => void
   onPick: (id: string) => void
   onSend: (id: string, data: string | number[]) => void
   onBreak: (id: string) => void
@@ -80,11 +69,10 @@ type Props = React.ComponentProps<"div"> & {
  * and work the same. Line settings sit over the stream, the line ending by the input (it is about
  * what is sent, not the port), as in Arduino IDE 2 and VS Code's serial monitor.
  */
-export function ComputerPanel({ sources, store, version, live, selected, onPick: onSelect, onSend, onBreak, onLine, onLines, onResetBoard, onLocate, diagnose, hidStore, hidVersion = 0, onHidLocks, onHidOutput, usbLog, usbLogVersion = 0, className, ...props }: Props) {
+export function ComputerPanel({ sources, store, version, live, selected, prefs, onPrefs: setPrefs, onPick: onSelect, onSend, onBreak, onLine, onLines, onResetBoard, onLocate, diagnose, hidStore, hidVersion = 0, onHidLocks, onHidOutput, usbLog, usbLogVersion = 0, className, ...props }: Props) {
   const root = React.useRef<HTMLDivElement>(null)
   const { width } = useElementSize(root)
   const narrow = width > 0 && width < NARROW
-  const [prefs, setPrefs] = usePrefs()
   // Nothing picked: the first port or device to talk to, not a board's USB device entry ahead of its own port.
   const source = sources.find((s) => s.id === selected) ?? sources.find((s) => s.kind !== "usb") ?? sources[0] ?? null
   const log = source ? store.peek(source.id) : undefined
@@ -94,13 +82,6 @@ export function ComputerPanel({ sources, store, version, live, selected, onPick:
     if (source) store.markSeen(source.id)
   }, [store, source, version])
 
-  // Showing a port opens it, as an IDE's monitor does, unless the user closed it this run.
-  const wantsOpen = !!source && source.kind === "port" && live && source.plugged && !source.open && prefs.autoOpen && !store.closedByUser.has(source.id)
-  React.useEffect(() => {
-    if (wantsOpen && source) onLines(source.id, { open: true, dtr: prefs.dtrOnOpen, rts: prefs.dtrOnOpen })
-    // Once per port it shows: the effect re-runs when the port or its state changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wantsOpen, source?.id])
   const setOpen = (open: boolean) => {
     if (!source) return
     if (open) store.closedByUser.delete(source.id)
@@ -272,8 +253,8 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
   source: SerialSource
   /** Given on a narrow dock: the port picker moves up here. */
   sources: SerialSource[] | null
-  prefs: Prefs
-  setPrefs: (p: Partial<Prefs>) => void
+  prefs: ComputerPrefs
+  setPrefs: (p: Partial<ComputerPrefs>) => void
   live: boolean
   onSelect: (id: string) => void
   onLine: (id: string, baud: number, frame: string) => void
@@ -469,7 +450,7 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
             </>
           )}
           <DropdownMenuCheckboxItem checked={prefs.autoOpen} onCheckedChange={(v) => setPrefs({ autoOpen: !!v })}>
-            Open a port when this tab shows it
+            Open ports when the simulation starts
           </DropdownMenuCheckboxItem>
           <DropdownMenuCheckboxItem checked={prefs.dtrOnOpen} onCheckedChange={(v) => setPrefs({ dtrOnOpen: !!v })}>
             Assert DTR and RTS on opening (resets an Uno or a Nano)
@@ -480,7 +461,7 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
   )
 }
 
-function Stream({ log, version, prefs, charset, live, plugged, open, name, onOpen }: { log: SourceLog | undefined; version: number; prefs: Prefs; charset: string; live: boolean; plugged: boolean; open: boolean; name: string; onOpen: () => void }) {
+function Stream({ log, version, prefs, charset, live, plugged, open, name, onOpen }: { log: SourceLog | undefined; version: number; prefs: ComputerPrefs; charset: string; live: boolean; plugged: boolean; open: boolean; name: string; onOpen: () => void }) {
   const rows: readonly (TextRow | HexRow)[] = log ? (prefs.view === "text" ? log.text : log.hex) : []
   if (!rows.length && live && plugged && !open)
     return (
@@ -661,7 +642,7 @@ function CellGlyph({ cell, lit, title, onEnter }: { cell: Cell; lit: boolean; ti
   return <span title={cell.role === "char" ? title : undefined} onPointerEnter={onEnter} className={cn(light)}>{cell.glyph}</span>
 }
 
-function SendBar({ source, prefs, setPrefs, enabled, onSend }: { source: SerialSource; prefs: Prefs; setPrefs: (p: Partial<Prefs>) => void; enabled: boolean; onSend: (data: string | number[]) => void }) {
+function SendBar({ source, prefs, setPrefs, enabled, onSend }: { source: SerialSource; prefs: ComputerPrefs; setPrefs: (p: Partial<ComputerPrefs>) => void; enabled: boolean; onSend: (data: string | number[]) => void }) {
   const [line, setLine] = React.useState("")
   const [history, setHistory] = React.useState<string[]>([])
   /** Where ↑/↓ are in the history: its length means the line being typed. */
@@ -695,7 +676,7 @@ function SendBar({ source, prefs, setPrefs, enabled, onSend }: { source: SerialS
         submit()
       }}
     >
-      <Select value={prefs.input} items={[{ value: "text", label: "Text" }, { value: "hex", label: "Hex" }]} onValueChange={(v) => v && setPrefs({ input: v as Prefs["input"] })}>
+      <Select value={prefs.input} items={[{ value: "text", label: "Text" }, { value: "hex", label: "Hex" }]} onValueChange={(v) => v && setPrefs({ input: v as ComputerPrefs["input"] })}>
         <SelectTrigger size="sm" className="h-6 w-16 shrink-0 text-[0.6875rem]" aria-label="Input as">
           <SelectValue />
         </SelectTrigger>
@@ -781,38 +762,4 @@ function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KiB`
   return `${(n / 1024 / 1024).toFixed(1)} MiB`
-}
-
-function usePrefs(): [Prefs, (p: Partial<Prefs>) => void] {
-  const [prefs, setPrefs] = React.useState<Prefs>(() => {
-    try {
-      const raw = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "null") as Partial<Prefs> | null
-      return { ...DEFAULT_PREFS, ...(raw && typeof raw === "object" ? sanitize(raw) : {}) }
-    } catch {
-      return DEFAULT_PREFS
-    }
-  })
-  const update = React.useCallback((p: Partial<Prefs>) => {
-    setPrefs((was) => {
-      const next = { ...was, ...p }
-      try {
-        localStorage.setItem(PREFS_KEY, JSON.stringify(next))
-      } catch {
-        // Storage off: the choice holds until the page reloads.
-      }
-      return next
-    })
-  }, [])
-  return [prefs, update]
-}
-
-function sanitize(raw: Partial<Prefs>): Partial<Prefs> {
-  const out: Partial<Prefs> = {}
-  if (raw.view === "text" || raw.view === "hex" || raw.view === "both") out.view = raw.view
-  if (typeof raw.stamps === "boolean") out.stamps = raw.stamps
-  if (LINE_ENDINGS.some((e) => e.value === raw.eol)) out.eol = raw.eol
-  if (raw.input === "text" || raw.input === "hex") out.input = raw.input
-  if (typeof raw.autoOpen === "boolean") out.autoOpen = raw.autoOpen
-  if (typeof raw.dtrOnOpen === "boolean") out.dtrOnOpen = raw.dtrOnOpen
-  return out
 }

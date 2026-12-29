@@ -691,7 +691,7 @@ void loop() {
 }
 `
 
-const NANO_SKETCH = `// Arduino Nano: L blinks, the USB serial counts the seconds and echoes what you type.
+const NANO_SKETCH = `// Arduino: L blinks, the USB serial counts the seconds and echoes what you type.
 //
 //   L (D13)       toggles every 500 ms
 //   USB serial    9600 baud: "tick N" every second, and whatever arrives comes back upper-cased

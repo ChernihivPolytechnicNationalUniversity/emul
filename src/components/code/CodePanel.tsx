@@ -3,16 +3,20 @@ import * as React from "react"
 import { Splitter } from "@/components/ui/splitter"
 import { usePanelSize } from "@/hooks/use-panel-size"
 import { toast } from "sonner"
-import { CpuIcon, FolderTreeIcon, HammerIcon, LoaderCircleIcon, TriangleAlertIcon, XIcon } from "lucide-react"
+import { CpuIcon, FileCodeIcon, FolderTreeIcon, HammerIcon, LibraryIcon, LoaderCircleIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import { OPT_LEVELS, SOURCE_LIMITS, isPicTarget, type OptLevel, type SourceFile, type Stm32Target } from "emul-shared/source"
+import { LANGUAGES, languageOf } from "emul-shared/languages"
+import { catalogueOf, missingLibrary } from "emul-shared/libraries"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { submitBuild } from "@/project/api"
 import type { BuildOutcome, BuildProgress } from "@/hooks/use-builds"
 import type { DebugImageState } from "@/hooks/use-debug-images"
 import { parseDiagnostic, parseDiagnostics, type Diagnostic } from "@/project/diagnostics"
 import { createFile, mainFile, removeFile, renameFile, renameFolder, writeFile } from "@/project/files"
-import { template } from "@/project/template"
+import { startersFor } from "@/project/starters"
+import { draftOpened, startedFrom } from "@/project/drafts"
 import { ARDUINO_BUILD_OPT, DEFAULT_BUILD_OPT, buildOpt, buildOptions, buildTarget, isArduinoTarget } from "@/project/board-build"
 import { importNotes, readCubeProject, unsupportedChip, type CubeProject, type ProjectEntry } from "@/project/cubemx"
 import { filesEntries, pickFolder } from "@/project/entries"
@@ -49,6 +53,10 @@ import { useBenchRunning, useDebugView } from "@/components/debug/use-debug"
 import { Editor, type DebugKey, type EditorHandle, type ExecMark, type GutterBreakpoint } from "./Editor"
 import { DEBUG_SHORTCUTS } from "./debug-shortcuts"
 import { Explorer } from "./Explorer"
+import { FirmwareDownload } from "./FirmwareDownload"
+import { libraryCount } from "@/project/library-list"
+import { Libraries } from "./Libraries"
+import { NewProject } from "./NewProject"
 import { ProgramSources } from "./ProgramSources"
 import { Tabs } from "./Tabs"
 import { setDebugHover } from "./debug-hover"
@@ -73,12 +81,14 @@ const OPT_NOTES: Record<OptLevel, string> = {
   "-Os": "smallest",
 }
 /** The select's tooltip: what the field is, and for an Arduino sketch what it does not touch. */
-const optHelp = (arduino: boolean, avr: boolean, sketch: boolean) =>
-  "GCC optimization level" +
+const optHelp = (language: string, arduino: boolean, avr: boolean, sketch: boolean) =>
+  `${language} optimization level` +
   (arduino ? "; -Os by default, as the Arduino IDE builds" : "; -O0 by default, as a CubeIDE Debug build") +
   (sketch ? ". Applies to your sketch; the Arduino core and libraries are always built -Os" : "") +
   (avr ? ". At -O0 avr-libc's _delay_ms/_delay_us are wrong (they need optimization)" : "")
 const DISASM = "@disasm"
+const LIBRARIES = "@libraries"
+const RUST_LIBRARY = /\/(rustc\/[0-9a-f]+|rustlib\/src|cargo\/(registry|git))\//
 
 type CodePanelProps = Omit<React.ComponentProps<"div">, "ref"> & {
   /** The menu's Undo/Redo go to the editor while the text has the focus. */
@@ -88,6 +98,7 @@ type CodePanelProps = Omit<React.ComponentProps<"div">, "ref"> & {
   boards: PlacedObject[]
   onPick: (id: string) => void
   onFiles: (id: string, files: SourceFile[], expected?: SourceFile[]) => void
+  onCode: (id: string, change: (board: PlacedObject) => Pick<PlacedObject, "project" | "drafts"> | null) => void
   progress?: BuildProgress
   onBuildJob: (id: string, job: string, record: BuildRecord) => Promise<BuildOutcome>
   onBuildCancel: (id: string) => void
@@ -112,7 +123,7 @@ const boardName = (o: PlacedObject) => o.props?.ref || getDef(o.def)?.name || o.
 /** The tab a source opens in: a project file under its path, the debugger's read-only and missing ones by the path the image names them by. */
 const tabOfRef = (r: SourceRef) => (r.kind === "project" ? r.path : r.kind === "missing" ? `@missing:${r.image}` : `@src:${r.kind === "added" ? r.path : r.image}`)
 /** The path breakpoints in a tab are keyed by: a project path, or the image's own path. */
-const keyOfTab = (tab: string | null) => (!tab || tab === DISASM ? null : tab.startsWith("@") ? tab.replace(/^@(src|missing):/, "") : tab)
+const keyOfTab = (tab: string | null) => (!tab || tab === DISASM || tab === LIBRARIES ? null : tab.startsWith("@") ? tab.replace(/^@(src|missing):/, "") : tab)
 
 /**
  * The code side of the bench, docked to the right of the schematic: the selected board's
@@ -122,7 +133,7 @@ const keyOfTab = (tab: string | null) => (!tab || tab === DISASM ? null : tab.st
  * under the pointer, the disassembly, and the views of the panel below. Keys and pointer
  * events stop here so the field behind it does not act on them.
  */
-export function CodePanel({ board, boards, onPick, onFiles, progress, onBuildJob, onBuildCancel, onBuild, onDebug, debug, debugImage, onClose, projectName, className, style, ...props }: CodePanelProps) {
+export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, onBuildJob, onBuildCancel, onBuild, onDebug, debug, debugImage, onClose, projectName, className, style, ...props }: CodePanelProps) {
   // Its left edge sets its width, kept in this browser.
   const { size: width, splitter } = usePanelSize({ key: "emul.code.width", initial: DEFAULT_WIDTH, min: MIN_WIDTH, max: () => window.innerWidth * MAX_WIDTH })
   // A phone has no room beside the field: the panel covers it, and the explorer slides over the editor on demand.
@@ -148,6 +159,10 @@ export function CodePanel({ board, boards, onPick, onFiles, progress, onBuildJob
   const stm32 = arduino || pic ? undefined : (chip as Stm32Target | undefined)
   const opt = buildOpt(board, chip)
   const files = board?.project
+  const language = files ? languageOf(files) : null
+  const libraries = React.useMemo(() => (files ? libraryCount(files) : 0), [files])
+  const starters = React.useMemo(() => (chip ? startersFor(chip, def) : []), [chip, def])
+  const starting = !files && !board?.props?.firmwareData
   const sketch = arduino && !!files?.some((f) => /\.(ino|pde)$/i.test(f.path))
   const bps = React.useMemo(() => board?.debug?.breakpoints ?? [], [board?.debug?.breakpoints])
   const added = React.useMemo(() => board?.debug?.sources ?? [], [board?.debug?.sources])
@@ -162,12 +177,6 @@ export function CodePanel({ board, boards, onPick, onFiles, progress, onBuildJob
   const stopped = !!view.regs && !running
   const setDebug = React.useCallback((fn: (d: BoardDebug) => BoardDebug) => id && onDebug(id, fn), [id, onDebug])
   const setBreakpoints = React.useCallback((list: BreakpointSpec[]) => setDebug((d) => ({ ...d, breakpoints: list })), [setDebug])
-
-  // A board opened for the first time gets the template, so there is something to build —
-  // unless it has a program from elsewhere, whose sources are then the ones to add.
-  React.useEffect(() => {
-    if (board && chip && !board.project && !board.props?.firmwareData) onFiles(board.id, template(chip))
-  }, [board, chip, onFiles])
 
   const project = React.useMemo(() => files ?? [], [files])
   const resolve = React.useCallback((image: string) => resolveSource(image, { project: dboard?.project ?? null, added }), [dboard?.project, added])
@@ -377,7 +386,7 @@ export function CodePanel({ board, boards, onPick, onFiles, progress, onBuildJob
     const add: SourceFile[] = []
     const skipped: string[] = []
     for (const f of picked) {
-      if (!/\.(c|h|cpp|hpp|cc|s|S|inc)$/i.test(f.name)) continue
+      if (!/\.(c|h|cpp|hpp|cc|rs|s|S|inc)$/i.test(f.name)) continue
       const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name
       const candidates = forImage && forImage.split("/").pop() === f.name ? [forImage] : images.filter((p) => p.split("/").pop() === f.name)
       const match = candidates.sort((a, b) => sharedTail(b, rel) - sharedTail(a, rel))[0]
@@ -399,6 +408,32 @@ export function CodePanel({ board, boards, onPick, onFiles, progress, onBuildJob
     const now = (t: string) => (t.startsWith("@missing:") && add.some((a) => a.path === t.slice(9)) ? `@src:${t.slice(9)}` : t)
     setTab({ open: open.map(now), active: active ? now(active) : null })
   }
+
+  const searching = `${id} ${chip} ${language}`
+  const [librarySearch, setLibrarySearch] = React.useState({ searching, query: "" })
+  const libraryQuery = librarySearch.searching === searching ? librarySearch.query : ""
+  const setLibraryQuery = (query: string) => setLibrarySearch({ searching, query })
+  const findLibrary = (query: string) => {
+    setLibraryQuery(query)
+    openFile(LIBRARIES)
+  }
+  const [choosing, setChoosing] = React.useState(false)
+  const begin = (change: Parameters<typeof onCode>[1]) => {
+    if (!id) return
+    onCode(id, change)
+    setTab({ open: [], active: null })
+    setChoosing(false)
+  }
+  const chooser = chip && (
+    <NewProject
+      key={id}
+      starters={starters}
+      language={language}
+      drafts={board?.drafts}
+      onStart={(next) => begin((b) => startedFrom(b, starters, next))}
+      onDraft={(draft) => begin((b) => draftOpened(b, starters, draft))}
+    />
+  )
 
   // --- the project -----------------------------------------------------------------------------
   const create = (raw: string) => {
@@ -456,7 +491,7 @@ export function CodePanel({ board, boards, onPick, onFiles, progress, onBuildJob
       return
     }
     const before = { files: project, open, active }
-    onFiles(id, imported.files, was)
+    onCode(id, (b) => (b.project === was ? startedFrom(b, starters, imported.files) : null))
     setTab({ open: [], active: null })
     toast.success(`Imported ${imported.name} into ${boardName(board)}`, {
       description: [`${imported.files.length} files.`, ...importNotes(imported, stm32)].join(" "),
@@ -541,15 +576,17 @@ export function CodePanel({ board, boards, onPick, onFiles, progress, onBuildJob
     return info.lines
       .sourceFiles()
       .map((f) => resolve(info.lines.files[f]))
-      .filter((r) => r.kind !== "project" && !/\.(ld|inc)$/.test(r.image))
+      .filter((r) => r.kind !== "project" && !/\.(ld|inc)$/.test(r.image) && !RUST_LIBRARY.test(r.image))
   }, [info, resolve])
 
   // What the editor area shows: the source, the disassembly, or a source that is not here
   // (still coming from the site, or to be added).
   const pendingSite = active?.startsWith("@src:") && !hasDoc(active) ? active.slice(5) : null
-  const main: { kind: "editor" } | { kind: "disasm" } | { kind: "missing"; image: string; loading: boolean } =
+  const main: { kind: "editor" } | { kind: "disasm" } | { kind: "libraries" } | { kind: "missing"; image: string; loading: boolean } =
     active === DISASM
       ? { kind: "disasm" }
+        : active === LIBRARIES
+          ? { kind: "libraries" }
       : active?.startsWith("@missing:")
         ? { kind: "missing", image: active.slice(9), loading: false }
         : pendingSite
@@ -559,7 +596,7 @@ export function CodePanel({ board, boards, onPick, onFiles, progress, onBuildJob
   const where = frame?.file ? `${frame.file.split("/").pop()}:${frame.line}` : view.regs ? `0x${view.regs.pc.toString(16).padStart(view.regs.arch === "avr" ? 4 : 8, "0")}` : null
   const hasImage = !!board?.props?.firmwareData
 
-  const output = build ? <Output build={build} progress={progress} onGoTo={(d) => {
+  const output = build ? <Output build={build} progress={progress} onFindLibrary={files && catalogueOf(files) ? findLibrary : undefined} onGoTo={(d) => {
     if (!d.path || !project.some((f) => f.path === d.path)) return
     openFile(d.path)
     editor.current?.goTo(d.path, d.line, d.col)
@@ -594,7 +631,7 @@ export function CodePanel({ board, boards, onPick, onFiles, progress, onBuildJob
               onRename={rename}
               onRemove={remove}
               onImport={arduino || pic ? undefined : () => void importFolder()}
-              onExport={arduino || pic ? undefined : () => void exportCubeIde()}
+              onExport={arduino || pic || language === "rust" ? undefined : () => void exportCubeIde()}
               onImportDrop={arduino || pic ? undefined : (entries) => void importProject(entries)}
             />
             {info && (programSources.length > 0 || !dboard?.project) && (
@@ -609,45 +646,59 @@ export function CodePanel({ board, boards, onPick, onFiles, progress, onBuildJob
                 </Button>
               )}
               <Tabs className="min-w-0 flex-1" open={open} active={active} onActivate={openFile} onChange={(o, a) => setTab({ open: o, active: a })} />
-              <div className="flex shrink-0 items-center gap-1.5 bg-sidebar pr-1 pl-2 text-xs">
-                <CpuIcon className="size-3.5 text-muted-foreground max-md:hidden" />
-                <span className="font-medium max-md:hidden">{boardName(board)}</span>
-                {!pic && (
-                <Select value={opt} items={OPT_LEVELS.map((o) => ({ value: o, label: o }))} onValueChange={(v) => v && onBuild(id, { ...board.build, opt: v })}>
-                  <SelectTrigger size="sm" className="h-6 gap-1 rounded-md bg-background px-1.5 font-mono text-xs" title={optHelp(arduino, avr, sketch)} aria-label="Optimization level">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent align="end" alignItemWithTrigger={false} className="w-auto">
-                    {OPT_LEVELS.map((o) => (
-                      <SelectItem key={o} value={o} className="text-xs">
-                        <span className="w-6 font-mono">{o}</span>
-                        <span className="text-muted-foreground">
-                          {OPT_NOTES[o]}
-                          {o === (arduino ? ARDUINO_BUILD_OPT : DEFAULT_BUILD_OPT) && " · default"}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                )}
-                <Button size="xs" onClick={() => void compile()} disabled={!chip || !files || build?.phase === "running" || !!progress}>
-                  {build?.phase === "running" || progress ? <LoaderCircleIcon className="animate-spin" /> : <HammerIcon />}
-                  Compile
+              <Button variant="ghost" size="icon-xs" className="mx-1 shrink-0 self-center" onClick={onClose} aria-label="Close code panel">
+                <XIcon />
+              </Button>
+            </div>
+            <div data-slot="code-actions" className="flex h-9 shrink-0 items-center gap-1.5 overflow-x-auto border-b bg-sidebar px-2 text-xs [scrollbar-width:none] *:shrink-0">
+              <CpuIcon className="size-3.5 text-muted-foreground max-md:hidden" />
+              <span className="font-medium max-md:hidden">{boardName(board)}</span>
+              {chip && !starting && (
+                <Button variant="outline" size="xs" title="Change the language or start from another program. Your code is kept." onClick={() => setChoosing(true)}>
+                  <FileCodeIcon />
+                  {language ? LANGUAGES[language].name : "New project"}
                 </Button>
-                {progress && (
-                  <Button variant="outline" size="xs" onClick={() => id && onBuildCancel(id)}>
-                    Cancel
-                  </Button>
-                )}
-                {build?.phase === "done" && !build.ok && (
-                  <button type="button" className="rounded-sm bg-destructive/10 px-1.5 font-mono text-[0.6875rem] text-destructive" title="Errors in the last build" onClick={() => setPanel((p) => ({ ...p, open: true, tab: "output" }))}>
-                    {build.diagnostics.filter((d) => d.severity === "error").length || "!"}
-                  </button>
-                )}
-                <Button variant="ghost" size="icon-xs" onClick={onClose} aria-label="Close code panel">
-                  <XIcon />
+              )}
+              {chip && files && (
+                <Button variant="outline" size="xs" title="Libraries of this project: find, add, upload" onClick={() => openFile(LIBRARIES)}>
+                  <LibraryIcon />
+                  Libraries
+                  {libraries > 0 && <span className="text-muted-foreground tabular-nums">{libraries}</span>}
                 </Button>
-              </div>
+              )}
+              {!pic && !starting && (
+              <Select value={opt} items={OPT_LEVELS.map((o) => ({ value: o, label: o }))} onValueChange={(v) => v && onBuild(id, { ...board.build, opt: v })}>
+                <SelectTrigger size="sm" className="h-6 gap-1 rounded-md bg-background px-1.5 font-mono text-xs" title={optHelp(language === "rust" ? "Rust" : "GCC", arduino, avr, sketch)} aria-label="Optimization level">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end" alignItemWithTrigger={false} className="w-auto">
+                  {OPT_LEVELS.map((o) => (
+                    <SelectItem key={o} value={o} className="text-xs">
+                      <span className="w-6 font-mono">{o}</span>
+                      <span className="text-muted-foreground">
+                        {OPT_NOTES[o]}
+                        {o === (arduino ? ARDUINO_BUILD_OPT : DEFAULT_BUILD_OPT) && " · default"}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              )}
+              <Button size="xs" className="ml-auto" onClick={() => void compile()} disabled={!chip || !files || build?.phase === "running" || !!progress}>
+                {build?.phase === "running" || progress ? <LoaderCircleIcon className="animate-spin" /> : <HammerIcon />}
+                Compile
+              </Button>
+              {board.props?.firmwareData && <FirmwareDownload board={board} />}
+              {progress && (
+                <Button variant="outline" size="xs" onClick={() => id && onBuildCancel(id)}>
+                  Cancel
+                </Button>
+              )}
+              {build?.phase === "done" && !build.ok && (
+                <button type="button" className="rounded-sm bg-destructive/10 px-1.5 font-mono text-[0.6875rem] text-destructive" title="Errors in the last build" onClick={() => setPanel((p) => ({ ...p, open: true, tab: "output" }))}>
+                  {build.diagnostics.filter((d) => d.severity === "error").length || "!"}
+                </button>
+              )}
             </div>
             {debugImage && (
               <div data-slot="debug-image" role="status" className="flex h-6 shrink-0 items-center gap-2 border-b px-2 text-xs text-muted-foreground">
@@ -691,6 +742,25 @@ export function CodePanel({ board, boards, onPick, onFiles, progress, onBuildJob
                 Edited since the last build: the program runs the file as it was, so lines may not match. Compile to bring them together.
               </div>
             )}
+            {starting && chooser && (
+              <div className="min-h-0 flex-1 overflow-auto p-6">
+                <div className="mx-auto flex max-w-md flex-col gap-4">
+                  <h2 className="text-base font-medium">What will {boardName(board)} run?</h2>
+                  {chooser}
+                </div>
+              </div>
+            )}
+            <Dialog open={choosing} onOpenChange={setChoosing}>
+              <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                  <DialogTitle>New project for {boardName(board)}</DialogTitle>
+                </DialogHeader>
+                {chooser}
+              </DialogContent>
+            </Dialog>
+            {main.kind === "libraries" && files && board && def && chip && (
+              <Libraries files={files} board={{ target: chip, options: buildOptions(board, def, chip) }} query={libraryQuery} onQuery={setLibraryQuery} onFiles={(next, was) => onFiles(id, next, was)} />
+            )}
             {main.kind === "disasm" && <DisassemblyView debug={debug} boardId={id} view={view} breakpoints={bpAddrs} onToggleBreakpoint={toggleAddress} sourceLine={sourceLine} onOpenSource={(p, l) => openSource(p, l)} />}
             {main.kind === "missing" && (
               <SourceMissing
@@ -704,7 +774,7 @@ export function CodePanel({ board, boards, onPick, onFiles, progress, onBuildJob
             )}
             <Editor
               ref={editor}
-              className={cn(main.kind !== "editor" && "hidden")}
+              className={cn((main.kind !== "editor" || starting) && "hidden")}
               objectId={id}
               files={project}
               docs={docs}
@@ -773,8 +843,14 @@ export function CodePanel({ board, boards, onPick, onFiles, progress, onBuildJob
   )
 }
 
+function progressText({ building, percent, detail }: BuildProgress = {}): string {
+  if (percent !== undefined) return `downloading firmware… ${percent}%${detail ? ` · ${detail}` : ""}`
+  const what = building?.stage === "libraries" ? "compiling libraries…" : "building…"
+  return building?.percent == null ? what : `${what} ${building.percent}%`
+}
+
 /** The build's log, as an IDE's output pane; a diagnostic's line opens the place. */
-function Output({ build, progress, onGoTo }: { build: Build; progress?: BuildProgress; onGoTo: (d: Diagnostic) => void }) {
+function Output({ build, progress, onFindLibrary, onGoTo }: { build: Build; progress?: BuildProgress; onFindLibrary?: (query: string) => void; onGoTo: (d: Diagnostic) => void }) {
   const pre = React.useRef<HTMLPreElement>(null)
   React.useEffect(() => {
     // Errors are what the student came for: start at the first one, else at the end.
@@ -785,16 +861,23 @@ function Output({ build, progress, onGoTo }: { build: Build; progress?: BuildPro
   const text = build.phase === "done" ? build.log : ""
   // The log usually carries the error already; say it once more only when it does not.
   const error = build.phase === "done" && build.error && !text.includes(build.error) ? build.error : null
+  const missing = onFindLibrary && build.phase === "done" && !build.ok ? missingLibrary(text) : null
   const lines = React.useMemo(() => text.split("\n").map((line) => ({ line, d: parseDiagnostic(line) })), [text])
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-6 shrink-0 items-center gap-2 px-2 text-xs">
         {build.phase === "running" ? (
-          <span className="text-muted-foreground">{progress?.percent === undefined ? "building…" : `downloading firmware… ${progress.percent}%${progress.detail ? ` · ${progress.detail}` : ""}`}</span>
+          <span className="text-muted-foreground tabular-nums">{progressText(progress)}</span>
         ) : (
           <span className={cn("font-mono", build.ok ? "text-emerald-600" : "text-destructive")}>
             {build.ok ? "ok" : "failed"} · {formatSI(build.durationMs / 1000, "s", 2)}
           </span>
+        )}
+        {missing && (
+          <Button size="xs" variant="outline" className="h-5" onClick={() => onFindLibrary?.(missing)}>
+            <LibraryIcon />
+            Find library {missing}
+          </Button>
         )}
       </div>
       <pre ref={pre} className="min-h-0 flex-1 overflow-auto px-3 pb-2 font-mono text-[11px] leading-snug whitespace-pre-wrap">

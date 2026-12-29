@@ -296,8 +296,9 @@ export class Eth extends RegBlock implements Clocked {
     }
   }
   private following(at: number, chained: boolean, last: boolean, next: number, list: number) {
-    if (chained) return next
+    // End of ring wins over chained (RM0090 Rev 23 p.1164, p.1175): a driver may set both on its last descriptor.
     if (last) return this.r(list)
+    if (chained) return next
     const bmr = this.r(DMABMR)
     return (at + (bmr & 0x80 ? 32 : 16) + ((bmr >>> 2) & 31) * 4) >>> 0
   }

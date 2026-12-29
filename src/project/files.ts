@@ -1,5 +1,6 @@
+import type { Drafts } from "@/schematic/types"
 import { SOURCE_LIMITS, sourcePath, type SourceFile } from "emul-shared/source"
-import { TEMPLATE_MAIN } from "./template"
+import { mainOf } from "emul-shared/languages"
 
 /**
  * Edits on a board's firmware sources, each returning a new list (the object on the schematic
@@ -24,6 +25,15 @@ export function normalizeFiles(files: unknown): SourceFile[] {
     out.push({ path, content: f.content.replace(/\r\n?/g, "\n") })
   }
   return out.sort(byPath)
+}
+
+export function normalizeDrafts(drafts: unknown): Drafts | undefined {
+  if (!drafts || typeof drafts !== "object") return undefined
+  const kept = Object.entries(drafts as Record<string, Partial<Drafts[string]> | null>).flatMap(([id, d]) => {
+    const files = normalizeFiles(d?.files)
+    return files.length ? [[id, { at: Number(d?.at) || 0, files }] as const] : []
+  })
+  return kept.length ? Object.fromEntries(kept) : undefined
 }
 
 export function createFile(files: SourceFile[], rawPath: string, content = ""): { files: SourceFile[]; path: string } {
@@ -71,8 +81,6 @@ export function writeFile(files: SourceFile[], path: string, content: string): S
   return files.map((f) => (f.path === path ? { ...f, content } : f))
 }
 
-const MAIN = /(^|\/)main\.(c|cpp|cc)$|\.ino$/
-
 export function mainFile(files: SourceFile[]): string | null {
-  return (files.find((f) => f.path === TEMPLATE_MAIN) ?? files.find((f) => MAIN.test(f.path)) ?? files[0])?.path ?? null
+  return mainOf(files) ?? files[0]?.path ?? null
 }

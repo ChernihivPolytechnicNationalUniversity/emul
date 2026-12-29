@@ -54,7 +54,7 @@ export const ESP8266_BOARDS = ["nodemcuv2", "d1_mini", "d1", "esp01", "esp01s"] 
 export type Esp8266Board = (typeof ESP8266_BOARDS)[number]
 export const FCPU_RANGE = { min: 1_000, max: 32_000_000 } as const
 
-const SOURCE_EXTENSIONS = new Set([".ino", ".pde", ".c", ".h", ".cpp", ".hpp", ".cc", ".s", ".S", ".asm", ".inc", ".ld", ".ioc", ".txt", ".md", ".vhd", ".vhdl", ".v", ".sv"])
+const SOURCE_EXTENSIONS = new Set([".ino", ".pde", ".c", ".h", ".cpp", ".hpp", ".cc", ".hh", ".hxx", ".tpp", ".ipp", ".inl", ".tcc", ".rs", ".s", ".S", ".asm", ".inc", ".ld", ".ioc", ".txt", ".md", ".vhd", ".vhdl", ".v", ".sv"])
 export const SOURCE_LIMITS = { files: 200, fileBytes: 1024 * 1024 }
 
 /**
@@ -66,12 +66,18 @@ export function sourcePath(path: string): string | null {
   if (parts.length === 0 || parts.length > 8) return null
   if (parts.some((p) => p === ".." || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(p))) return null
   const name = parts[parts.length - 1]!
+  if (parts.length === 1 && (name === "Cargo.toml" || name === "sketch.yaml")) return name
+  if (parts.length === 3 && parts[0] === "lib" && name === "Cargo.toml") return parts.join("/")
   const ext = name.slice(name.lastIndexOf("."))
   if (!SOURCE_EXTENSIONS.has(ext)) return null
   return parts.join("/")
 }
 
-const HEADER = /\.(h|hpp)$/i
+/** Libraries a person uploaded: `lib/<name>/`. */
+export const UPLOADED = "lib/"
+export const isUploaded = (f: SourceFile) => f.path.startsWith(UPLOADED)
+
+const HEADER = /\.(h|hpp|hh|hxx)$/i
 const INCLUDE_WITH_FOLDER = /^\s*#\s*include\s*[<"]([^<>"]+\/[^<>"]+)[>"]/gm
 
 export function includeFolders(files: readonly SourceFile[]): string[] {
