@@ -67,7 +67,7 @@
   "tests/boards/tmp-eth.test.ts": ["nucleo-f429zi"],
   "tests/boards/uno-bench.test.ts": ["arduino-uno","resistor","serial-terminal"],
   "tests/boards/usb-sources.test.ts": ["nucleo-f429zi","weact-blackpill-f411"],
-  "tests/boards/usb-uart.test.ts": ["arduino-nano","resistor","usb-uart-ch340g","usb-uart-cp2102","usb-uart-ft232rl"],
+  "tests/boards/usb-uart.test.ts": ["","arduino-nano","arduino-uno","resistor","usb-uart-ch340g","usb-uart-cp2102","usb-uart-ft232rl"],
   "tests/chips/adc-data.test.ts": ["open746i-c"],
   "tests/chips/adc-multi.test.ts": [],
   "tests/chips/adc-noise.test.ts": [],

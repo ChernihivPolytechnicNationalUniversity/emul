@@ -731,6 +731,8 @@ type HostPort = TerminalInstance & {
   /** Asserting DTR resets the board through its own parts (an Uno, a Nano), not through whatever the user wires. */
   resets: boolean
   open: boolean
+  /** Neither opened nor closed since the board came or the run started over. */
+  untouched: boolean
   dtr: boolean
   rts: boolean
   /** When the PC last opened it. */
@@ -1282,7 +1284,7 @@ export class SimLoop {
       if (!this.ports.has(id))
         this.ports.set(
           id,
-          Object.assign(new TerminalInstance(id, uartFormat(out.hostBaud ?? 115200)), { board: obj.id, chip: out.hostChip ?? "USB-serial", usb: partKey(obj.id, "USB"), sending: false, dtrNode: out.hostDtr, rtsNode: out.hostRts, resets: out.hostDtr !== undefined && out.hostDtrResets !== false, open: false, dtr: false, rts: false, pulseUntil: 0, openedAt: 0 }),
+          Object.assign(new TerminalInstance(id, uartFormat(out.hostBaud ?? 115200)), { board: obj.id, chip: out.hostChip ?? "USB-serial", usb: partKey(obj.id, "USB"), sending: false, dtrNode: out.hostDtr, rtsNode: out.hostRts, resets: out.hostDtr !== undefined && out.hostDtrResets !== false, open: false, untouched: true, dtr: false, rts: false, pulseUntil: 0, openedAt: 0 }),
         )
     }
     for (const id of [...this.ports.keys()]) if (!portIds.has(id)) this.ports.delete(id)
@@ -2760,7 +2762,10 @@ export class SimLoop {
     const port = this.ports.get(id)
     if (!port) return
     const was = { open: port.open, dtr: this.dtrAsserted(port), rts: port.rts && port.open }
-    if (lines.open !== undefined) port.open = lines.open
+    if (lines.open !== undefined) {
+      port.open = lines.open
+      port.untouched = false
+    }
     if (port.open && !was.open) {
       port.openedAt = this.engine?.time ?? 0
       if (port.rtsNode !== undefined && lines.dtr) port.rts = true
@@ -3749,7 +3754,7 @@ export class SimLoop {
       t.outbox.clear()
     }
     // The boards power up anew: their bridges re-enumerate, and the PC's ports start closed.
-    for (const port of this.ports.values()) Object.assign(port, { open: false, dtr: false, rts: false, pulseUntil: 0 })
+    for (const port of this.ports.values()) Object.assign(port, { open: false, untouched: true, dtr: false, rts: false, pulseUntil: 0 })
     if (this.running) this.openPortsAtStart()
   }
 
@@ -3757,9 +3762,9 @@ export class SimLoop {
   opensPorts: { dtr: boolean } | null = null
 
   private openPortsAtStart() {
-    if (!this.opensPorts || (this.engine?.time ?? 0) > 0) return
+    if (!this.opensPorts) return
     const { dtr } = this.opensPorts
-    for (const [id, port] of this.ports) if (!port.open && this.portPlugged(port)) this.setPortLines(id, { open: true, dtr, rts: dtr })
+    for (const [id, port] of this.ports) if (port.untouched && this.portPlugged(port)) this.setPortLines(id, { open: true, dtr, rts: dtr })
   }
 
   private rebuild(adopt: boolean) {

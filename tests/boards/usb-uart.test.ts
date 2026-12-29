@@ -94,6 +94,34 @@ describe("ports opened as a run starts", () => {
     expect(port()).toMatchObject({ open: true, openedAt: 0 })
   })
 
+  it("are open from its first instant for a board put on a bench that has already run", () => {
+    const loop = new SimLoop()
+    loop.opensPorts = { dtr: true }
+    const bench = (def: string, firmware: string) => {
+      const { doc, place } = builder(GRID)
+      const board = place(def, 10, 10, { firmware, firmwareData: exampleBase64(firmware) })
+      loop.setDoc(doc)
+      loop.setParts(doc.parts)
+      return () => loop.snapshot()!.ports[`${board.id}:VCP-RX`]!
+    }
+    bench("arduino-uno", "avr-blink.elf")
+    loop.setRunning(true)
+    loop.advance(0)
+    const run = ticking(loop, 20)
+    run(0.1)
+    loop.setRunning(false)
+    const port = bench("arduino-nano", "avr-blink.elf")
+    loop.setRunning(true)
+    run(0.1)
+    const { open, openedAt } = port()
+    expect({ open, openedAt }).toEqual({ open: true, openedAt: expect.closeTo(0.1, 1) as number })
+    loop.setPortLines(port().board + ":VCP-RX", { open: false })
+    loop.setRunning(false)
+    loop.setRunning(true)
+    run(0.1)
+    expect(port().open).toBe(false)
+  })
+
   it("stay closed when a person opens them", () => {
     expect(start(null).port().open).toBe(false)
   })
