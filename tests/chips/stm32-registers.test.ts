@@ -236,7 +236,7 @@ describe("STM32 power, clock and system registers", () => {
     expect.soft(read(backup), "BKP31R retained while the APB interface was gated").toBe(123)
   })
 
-  it("checks F767 voltage scale and flash latency at 216 MHz (RM0410 pp. 91, 123–125, 143, DS11532 p. 109)", () => {
+  it("checks F767 voltage scale and flash latency at 216 MHz (RM0410 pp. 91, 123–125, 143, DS11532 pp. 109–110, 139, 141)", () => {
     for (const [vos, warnings] of [
       [1, [expect.stringContaining("144 MHz")]],
       [2, [expect.stringContaining("180 MHz")]],
@@ -247,6 +247,10 @@ describe("STM32 power, clock and system registers", () => {
       write(PWR, vos << 14)
       write(RCC + 4, (9 << 24) | (216 << 6) | 8)
       set(RCC, 1 << 24)
+      mcu.run(299e-6)
+      expect.soft(read(RCC) & (1 << 25), "432 MHz VCO still locking").toBe(0)
+      mcu.run(2e-6)
+      expect.soft(read(RCC) & (1 << 25), "PLL ready at the 300 µs bound").toBe(1 << 25)
       set(PWR, 1 << 16)
       set(PWR, 1 << 17)
       write(FLASH, 6)
@@ -257,6 +261,48 @@ describe("STM32 power, clock and system registers", () => {
       expect.soft(mcu.clockStatus().problems.join(), "six WS ends at 210 MHz").toContain("7 wait states")
       write(FLASH, 7)
       expect.soft(mcu.clockStatus().problems, `VOS ${vos}`).toEqual(warnings)
+      set(RCC, 1 << 16)
+      write(RCC + 8, 1)
+      write(RCC, read(RCC) & ~((1 << 24) | 1))
+      set(RCC, 1)
+      mcu.run(2e-6)
+      expect.soft(read(RCC) & 2, "HSI still starting").toBe(0)
+      mcu.run(0.5e-6)
+      expect.soft(read(RCC) & 2, "HSI ready after 2.2 µs").toBe(2)
+    }
+  })
+
+  it("wakes the F767 from Sleep, Stop and either Standby edge (DS11532 p. 133)", () => {
+    for (const [mode, cr, cycles] of [
+      ["Sleep", 0, 13],
+      ["Stop", 0, 14 * 16],
+      ["Stop", 1 << 9, 104.1 * 16],
+      ["Stop", 1, 21.4 * 16],
+      ["Stop", (1 << 9) | 1, 111.5 * 16],
+      ["Stop", 0xc0800, 107.4 * 16],
+      ["Stop", 0xc0401, 112.7 * 16],
+    ] as const) {
+      const { write, set, mcu } = bareStm32(STM32F767ZI, { busy: true })
+      set(RCC + 0x40, 1 << 28)
+      write(PWR, cr)
+      write(0xe000ed10, mode === "Stop" ? 4 : 0)
+      mcu.cpu.pc = 0x08000200
+      mcu.cpu.waitForEvent()
+      mcu.cpu.eventRegister = true
+      expect.soft(mcu.cpu.step() - 1, `${mode} CR1=0x${cr.toString(16)}, cycles before NOP`).toBe(Math.round(cycles))
+    }
+    for (const [falling, us] of [[false, 308], [true, 307]] as const) {
+      const { set, write, pad, mcu } = bareStm32(STM32F767ZI, { busy: true })
+      set(RCC + 0x40, 1 << 28)
+      write(PWR, 2)
+      write(PWR + 8, falling ? 1 << 8 : 0)
+      write(PWR + 12, 1 << 8)
+      write(0xe000ed10, 4)
+      pad("PA0", falling)
+      mcu.cpu.waitForEvent()
+      const before = mcu.cpu.cycles
+      pad("PA0", !falling)
+      expect.soft(mcu.cpu.cycles - before, falling ? "WKUP1 falling" : "WKUP1 rising").toBe(us * 16)
     }
   })
 
@@ -269,6 +315,9 @@ describe("STM32 power, clock and system registers", () => {
       expect.soft(read(window), "window locked and disabled at reset").toBe(0xfff)
       write(key, 0xcccc)
       clear(RCC + 0x74, 1)
+      run(14e-6)
+      expect.soft(read(RCC + 0x74) & 3, "LSI starting").toBe(1)
+      run(2e-6)
       expect.soft(read(RCC + 0x74) & 3, "watchdog keeps LSI running").toBe(3)
       write(key, 0x5555)
       write(key + 8, 16)

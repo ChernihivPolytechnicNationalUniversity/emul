@@ -67,7 +67,8 @@ export type ChipElectrical = {
   supply?: SupplyTables
   coreRegulator?: { volts: number; inrushAmps: number }
   /** Wake-up latency, s: leaving Stop on the main regulator, the low-power regulator, under-drive; leaving Standby. */
-  wakeup: { stop: number; stopLp: number; stopUd?: number; standby: number }
+  wakeup: { sleepCycles?: number; stop: number; stopLp: number; stopUd?: number; stopLpUd?: number; stopFlashDown?: number; stopLpFlashDown?: number; standby: number; standbyFalling?: number }
+  clockStartup?: { hsi: number; lsi: number; pll: [throughHz: number, lockSeconds: number][] }
   /** Internal pull-up on NRST, Ω. */
   nrstPullUp: number
   /** Internal pull-down on BOOT0, Ω, on parts that have one. */
@@ -826,7 +827,8 @@ export const STM32F767ZI: ChipProfile = {
     pinCapacitance: 5e-12,
     idd: { run: [0, 0.880048e-3], sleep: [0, 0.583615e-3], stop: 550e-6, stopLp: 420e-6, standby: 3.5e-6 },
     supply: DS11532_SUPPLY,
-    wakeup: { stop: 14e-6, stopLp: 21.4e-6, stopUd: 107.4e-6, standby: 308e-6 },
+    wakeup: { sleepCycles: 13, stop: 14e-6, stopLp: 21.4e-6, stopFlashDown: 104.1e-6, stopLpFlashDown: 111.5e-6, stopUd: 107.4e-6, stopLpUd: 112.7e-6, standby: 308e-6, standbyFalling: 307e-6 },
+    clockStartup: { hsi: 2.2e-6, lsi: 15e-6, pll: [[192e6, 200e-6], [432e6, 300e-6]] },
     nrstPullUp: 40e3,
     inputThresholdsOfVdd: STM32F746IG.electrical.inputThresholdsOfVdd,
     adcInternal: DATASHEET_ADC_INTERNAL,

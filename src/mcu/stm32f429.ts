@@ -346,6 +346,7 @@ export class Stm32 {
     bus.onFlashRead = (addr) => this.cpu.dataPenalty(addr)
     this.installBootloaderStub()
     this.installFactoryBytes()
+    this.rcc.startup = chip.electrical.clockStartup
     this.rcc.now = () => this.now
     this.rcc.onChange = () => {
       for (const c of [...this.lowPowerTimers, this.rtc, this.flash]) this.sync(c)
@@ -434,6 +435,7 @@ export class Stm32 {
       if (this.lowPower === "stop" && line === LPTIM_EXTI_LINE) this.releaseLptimInterrupt()
     }
     bus.attach(this.exti)
+    this.cpu.sleepWakeCycles = chip.electrical.wakeup.sleepCycles ?? 0
     this.cpu.onDeepSleep = () => this.enterDeepSleep()
     this.cpu.onDeepWake = () => this.leaveDeepSleep()
     this.cpu.onUnsupported = (what) => this.unmodelled.feature(what)
@@ -450,7 +452,7 @@ export class Stm32 {
       g.onPad = (port, pin, level) => {
         if (this.lowPower !== "standby") return
         const wkup = this.pwr.wakeupPin(port, pin, level)
-        if (wkup >= 0) this.wakeFromStandby(wkup)
+        if (wkup >= 0) this.wakeFromStandby(wkup, !level)
       }
       g.onInput = (port, pin, level) => {
         this.exti.onPinChange(port, pin, level)
@@ -692,9 +694,11 @@ export class Stm32 {
     if (rtcApb !== undefined) this.rtc.busEnabled = () => this.rcc.apbClockOn(1, rtcApb)
     bus.attach(this.rtc)
     if (this.rcc instanceof L4Rcc) {
-      this.connectL4Clocks(this.rcc)
+      this.rcc.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
+      this.rcc.watchdogNeedsLsi = () => this.iwdg.running
       this.connectL4Gates(this.rcc)
     }
+    if (this.rcc instanceof L4Rcc || this.rcc.startup) this.connectOscillators(this.rcc)
     this.cpu.onEvent = () => {
       for (const c of this.synced.keys()) this.sync(c)
       if (this.padQueue.length) this.drainPadQueue()
@@ -1030,9 +1034,7 @@ export class Stm32 {
     this.pwr.resetBackupRegulator()
   }
 
-  private connectL4Clocks(rcc: L4Rcc) {
-    rcc.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
-    rcc.watchdogNeedsLsi = () => this.iwdg.running
+  private connectOscillators(rcc: Rcc) {
     this.oscillators = {
       tick: () => rcc.settle(),
       cyclesUntilEvent: () => {
@@ -1171,8 +1173,9 @@ export class Stm32 {
   private leaveDeepSleep() {
     if (!this.lowPower) return
     this.sync(this.rtc)
-    const kind = this.lowPower === "standby" ? "standby" : this.pwr.stopKind()
-    this.cpu.cycles += Math.round((this.chip.electrical.wakeup[kind] ?? this.chip.electrical.wakeup.stopLp) * this.sliceHz)
+    const wake = this.chip.electrical.wakeup
+    const seconds = this.lowPower === "standby" ? wake.standby : this.pwr.leaveStop(wake)
+    this.cpu.cycles += Math.round(seconds * this.sliceHz)
     for (const c of this.frozen) this.synced.set(c, this.cpu.cycles)
     this.frozen.clear()
     this.lowPower = null
@@ -1189,9 +1192,10 @@ export class Stm32 {
   }
 
   /** Standby ends in a reset after the regulator's wake-up time; PWR remembers it was one (SBF) and which WKUP pin did it. */
-  private wakeFromStandby(pin: number) {
+  private wakeFromStandby(pin: number, falling = false) {
     this.standbyWakePin = pin
-    this.cpu.cycles += Math.round(this.chip.electrical.wakeup.standby * this.sliceHz)
+    const wake = this.chip.electrical.wakeup
+    this.cpu.cycles += Math.round((falling ? wake.standbyFalling ?? wake.standby : wake.standby) * this.sliceHz)
     this.requestReset("standby")
   }
 

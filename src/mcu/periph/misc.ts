@@ -221,6 +221,17 @@ export class Pwr extends RegBlock {
     return underDrive ? "stopUd" : lp ? "stopLp" : "stop"
   }
 
+  leaveStop(wake: ChipProfile["electrical"]["wakeup"]) {
+    const kind = this.stopKind()
+    const cr = this.regs[0]
+    if (kind === "stopUd") {
+      if (this.pllState) this.regs[0] &= ~(3 << 18)
+      return (cr & 1 ? wake.stopLpUd : undefined) ?? wake.stopUd ?? wake.stopLp
+    }
+    if (!(cr & (1 << 9))) return wake[kind]
+    return kind === "stopLp" ? wake.stopLpFlashDown ?? wake.stopLp : wake.stopFlashDown ?? wake.stop
+  }
+
   /** Whether a pad edge is an enabled wake-up pin event; returns the pin's index (WKUP1 = 0) or −1. */
   wakeupPin(port: number, pin: number, level: boolean): number {
     if (this.map === "v1") return port === 0 && pin === 0 && level && this.regs[1] & (1 << 8) ? 0 : -1

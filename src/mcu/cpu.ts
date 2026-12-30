@@ -162,6 +162,7 @@ export class Cpu {
   onDeepSleep: () => void = () => {}
   /** A deep sleep ended, before the first instruction runs: the SoC thaws and adds the wake-up latency. */
   onDeepWake: () => void = () => {}
+  sleepWakeCycles = 0
   /** The WFE event register: SEV, exception entry, or (with SCR.SEVONPEND) a new pending interrupt. */
   eventRegister = false
   halted: CpuHalt | null = null
@@ -551,7 +552,7 @@ export class Cpu {
       this.deep = false
       this.onDeepWake()
       this.scs.resume(this.cycles)
-    }
+    } else this.cycles += this.sleepWakeCycles
   }
 
   requestReset() {

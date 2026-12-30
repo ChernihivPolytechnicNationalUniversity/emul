@@ -1,14 +1,5 @@
-/**
- * RCC — reset and clock control (RM0090 §7). The internal oscillators and the PLLs lock
- * instantly: their ready flags follow the enable bits, and the system clock switch takes
- * effect at once. HSE and LSE depend on what the circuit puts on OSC_IN/OSC_OUT: a crystal
- * (ready after its start-up time) or, in bypass, an external clock; nothing there and the
- * ready flag never comes, which is what firmware waiting on HSE sees on a board without a
- * crystal. The clock tree is evaluated from the registers so SysTick, timers and the UARTs
- * see the right rates.
- */
 import { keepBits, RegBlock, type RegDef } from "./regblock"
-import type { LptimProfile } from "../chip"
+import type { ChipElectrical, LptimProfile } from "../chip"
 
 export const RCC_BASE = 0x40023800
 
@@ -42,6 +33,7 @@ const CR_PLLI2SON = 1 << 26
 const CR_PLLI2SRDY = 1 << 27
 const CR_PLLSAION = 1 << 28
 const CR_PLLSAIRDY = 1 << 29
+const PLL_ENABLES = [CR_PLLON, CR_PLLI2SON, CR_PLLSAION]
 /** CFGR.I2SSRC: the I²S clock from the external I2S_CKIN pad instead of PLLI2S (RM0090 §6.3.3, §7.3.3). */
 const CFGR_I2SSRC = 1 << 23
 /** F7 DCKCFGR2.CK48MSEL (RM0385 §5.3.25): PLL48CLK from PLLSAI's P output (1) instead of the main PLL's Q (0). */
@@ -189,6 +181,10 @@ export class Rcc extends RegBlock {
   /** When HSEON / LSEON were last set, for the start-up delay. */
   protected hseOnAt = 0
   protected lseOnAt = 0
+  startup?: ChipElectrical["clockStartup"]
+  private hsiReadyAt = Infinity
+  private lsiReadyAt = Infinity
+  private pllReadyAt = [Infinity, Infinity, Infinity]
 
   reset() {
     const bdcr = this.regs ? this.regs[this.bdcrIndex] : 0
@@ -196,6 +192,8 @@ export class Rcc extends RegBlock {
     if (!this.powerOn) this.regs[this.bdcrIndex] = bdcr
     // Core time restarts at zero: an LSE that was oscillating keeps going through a system
     // reset; HSE is switched off by every reset and starts over when firmware enables it.
+    this.hsiReadyAt = this.lsiReadyAt = Infinity
+    this.pllReadyAt?.fill(Infinity)
     this.hseOnAt = 0
     this.lseOnAt = !this.powerOn && bdcr & BDCR_LSERDY ? -Infinity : 0
     this.version++
@@ -243,13 +241,58 @@ export class Rcc extends RegBlock {
     }
     return this.regs[i]
   }
+  settle() {
+    const startup = this.startup
+    if (!startup) return
+    const now = this.now()
+    const csr = 0x74 >>> 2
+    let cr = this.refreshHse()
+    this.refreshLse()
+    const oldCsr = this.regs[csr]
+    if (now >= this.lsiReadyAt) {
+      this.regs[csr] |= 2
+      this.lsiReadyAt = Infinity
+    }
+    if (now >= this.hsiReadyAt) {
+      cr |= CR_HSIRDY
+      this.hsiReadyAt = Infinity
+    }
+    const sourceReady = cr & (this.regs[1] & (1 << 22) ? CR_HSERDY : CR_HSIRDY)
+    for (const [i, enable] of PLL_ENABLES.entries()) {
+      const ready = enable << 1
+      if (!(cr & enable) || !sourceReady) {
+        this.pllReadyAt[i] = Infinity
+        cr &= ~ready
+      } else if (!(cr & ready)) {
+        if (this.pllReadyAt[i] === Infinity) {
+          const hz = i === 0 ? this.pllVcoHz() : i === 1 ? this.plli2sVcoHz() : this.pllsaiVcoHz()
+          const lock = startup.pll.find(([through]) => hz <= through) ?? startup.pll.at(-1)!
+          this.pllReadyAt[i] = now + lock[1]
+        }
+        if (now >= this.pllReadyAt[i]) {
+          cr |= ready
+          this.pllReadyAt[i] = Infinity
+        }
+      }
+    }
+    const sw = this.regs[2] & 3
+    const ready = cr & [CR_HSIRDY, CR_HSERDY, CR_PLLRDY, 0][sw]
+    const cfgr = ready ? ((this.regs[2] & ~12) | (sw << 2)) >>> 0 : this.regs[2]
+    if (cr !== this.regs[0] || oldCsr !== this.regs[csr] || cfgr !== this.regs[2]) {
+      this.regs[0] = cr
+      this.regs[2] = cfgr
+      this.bump()
+    }
+  }
+
   secondsUntilOscillatorReady(): number {
     const cr = this.regs[0]
     const bdcr = this.regs[this.bdcrIndex]
     const hse = cr & CR_HSEON && !(cr & CR_HSERDY) ? this.hseSource(cr) : null
     const lse = bdcr & BDCR_LSEON && !(bdcr & BDCR_LSERDY) ? this.lseSource(bdcr) : null
     const readyAt = Math.min(hse ? this.hseOnAt + hse.startup : Infinity, lse ? this.lseOnAt + lse.startup : Infinity)
-    return Math.max(0, readyAt - this.now())
+    const deadline = this.startup ? Math.min(readyAt, this.hsiReadyAt, this.lsiReadyAt, ...this.pllReadyAt) : readyAt
+    return Math.max(0, deadline - this.now())
   }
   clockProblems(): string[] {
     return [this.hseProblem(), this.lseProblem()].filter((problem) => problem !== null)
@@ -285,7 +328,7 @@ export class Rcc extends RegBlock {
       case 1:
         return this.lseHz()
       case 2:
-        return this.regs[0x74 >>> 2] & 1 ? LSI_HZ : 0
+        return this.regs[0x74 >>> 2] & (this.startup ? 2 : 1) ? LSI_HZ : 0
       case 3: {
         const pre = (this.regs[2] >>> 16) & 0x1f
         return pre >= 2 ? this.hseHz() / pre : 0
@@ -312,6 +355,8 @@ export class Rcc extends RegBlock {
    * hardware and HSI becomes the system clock, which is what the core wakes up on.
    */
   enterStop() {
+    this.pllReadyAt.fill(Infinity)
+    this.hsiReadyAt = Infinity
     const cr = this.regs[0] & ~(CR_HSEON | CR_HSERDY | CR_PLLON | CR_PLLRDY | CR_PLLI2SON | CR_PLLI2SRDY | CR_PLLSAION | CR_PLLSAIRDY)
     this.regs[0] = (cr | CR_HSION | CR_HSIRDY) >>> 0
     this.regs[2] &= ~0xf
@@ -319,7 +364,10 @@ export class Rcc extends RegBlock {
   }
 
   protected onRead(d: RegDef, value: number): number {
-    // The external oscillators come ready on their own time.
+    if (this.startup && (d.name === "CR" || d.name === "CSR" || d.name === "CFGR")) {
+      this.settle()
+      return this.regs[d.offset >>> 2]
+    }
     if (d.name === "CR") return this.refreshHse()
     if (d.name === "BDCR") return this.refreshLse()
     return value
@@ -328,22 +376,27 @@ export class Rcc extends RegBlock {
   protected onWrite(d: RegDef, next: number, old: number, _written: number): number | void {
     switch (d.name) {
       case "CR": {
-        // Internal ready flags track the enable bits; the PLL locks at once (its source must
-        // be ready, which the HAL checks). HSE starts its oscillator when switched on and
-        // reports ready through `refreshHse`.
-        let v = next & ~(CR_HSIRDY | CR_HSERDY | CR_PLLRDY | CR_PLLI2SRDY | CR_PLLSAIRDY)
-        if (v & CR_HSION) v |= CR_HSIRDY
+        let v = next & ~CR_HSERDY
         if (v & CR_HSEON && !(old & CR_HSEON)) this.hseOnAt = this.now()
         if (v & CR_HSEON) v |= old & CR_HSERDY
-        // The PLL locks only on a source that is running (the HAL checks HSERDY before it).
-        const pllSrcReady = this.regs[1] & (1 << 22) ? (v & CR_HSERDY) !== 0 : (v & CR_HSIRDY) !== 0
-        if (v & CR_PLLON && pllSrcReady) v |= CR_PLLRDY
-        if (v & CR_PLLI2SON) v |= CR_PLLI2SRDY
-        if (v & CR_PLLSAION) v |= CR_PLLSAIRDY
+        if (this.startup) {
+          if (!(v & CR_HSION)) {
+            v &= ~CR_HSIRDY
+            this.hsiReadyAt = Infinity
+          } else if (!(old & CR_HSION)) this.hsiReadyAt = this.now() + this.startup.hsi
+        } else {
+          v &= ~(CR_HSIRDY | CR_PLLRDY | CR_PLLI2SRDY | CR_PLLSAIRDY)
+          if (v & CR_HSION) v |= CR_HSIRDY
+          const pllSrcReady = this.regs[1] & (1 << 22) ? (v & CR_HSERDY) !== 0 : (v & CR_HSIRDY) !== 0
+          if (v & CR_PLLON && pllSrcReady) v |= CR_PLLRDY
+          if (v & CR_PLLI2SON) v |= CR_PLLI2SRDY
+          if (v & CR_PLLSAION) v |= CR_PLLSAIRDY
+        }
         // HSICAL reads back as a plausible calibration value.
         if (d.rw! & 0xff00) v = (v & ~0xff00) | 0x1000
         if (v !== old) this.bump()
         this.regs[0] = v >>> 0
+        if (this.startup) this.settle()
         return this.refreshHse()
       }
       case "CFGR": {
@@ -377,11 +430,14 @@ export class Rcc extends RegBlock {
       case "APB2RSTR":
         return this.writeApb(d, next, old)
       case "CSR":
-        // LSIRDY follows LSION; RMVF clears the reset flags.
         {
           let v = next & ~2
           if (this.watchdogNeedsLsi()) v |= 1
-          if (v & 1) v |= 2
+          if (!this.startup) {
+            if (v & 1) v |= 2
+          } else if (!(v & 1)) this.lsiReadyAt = Infinity
+          else if (!(old & 1)) this.lsiReadyAt = this.now() + this.startup.lsi
+          else v |= old & 2
           if (v & (1 << 24)) v &= 0x00ffffff
           if ((v & 1) !== (old & 1)) this.bump()
           return v >>> 0
