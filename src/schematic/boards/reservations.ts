@@ -115,10 +115,6 @@ const drawings: Record<string,Record<string,Drawing>> = {
       rect(black,6,75,43,98),rect(light,74,78,90,86),
     ] },
     CN11: morpho, CN12: morpho,
-    JP3: { shapes:[
-      rect(dark,35,1,52,24),rect(light,37,6,50,19),rect(dark,2,47,98,99),rect(metal,36,48,64,98),
-      ...[18,50,82].flatMap(x => [hole(light,x,61,6,6),hole(light,x,85,6,6)]),
-    ] },
     JP4: { shapes:shunt }, JP5: { shapes:shunt }, JP6: { shapes:shunt }, JP7: { shapes:shunt },
     SB4: across(fittedLink), SB7: across(fittedLink), SB13: { shapes:fittedLink },
     SB8: across(openBridge), SB9: across(openBridge), SB16: across(openBridge), SB17: across(openBridge),

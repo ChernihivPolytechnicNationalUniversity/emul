@@ -47,7 +47,7 @@ const reading = (snap: Readings, o: PlacedObject, element = 0) => {
   return x
 }
 const gpio = (snap: Readings, pin: string) => reading(snap, u, nucleoF429zi.model!.findIndex((el) => el.kind === "GPIO" && el.node === pin))
-const load = (snap: Readings, id: string) => reading(snap, u, nucleoF429zi.model!.findIndex((el) => (el.kind === "D" || el.kind === "SW") && el.part === id))
+const load = (snap: Readings, id: string, board = u) => reading(snap, board, nucleoF429zi.model!.findIndex((el) => (el.kind === "D" || el.kind === "SW") && el.part === id))
 const lit = (snap: Snapshot, o: PlacedObject, id: string) => !!snap.parts[partKey(o.id, id)]?.on
 
 // A logic-state instrument on the D13 net stands in for the firmware: 1 drives it high, 0 low.
@@ -144,6 +144,20 @@ describe("Nucleo-144 without firmware", () => {
     expect.soft(volts(f767, "CN8-9"), "JP3 on U5V isolates VIN from +5 V").toBeNear(0, 1e-3)
     expect.soft(volts(f767, "CN8-7"), "U6 has no input").toBeNear(0, 1e-3)
     expect.soft(volts(f767, "VCP-TX"), "D4 still powers the ST-LINK pull-up").toBeNear(3.3, 0.03)
+    const jp3 = (on: string | null, usb: boolean) => {
+      const set = Object.fromEntries(["E5V", "U5V", "VIN"].map((source) => [partKey(f767.id, `JP3-${source}`), { on: source === on }]))
+      const { volts, reads } = atRest(b.doc, { parts: { ...b.doc.parts, ...set, [partKey(f767.id, "USB")]: { on: usb } } })
+      return { v5: volts(f767, "CN8-9"), v33: volts(f767, "CN8-7"), ld6: load(reads, "LD6", f767).current }
+    }
+    const fromVin = jp3("VIN", false)
+    expect.soft(fromVin.v5, "JP3 5–6: U5 feeds +5 V from VIN (Table 8)").toBeNear(5, 0.05)
+    expect.soft(fromVin.v33, "JP3 5–6: U6 feeds +3.3 V").toBeNear(3.3, 0.03)
+    expect.soft(fromVin.ld6, "LD6 through R29, 1 kΩ, on +5 V (sheet 1)").toBeNearRel((5 - 2) / 1e3, 0.1)
+    for (const position of ["E5V", null]) {
+      const dark = jp3(position, true)
+      expect.soft(dark.v5, `JP3 on ${position}: neither USB nor VIN reaches +5 V`).toBeNear(0, 1e-3)
+      expect.soft(dark.ld6, `JP3 on ${position}: LD6 dark`).toBeNear(0, 1e-5)
+    }
 
     const lifted = builder(GRID)
     const cold = lifted.place("nucleo-f767zi", 0, 0, { firmware: "blink.elf", firmwareData: readFileSync(join(FIRMWARE, "prebuilt/nucleo-f767zi-blink.U1.elf")).toString("base64") })
@@ -158,6 +172,14 @@ describe("Nucleo-144 without firmware", () => {
     let snap = settle()
     expect.soft(pinV(snap, u, "CN8-7"), "+3V3 with USB unplugged").toBeNear(0, 1e-3)
     expect.soft(pinV(snap, u, "CN8-9"), "+5V with USB unplugged").toBeNear(0, 1e-3)
+    const fromVin9 = builder(GRID)
+    const f429 = fromVin9.place("nucleo-f429zi", 0, 0)
+    fromVin9.wire(fromVin9.place("supply", -15, 5, { voltage: "9 V" }), "V", f429, "CN8-15")
+    grounded(fromVin9, f429)
+    fromVin9.doc.parts[partKey(f429.id, "USB")] = { on: false }
+    expect.soft(atRest(fromVin9.doc).volts(f429, "CN8-9"), "the F429ZI's JP3 on U5V isolates VIN too").toBeNear(0, 1e-3)
+    doc.parts[partKey(u.id, "JP3-U5V")] = { on: false }
+    doc.parts[partKey(u.id, "JP3-VIN")] = { on: true }
     const bat = place("battery", 20, 60, { chem: "alkaline", cells: "6", capacity: "500 mAh", soc: "100" })
     doc.objects.push(bat)
     const w1 = wire(bat, "+", u, "CN8-15")
@@ -169,10 +191,10 @@ describe("Nucleo-144 without firmware", () => {
     const vinReg = nucleoF429zi.model!.findIndex((el) => el.kind === "REG" && el.in === "CN8-15")
     expect.soft(reading(snap, u, vinReg).extra?.mode, "VIN regulator mode").toBe("regulating")
     // Load the 3.3 V rail with 33 Ω (100 mA): the battery must deliver it through both regulators.
-    const load = place("resistor", 40, 60, { value: "33 Ω", power: "1" })
-    doc.objects.push(load)
-    const w3 = wire(load, "1", u, "CN8-7")
-    const w4 = wire(load, "2", u, "CN8-13")
+    const ballast = place("resistor", 40, 60, { value: "33 Ω", power: "1" })
+    doc.objects.push(ballast)
+    const w3 = wire(ballast, "1", u, "CN8-7")
+    const w4 = wire(ballast, "2", u, "CN8-13")
     connect(doc, w3, w4)
     snap = settle()
     expect.soft(pinV(snap, u, "CN8-7"), "+3V3 under 100 mA load").toBeNearRel(3.3, 0.01)
@@ -180,9 +202,11 @@ describe("Nucleo-144 without firmware", () => {
     expect.soft(Math.abs(reading(snap, bat).current), "battery current ≈ load + MCU idle").toBeNearRel(0.112, 0.05)
     // Short +5V to ground with USB plugged back in: the port limits at 500 mA, nothing burns.
     doc.objects.splice(doc.objects.indexOf(bat), 1)
-    doc.objects.splice(doc.objects.indexOf(load), 1)
+    doc.objects.splice(doc.objects.indexOf(ballast), 1)
     disconnect(doc, ...[w1, w2, w3, w4])
     doc.parts[partKey(u.id, "USB")] = { on: true }
+    doc.parts[partKey(u.id, "JP3-U5V")] = { on: true }
+    doc.parts[partKey(u.id, "JP3-VIN")] = { on: false }
     const shortR = place("resistor", 40, 64, { value: "1 Ω", power: "5" })
     doc.objects.push(shortR)
     const w5 = wire(shortR, "1", u, "CN8-9")

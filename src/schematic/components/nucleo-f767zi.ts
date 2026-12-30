@@ -7,7 +7,6 @@ export const nucleoF767zi = nucleo144({
   id: "nucleo-f767zi",
   name: "Nucleo-F767ZI",
   chip: STM32F767ZI,
-  vinFeedsTarget: false,
   card: { mhz: 216, memory: "2 MB / 512 KB" },
   qspi: {
     D26: ["QSPI_CS", "QSPI_BK1", "AF10 QUADSPI_BK1_NCS"],
@@ -23,7 +22,7 @@ export const nucleoF767zi = nucleo144({
     "CN7-16": { note: "SPI1_CS uses GPIO, TIM4_CH3 uses AF2" },
     "CN8-7": { label: "+3.3 V", signal: "+3.3 V", fn: "3.3 V input/output" },
     "CN8-9": { label: "+5 V", signal: "+5 V", fn: "5 V output" },
-    "CN8-15": { fn: "ST-LINK power only", note: "JP3 fixed on U5V" },
+    "CN8-15": { fn: "7–12 V input", note: "Powers the board with JP3 on VIN-5V, the ST-LINK alone otherwise" },
     "CN9-9": { note: "PB9 (D14, AF4 I2C1_SDA) with SB143 closed and SB147 open" },
     "CN9-11": { note: "PB8 (D15, AF4 I2C1_SCL) with SB138 closed and SB157 open" },
     "CN9-13": { signal: "NC" },
@@ -45,7 +44,7 @@ export const nucleoF767zi = nucleo144({
     ],
     modelled: [
       { what: "CN1 powers the board", cite: { page: 22, at: "§7.4.1" }, test: "tests/boards/board-power.test.ts" },
-      { what: "VIN powers ST-LINK only", cite: { doc: "st-mb1137-sch", page: 3, at: "D4 and U3" }, test: "tests/boards/nucleo.test.ts" },
+      { what: "JP3 selects USB or VIN", cite: { page: 23, at: "Table 8" }, test: "tests/boards/nucleo.test.ts" },
       { what: "B2 resets the MCU", cite: { page: 25, at: "§7.6" }, test: "tests/boards/board-power.test.ts" },
       { what: "8 MHz HSE bypass", cite: { page: 26, at: "§7.8.1" }, test: "tests/chips/chip-clock.test.ts" },
       { what: "32.768 kHz LSE crystal", cite: { page: 27, at: "§7.8.2" }, test: "tests/chips/chip-clock.test.ts" },

@@ -13,7 +13,6 @@ type Nucleo144 = {
   id: string
   name: string
   chip: ChipProfile
-  vinFeedsTarget: boolean
   card: Pick<BoardCard, "mhz" | "memory">
   qspi: QspiRows
   contacts?: Record<string, Partial<Pick<BoardPin, "label" | "signal" | "fn" | "note">>>
@@ -183,8 +182,12 @@ const parts: BoardPart[] = [
   { type: "usb", id: "USB", label: "CN1 USB", side: "top", connector: "micro-b", mouth: 1.09, initial: { on: true } },
   { type: "usb", id: "CN13", label: "CN13 OTG", side: "bottom", connector: "micro-ab", mouth: 1.09, initial: { on: false } },
   { type: "ethernet", id: "CN14", label: "CN14 Ethernet", side: "bottom", connector: "Shielded" },
+  { type: "led", id: "LD6", label: "LD6 PWR", color: "#22c55e", printed: true },
   { type: "led", id: "LD7", label: "LD7", color: "#ef4444", printed: true },
   { type: "led", id: "LD8", label: "LD8", color: "#22c55e", printed: true },
+  link("JP3-E5V", "+5V from E5V (CN11)", false),
+  link("JP3-U5V", "+5V from U5V, the USB of CN1"),
+  link("JP3-VIN", "+5V from VIN, through U5", false),
   link("SB2", "+3V3 ↔ +3V3_PER, the supply of the Ethernet PHY, LD7 and LD8"),
   link("SB3", "the 3.3 V regulator's output ↔ +3V3"),
   link("SB5", "PD8 (USART3_TX) ↔ the ST-LINK's RX"),
@@ -206,13 +209,12 @@ const OTG_VBUS = "$otgvbus"
 const STMPS2151 = { ron: 0.09, ilimit: 0.8, enOn: 2.0, enOff: 0.8 }
 const T2_BETA = 200
 
-function circuit(chip: ChipProfile, pins: BoardPin[], vinFeedsTarget: boolean): ModelElement[] {
+function circuit(chip: ChipProfile, pins: BoardPin[]): ModelElement[] {
   const byMcu = new Map<string, string[]>()
   for (const p of pins) if (p.mcu && p.mcu !== "NRST" && !p.hostSerial) byMcu.set(p.mcu, [...(byMcu.get(p.mcu) ?? []), p.id])
 
   const gndPins = pins.filter((p) => p.kind === "gnd").map((p) => p.id)
   const GND = gndPins[0]
-  const vin5v = vinFeedsTarget ? "$5v" : "$vin5v"
   const stLinkSupply = { kind: "REG", out: "$stlk", gnd: GND, value: 3.3, dropout: 0.3, imax: 0.1 } as const
   const nodeOf = (mcu: string) => byMcu.get(mcu)![0]
 
@@ -226,8 +228,11 @@ function circuit(chip: ChipProfile, pins: BoardPin[], vinFeedsTarget: boolean): 
     { kind: "GND", node: GND },
     { kind: "V", plus: "$usb", minus: GND, value: 5 },
     { kind: "SW", a: "$usb", b: "$usbsw", part: "USB", closed: "on" },
-    { kind: "REG", in: "$usbsw", out: "$5v", gnd: GND, value: 5, dropout: 0, imax: 0.5 },
-    { kind: "REG", in: "CN8-15", out: vin5v, gnd: GND, value: 5, dropout: 1.1, imax: 0.8 },
+    { kind: "REG", in: "$usbsw", out: "$u5v", gnd: GND, value: 5, dropout: 0, imax: 0.5 },
+    { kind: "REG", in: "CN8-15", out: "$vin5v", gnd: GND, value: 5, dropout: 1.1, imax: 0.8 },
+    { kind: "SW", a: "$e5v", b: "$5v", part: "JP3-E5V", closed: "on" },
+    { kind: "SW", a: "$u5v", b: "$5v", part: "JP3-U5V", closed: "on" },
+    { kind: "SW", a: "$vin5v", b: "$5v", part: "JP3-VIN", closed: "on" },
     { kind: "R", a: "$5v", b: V5, value: 0.02 },
     { kind: "REG", in: "$5v", out: "$u6out", gnd: GND, value: 3.3, dropout: 0.2, imax: 0.65 },
     { kind: "SW", a: "$u6out", b: "$3v3", part: "SB3", closed: "on", ron: 0 },
@@ -243,7 +248,8 @@ function circuit(chip: ChipProfile, pins: BoardPin[], vinFeedsTarget: boolean): 
     { kind: "SW", a: nodeOf("PF5"), b: nodeOf("PD12"), part: "SB14", closed: "on" },
     { kind: "SW", a: nodeOf("PF3"), b: nodeOf("PD11"), part: "SB15", closed: "on" },
     { ...stLinkSupply, in: "$usbsw", label: "D5 to U3" },
-    { ...stLinkSupply, in: vin5v, label: "D4 to U3" },
+    { ...stLinkSupply, in: "$vin5v", label: "D4 to U3" },
+    { ...stLinkSupply, in: "$e5v", label: "D3 to U3" },
     { kind: "GPIO", node: "$stlinktx", vddNode: "$stlk", drive: { ohms: 40 } },
     { kind: "R", a: "$stlinktx", b: "VCP-RX", value: 1 },
     { kind: "R", a: "$stlk", b: "VCP-TX", value: 40e3 },
@@ -255,6 +261,7 @@ function circuit(chip: ChipProfile, pins: BoardPin[], vinFeedsTarget: boolean): 
     ...led(nodeOf("PB0"), "LD1", "green", "R32", 510),
     ...led("$PB7", "LD2", "blue", "R31", 680),
     ...led("$PB14", "LD3", "red", "R30", 1e3),
+    ...led("$5v", "LD6", "green", "R29", 1e3),
 
     { kind: "V", plus: "$otghost", minus: GND, value: 5 },
     { kind: "SW", a: "$otghost", b: OTG_VBUS, part: "CN13", closed: "on" },
@@ -279,7 +286,7 @@ function circuit(chip: ChipProfile, pins: BoardPin[], vinFeedsTarget: boolean): 
   ]
 }
 
-export function nucleo144({ id, name, chip, card, qspi, contacts, records, vinFeedsTarget }: Nucleo144): ComponentDef {
+export function nucleo144({ id, name, chip, card, qspi, contacts, records }: Nucleo144): ComponentDef {
   const pins = boardPins(qspi).map(pin => ({ ...pin, ...contacts?.[pin.id] }))
   const mcu = chip.id.toUpperCase()
   const core = chip.core.name
@@ -301,12 +308,12 @@ export function nucleo144({ id, name, chip, card, qspi, contacts, records, vinFe
       CN10: vertical(count(1, 33, 2), count(2, 34, 2)),
     },
     soon: [
-      "ST-LINK/V2-1 with SWD", "LD4 COM", "CN11 ST morpho", "CN12 ST morpho", "JP3 power source and LD6", "JP5 IDD", "SB4 to CN11", "SB7 to CN12", "SB8 to X3", "SB9 to X3", "SB13 Ethernet", "SB16 Ethernet", "SB17 Ethernet",
+      "ST-LINK/V2-1 with SWD", "LD4 COM", "CN11 ST morpho", "CN12 ST morpho", "JP5 IDD", "SB4 to CN11", "SB7 to CN12", "SB8 to X3", "SB9 to X3", "SB13 Ethernet", "SB16 Ethernet", "SB17 Ethernet",
       "JP4 OTG", "JP6", "JP7",
     ],
     pins,
     parts,
-    model: circuit(chip, pins, vinFeedsTarget),
+    model: circuit(chip, pins),
     hideIdle: true,
     pinsAreSockets: true,
     chip: chip.id,

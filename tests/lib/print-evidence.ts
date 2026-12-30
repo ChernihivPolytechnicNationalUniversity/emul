@@ -71,7 +71,7 @@ export const printEvidence: Evidence = {
       "COMP","I2C","CAN","I2S_A","I2S_B","SPI_B","ADC_IN","QSPI","TIMER","USB_FAULT","VBUS","User USB","USB PWR","User LEDs","Ethernet"),
     ...readFrom(noted(photo("nucleo-f429zi"),"partly covered by the header",printIn("st-um1974","figure 4")),"CN8"),
     ...readFrom(noted(photo("nucleo-f429zi"),"partly covered by the header",printIn("st-um1974","figure 4")),"CN9"),
-    ...readFrom(photo("nucleo-f429zi"),"logo esd","logo nucleo","logo stRounded","USER","RESET","0","KMS-1102NL","LD1","LD2","LD3","LD7","LD8"),
+    ...readFrom(photo("nucleo-f429zi"),"logo esd","logo nucleo","logo stRounded","USER","RESET","0","KMS-1102NL","JP3","E5V","U5V","VIN-5V","LD1","LD2","LD3","LD6","LD7","LD8"),
     STM32F429ZIT6: textIn("st-um1974","","NUCLEO-F429ZI STM32F429ZIT6",7),
     STM32F767ZIT6: textIn("st-um1974","table 1","NUCLEO-F767ZI STM32F767ZIT6",7),
     LAN8742A: textIn("st-mb1137-sch","","LAN8742A-CZ-TR",5),

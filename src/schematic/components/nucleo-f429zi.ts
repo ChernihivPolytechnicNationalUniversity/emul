@@ -9,7 +9,6 @@ export const nucleoF429zi = nucleo144({
   id: "nucleo-f429zi",
   name: "Nucleo-F429ZI",
   chip: STM32F429ZI,
-  vinFeedsTarget: true,
   card: { mhz: 180, memory: "2 MB / 256 KB" },
   qspi: {
     D26: ["I/O"],
@@ -38,7 +37,7 @@ export const nucleoF429zi = nucleo144({
       { what: "ST-LINK virtual COM port", test: "tests/boards/board-serial.test.ts" },
       { what: "User LEDs LD1–LD3", test: "tests/boards/nucleo-blink.test.ts" },
       { what: "USER and RESET buttons", cite: { doc: "st-mb1137-sch", page: 2, at: "B1, R58, R59, B2" }, test: "tests/boards/nucleo.test.ts" },
-      { what: "USB power tree to 3.3V", test: "tests/boards/nucleo.test.ts" },
+      { what: "JP3 selects USB or VIN", cite: { page: 23, at: "Table 8" }, test: "tests/boards/nucleo.test.ts" },
       { what: "Unplugging USB stops the core", test: "tests/boards/board-power.test.ts" },
       { what: "USB device on CN13 enumerates", cite: { page: 28, at: "§7.10" }, test: "tests/boards/nucleo-usb.test.ts" },
       { what: "VBUS sensed on PA9", cite: { doc: "st-mb1137-sch", page: 2, at: "R35, SB127" }, test: "tests/boards/nucleo-usb.test.ts" },

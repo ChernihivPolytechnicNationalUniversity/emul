@@ -136,7 +136,7 @@ export const offeredOnly: Readonly<Record<string, string>> = {
   "SmdLed.color: amber": palette, "SmdLed.color: yellow-green": palette, "SmdLed.color: cyan": palette, "SmdLed.color: violet": palette, "SmdLed.color: warm-white": palette,
   "PushEncoder.shaft: Flat": maker, "PushEncoder.shaft: Serrated": maker, "PushEncoder.detents: 18": maker, "PushEncoder.detents: 30": maker, "PushEncoder.detents: 36": maker,
   "BoardLogo.logo: epsilon": "the sample logo of the page",
-  "Jumper.pattern: Inline": "library option, a pattern of the approved page", "Jumper.pattern: Power block": "library option, a pattern of the approved page",
+  "Jumper.pattern: Inline": "library option, a pattern of the approved page",
 }
 
 const together = "depends on the other fields of the part"
