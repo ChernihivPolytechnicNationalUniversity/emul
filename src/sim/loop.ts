@@ -54,6 +54,7 @@ function quadrature(p: number): { a: boolean; b: boolean } {
 }
 /** STM32 power-on reset threshold (DS9405/DS10916 VPOR/PDR ≈ 1.7 V); below it the core is held in reset. */
 const VDD_POR = 1.7
+const UNPOWERED_CHIP_OHMS = 1e8
 /** How far one lockstepped core may run ahead of another (seconds). */
 const LOCKSTEP_LEAD = 1e-6
 const NRST_LOW = 0.3 * 3.3
@@ -3371,7 +3372,7 @@ export class SimLoop {
     // A board's own chips (not its MCU's pads) answer below, as any digital part does.
     if (inst?.mcu.loaded && (node === "$idd" || node === "$vbat" || node === "$vcap" || inst.pads.has(node) || !this.digitalParts.has(object))) {
       // The supply load follows the power mode: the resistance that draws the mode's current.
-      if (node === "$idd") return () => (inst.mcu.loaded && inst.idd > 0 ? inst.mcu.chip.electrical.vdd / inst.idd : null)
+      if (node === "$idd") return () => (!inst.mcu.loaded ? null : inst.idd > 0 ? inst.mcu.chip.electrical.vdd / inst.idd : UNPOWERED_CHIP_OHMS)
       if (node === "$vbat") return () => inst.vbatOhms
       if (node === "$vcap") return () => inst.coreVoltage ?? null
       const pad = inst.pads.get(node)
