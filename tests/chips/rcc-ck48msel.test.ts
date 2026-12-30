@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest"
 import { STM32F429ZI, STM32F746IG, STM32F767ZI } from "@/mcu/chip"
 import { Rcc } from "@/mcu/periph/rcc"
 import { Stm32 } from "@/mcu/stm32f429"
+import { bareStm32 } from "../lib/bare-stm32"
 
 const CR = 0x00
 const PLLCFGR = 0x04
@@ -72,15 +73,37 @@ describe("RCC_DCKCFGR2.CK48MSEL on the F7", () => {
     expect(rcc.ltdcHz()).toBe(384e6 / 2 / 4)
   })
 
-  it("reports the kernel clock choices it does not follow, not CK48MSEL or LPTIM1SEL", () => {
+  it("routes serial kernels and reports unsupported selectors (RM0410 pp. 216–218, RM0385 pp. 196–197)", () => {
     const { rcc, unsupported } = f7()
     rcc.writeWord(DCKCFGR2, CK48MSEL | (1 << 24))
     expect(unsupported).toEqual([])
     rcc.writeWord(DCKCFGR2, CK48MSEL | (1 << 24) | 1 | (2 << 22) | (1 << 28))
-    expect(unsupported).toEqual(["USART1 kernel clock from SYSCLK (RCC_DCKCFGR2.USART1SEL = 1)", "I2C4 kernel clock from HSI (RCC_DCKCFGR2.I2C4SEL = 2)", "SDMMC1 kernel clock from SYSCLK (RCC_DCKCFGR2.SDMMC1SEL = 1)"])
+    expect.soft(unsupported).toEqual(["SDMMC1 kernel clock from SYSCLK (RCC_DCKCFGR2.SDMMC1SEL = 1)"])
     // Written again unchanged: not reported twice.
     rcc.writeWord(DCKCFGR2, rcc.get("DCKCFGR2"))
-    expect(unsupported).toHaveLength(3)
+    expect.soft(unsupported).toHaveLength(1)
+
+    for (const [chip, usart, i2c] of [[STM32F767ZI, 2, 1], [STM32F746IG, 1, 2]] as const) {
+      const { set, write, mcu, run } = bareStm32(chip, { busy: true })
+      set(0x40023840, (1 << 18) | (1 << 21))
+      write(0x40023808, 5 << 10)
+      write(0x40023890, (usart << 4) | (i2c << 16))
+      write(0x4000480c, 139)
+      write(0x40004800, 9)
+      run(10e-6)
+      const rises: number[] = []
+      const bus = mcu.i2c[0]
+      bus.onOut = (line, high) => {
+        if (line === "SCL" && high) rises.push(mcu.now)
+        bus.pinEdge(line, high)
+      }
+      write(0x40005410, 0x00303d5b)
+      write(0x40005400, 0x1001)
+      write(0x40005404, 0x020020a0)
+      run(200e-6)
+      expect.soft(mcu.uartLines().find((u) => u.name === "USART3")!.baud, chip.name).toBeNear(16e6 / 139, 1)
+      expect.soft(rises[4] - rises[3], chip.name).toBeNear((92 + 62 + 6) / 16e6, 2 / 16e6)
+    }
   })
 
   it("exposes CK48MSEL on F7 and SDMMC2SEL and PLLR on F767 (RM0385 pp. 148, 195, RM0410 pp. 166–168, 215–216)", () => {

@@ -39,14 +39,8 @@ const CFGR_I2SSRC = 1 << 23
 /** F7 DCKCFGR2.CK48MSEL (RM0385 §5.3.25): PLL48CLK from PLLSAI's P output (1) instead of the main PLL's Q (0). */
 const DCKCFGR2_CK48MSEL = 1 << 27
 
-/**
- * The F746's DCKCFGR2 kernel clock selections the model does not follow (RM0385 §5.3.25): the
- * UARTs, I²Cs, HDMI-CEC and SDMMC1 run on their reset choice whatever is written here, so any
- * other choice is reported. LPTIM1SEL and CK48MSEL are modelled.
- */
 const DCKCFGR2_UNMODELLED: { name: string; shift: number; bits: number; sources: string[] }[] = [
-  ...["USART1", "USART2", "USART3", "UART4", "UART5", "USART6", "UART7", "UART8"].map((name, i) => ({ name: `${name}SEL`, shift: 2 * i, bits: 3, sources: ["APB clock", "SYSCLK", "HSI", "LSE"] })),
-  ...["I2C1", "I2C2", "I2C3", "I2C4"].map((name, i) => ({ name: `${name}SEL`, shift: 16 + 2 * i, bits: 3, sources: ["APB1 clock", "SYSCLK", "HSI", "a reserved value"] })),
+  ...["I2C1", "I2C2", "I2C3", "I2C4"].map((name, i) => ({ name: `${name}SEL`, shift: 16 + 2 * i, bits: 3, sources: ["", "", "", "a reserved value"] })),
   { name: "CECSEL", shift: 26, bits: 1, sources: ["LSE", "HSI / 488"] },
   { name: "SDMMC1SEL", shift: 28, bits: 1, sources: ["PLL48CLK", "SYSCLK"] },
   { name: "SDMMC2SEL", shift: 29, bits: 1, sources: ["PLL48CLK", "SYSCLK"] },
@@ -157,6 +151,15 @@ export class Rcc extends RegBlock {
     const gated = this.apbGated[apb]
     if (changed & gated) this.onApbChange(apb, changed & gated, asserted & gated)
     return next >>> 0
+  }
+
+  kernelHz(field: number, clocks: ClockTree, apb: number, i2c = false) {
+    if (!this.lptim) return apb
+    const source = (this.regs[this.lptim.clockSelectOffset >>> 2] >>> field) & 3
+    if (source === 1) return clocks.sysclk
+    if (source === 2) return this.regs[0] & CR_HSIRDY ? HSI_HZ : 0
+    if (source === 3 && !i2c) return this.lseHz()
+    return apb
   }
 
   lptimClock(stopped = false, spec = this.lptim): { hz: number; enabled: boolean; operational: boolean } {
@@ -414,7 +417,7 @@ export class Rcc extends RegBlock {
         if (this.ck48msel)
           for (const f of DCKCFGR2_UNMODELLED) {
             const v = (next >>> f.shift) & f.bits
-            if (v && v !== ((old >>> f.shift) & f.bits)) this.onUnsupported(`${f.name.slice(0, -3)} kernel clock from ${f.sources[v]} (RCC_DCKCFGR2.${f.name} = ${v})`)
+            if (v && f.sources[v] && v !== ((old >>> f.shift) & f.bits)) this.onUnsupported(`${f.name.slice(0, -3)} kernel clock from ${f.sources[v]} (RCC_DCKCFGR2.${f.name} = ${v})`)
           }
         if (next !== old) this.bump()
         return

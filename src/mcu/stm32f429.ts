@@ -1564,10 +1564,10 @@ export class Stm32 {
       const l4 = this.rcc instanceof L4Rcc ? this.rcc : null
       for (const [i, u] of this.usart.entries()) {
         const pclk = u.spec.apb === 1 ? c.pclk1 : c.pclk2
-        u.setClock(l4 ? l4.kernelHz(2 * i, c, pclk) : pclk, c.hclk)
+        u.setClock(this.rcc.kernelHz(2 * i, c, pclk), c.hclk)
       }
       for (const x of this.spi) x.setClock(x.spec.apb === 1 ? c.pclk1 : c.pclk2, c.hclk)
-      for (const [i, x] of this.i2c.entries()) x.setClock(l4 ? l4.kernelHz(12 + 2 * i, c, c.pclk1, true) : c.pclk1, c.hclk)
+      for (const [i, x] of this.i2c.entries()) x.setClock(this.rcc.kernelHz((l4 ? 12 : 16) + 2 * i, c, c.pclk1, true), c.hclk)
       for (const a of this.adc) a.setClock(l4 ? l4.adcHz(c.sysclk) : c.pclk2, c.hclk)
       this.iwdg.setClock(c.hclk)
       this.flash.setClock(c.hclk)
