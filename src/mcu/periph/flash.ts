@@ -53,7 +53,7 @@ export class FlashIf extends RegBlock {
   readonly flashBase: number
   readonly sectors: FlashSector[] = []
   bus: Bus | null = null
-  /** The core stalls for this long: a program or erase in progress. */
+  onBusyCycles?: (cycles: number) => void
   onBusy: (seconds: number, psize: number) => void = () => {}
   raiseIrq: (irq: number) => void = () => {}
   /** The option bytes changed (BOR level, watchdog mode): the SoC re-reads what it cares about. */
@@ -166,6 +166,7 @@ export class FlashIf extends RegBlock {
   }
 
   tick(cycles: number) {
+    this.onBusyCycles?.(Math.min(cycles, this.remaining * this.hclk))
     this.remaining -= cycles / this.hclk
     if (this.remaining * this.hclk > 0.5) return
     this.remaining = this.busyBanks = 0

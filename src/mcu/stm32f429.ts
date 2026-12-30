@@ -7,7 +7,7 @@ import { blockName, windowAt } from "./blocks"
 import { Bus, type Peripheral } from "./bus"
 import type { Clocked } from "./periph/clocked"
 import { blocksOf, internalChannelVolts, STM32F429ZI, type ChipProfile, type MemoryRegion } from "./chip"
-import { BACKUP_LSE, BACKUP_REGULATOR, backupDomainAmps, bondedEnables, flashProgramEraseAmps, PSIZE_X64, runAmps, sleepAmps, standbyAmps, stopAmps, type EnableRegisters, type SupplyState, type SupplyTables } from "./supply"
+import { BACKUP_DRIVE_SHIFT, BACKUP_LSE, BACKUP_REGULATOR, backupDomainAmps, bondedEnables, flashProgramEraseAmps, PSIZE_X64, runAmps, sleepAmps, standbyAmps, stopAmps, type EnableRegisters, type SupplyState, type SupplyTables } from "./supply"
 import { Cpu } from "./cpu"
 import { CoreDebugger } from "./debugger"
 import { parseFirmware, type Firmware } from "./elf"
@@ -310,10 +310,14 @@ export class Stm32 {
     bus.flashWriter = (addr, value, size) => this.flash.programWrite(addr, value, size)
     this.bonded = chip.electrical.supply ? bondedEnables(chip.electrical.supply, chip.notBonded ?? []) : null
     this.flash.onBusy = (seconds, psize) => {
-      if (chip.flash.bankSelect && !this.flash.busyAt(this.cpu.pc)) return
       const t = chip.electrical.supply
-      if (t && psize === PSIZE_X64) this.unmodelled.feature("flash program/erase current at x64 parallelism (DS8626 Table 39 gives none: x64 needs VPP); taken as x32's")
-      const amps = t ? flashProgramEraseAmps(t, psize) : 0
+      if (t && psize === PSIZE_X64) this.unmodelled.feature(chip.flash.bankSelect ? "FLASH x64 current estimated at x32 (DS11532 Table 55)" : "flash program/erase current at x64 parallelism (DS8626 Table 39 gives none: x64 needs VPP); taken as x32's")
+      const draw = t ? flashProgramEraseAmps(t, psize) : 0
+      if (chip.flash.bankSelect) {
+        this.flash.onBusyCycles = (cycles) => { this.flashCharge += cycles * draw }
+        if (!this.flash.busyAt(this.cpu.pc)) return
+      }
+      const amps = chip.flash.bankSelect ? 0 : draw
       const now = this.time + (this.cpu.cycles - this.sliceStart) / this.sliceHz
       const within = Math.max(0, Math.min(seconds, this.runEnd - now))
       const stall = Math.round(within * this.sliceHz)
@@ -1231,6 +1235,7 @@ export class Stm32 {
   }
 
   private meterShares(meter: { cycles: number; sleep: number; flashCharge: number; flashAmps: number }) {
+    if (this.flash.onBusyCycles) this.sync(this.flash)
     const dc = this.cpu.cycles - meter.cycles
     const ds = this.cpu.sleepCycles - meter.sleep
     const dq = this.flashCharge - meter.flashCharge
@@ -1262,8 +1267,23 @@ export class Stm32 {
     const state = this.supplyState(t)
     if (this.lowPower === "standby") return standbyAmps(t, state, this.vdda)
     const pwrCr = this.pwr.regs[0]
-    if (this.lowPower === "stop") return stopAmps(t, state, (pwrCr & 1) !== 0, (pwrCr & (1 << 9)) !== 0, this.vdda)
+    if (this.lowPower === "stop") return stopAmps(t, state, (pwrCr & 1) !== 0, (pwrCr & (1 << 9)) !== 0, this.vdda, this.pwr.stopKind() === "stopUd")
     return this.supplyRunAmps * (1 - asleep) + this.supplySleepAmps * asleep + flashAmps
+  }
+
+  private runPath(t: SupplyTables): SupplyState["runPath"] {
+    const pc = this.cpu.pc
+    const art = (this.flash.regs[0] & (1 << 9)) !== 0
+    const axiFlash = pc >= FLASH_BASE && pc < FLASH_END
+    const memory = axiFlash ? this.bus.flash : this.bus.memoryAt(pc)
+    if (!t.runPaths) return art || memory?.kind === "ram" ? "runFromCacheOrRam" : "runUncached"
+    if (memory?.name === "ITCM") return "itcmRam"
+    if (memory?.isFlash && !axiFlash) {
+      if (art) return "runFromCacheOrRam"
+      return this.flash.dualBank ? "dualItcm" : "runUncached"
+    }
+    if (this.cpu.scs.ccr & (1 << 17)) return "runFromCacheOrRam"
+    return axiFlash && this.flash.dualBank ? "dualAxi" : "axi"
   }
 
   private supplyState(t: SupplyTables): SupplyState {
@@ -1275,8 +1295,7 @@ export class Stm32 {
     }
     let i2s = 0
     for (let i = 0; i < this.spi.length; i++) if (this.spi[i].regs[0x1c >>> 2] & (1 << 11)) i2s |= 1 << i
-    const pc = this.cpu.pc
-    const fromRam = pc >= FLASH_BASE && pc < FLASH_END ? 0 : this.bus.memoryAt(pc)?.kind === "ram" ? 1 : 0
+    const path = this.runPath(t)
     const hclk = this.clocks.hclk
     const k = this.supplyKey
     const fresh =
@@ -1291,10 +1310,10 @@ export class Stm32 {
       k[7] === adcOn &&
       k[8] === converting &&
       k[9] === i2s &&
-      k[10] === fromRam &&
-      k[11] === hclk &&
-      k[12] === this.vdda &&
-      k[13] === (this.rcc.hse?.hz ?? 0)
+      this.supplyNow.runPath === path &&
+      k[10] === hclk &&
+      k[11] === this.vdda &&
+      k[12] === (this.rcc.hse?.hz ?? 0)
     if (fresh) return this.supplyNow!
     k[0] = this.rcc.changes
     k[1] = this.rcc.version
@@ -1306,18 +1325,17 @@ export class Stm32 {
     k[7] = adcOn
     k[8] = converting
     k[9] = i2s
-    k[10] = fromRam
-    k[11] = hclk
-    k[12] = this.vdda
-    k[13] = this.rcc.hse?.hz ?? 0
-    const state = this.readSupplyState(adcOn, converting, fromRam === 1)
+    k[10] = hclk
+    k[11] = this.vdda
+    k[12] = this.rcc.hse?.hz ?? 0
+    const state = this.readSupplyState(t, adcOn, converting, path)
     this.supplyNow = state
     this.supplyRunAmps = runAmps(t, state, this.vdda)
     this.supplySleepAmps = sleepAmps(t, state, this.vdda)
     return state
   }
 
-  private readSupplyState(adcOn: number, converting: number, fromRam: boolean): SupplyState {
+  private readSupplyState(t: SupplyTables, adcOn: number, converting: number, runPath: SupplyState["runPath"]): SupplyState {
     const r = this.rcc.regs
     const cr = r[0]
     const bdcr = r[0x70 >>> 2]
@@ -1337,16 +1355,18 @@ export class Stm32 {
       pclk2: c.pclk2,
       enabled: { AHB1ENR: reg(0x30) & bonded.AHB1ENR, AHB2ENR: reg(0x34) & bonded.AHB2ENR, AHB3ENR: reg(0x38) & bonded.AHB3ENR, APB1ENR: reg(0x40) & bonded.APB1ENR, APB2ENR: reg(0x44) & bonded.APB2ENR },
       enabledInSleep: { AHB1ENR: reg(0x50), AHB2ENR: reg(0x54), AHB3ENR: reg(0x58), APB1ENR: reg(0x60), APB2ENR: reg(0x64) },
-      scale1: (this.pwr.regs[0] & (1 << 14)) !== 0,
-      instructionCacheOrRam: fromRam || (this.flash.regs[0] & (1 << 9)) !== 0,
+      scale: this.chip.scaleLimitsMHz ? this.pwr.voltageScale() : this.pwr.regs[0] & (1 << 14) ? 1 : 2,
+      runPath,
       hsi: (cr & 1) !== 0,
-      hseCrystal: (cr & (1 << 16)) !== 0 && (cr & (1 << 18)) === 0,
+      hseCrystal: (cr & (1 << 16)) !== 0 && (cr & (1 << 18)) === 0 && (!t.analog.hseHz || this.rcc.hse?.hz === t.analog.hseHz),
       lsi: (reg(0x74) & 1) !== 0,
       lse: (bdcr & 1) !== 0 && (bdcr & (1 << 2)) === 0,
+      lseDrive: (bdcr >>> 3) & 3,
       backupRegulator: this.pwr.backupRegulatorOn(),
       pllVco: cr & (1 << 24) ? this.rcc.pllVcoHz() : null,
       pllDrivesHclk: c.source === "PLL",
       plli2sVco: cr & (1 << 26) ? this.rcc.plli2sVcoHz() : null,
+      pllsaiVco: cr & (1 << 28) ? this.rcc.pllsaiVcoHz() : null,
       i2sMode: { 2: i2sMode("SPI2"), 3: i2sMode("SPI3") },
       adcsOn: count(adcOn),
       adcsConverting: count(converting),
@@ -1357,7 +1377,8 @@ export class Stm32 {
 
   backupDomainState(): number {
     const bdcr = this.rcc.regs[0x70 >>> 2]
-    return (this.pwr.backupRegulatorOn() ? BACKUP_REGULATOR : 0) | ((bdcr & 1) !== 0 && (bdcr & (1 << 2)) === 0 ? BACKUP_LSE : 0)
+    const lse = (bdcr & 1) && !(bdcr & (1 << 2)) ? BACKUP_LSE | (((bdcr >>> 3) & 3) << BACKUP_DRIVE_SHIFT) : 0
+    return (this.pwr.backupRegulatorOn() ? BACKUP_REGULATOR : 0) | lse
   }
 
   backupDomainCurrent(vbat: number): number {

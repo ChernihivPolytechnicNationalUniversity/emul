@@ -8,7 +8,7 @@
  */
 
 import { RM0410_WINDOWS, type BlockWindow } from "./blocks"
-import { DS8626_SUPPLY, type SupplyTables } from "./supply"
+import { DS8626_SUPPLY, DS11532_SUPPLY, type SupplyTables } from "./supply"
 
 export type MemoryRegion = {
   name: string
@@ -824,7 +824,8 @@ export const STM32F767ZI: ChipProfile = {
     pinVoltageMax: 5.5,
     pinCurrentMax: 0.025,
     pinCapacitance: 5e-12,
-    idd: STM32F746IG.electrical.idd,
+    idd: { run: [0, 0.880048e-3], sleep: [0, 0.583615e-3], stop: 550e-6, stopLp: 420e-6, standby: 3.5e-6 },
+    supply: DS11532_SUPPLY,
     wakeup: { stop: 14e-6, stopLp: 21.4e-6, stopUd: 107.4e-6, standby: 308e-6 },
     nrstPullUp: 40e3,
     inputThresholdsOfVdd: STM32F746IG.electrical.inputThresholdsOfVdd,

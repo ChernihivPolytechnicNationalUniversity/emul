@@ -464,7 +464,7 @@ export class Rcc extends RegBlock {
   }
 
   /** PLLSAI's VCO: the main PLL's input (PLLSRC / PLLM) times PLLSAIN (RM0090 §6.3.24, RM0385 §5.3.23). */
-  private pllsaiVcoHz(): number {
+  pllsaiVcoHz(): number {
     const cfg = this.get("PLLCFGR")
     const m = cfg & 0x3f
     const src = cfg & (1 << 22) ? this.hseHz() : HSI_HZ
