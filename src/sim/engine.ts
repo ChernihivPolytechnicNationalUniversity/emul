@@ -863,6 +863,7 @@ export class Engine {
   private luValid = false
 
   // --- adaptive timing (`setPrecision`); all of it idle while the bench steps at a fixed DT ---
+  private readonly liveRegulatorOutputs = new Set<number>()
   /** The tolerances the step control holds each step to; null: the caller's steps, as given. */
   private precision: Precision | null = null
   /** The step the error estimate allows next (s); Infinity while nothing stored is moving. */
@@ -1952,7 +1953,10 @@ export class Engine {
     if (p === this.precision) return
     const toggled = (p === null) !== (this.precision === null)
     this.precision = p
-    this.net.elements.forEach((el, i) => (this.resolve[i] = (p?.resolve ?? 0) * (el.kind === "C" && el.quick ? QUICK_RESOLVE : 1)))
+    this.net.elements.forEach((el, i) => {
+      this.resolve[i] = (p?.resolve ?? 0) * (el.kind === "C" && el.quick ? QUICK_RESOLVE : 1)
+      if (p && el.kind === "REG" && el.live && el.out !== GROUND) this.liveRegulatorOutputs.add(el.out)
+    })
     this.lteDt = 0
     this.proposedDt = Infinity
     this.lost = 0
@@ -3107,8 +3111,10 @@ export class Engine {
     let moving = false
     for (let i = 0; i < elements.length; i++) {
       const el = elements[i]
-      if (el.kind === "C" && Math.abs(this.capI[i]) > this.storage[i] * SETTLED_DRIFT) moving = true
-      else if (el.kind === "L" && Math.abs(this.indV[i]) > el.value * SETTLED_DRIFT) return false
+      if (el.kind === "C" && Math.abs(this.capI[i]) > this.storage[i] * SETTLED_DRIFT) {
+        if (this.liveRegulatorOutputs.has(el.aPin ?? el.a) || this.liveRegulatorOutputs.has(el.b)) return false
+        moving = true
+      } else if (el.kind === "L" && Math.abs(this.indV[i]) > el.value * SETTLED_DRIFT) return false
       else if (el.kind === "OPAMP" && this.capG[i] !== 0) {
         if (this.rRegion[i] !== OA_LINEAR || this.oaLoop[i] > 0) return false
         if (Math.abs(this.capI[i]) > this.storage[i] * SETTLED_DRIFT) moving = true

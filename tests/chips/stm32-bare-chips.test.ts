@@ -176,6 +176,7 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
     ]) {
       const levels = [3.3, falling + 0.01, falling - 0.01, rising - 0.01, rising + 0.01]
       const switches: string[] = []
+      const capacitors: string[] = []
       const { dd, loop, run } = await powered("stm32f767zi", {}, (b, chip, gnd) => {
         b.wire(chip, "VDD", chip, "VDDA")
         levels.forEach((v, i) => {
@@ -188,6 +189,7 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
         })
         for (const pin of ["VCAP_1", "VCAP_2"]) {
           const cap = b.place("capacitor", 20, pin === "VCAP_1" ? 0 : 6, { value: "2.2 µF" })
+          capacitors.push(pinKey(cap.id, "1"))
           b.wire(chip, pin, cap, "1")
           b.wire(cap, "2", gnd, "GND")
         }
@@ -205,6 +207,15 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
         expect.soft(scaled.pinVoltage[pinKey(dd.id, pin)], `${pin} at VOS ${vos}`).toBeNear(volts, 0.001)
         expect.soft(resetScale.pinVoltage[pinKey(dd.id, pin)], `${pin} with PLL off`).toBeNear(1.14, 0.001)
       }
+      loop.setTiming({ mode: "adaptive", precision: 1 })
+      bus.write32(rcc, bus.read32(rcc) | (1 << 24))
+      const changed = run(1)
+      const steady = run(10)
+      for (const key of capacitors) {
+        const charge = steady.pinCurrent[key] * (steady.time - changed.time)
+        expect.soft(charge, `settled 2.2 µF at VOS ${vos}, charge within 1 mV`).toBeNear(0, 2.2e-6 * 0.001)
+      }
+      loop.setTiming({ mode: "fixed", precision: 1 })
       bus.write32(0x40023c08, 0x08192a3b)
       bus.write32(0x40023c08, 0x4c5d6e7f)
       bus.write32(0x40023c14, 0xffffaaf2 | (bor << 2))
