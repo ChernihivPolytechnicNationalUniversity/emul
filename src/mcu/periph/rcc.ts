@@ -145,12 +145,14 @@ export class Rcc extends RegBlock {
     return !(this.regs[(bank - 0x20) >>> 2] & (1 << bit))
   }
 
+  gate(bank: number, bit: number) {
+    return (this.regs[bank >>> 2] & (1 << bit)) !== 0 && this.outOfReset(bank, bit)
+  }
+
   apbClockOn(apb: 1 | 2, bit: number): boolean {
     const mask = 1 << bit
     if (this.sleeping?.() && !(this.regs[(apb === 1 ? 0x60 : 0x64) >>> 2] & mask)) return false
-    const enable = this.regs[(apb === 1 ? 0x40 : 0x44) >>> 2]
-    const reset = this.regs[(apb === 1 ? 0x20 : 0x24) >>> 2]
-    return (enable & mask) !== 0 && (reset & mask) === 0
+    return this.gate(apb === 1 ? 0x40 : 0x44, bit)
   }
 
   private writeApb(d: RegDef, next: number, old: number) {

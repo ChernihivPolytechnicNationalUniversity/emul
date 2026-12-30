@@ -452,8 +452,6 @@ export class Stm32 {
       const drainSpeed: number[] = []
       for (const { ref, speed } of drainSpeeds) if (ref.port === i) drainSpeed[ref.pin] = speed
       const g = new Gpio(i, drainSpeed, l4)
-      const rcc = this.rcc
-      g.clocked = rcc instanceof L4Rcc ? () => rcc.gate(0x4c, i) : () => rcc.outOfReset(0x30, i)
       g.onPad = (port, pin, level) => {
         if (this.lowPower !== "standby") return
         const wkup = this.pwr.wakeupPin(port, pin, level)
@@ -1051,9 +1049,12 @@ export class Stm32 {
   }
 
   private connectGates(rcc: Rcc) {
+    const gate = (bank: number, bit: number) => rcc instanceof L4Rcc || this.chip.gateGpioUsart
+      ? () => rcc.gate(bank, bit)
+      : () => rcc.outOfReset(bank, bit)
     const gates: { bank: number; mask: number; update: (reset: boolean) => void }[] = []
     const add = (block: RegBlock, bank: number, bit: number) => {
-      const enabled = rcc instanceof L4Rcc ? () => rcc.gate(bank, bit) : () => rcc.outOfReset(bank, bit)
+      const enabled = gate(bank, bit)
       block.busEnabled = enabled
       const shifter = block instanceof Usart || block instanceof Spi || block instanceof I2c ? block : null
       let active = false
@@ -1071,6 +1072,7 @@ export class Stm32 {
     }
     const adc = this.adcBlock
     const gpioBank = rcc instanceof L4Rcc ? 0x4c : 0x30
+    for (const g of this.gpio) g.clocked = gate(gpioBank, g.index)
     rcc.onGate = (bank, changed, asserted) => {
       for (const g of gates) if (g.bank === bank && (changed & g.mask)) g.update(!!(asserted & g.mask))
       if (bank === gpioBank && asserted) for (const g of this.gpio) if (asserted & (1 << g.index)) {

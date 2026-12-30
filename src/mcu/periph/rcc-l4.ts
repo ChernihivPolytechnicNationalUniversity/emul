@@ -127,11 +127,6 @@ export class L4Rcc extends Rcc {
     this.wasReady = this.readyInterruptBits()
   }
 
-  // An enable register and its reset register are always 0x20 bytes apart.
-  gate(bank: number, bit: number) {
-    return (this.regs[bank >>> 2] & ~this.regs[(bank - 0x20) >>> 2] & (1 << bit)) !== 0
-  }
-
   apbClockOn(apb: 1 | 2, bit: number) {
     return this.gate(apb === 1 ? 0x58 : 0x60, bit)
   }

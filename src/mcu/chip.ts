@@ -197,6 +197,7 @@ export type ChipProfile = {
   /** RCC reset values that differ between parts (RM0090 §6.3 vs §7.3); absent → the RCC table default. */
   rccResets?: Partial<Record<"APB1ENR" | "AHB1LPENR" | "AHB2LPENR" | "AHB3LPENR" | "APB1LPENR" | "APB2LPENR" | "PLLI2SCFGR", number>>
   rccMasks?: Record<string, number>
+  gateGpioUsart?: true
   rtcApbBit?: number
   backupRegulatorEiwup?: true
   iwdgWindow?: true
@@ -817,6 +818,7 @@ export const STM32F767ZI: ChipProfile = {
     APB2LPENR: 0x06f77fb3,
   },
   rccMasks: { CR: 0x150d00f9, PLLCFGR: 0x7f437fff, DCKCFGR2: 0x3fffffff },
+  gateGpioUsart: true,
   rtcApbBit: 10,
   backupRegulatorEiwup: true,
   iwdgWindow: true,

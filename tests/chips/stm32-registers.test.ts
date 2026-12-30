@@ -221,7 +221,7 @@ describe("STM32 flash interface", () => {
 })
 
 describe("STM32 power, clock and system registers", () => {
-  it("checks RCC resets and peripheral clocks (RM0410 pp. 114, 142–145, 151, 176, 180, 188–208, 231, 233, 1166, 1287)", () => {
+  it("checks RCC resets and peripheral clocks (RM0410 pp. 74, 114, 142–145, 151, 163, 176, 180, 186–208, 231, 233, 1166, 1287)", () => {
     each<{ chips: ChipProfile[]; resets: [addr: number, value: number][] }>([
       { chips: F40X, resets: [[RCC + 0x50, 0x7e6791ff], [RCC + 0x60, 0x36fec9ff], [RCC + 0x64, 0x00075f33], [RCC + 0x84, 0x20003000], [PWR, 0x4000]] }, // RM0090 §7.3, §5.4.1
       { chips: [STM32F429ZI], resets: [[RCC + 0x50, 0x7eef97ff]] }, // RM0090 §6.3.15
@@ -253,8 +253,11 @@ describe("STM32 power, clock and system registers", () => {
       write(brr, 139)
     }
     const settings = () => [read(gpioB), read(gpioB + 20), read(brr)]
+    program()
+    expect.soft(settings(), "clock gates closed").toEqual([0, 0, 0])
     set(RCC + 0x30, 2)
     set(RCC + 0x40, 1 << 18)
+    expect.soft(settings(), "unclocked writes ignored").toEqual([0x280, 0, 0])
     program()
     expect.soft(settings(), "clocked GPIOB and USART3").toEqual([1, 1, 139])
     write(RCC + 0x10, 2)
