@@ -330,8 +330,8 @@ export class Tim extends RegBlock {
   }
 
   private counterRegister() {
-    const uif = this.regs[REG.CR1] & CR1_UIFREMAP && this.regs[REG.SR] & SR_UIF ? 0x80000000 : 0
-    return (this.cnt | uif) >>> 0
+    if (!(this.regs[REG.CR1] & CR1_UIFREMAP)) return this.cnt
+    return ((this.cnt & 0x7fffffff) | ((this.regs[REG.SR] & SR_UIF) << 31)) >>> 0
   }
 
   protected onWrite(d: RegDef, next: number, old: number, written: number): number | void {

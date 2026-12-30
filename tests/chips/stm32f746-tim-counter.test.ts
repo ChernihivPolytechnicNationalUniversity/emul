@@ -90,7 +90,7 @@ describe("STM32F746 timer counter against RM0385 (TIMx_CR1, TIMx_EGR, TIMx_RCR, 
     }
   })
 
-  it("keeps DIR read-only in center-aligned and in encoder mode", () => {
+  it("reads DIR and the UIF copy from hardware (RM0410 pp. 999, 1016, RM0385 p. 794, RM0351 p. 1066)", () => {
     const m = timer("TIM3")
     m.write("ARR", 100)
     m.write("CR1", CR1.center(1) | CR1.CEN)
@@ -105,6 +105,18 @@ describe("STM32F746 timer counter against RM0385 (TIMx_CR1, TIMx_EGR, TIMx_RCR, 
     e.write("SMCR", SMS_ENCODER_BOTH)
     e.write("CR1", CR1.DIR)
     expect(e.read("CR1") & CR1.DIR).toBe(0)
+
+    for (const name of ["TIM2", "TIM5"]) {
+      const t = timer(name)
+      t.write("CNT", 0x81234567)
+      t.write("CR1", 1 << 11)
+      expect.soft(t.read("CNT"), `${name} UIF clear`).toBe(0x01234567)
+      t.write("CR1", 0)
+      expect.soft(t.read("CNT"), `${name} remap off`).toBe(0x81234567)
+      t.write("EGR", UG)
+      t.write("CR1", 1 << 11)
+      expect.soft(t.read("CNT"), `${name} UIF set`).toBe(0x80000000)
+    }
   })
 
   it("on EGR.CC1G with channel 1 an output sets CC1IF and its interrupt and leaves OC1REF alone", () => {
