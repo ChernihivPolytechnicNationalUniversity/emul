@@ -164,7 +164,7 @@ describe("STM32 flash interface", () => {
     })
   })
 
-  it("swaps both F767 views and erases only physical bank 2 (RM0410 pp. 88–89, 99–114, 241, DS11532 p. 151)", () => {
+  it("swaps F767 views and serializes writes during bank erase (RM0410 pp. 88–89, 93, 98–114, 241, DS11532 pp. 151–152)", () => {
     const { read, write, set, reset, run, reported } = bareStm32(STM32F767ZI)
     const cr = FLASH + 0x10
     const options = FLASH + 0x14
@@ -207,6 +207,16 @@ describe("STM32 flash interface", () => {
     expect.soft(views(), "MER2 while swapped").toEqual([0xffffffff, 0x11111111, 0xffffffff, 0x11111111])
     write(SYSCFG, 0)
     expect.soft(views(), "bank 1 survives").toEqual([0x11111111, 0xffffffff, 0x11111111, 0xffffffff])
+    write(cr, word | (1 << 15) | start)
+    run(0.0001)
+    write(cr, word | 1)
+    write(bank2, 0xbeef)
+    run(0.0001)
+    expect.soft([read(cr), read(FLASH + 12), read(bank2)], "MER2 still owns the controller").toEqual([0x8200, 0x10000, 0xffffffff])
+    run(7.99981)
+    expect.soft(read(FLASH + 12), "program starts after the 8 s erase").toBe(0x10000)
+    run(10e-6)
+    expect.soft([read(cr), read(FLASH + 12), read(bank2)], "stalled stores resume in order").toEqual([0x201, 0, 0xbeef])
   })
 
   it("has RDERR and SPRMOD on the F401 and F411 (RM0383 §3.8.4, §3.8.6), OPTCR1 only on the F42x", () => {

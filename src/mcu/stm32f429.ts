@@ -309,6 +309,11 @@ export class Stm32 {
     this.flash.bus = bus
     this.flash.onUnsupported = (what) => this.unmodelled.feature(what)
     this.flash.onActive = (on) => this.setActive(this.flash, on)
+    this.flash.sync = () => this.sync(this.flash)
+    this.flash.onStall = (seconds) => {
+      this.stallPending = Math.max(this.stallPending, seconds)
+      this.cpu.stop = true
+    }
     bus.flashWriter = (addr, value, size) => this.flash.programWrite(addr, value, size)
     this.bonded = chip.electrical.supply ? bondedEnables(chip.electrical.supply, chip.notBonded ?? []) : null
     this.flash.onBusy = (seconds, psize) => {
@@ -321,16 +326,16 @@ export class Stm32 {
       const draw = t ? flashProgramEraseAmps(t, psize) : 0
       if (chip.flash.bankSelect) {
         this.flash.onBusyCycles = (cycles) => { this.flashCharge += cycles * draw }
-        if (!this.flash.busyAt(this.cpu.pc)) return
+        if (this.flash.busyAt(this.cpu.pc)) this.flash.onStall(seconds)
+        return
       }
-      const amps = chip.flash.bankSelect ? 0 : draw
       const now = this.time + (this.cpu.cycles - this.sliceStart) / this.sliceHz
       const within = Math.max(0, Math.min(seconds, this.runEnd - now))
       const stall = Math.round(within * this.sliceHz)
       this.cpu.cycles += stall
-      this.flashCharge += stall * amps
+      this.flashCharge += stall * draw
       this.stallPending += seconds - within
-      this.stallPendingCharge += (seconds - within) * amps
+      this.stallPendingCharge += (seconds - within) * draw
     }
     this.flash.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
     // Wait states: the core pays ACR.LATENCY per new flash line unless the prefetch buffer
@@ -1657,7 +1662,7 @@ export class Stm32 {
         if (this.cpu.stop) {
           this.cpu.stop = false
           // A clock change: the slice ended so the next one runs at the new rate.
-          if (this.clockDirty) {
+          if (this.clockDirty || this.stallPending > 0) {
             this.clockDirty = false
             continue
           }

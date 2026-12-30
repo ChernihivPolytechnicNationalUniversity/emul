@@ -60,6 +60,9 @@ export class FlashIf extends RegBlock {
   onOptions: () => void = () => {}
   onUnsupported: (what: string) => void = () => {}
   onActive: (on: boolean) => void = () => {}
+  sync: () => void = () => {}
+  onStall: (seconds: number) => void = () => {}
+  private readonly stalledWrites: (() => void)[] = []
   private remaining = 0
   private busyBanks = 0
   private hclk = 16e6
@@ -145,6 +148,7 @@ export class FlashIf extends RegBlock {
   reset() {
     super.reset()
     if (this.optcr === undefined) return
+    this.stalledWrites.length = 0
     this.watchdogOptions = this.optcr
     this.keyStage = this.optKeyStage = 0
     this.remaining = this.busyBanks = 0
@@ -173,6 +177,16 @@ export class FlashIf extends RegBlock {
     this.regs[3] &= ~SR_BSY
     this.onActive(false)
     this.finish(SR_EOP, this.operationCr)
+    while (!this.remaining && this.stalledWrites.length) this.stalledWrites.shift()!()
+    if (this.stalledWrites.length) this.onStall(this.remaining)
+  }
+
+  private waitForIdle(write: () => void) {
+    this.sync()
+    if (!this.remaining) return false
+    this.stalledWrites.push(write)
+    this.onStall(this.remaining)
+    return true
   }
 
   busyAt(addr: number) {
@@ -302,6 +316,7 @@ export class FlashIf extends RegBlock {
         } else this.optKeyStage = 0
         return 0
       case "CR": {
+        if (this.remaining && this.waitForIdle(() => this.writeWord(d.offset, written))) return old
         // Locked: nothing but the interrupt enables can change; LOCK itself can only be set.
         if (old & CR_LOCK) return ((old & ~(CR_EOPIE | CR_ERRIE)) | (next & (CR_EOPIE | CR_ERRIE))) >>> 0
         let v = next
@@ -413,6 +428,7 @@ export class FlashIf extends RegBlock {
   /** A store into flash (from the bus): programs the word when the sequence is right. */
   programWrite(addr: number, value: number, size: 1 | 2 | 4) {
     if (this.map === "l4") return this.programL4(addr, value, size)
+    if (this.remaining && this.waitForIdle(() => this.programWrite(addr, value, size))) return
     if (this.geometry.bankSelect && addr < this.flashBase) throw new BusFault(addr, true, size, "read-only ITCM flash")
     const cr = this.regs[0x10 >>> 2]
     if (cr & CR_LOCK || !(cr & CR_PG)) {
