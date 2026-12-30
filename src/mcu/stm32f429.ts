@@ -353,7 +353,10 @@ export class Stm32 {
     this.rcc.onUnsupported = (what) => this.unmodelled.feature(what)
     this.rcc.backupDomainWritable = () => this.pwr.backupDomainWritable()
     this.rcc.onBackupDomainReset = () => this.resetBackupDomain()
-    this.pwr.onPvdOutput = (vddBelow) => this.exti.edge(PVD_EXTI_LINE, vddBelow)
+    this.pwr.onPvdOutput = (vddBelow) => {
+      this.exti.edge(PVD_EXTI_LINE, vddBelow)
+      if (this.syscfg instanceof F76xSyscfg) this.syscfg.onBreakChange()
+    }
     this.bkpsram = chip.backupSram ? new BackupSram(chip.backupSram.base, chip.backupSram.size) : null
     if (this.bkpsram) {
       this.bkpsram.interfaceClocked = () => this.rcc.enabled("AHB1ENR", AHB1ENR_BKPSRAMEN)
@@ -370,6 +373,7 @@ export class Stm32 {
       this.syscfg.onUnsupported = (what) => this.unmodelled.feature(what)
       this.syscfg.onSram2Erase = () => bus.memoryAt(L4_SRAM2_BASE)!.bytes.fill(0)
     }
+    let systemBreak: (() => boolean) | undefined
     if (this.syscfg instanceof F76xSyscfg) {
       const syscfg = this.syscfg
       syscfg.voltage = this.vdda
@@ -383,6 +387,14 @@ export class Stm32 {
       }
       this.flash.onOptions = () => syscfg.onSwap(!!(syscfg.get("MEMRMP") & 0x100))
       this.pwr.pvdLocked = () => !!(syscfg.get("CBR") & 4)
+      systemBreak = () => {
+        const cbr = syscfg.get("CBR")
+        return !!(cbr & 1 && this.cpu.halted?.reason === "lockup") || !!(cbr & 4 && this.pwr.get("CSR1") & 4)
+      }
+      syscfg.onBreakChange = () => {
+        for (const timer of this.tim) timer.systemBreakChanged()
+      }
+      this.cpu.onLockup = syscfg.onBreakChange
     }
     bus.attach(this.syscfg)
     this.crc = new Crc(l4 || chip.line === "f7")
@@ -501,7 +513,7 @@ export class Stm32 {
       bus.attach(d)
     }
     for (const spec of (l4 ? L4_TIM_SPECS : TIM_SPECS).filter((t) => blocks.tim.includes(t.name))) {
-      const t = new Tim(spec, chip.tim)
+      const t = new Tim(spec, chip.tim, spec.kind === "advanced" ? systemBreak : undefined)
       const pads = timPads(spec.name, chip.af)
       const lines = [...pads.filter((p) => !p.complementary).map((p) => ({ ...p, line: p.channel })), ...timAuxPads(spec.name, chip.af).map((p) => ({ ...p, line: TIM_LINE[p.line] }))]
       t.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)

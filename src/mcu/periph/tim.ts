@@ -26,7 +26,7 @@ export const TIM_LINE = { TI1: 0, TI2: 1, TI3: 2, TI4: 3, ETR: 4, BKIN: 5, BKIN2
 
 const LINES = 7
 
-const REG = { CR1: 0, CR2: 1, SMCR: 2, DIER: 3, SR: 4, EGR: 5, CCMR1: 6, CCMR2: 7, CCER: 8, CNT: 9, PSC: 10, ARR: 11, RCR: 12, CCR1: 13, CCR4: 16, BDTR: 17, DCR: 18, DMAR: 19, OR: 20, CCMR3: 21, CCR5: 22, CCR6: 23 } as const
+const REG = { CR1: 0, CR2: 1, SMCR: 2, DIER: 3, SR: 4, EGR: 5, CCMR1: 6, CCMR2: 7, CCER: 8, CNT: 9, PSC: 10, ARR: 11, RCR: 12, CCR1: 13, CCR4: 16, BDTR: 17, DCR: 18, DMAR: 19, OR: 20, CCMR3: 21, CCR5: 22, CCR6: 23, AF1: 24, AF2: 25 } as const
 
 const CR1_CEN = 1
 const CR1_UDIS = 2
@@ -43,6 +43,10 @@ const SR_UIF = 1
 const SR_TIF = 1 << 6
 const SR_BIF = 1 << 7
 const SR_B2IF = 1 << 8
+const SR_SBIF = 1 << 13
+const AF_BKINE = 1
+const AF_BKDFBKE = 1 << 8
+const AF_BKINP = 1 << 9
 const SR_CC5IF = 1 << 16
 const SR_FLAGS_V1 = 0x1fff
 const SR_FLAGS_V2 = 0x31fff
@@ -105,7 +109,7 @@ function deadTimeUnits(dtg: number) {
   return (32 + (dtg & 0x1f)) * 16
 }
 
-function registersOf(spec: TimSpec, version: TimVersion): RegDef[] {
+function registersOf(spec: TimSpec, version: TimVersion, routedBreaks: boolean): RegDef[] {
   const extended = version === "v2" && spec.kind === "advanced"
   const defs: RegDef[] = [
     { name: "CR1", offset: 0x00, rw: version === "v2" ? 0xbff : 0x3ff },
@@ -131,6 +135,7 @@ function registersOf(spec: TimSpec, version: TimVersion): RegDef[] {
     { name: "OR", offset: 0x50 },
   ]
   if (extended) defs.push({ name: "CCMR3", offset: 0x54 }, { name: "CCR5", offset: 0x58 }, { name: "CCR6", offset: 0x5c })
+  if (routedBreaks) defs.push({ name: "AF1", offset: 0x60, reset: 1, rw: 0x301 }, { name: "AF2", offset: 0x64, reset: 1, rw: 0x301 })
   return defs
 }
 
@@ -175,6 +180,8 @@ export class Tim extends RegBlock {
   private trgi = false
   private trgo = false
   private trgo2 = false
+  private readonly systemBreak?: () => boolean
+  private systemBreakOn = false
   private breakOn = false
   private break2On = false
   private break2Latched = false
@@ -213,8 +220,9 @@ export class Tim extends RegBlock {
     this.hclkHz = hclkHz
   }
 
-  constructor(spec: TimSpec, version: TimVersion = "v1") {
-    super(spec.name, spec.base, 0x400, registersOf(spec, version))
+  constructor(spec: TimSpec, version: TimVersion = "v1", systemBreak?: () => boolean) {
+    super(spec.name, spec.base, 0x400, registersOf(spec, version, !!systemBreak))
+    this.systemBreak = systemBreak
     this.spec = spec
     this.version = version
     this.channels = spec.kind === "basic" ? 0 : spec.kind === "gp2" ? 2 : spec.kind === "gp1" ? 1 : 4
@@ -253,6 +261,7 @@ export class Tim extends RegBlock {
     this.trgi = false
     this.trgo = false
     this.trgo2 = false
+    this.systemBreakOn = false
     this.breakOn = false
     this.break2On = false
     this.break2Latched = false
@@ -272,7 +281,10 @@ export class Tim extends RegBlock {
 
   clockChanged() {
     this.refreshActive()
-    if (this.clockOn()) for (let line = 0; line < LINES; line++) this.resampleLine(line)
+    if (this.clockOn()) {
+      for (let line = 0; line < LINES; line++) this.resampleLine(line)
+      this.systemBreakChanged()
+    }
   }
 
   private resampleLine(line: number) {
@@ -332,8 +344,20 @@ export class Tim extends RegBlock {
         this.regs[i] = next >>> 0
         this.writeSmcr(next)
         return
-      case REG.SR:
-        return (old & written & (this.version === "v2" ? SR_FLAGS_V2 : SR_FLAGS_V1)) >>> 0
+      case REG.SR: {
+        const flags = this.version === "v2" ? SR_FLAGS_V2 : SR_FLAGS_V1
+        if (!this.systemBreak) return old & written & flags
+        const held = (this.systemBreakOn ? SR_SBIF : 0) | (this.breakOn ? SR_BIF : 0) | (this.break2On ? SR_B2IF : 0)
+        return old & (written | held) & (flags | SR_SBIF)
+      }
+      case REG.AF1:
+      case REG.AF2:
+        if (this.lockLevel) return old
+        if (next & AF_BKDFBKE) this.unsupported("DFSDM1 break input")
+        this.regs[i] = next
+        this.resyncLines()
+        this.checkBreaks()
+        return next
       case REG.EGR:
         this.writeEgr(written)
         return 0
@@ -471,7 +495,7 @@ export class Tim extends RegBlock {
     }
     this.lockLevel = (value & BDTR_LOCK) >>> 8
     if (!this.extended) value &= 0xffff | (0xf << 16)
-    if (value & BDTR_MOE && (this.breakOn || this.break2On)) value &= ~BDTR_MOE
+    if (value & BDTR_MOE && this.outputsBlocked(value)) value &= ~BDTR_MOE
     if (value & BDTR_MOE && !(old & BDTR_MOE)) this.break2Latched = false
     return value >>> 0
   }
@@ -542,7 +566,7 @@ export class Tim extends RegBlock {
     if (enabled & sr & DIER_UIE) this.raiseIrq(this.irqOf("up"))
     if (enabled & sr & 0x1e) this.raiseIrq(this.irqOf("cc"))
     if (enabled & sr & DIER_TIE) this.raiseIrq(this.irqOf("trg"))
-    if (this.advanced && enabled & DIER_BIE && sr & (SR_BIF | SR_B2IF)) this.raiseIrq(this.irqOf("brk"))
+    if (this.advanced && enabled & DIER_BIE && sr & (SR_BIF | SR_B2IF | SR_SBIF)) this.raiseIrq(this.irqOf("brk"))
   }
 
   private ccmr(ch: number) {
@@ -842,7 +866,7 @@ export class Tim extends RegBlock {
         if (this.isInput(ch) || !this.preload(ch)) continue
         this.ccrShadow[ch] = (this.regs[ch < 4 ? REG.CCR1 + ch : REG.CCR5 + ch - 4] & this.mask) >>> 0
       }
-      if (this.advanced && this.regs[REG.BDTR] & BDTR_AOE && !this.breakOn && !this.break2On) {
+      if (this.advanced && this.regs[REG.BDTR] & BDTR_AOE && !this.outputsBlocked(this.regs[REG.BDTR])) {
         this.regs[REG.BDTR] |= BDTR_MOE
         this.break2Latched = false
       }
@@ -1076,10 +1100,31 @@ export class Tim extends RegBlock {
     this.refreshOutputs()
   }
 
+  systemBreakChanged() {
+    if (!this.systemBreak) return
+    const active = this.systemBreak()
+    if (active === this.systemBreakOn) return
+    this.sync()
+    this.systemBreakOn = active
+    if (active) this.flag(SR_SBIF, DIER_BIE, this.irqOf("brk"))
+    this.checkBreaks()
+    this.reschedule()
+  }
+
+  private outputsBlocked(bdtr: number) {
+    return this.breakOn || this.break2On || !!(bdtr & BDTR_BKE && this.regs[REG.SR] & SR_SBIF)
+  }
+
   private breakActive(line: number) {
     const bdtr = this.regs[REG.BDTR]
-    if (line === TIM_LINE.BKIN) return (bdtr & BDTR_BKE) !== 0 && this.filtered[line] === ((bdtr & BDTR_BKP) !== 0)
-    return this.extended && (bdtr & BDTR_BK2E) !== 0 && this.filtered[line] === ((bdtr & BDTR_BK2P) !== 0)
+    const second = line === TIM_LINE.BKIN2
+    if (second && !this.extended) return false
+    if (!(bdtr & (second ? BDTR_BK2E : BDTR_BKE))) return false
+    if (!second && this.systemBreakOn) return true
+    const af = this.systemBreak ? this.regs[second ? REG.AF2 : REG.AF1] : AF_BKINE
+    if (!(af & AF_BKINE) || (this.systemBreak && this.readLine(line) === null)) return false
+    const high = !!(bdtr & (second ? BDTR_BK2P : BDTR_BKP))
+    return this.filtered[line] === (high !== !!(af & AF_BKINP))
   }
 
   private checkBreaks() {

@@ -331,7 +331,7 @@ describe("STM32 power, clock and system registers", () => {
     })
   })
 
-  it("keeps the writable SYSCFG bits and latches the F767 PVD lock (RM0410 pp. 144, 241–246)", () => {
+  it("latches F767 system breaks through SYSCFG (RM0410 pp. 79, 144, 194, 241–246, 316, 893, 922–923, 940, DS11532 p. 113, PM0253 pp. 195–197)", () => {
     each([
       { chips: F40X, pmc: 1 << 23 }, // MII_RMII_SEL, RM0090 §9.2.2
       { chips: [STM32F411CE], pmc: 1 << 16 }, // ADC1DC2, RM0383 §7.2.2
@@ -342,17 +342,74 @@ describe("STM32 power, clock and system registers", () => {
       write(SYSCFG + 4, 0xffffffff)
       expect.soft(read(SYSCFG + 4), `${name}: PMC`).toBe(pmc)
     })
-    const { set, write, read, reset } = bareStm32(STM32F767ZI)
-    set(RCC + 0x44, 1 << 14)
+    const { mcu, set, write, read, run, reset, pending } = bareStm32(STM32F767ZI)
+    const tim1 = 0x40010000
+    const tim8 = 0x40010400
+    const moe = 1 << 15
+    const bke = 1 << 12
+    const sbif = 1 << 13
+    const bif = 1 << 7
+    set(RCC + 0x44, (1 << 14) | 3)
     set(RCC + 0x40, 1 << 28)
+    write(tim1 + 0x60, 0)
+    write(tim1 + 0x44, moe | bke | (1 << 14))
+    write(tim8 + 0x44, moe)
     write(PWR, 0xb0)
+    mcu.setSupply(2.7)
+    expect.soft(read(tim1 + 0x10), "PVD disconnected").toBe(0)
     write(SYSCFG + 0x1c, 5)
     write(SYSCFG + 0x1c, 0)
     write(PWR, 0)
     expect.soft([read(SYSCFG + 0x1c), read(PWR) & 0xf0], "sticky CLL and PVDL protect PVDE and PLS").toEqual([5, 0xb0])
+    write(tim1 + 0x10, 0)
+    write(tim1 + 0x14, 1)
+    expect.soft([read(tim1 + 0x10) & (sbif | bif), read(tim1 + 0x44) & moe], "active PVD holds the break").toEqual([sbif | bif, 0])
+    expect.soft([read(tim8 + 0x10), read(tim8 + 0x44) & moe], "SBIF precedes the BKE gate").toEqual([sbif, moe])
+    write(tim8 + 0x0c, 1 << 7)
+    expect.soft(pending(43), "BIE sees the pending TIM8 system break").toBe(true)
+    mcu.setSupply(3.3)
+    write(tim1 + 0x14, 1)
+    expect.soft(read(tim1 + 0x44) & moe, "SBIF must clear before PWM restarts").toBe(0)
+    write(tim1 + 0x10, 0)
+    write(tim1 + 0x14, 1)
+    expect.soft(read(tim1 + 0x44) & moe, "AOE restores PWM after PVD clears").toBe(moe)
+    write(0xe000ed08, 0x30000000)
+    write(0xe000ed04, 1 << 28)
+    run(1e-5)
+    expect.soft(mcu.cpu.halted?.reason, "unmapped HardFault vector").toBe("lockup")
+    expect.soft([read(tim1 + 0x10) & (sbif | bif), read(tim1 + 0x44) & moe], "CLL breaks TIM1").toEqual([sbif | bif, 0])
     reset("system")
     set(RCC + 0x44, 1 << 14)
     expect.soft(read(SYSCFG + 0x1c), "system reset releases the lock").toBe(0)
+  })
+
+  it.each([
+    { name: "TIM1", line: "BKIN", base: 0x40010000, gate: 0, irq: 24, gpio: 0x40021000, pin: 15, af: 1, select: 0x60, enable: 1 << 12, flag: 1 << 7 },
+    { name: "TIM8", line: "BKIN2", base: 0x40010400, gate: 1, irq: 43, gpio: 0x40020000, pin: 8, af: 3, select: 0x64, enable: 1 << 24, flag: 1 << 8 },
+  ])("gates, inverts and locks F767 $name $line (RM0410 pp. 78–79, 194, 231–236, 316, 893, 922–923, 940–947, DS11532 pp. 89, 95)", ({ name, base, gate, irq, gpio, pin, af, select, enable, flag }) => {
+    const { write, read, set, pending, reported } = bareStm32(STM32F767ZI)
+    const moe = 1 << 15
+    set(RCC + 0x30, 0x11)
+    set(RCC + 0x44, 1 << gate)
+    write(gpio + 0x24, af << (4 * (pin - 8)))
+    write(gpio, 2 << (2 * pin))
+    expect.soft([read(base + 0x60), read(base + 0x64)], "pad sources after reset").toEqual([1, 1])
+    write(base + select, 0)
+    write(base + 0x0c, 1 << 7)
+    write(base + 0x44, moe | enable | (enable << 1))
+    write(gpio + 0x0c, 1 << (2 * pin))
+    expect.soft(read(base + 0x44) & moe, "disabled input").toBe(moe)
+    write(base + select, 0xffffffff)
+    expect.soft(reported(), "DFSDM has no break signal").toContain(`${name} DFSDM1 break input`)
+    expect.soft(read(base + 0x44) & moe, "high after inversion").toBe(moe)
+    write(gpio + 0x0c, 2 << (2 * pin))
+    expect.soft([read(base + 0x10), read(base + 0x44) & moe, pending(irq)], "active low break").toEqual([flag, 0, true])
+    set(RCC + 0x24, 1 << gate)
+    write(RCC + 0x24, 0)
+    write(base + select, 0xffffffff)
+    write(base + 0x44, 1 << 8)
+    write(base + select, 0)
+    expect.soft(read(base + select), "LOCK level 1 protects all three fields").toBe(0x301)
   })
 
   it("has I2C_FLTR on the F411 (RM0383 §18.6.10) and not on the F40x (RM0090 §27.6.10)", () => {

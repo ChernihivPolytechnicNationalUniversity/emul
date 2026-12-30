@@ -107,6 +107,7 @@ export class Cpu {
   mem: MemoryPort
   private guard: MemoryGuard | null = null
   onUnsupported: (what: string) => void = () => {}
+  onLockup?: () => void
   readonly scs: Scs
 
   /** r0–r12, r13 = current SP; r14 = LR. PC is kept separately. */
@@ -660,6 +661,7 @@ export class Cpu {
 
   private lockUp(detail: string): never {
     this.halted = new CpuHalt("lockup", detail, this.pc)
+    this.onLockup?.()
     throw this.halted
   }
 

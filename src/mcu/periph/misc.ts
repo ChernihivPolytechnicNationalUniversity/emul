@@ -295,6 +295,7 @@ export class Syscfg extends RegBlock {
 
 export class F76xSyscfg extends Syscfg {
   onSwap: (swap: boolean) => void = () => {}
+  onBreakChange: () => void = () => {}
   onUnsupported: (what: string) => void = () => {}
   voltage = 0
 
@@ -308,7 +309,11 @@ export class F76xSyscfg extends Syscfg {
   }
 
   protected onWrite(d: RegDef, next: number, old: number) {
-    if (d.name === "CBR") return old | next
+    if (d.name === "CBR") {
+      this.regs[d.offset >>> 2] = old | next
+      if (next & ~old) this.onBreakChange()
+      return old | next
+    }
     if (d.name === "MEMRMP") {
       if ((next ^ old) & 0x100) this.onSwap(!!(next & 0x100))
       if (next & ~old & 0xc00) this.onUnsupported("SYSCFG SWP_FMC memory swap")
