@@ -75,16 +75,20 @@ export type ChipElectrical = {
   /** Internal pull-down on BOOT0, Ω, on parts that have one. */
   boot0PullDown?: number
   bootVoltageMax?: number
+  bootThresholds?: { rising: [number, number]; falling: [number, number] }
+  nrstVoltageMax?: number
   inputThresholdsOfVdd: { rising: number; falling: number }
   outputOhms?: number
+  reference?: { minVolts: number; maxVolts: number; minSource: string; vddaSource: string }
   adcInternal: { vrefint: number; v25: number; avgSlope: number }
   pads?: PadClasses
   pvd?: { rising: readonly number[]; falling: readonly number[] }
 }
 
 export type PadClasses = {
-  ft: { aboveVdd: number }
-  tta: { pads: string[]; voltageMax: number }
+  ft: { aboveVdd: number; voltageMax?: number }
+  reverseVolts?: number
+  tta: { pads: string[]; voltageMax: number; clampToVdda?: true }
   /** The OTG cores' VBUS inputs, wired to a cable that may be live while the chip is not. */
   vbus?: { pads: string[]; voltageMax: number }
   injectedCurrentMax: number
@@ -139,12 +143,13 @@ export type AdcProfile = {
   tempOnIn16?: boolean
   regularTriggers: (string | null)[]
   injectedTriggers: (string | null)[]
-  sampleHold?: { switchOhms: number; farads: number }
+  sampleHold?: { switchOhms: number; farads: number; maxSourceOhms?: number }
+  clockLimits?: { minHz: number; lowHz: number; highHz: number; lowThroughVolts: number }
   noise?: { seed: number; alone: NoiseMixture; throughDacBuffer: NoiseMixture }
 }
 
 export type DacProfile = {
-  buffered?: { gain: number; offsetCodes: number; floorVolts: number; headroomVolts: number }
+  buffered?: { gain: number; offsetCodes: number; floorVolts: number; headroomVolts: number; fromVdda?: true }
 }
 
 export type ChipProfile = {
@@ -180,6 +185,7 @@ export type ChipProfile = {
     banks: 1 | 2
     bankSelect?: { optcr: number; dualSectors: number[] }
     waitStates?: [minVolts: number, mhzPerCycle: number][]
+    programLimits?: { minVolts: [number, number, number]; minHclk: number }
     /** System memory: where the ST bootloader lives, entered with BOOT0 high. */
     system: { base: number; size: number }
     /** Where the option bytes read back from. */
@@ -274,7 +280,7 @@ const DATASHEET_ADC_INTERNAL = { vrefint: 1.21, v25: 0.76, avgSlope: 2.5e-3 }
 
 const BACKUP_SRAM_4KB = { base: 0x40024000, size: 4 * 1024 }
 
-const DS10916_TABLE_23_PVD_TYPICAL = {
+const DS10916_DS11532_PVD_TYPICAL = {
   rising: [2.14, 2.3, 2.45, 2.6, 2.76, 2.93, 3.03, 3.14],
   falling: [2.04, 2.19, 2.35, 2.51, 2.66, 2.84, 2.93, 3.03],
 }
@@ -737,7 +743,7 @@ export const STM32F746IG: ChipProfile = {
     inputThresholdsOfVdd: { rising: PIN_LAB_2026_10_12.risingMv / PIN_LAB_2026_10_12.vddaMv, falling: PIN_LAB_2026_10_12.fallingMv / PIN_LAB_2026_10_12.vddaMv },
     outputOhms: PIN_LAB_2026_10_12.driverOhms,
     adcInternal: DATASHEET_ADC_INTERNAL,
-    pvd: DS10916_TABLE_23_PVD_TYPICAL,
+    pvd: DS10916_DS11532_PVD_TYPICAL,
     pads: {
       ft: { aboveVdd: 4.0 },
       tta: { pads: ["PA4", "PA5"], voltageMax: 4.0 },
@@ -776,6 +782,7 @@ export const STM32F767ZI: ChipProfile = {
     sectors: [32, 32, 32, 32, 128, 256, 256, 256, 256, 256, 256, 256].map((k) => k * 1024),
     banks: 1,
     bankSelect: { optcr: 0xffffaafd, dualSectors: [16, 16, 16, 16, 64, 128, 128, 128, 128, 128, 128, 128].map((k) => k * 1024) },
+    programLimits: { minVolts: [1.7, 2.1, 2.7], minHclk: 1e6 },
     waitStates: [[2.7, 30], [2.4, 24], [2.1, 22], [1.8, 20]],
     system: { base: 0x00100000, size: 0xedc0 },
     optionBytes: 0x1fff0000,
@@ -818,8 +825,12 @@ export const STM32F767ZI: ChipProfile = {
   rtcBackupRegisters: 32,
   backupSram: BACKUP_SRAM_4KB,
   lptim: { ...STM32F746IG.lptim!, pads: STM32F746IG.lptim!.pads.filter(({ pad }) => pad !== "PH2") },
-  adc: RM0385_ADC_TRIGGERS,
-  dac: {},
+  adc: {
+    ...RM0385_ADC_TRIGGERS,
+    sampleHold: { switchOhms: 6e3, farads: 4e-12, maxSourceOhms: 50e3 },
+    clockLimits: { minHz: 0.6e6, lowHz: 18e6, highHz: 36e6, lowThroughVolts: 2.4 },
+  },
+  dac: { buffered: { gain: 1, offsetCodes: 0, floorVolts: 0.2, headroomVolts: 0.2, fromVdda: true } },
   electrical: {
     vdd: 3.3,
     vddMax: 4,
@@ -833,9 +844,23 @@ export const STM32F767ZI: ChipProfile = {
     wakeup: { sleepCycles: 13, stop: 14e-6, stopLp: 21.4e-6, stopFlashDown: 104.1e-6, stopLpFlashDown: 111.5e-6, stopUd: 107.4e-6, stopLpUd: 112.7e-6, standby: 308e-6, standbyFalling: 307e-6 },
     clockStartup: { hsi: 2.2e-6, lsi: 15e-6, pll: [[192e6, 200e-6], [432e6, 300e-6]] },
     nrstPullUp: 40e3,
-    inputThresholdsOfVdd: STM32F746IG.electrical.inputThresholdsOfVdd,
+    nrstVoltageMax: 4,
+    bootVoltageMax: 9,
+    reference: { minVolts: 1.7, maxVolts: 3.6, minSource: "DS11532 Tables 72 and 83", vddaSource: "DS11532 Table 72" },
+    bootThresholds: { rising: [0.17, 0.7], falling: [0.1, 0.1] },
+    inputThresholdsOfVdd: { rising: 0.7, falling: 0.3 },
+    outputOhms: 0.4 / 8e-3,
+    pads: {
+      ft: { aboveVdd: 3.6, voltageMax: 5.5 },
+      reverseVolts: 0.3,
+      tta: { pads: ["PA4", "PA5"], voltageMax: 4, clampToVdda: true },
+      injectedCurrentMax: 5e-3,
+      backupDomain: { pads: ["PC13", "PC14", "PC15"], currentMax: 3e-3 },
+      otgId: { pads: ["PA10", "PB12"], pullOhms: 10e3 },
+      releaseFromHighDrainsAtSpeed: {},
+    },
     adcInternal: DATASHEET_ADC_INTERNAL,
-    pvd: DS10916_TABLE_23_PVD_TYPICAL,
+    pvd: DS10916_DS11532_PVD_TYPICAL,
   },
 }
 

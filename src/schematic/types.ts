@@ -453,6 +453,7 @@ export type Element =
       node: NodeRef
       /** Supply the driver and pulls switch to: a rail node (follows the real supply), else a fixed voltage. */
       vddNode?: NodeRef
+      ratingNode?: NodeRef
       vdd?: number
       gndNode?: NodeRef
       drive?: CmosDrive

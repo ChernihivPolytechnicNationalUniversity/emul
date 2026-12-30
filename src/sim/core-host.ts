@@ -195,7 +195,7 @@ export interface CoreHost {
   setAnalog(pad: PadRef, volts: number): void
   setAnalogSource(pad: PadRef, ohms: number, farads: number): void
   setAnalogLevels?(pad: PadRef, low: number, high: number): void
-  setSupply(volts: number): void
+  setSupply(volts: number, analog?: number): void
   setBattery(volts: number): void
   setReference(volts: number): void
   /** Run to `end` (own time). Returns false when the core stopped. */
@@ -396,8 +396,8 @@ export class LocalCore implements CoreHost {
       return Number.isNaN(this.sourceOhms[key]) ? null : { ohms: this.sourceOhms[key], farads: this.sourceFarads[key] }
     }
   }
-  setSupply(volts: number) {
-    this.mcu.setSupply(volts)
+  setSupply(volts: number, analog?: number) {
+    this.mcu.setSupply(volts, analog)
   }
   setBattery(volts: number) {
     this.mcu.setBattery(volts)
@@ -585,7 +585,7 @@ export const TRAIT_NO_RESET_PIN = 2
 export const STOP_REASONS: StopReason[] = ["breakpoint", "step", "pause", "bkpt", "exception", "reset"]
 
 /** Command bank layout (Float64 offsets within the bank). */
-export const CMD = { TARGET: 0, FLAGS: 1, HSE_HZ: 2, HSE_KIND: 3, HSE_START: 4, LSE_HZ: 5, LSE_KIND: 6, LSE_START: 7, LEVELS: 8, ANALOG: 8 + PAD_KEYS, BATTERY: 8 + 2 * PAD_KEYS, BASE: 9 + 2 * PAD_KEYS, STEP: 10 + 2 * PAD_KEYS, STEPS: 11 + 2 * PAD_KEYS, IN_UPTO: 12 + 2 * PAD_KEYS, VDD: 13 + 2 * PAD_KEYS, VBAT: 14 + 2 * PAD_KEYS, READBACK: 15 + 2 * PAD_KEYS, SOURCE_OHMS: 15 + 3 * PAD_KEYS, SOURCE_FARADS: 15 + 4 * PAD_KEYS, VREF: 15 + 5 * PAD_KEYS, VRESET: 16 + 5 * PAD_KEYS, ANALOG_LOW: 17 + 5 * PAD_KEYS, ANALOG_HIGH: 17 + 6 * PAD_KEYS, SIZE: 17 + 7 * PAD_KEYS } as const
+export const CMD = { TARGET: 0, FLAGS: 1, HSE_HZ: 2, HSE_KIND: 3, HSE_START: 4, LSE_HZ: 5, LSE_KIND: 6, LSE_START: 7, LEVELS: 8, ANALOG: 8 + PAD_KEYS, BATTERY: 8 + 2 * PAD_KEYS, BASE: 9 + 2 * PAD_KEYS, STEP: 10 + 2 * PAD_KEYS, STEPS: 11 + 2 * PAD_KEYS, IN_UPTO: 12 + 2 * PAD_KEYS, VDD: 13 + 2 * PAD_KEYS, VBAT: 14 + 2 * PAD_KEYS, READBACK: 15 + 2 * PAD_KEYS, SOURCE_OHMS: 15 + 3 * PAD_KEYS, SOURCE_FARADS: 15 + 4 * PAD_KEYS, VREF: 15 + 5 * PAD_KEYS, VRESET: 16 + 5 * PAD_KEYS, ANALOG_LOW: 17 + 5 * PAD_KEYS, ANALOG_HIGH: 17 + 6 * PAD_KEYS, VDDA: 17 + 7 * PAD_KEYS, SIZE: 18 + 7 * PAD_KEYS } as const
 /** Output bank layout. */
 export const OUT = { TIME: 0, FLAGS: 1, IDD: 2, POR: 3, STEPS: 4, STOP_PC: 5, STOP_REASON: 6, BACKUP: 7, DRIVE: 8, DUTY: 8 + PAD_KEYS, DUTY_BASE: 8 + 2 * PAD_KEYS, VIH: 8 + 3 * PAD_KEYS, VIL: 8 + 4 * PAD_KEYS, BAUD: 8 + 5 * PAD_KEYS, POR_RELEASE: 8 + 6 * PAD_KEYS, VCAP: 9 + 6 * PAD_KEYS, SIZE: 10 + 6 * PAD_KEYS } as const
 /** Edge rings: [time, code] pairs; code = key·4 + level (0 low, 1 high, 2 released). */
@@ -972,8 +972,9 @@ export class RemoteCore implements CoreHost {
     this.next[CMD.SOURCE_OHMS + pad.port * 16 + pad.pin] = ohms
     this.next[CMD.SOURCE_FARADS + pad.port * 16 + pad.pin] = farads
   }
-  setSupply(volts: number) {
+  setSupply(volts: number, analog = volts) {
     this.next[CMD.VDD] = volts
+    this.next[CMD.VDDA] = analog
   }
   setBattery(volts: number) {
     this.next[CMD.VBAT] = volts

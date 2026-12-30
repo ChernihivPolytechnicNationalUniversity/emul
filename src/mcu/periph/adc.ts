@@ -147,7 +147,7 @@ export class MixtureNoise {
   }
 }
 
-export type SampleHold = { switchOhms: number; farads: number }
+export type SampleHold = NonNullable<AdcProfile["sampleHold"]>
 
 export function heldVolts(previous: number, source: { volts: number; ohms: number; farads: number }, hold: SampleHold, seconds: number): number {
   const error = previous - source.volts
@@ -176,7 +176,8 @@ export function heldVolts(previous: number, source: { volts: number; ohms: numbe
 }
 
 export function rainMaxOhms(samplingCycles: number, adcHz: number, bits: number, hold: SampleHold): number {
-  return (samplingCycles - SAMPLING_WINDOW_LOSS_CYCLES) / (adcHz * hold.farads * Math.log(2 ** (bits + 2))) - hold.switchOhms
+  const settling = (samplingCycles - SAMPLING_WINDOW_LOSS_CYCLES) / (adcHz * hold.farads * Math.log(2 ** (bits + 2))) - hold.switchOhms
+  return Math.min(hold.maxSourceOhms ?? Infinity, settling)
 }
 
 type MultiKind = "independent" | "regular+injected" | "regular+alternate" | "injected" | "regular" | "interleaved" | "alternate"
@@ -216,6 +217,7 @@ export class Adc extends RegBlock implements Clocked {
   dmaTransfersLeft: () => number = () => Infinity
   readSource: (channel: number) => AdcSource | null = () => null
   vref = 3.3
+  vdda = 3.3
   internal = { vrefint: 1.21, temperature: 0.76 }
   vbat = 3.3
 
@@ -477,6 +479,14 @@ export class Adc extends RegBlock implements Clocked {
   private sample(channel: number): number {
     const src = this.source(channel)
     const hold = this.profile.sampleHold
+    const limits = this.profile.clockLimits
+    if (limits) {
+      const max = this.vdda <= limits.lowThroughVolts ? limits.lowHz : limits.highHz
+      if (this.adcHz() < limits.minHz || this.adcHz() > max) this.report(`ADC${this.index} clock outside ${limits.minHz / 1e6}–${max / 1e6} MHz (DS11532 Table 72)`)
+      if (channel < 16 && (src.volts < 0 || src.volts > this.vref)) this.report(`ADC${this.index} IN${channel} outside VSSA–VREF+`)
+    }
+    if (hold?.maxSourceOhms && channel < 16 && this.resolutionBits() === 12 && src.ohms > rainMaxOhms(this.samplingCycles(channel), this.adcHz(), 12, hold))
+      this.report(`ADC${this.index} IN${channel} exceeds the source impedance limit for 1/4 LSB settling (DS11532 Table 72)`)
     const settled = hold ? heldVolts(this.held, src, hold, (this.samplingCycles(channel) - SAMPLING_WINDOW_LOSS_CYCLES) / this.adcHz()) : src.volts
     this.held = settled
     const noise = this.profile.noise
@@ -914,6 +924,7 @@ export class Dac extends RegBlock {
   private readonly profile: DacProfile
   private readonly reported = new Set<string>()
   vref = 3.3
+  vdda = 3.3
   onOutput: (channel: number, volts: number | null) => void = () => {}
   onDmaRequest: (channel: number) => void = () => {}
   onUnsupported: (what: string) => void = () => {}
@@ -974,7 +985,8 @@ export class Dac extends RegBlock {
     const reference = Math.max(0, this.vref)
     if (!fit || !this.buffered(ch)) return (this.dor[ch] / DAC_FULL) * reference
     const linear = ((fit.gain * this.dor[ch] + fit.offsetCodes) / DAC_FULL) * reference
-    return Math.max(fit.floorVolts, Math.min(reference - fit.headroomVolts, linear))
+    const rail = fit.fromVdda ? this.vdda : reference
+    return Math.max(fit.floorVolts, Math.min(rail - fit.headroomVolts, linear))
   }
   setVref(volts: number) {
     this.vref = volts

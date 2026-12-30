@@ -373,7 +373,7 @@ const ESP_BOOT_PINS = [0, 2, 15]
 const ESP_BOOT_PINS_AFTER = 100e-6
 
 export type ReferenceWiring = { grounded: boolean; wired: boolean }
-export type ReferenceRules = { minVolts: number; minSource: string; vddaSource: string }
+export type ReferenceRules = { minVolts: number; maxVolts?: number; minSource: string; vddaSource: string }
 
 export const DS10916_REFERENCE: ReferenceRules = { minVolts: 1.7, minSource: "DS10916 Tables 63 and 74", vddaSource: "DS10916 Table 63" }
 export const DS8626_REFERENCE: ReferenceRules = { minVolts: 1.8, minSource: "DS8626 Table 67", vddaSource: "DS8626 Table 67 and Table 14 note 4" }
@@ -383,6 +383,7 @@ export function referenceProblem(volts: number, vdda: number, { grounded, wired 
   if (grounded) return "VREF+ grounded: no ADC/DAC reference"
   if (!wired && volts < rules.minVolts) return "VREF+ floating: no ADC/DAC reference"
   if (volts < rules.minVolts) return `VREF+ at ${at(volts)}: under the ${rules.minVolts} V the ADC and DAC need (${rules.minSource})`
+  if (rules.maxVolts && Math.max(volts, vdda) > rules.maxVolts) return `VDDA or VREF+ above ${rules.maxVolts} V (${rules.minSource})`
   if (!(vdda > 0)) return null
   if (volts > vdda + VREF_OVER_VDDA_TOLERANCE_VOLTS) return `VREF+ at ${at(volts)}: above VDDA (${at(vdda)}), which ${rules.vddaSource} does not allow`
   if (vdda - volts >= VREF_UNDER_VDDA_MAX_VOLTS) return `VREF+ at ${at(volts)}: ${VREF_UNDER_VDDA_MAX_VOLTS} V or more under VDDA (${at(vdda)}), outside ${rules.vddaSource}`
@@ -511,6 +512,7 @@ class McuInstance {
   /** Net of BOOT0 (undefined: unsolved or absent, treated as low: boot from flash). */
   enableNet: number | undefined = undefined
   boot0Net: number | undefined = undefined
+  bootLevel = false
   /** Net of VBAT (undefined: unsolved or absent, treated as VDD: nothing survives an outage). */
   vbatNet: number | undefined = undefined
   vddaNet: number | undefined = undefined
@@ -554,7 +556,8 @@ class McuInstance {
 
   status(): McuStatus {
     const wiring = { grounded: this.vrefNet === GROUND, wired: this.vrefWired }
-    const rules = "line" in this.mcu.chip && this.mcu.chip.line === "f40x" ? DS8626_REFERENCE : DS10916_REFERENCE
+    const chip = this.mcu.chip
+    const rules = "line" in chip ? chip.electrical.reference ?? (chip.line === "f40x" ? DS8626_REFERENCE : DS10916_REFERENCE) : DS10916_REFERENCE
     const reference = this.vref === undefined || this.vrefNet === undefined || this.vddDown || this.vddaDown ? null : this.mcu.referenceProblem ? this.mcu.referenceProblem(this.vref, wiring) : referenceProblem(this.vref, this.vdda, wiring, rules)
     const analogSupply = this.vddaDown && !this.vddDown ? `VDDA is at ${this.vdda.toFixed(2)} V` : null
     return { ...this.mcu.status(), firmware: this.name, powered: this.powered, reference, analogSupply, ...(this.weakBootPins.length ? { weakBootPins: this.weakBootPins } : {}) }
@@ -1409,11 +1412,6 @@ export class SimLoop {
       }
     inst.rc = [toVdd === null ? null : rcFrequency(toVdd, farads), toGnd]
     inst.mcu.setRcNetwork(...inst.rc)
-  }
-
-  private boot0High(inst: McuInstance) {
-    const engine = this.engine
-    return !!engine && inst.boot0Net !== undefined && inst.boot0Net !== GROUND && engine.v[inst.boot0Net] > BOOT_HIGH
   }
 
   /** Bind each MCU pad to the matrix node of its GPIO element, if that node is solved. */
@@ -4087,7 +4085,14 @@ export class SimLoop {
       inst.vddaDown = inst.vdda < analogThreshold && inst.vddaNet !== undefined
       const outage = vddDown || inst.vddaDown
       const backupKept = vbatUp || !vddDown
-      const resetLow = inst.mcu.chip.family === "avr" ? AVR_RESET_FRACTION * (Number.isFinite(vdd) ? vdd : 5) : NRST_LOW
+      const boot = inst.boot0Net === undefined || inst.boot0Net === GROUND ? 0 : engine.v[inst.boot0Net]
+      const levels = "line" in inst.mcu.chip ? inst.mcu.chip.electrical.bootThresholds : undefined
+      if (levels) {
+        const [fraction, offset] = inst.bootLevel ? levels.falling : levels.rising
+        inst.bootLevel = boot > vdd * fraction + offset
+      } else inst.bootLevel = boot > BOOT_HIGH
+      const input = inst.mcu.chip.electrical.inputThresholdsOfVdd
+      const resetLow = inst.mcu.chip.family === "avr" ? AVR_RESET_FRACTION * (Number.isFinite(vdd) ? vdd : 5) : bor ? vdd * (inst.powered ? input.falling : input.rising) : NRST_LOW
       if (outage || nrst < resetLow) {
         if (inst.powered) {
           inst.powered = false
@@ -4116,7 +4121,7 @@ export class SimLoop {
         if (inst.everPowered && !inst.heldByResetPin) this.mark(inst.object, "power-on", `${this.refOf(inst.object)} powered up`)
         inst.everPowered = true
         // The boot pins are sampled as reset is released.
-        inst.mcu.boot0 = !inst.go && this.boot0High(inst)
+        inst.mcu.boot0 = !inst.go && inst.bootLevel
         inst.go = false
         if (inst.offAt !== null) inst.mcu.runOnBattery(engine.time - inst.offAt)
         inst.reset(engine.time, inst.heldByResetPin ? { backup: true, supplyKept: true } : { backup: inst.offAt !== null })
@@ -4126,7 +4131,7 @@ export class SimLoop {
         inst.weakBootPins = []
         this.resyncResetPads(inst, restart || inst.mcu.chip.family === "esp8266")
       }
-      if (Number.isFinite(vdd)) inst.mcu.setSupply(vdd)
+      if (Number.isFinite(vdd)) inst.mcu.setSupply(vdd, inst.vdda)
       // A part that reads its reset pin itself (a PIC's MCLR/VPP) gets the voltage on it.
       if (inst.mcu.setResetVoltage && inst.resetNet !== undefined) inst.mcu.setResetVoltage(inst.resetNet === GROUND ? 0 : engine.v[inst.resetNet])
       if (inst.vbatNet !== undefined) inst.mcu.setBattery(inst.vbatNet === GROUND ? 0 : engine.v[inst.vbatNet])

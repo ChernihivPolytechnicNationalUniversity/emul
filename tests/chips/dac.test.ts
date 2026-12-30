@@ -1,6 +1,6 @@
 /** The DAC's output levels, buffer and wave generators (RM0385 §16.3.8–16.3.9, DS10916 Table 74). */
 import { describe, expect, it } from "vitest"
-import { STM32F429ZI, STM32F746IG } from "@/mcu/chip"
+import { STM32F429ZI, STM32F746IG, STM32F767ZI } from "@/mcu/chip"
 import { bareStm32 } from "../lib/bare-stm32"
 
 const FULL = 4095
@@ -37,11 +37,21 @@ describe("STM32 DAC", () => {
     expect([...chip.mcu.unmodelled.features.keys()].join("\n")).toMatch(/DAC1 with its output buffer off/)
   })
 
-  it("keeps the ideal transfer on the F429, which has no bench fit", () => {
-    const chip = bareStm32(STM32F429ZI)
+  it.each([
+    { profile: STM32F429ZI, low: 0, high: 3.3, vdda: 3.3, reference: 3.3, source: "ideal transfer" },
+    { profile: STM32F767ZI, low: 0.2, high: 3.1, vdda: 3.3, reference: 3.3, source: "DS11532 p. 171" },
+    { profile: STM32F767ZI, low: 0.2, high: 2.5, vdda: 3.3, reference: 2.5, source: "DS11532 p. 171" },
+    { profile: STM32F767ZI, low: 0.2, high: 2.8, vdda: 3.0, reference: 2.9, source: "DS11532 p. 171" },
+  ])("drives $profile.name at VREF+ = $reference V without a bench fit ($source)", ({ profile, low, high, reference, vdda }) => {
+    const chip = bareStm32(profile)
+    chip.mcu.setSupply(3.3, vdda)
+    chip.mcu.setReference(reference)
+    chip.write(RCC_APB1ENR, 1 << 29)
     chip.write(DAC.CR, 1)
-    chip.write(DAC.DHR12R1, 0)
-    expect(chip.mcu.dac.volts(0)).toBe(0)
+    for (const [code, volts] of [[0, low], [2048, reference / 2], [4095, high]]) {
+      chip.write(DAC.DHR12R1, code)
+      expect.soft(chip.mcu.dac.volts(0), `DAC1 code ${code}`).toBeNear(volts, 0.001)
+    }
   })
 
   const NOISE_WAVE = (mamp: number) => 1 | (1 << 2) | (7 << 3) | (1 << 6) | (mamp << 8)

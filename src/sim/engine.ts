@@ -6168,7 +6168,8 @@ export class Engine {
     if (lim?.aboveSupply === undefined) return lim?.voltage
     const gnd = el.gndNet === undefined ? 0 : this.vol(el.gndNet, v)
     const supply = (el.vddNet === undefined ? el.vdd : this.vol(el.vddNet, v)) - gnd
-    return Math.min(lim.voltage ?? Infinity, Math.max(0, supply) + lim.aboveSupply)
+    const lowest = el.ratingNet === undefined ? supply : Math.min(supply, this.vol(el.ratingNet, v) - gnd)
+    return Math.min(lim.voltage ?? Infinity, Math.max(0, lowest) + lim.aboveSupply)
   }
 
   private record(el: Resolved, i: number, dt: number, cur: number, v: number, p: number, ratedV = v, voltageMax = this.limitsOf[i]?.voltage) {
@@ -6204,7 +6205,7 @@ export class Engine {
     let load = lim.current !== undefined ? iLoad / lim.current : 0
     if (lim.power !== undefined && pLoad / lim.power > load) load = pLoad / lim.power
     if (voltageMax !== undefined && Math.abs(ratedV) / voltageMax > load) load = Math.abs(ratedV) / voltageMax
-    if (lim.reverse !== undefined && -ratedV / lim.reverse > load) load = -ratedV / lim.reverse
+    if (lim.reverse && -ratedV / lim.reverse > load) load = -ratedV / lim.reverse
     this.rLoad[i] = load
 
     const os = lim.overstress

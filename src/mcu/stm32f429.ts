@@ -311,6 +311,10 @@ export class Stm32 {
     this.bonded = chip.electrical.supply ? bondedEnables(chip.electrical.supply, chip.notBonded ?? []) : null
     this.flash.onBusy = (seconds, psize) => {
       const t = chip.electrical.supply
+      const limits = chip.flash.programLimits
+      if (limits && this.clocks.hclk < limits.minHclk) this.unmodelled.feature("FLASH program/erase below 1 MHz HCLK (RM0410 p. 93)")
+      const minVolts = limits?.minVolts[psize]
+      if (minVolts !== undefined && this.vdda < minVolts) this.unmodelled.feature(`FLASH x${8 << psize} requires at least ${minVolts} V (DS11532 Table 18)`)
       if (t && psize === PSIZE_X64) this.unmodelled.feature(chip.flash.bankSelect ? "FLASH x64 current estimated at x32 (DS11532 Table 55)" : "flash program/erase current at x64 parallelism (DS8626 Table 39 gives none: x64 needs VPP); taken as x32's")
       const draw = t ? flashProgramEraseAmps(t, psize) : 0
       if (chip.flash.bankSelect) {
@@ -2181,7 +2185,12 @@ export class Stm32 {
 
   private vdda: number
   private vrefPlus: number | null = null
-  setSupply(volts: number) {
+  setSupply(volts: number, analog = volts) {
+    if (this.chip.electrical.reference && Math.abs(analog - this.dac.vdda) >= VDDA_RESOLUTION) {
+      this.dac.vdda = analog
+      for (const a of this.adc) if ("vdda" in a) a.vdda = analog
+      this.dac.setVref(this.dac.vref)
+    }
     if (Math.abs(volts - this.vdda) < VDDA_RESOLUTION) return
     this.vdda = volts
     if (this.syscfg instanceof F76xSyscfg) this.syscfg.voltage = volts

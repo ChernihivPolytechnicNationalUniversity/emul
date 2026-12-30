@@ -77,7 +77,7 @@ export type Resolved =
   /** `ron` is the contact resistance; `strike` the voltage the open gap arcs over at (Infinity for an ideal switch). */
   | (Base & { kind: "SW"; a: number; b: number; part: string; closed: SwitchContact; ron: number; strike: number; keys: [string, string] })
   /** MCU pad; what it drives is read live from the pin reader on every step. `vddNet` is the rail it switches to, when it has one. */
-  | (Base & { kind: "GPIO"; node: number; nodeKey: string; vdd: number; vddNet: number | undefined; gndNet: number | undefined; ohms: number; ohmsAt: number; pull: number; keys: string[] })
+  | (Base & { kind: "GPIO"; node: number; nodeKey: string; ratingNet?: number; vdd: number; vddNet: number | undefined; gndNet: number | undefined; ohms: number; ohmsAt: number; pull: number; keys: string[] })
   /** `index` is the extra unknown (through current, in → out) like a source's. */
   | (Base & { kind: "REG"; live?: string; in: number; out: number; gnd: number; value: number; dropout: number; rdrop: number; imax: number; en?: number; enOn: number; enOff: number; gq: number; gqOff: number; gDischarge: number; dischargeAbove: number; thermal?: RegThermal; index: number; keys: [string, string, string] })
   | (Base & { kind: "CHG"; in: number; bat: number; gnd: number; progNet: number; chrg: number | undefined; stdby: number | undefined; ce: number | undefined; temp: number | undefined; value: number; index: number; prog: number; keys: string[] })
@@ -235,7 +235,7 @@ function resolveLimits(l: Limits | undefined, props: Record<string, string>): Re
   }
   const seconds = l.overstress ? num(l.overstress.seconds) : undefined
   const overstress = l.overstress && seconds !== undefined ? { seconds, surgeVoltage: num(l.overstress.surgeVoltage), reverseSurge: num(l.overstress.reverseSurge) } : undefined
-  const out = { power: num(l.power), current: num(l.current), voltage: num(l.voltage), reverse: num(l.reverse), surge: num(l.surge), tau: num(l.tau) ?? DEFAULT_TAU, fail: l.fail ?? "open", fatal: l.fatal ?? true, aboveSupply: num(l.aboveSupply), slow: l.slow, overstress }
+  const out = { power: num(l.power), current: num(l.current), voltage: num(l.voltage), reverse: l.reverse === 0 ? 0 : num(l.reverse), surge: num(l.surge), tau: num(l.tau) ?? DEFAULT_TAU, fail: l.fail ?? "open", fatal: l.fatal ?? true, aboveSupply: num(l.aboveSupply), slow: l.slow, overstress }
   // Every rating left blank (a battery without a stated max current): the element is unrated.
   if (out.power === undefined && out.current === undefined && out.voltage === undefined && out.reverse === undefined && out.aboveSupply === undefined) return undefined
   return out
@@ -510,6 +510,7 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
     if (!active.has(root) && !wanted.has(root)) continue
     touch(obj, el.node)
     if (el.clamp?.rail) touch(obj, el.clamp.rail)
+    if (el.ratingNode) touch(obj, el.ratingNode)
   }
 
   // Reference node: explicit ground, else the first source's minus, else nothing.
@@ -721,6 +722,7 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
           node: netOf(obj, el.node),
           nodeKey: el.node,
           vdd: el.vdd ?? 3.3,
+          ratingNet: el.ratingNode ? netOf(obj, el.ratingNode) : undefined,
           vddNet: el.vddNode ? netOf(obj, el.vddNode) : undefined,
           gndNet: el.gndNode ? netOf(obj, el.gndNode) : undefined,
           ohms: Number.isFinite(ohms) && ohms > 0 ? ohms : 0,

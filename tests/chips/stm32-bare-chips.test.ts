@@ -213,20 +213,20 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
 
   it.each([
     { id: "stm32f746ig", rail: "VDDUSB", pads: ["PA11", "PA12", "PB14", "PB15"], adjacent: ["PA10", "PB13"], source: "DS10916 p. 104" },
-    { id: "stm32f767zi", rail: "VDDUSB", pads: ["PA11", "PA12", "PB14", "PB15"], adjacent: ["PA10", "PB13"], source: "DS11532 pp. 106, 109" },
+    { id: "stm32f767zi", rail: "VDDUSB", pads: ["PA11", "PA12", "PB14", "PB15"], adjacent: ["PA10", "PB13"], loaded: "PA10", source: "DS11532 pp. 106, 109, 159" },
     { id: "stm32f767zi", rail: "VDDSDMMC", pads: ["PD6", "PD7", "PG9", "PG10", "PG11", "PG12"], adjacent: ["PD5", "PG13"], source: "DS11532 pp. 106, 108, RM0410 p. 120" },
-  ])("drive $id pads from $rail and their neighbours from VDD ($source)", async ({ id, rail, pads, adjacent }) => {
+  ])("drive $id pads from $rail and their neighbours from VDD ($source)", async ({ id, rail, pads, adjacent, loaded }) => {
     for (const [voltage, high] of [["3.3 V", 3.3], ["1.8 V", 1.8], [null, 0]] as const) {
       const { dd, order, word } = await powered(id, { VDD: "3.3 V", VDDA: "3.3 V", ...(voltage ? { [rail]: voltage } : {}) }, (b, chip, gnd) => {
         ;[...pads, ...adjacent].forEach((pin, i) => {
-          const load = b.place("resistor", 40, 4 * i, { value: "100 kΩ" })
+          const load = b.place("resistor", 40, 4 * i, { value: pin === loaded ? "362.5 Ω" : "100 kΩ" })
           b.wire(chip, pin, load, "1")
           b.wire(load, "2", gnd, "GND")
         })
       })
       for (const pin of [...pads, ...adjacent]) {
         const pad = (pin.charCodeAt(1) - 65) * 16 + Number(pin.slice(2))
-        const volts = pads.includes(pin) ? high : 3.3
+        const volts = pads.includes(pin) ? high : pin === loaded ? 2.9 : 3.3
         const snap = await order(DRIVE, pad)
         expect.soft(await word(bench + 12, 4), `${rail} ${high} V, ${pin}: ordered`).toBe(pad)
         expect.soft(await word(bench + 4, 4), `${rail} ${high} V, ${pin}: applied`).toBe(await word(bench, 4))

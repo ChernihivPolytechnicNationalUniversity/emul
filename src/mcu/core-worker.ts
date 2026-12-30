@@ -290,7 +290,7 @@ function run(seq: number) {
     dutyAcc.fill(-1)
   }
   c.setClockSources(decodeClock(cmd, CMD.HSE_HZ), decodeClock(cmd, CMD.LSE_HZ))
-  if (Number.isFinite(cmd[CMD.VDD])) c.setSupply((vdd = cmd[CMD.VDD]))
+  if (Number.isFinite(cmd[CMD.VDD])) c.setSupply((vdd = cmd[CMD.VDD]), cmd[CMD.VDDA])
   if (Number.isFinite(cmd[CMD.VBAT])) c.setBattery(cmd[CMD.VBAT])
   if (Number.isFinite(cmd[CMD.VREF])) c.setReference(cmd[CMD.VREF])
   if (Number.isFinite(cmd[CMD.VRESET])) c.setResetVoltage?.(cmd[CMD.VRESET])

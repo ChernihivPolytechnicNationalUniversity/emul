@@ -53,7 +53,7 @@ function absoluteMaximum(e: ChipElectrical): Record<string, string> {
   const tta = pads.tta.pads.length > 0
   return {
     "Absolute maximum": `VDD ${e.vddMax} V`,
-    "FT pins": `VDD+${pads.ft.aboveVdd} V`,
+    "FT pins": pads.ft.voltageMax ? `min(rail+${pads.ft.aboveVdd} V, ${pads.ft.voltageMax} V)` : `VDD+${pads.ft.aboveVdd} V`,
     ...(tta ? { "TTa pins": `${pads.tta.pads.join("/")} ${pads.tta.voltageMax} V` } : {}),
     "Pin current": mA(e.pinCurrentMax),
     "Backup-domain pins": `${pads.backupDomain.pads.join("/")} ${mA(pads.backupDomain.currentMax)}`,
@@ -102,6 +102,7 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
   })
   const { pins } = symbol
 
+  const e = chip.electrical
   const supply = (name: string) => pkg.supplies?.includes(name) ? name : undefined
   const model: Element[] = [
     { kind: "SHORT", nodes: ["VSS", "VSSA"].filter(has) },
@@ -112,10 +113,9 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
       nrst: has("NRST") ? "NRST" : undefined, boot0: has("BOOT0") ? "BOOT0" : undefined,
       pads: pins.filter((p) => p.mcu).map((p) => p.id),
     }),
-    ...["VDDA", "VDDUSB", "VDDSDMMC"].filter(has).map((rail): Element => ({ kind: "R", a: rail, b: "VSS", value: OPEN_SUPPLY_BLEED_OHMS, hidden: true })),
+    ...["VDDA", "VDDUSB", "VDDSDMMC"].filter(has).map((rail): Element => ({ kind: "R", a: rail, b: "VSS", value: OPEN_SUPPLY_BLEED_OHMS, hidden: true, limits: e.pads?.reverseVolts ? { voltage: e.vddMax, reverse: e.pads.reverseVolts, fail: "short" } : undefined })),
   ]
 
-  const e = chip.electrical
   const flash = chip.memory.find((m) => m.kind === "flash")!
   // "SRAM" as the datasheet counts it: system RAM plus CCM/DTCM, without the ITCM-RAM.
   const ram = chip.memory.filter((m) => m.kind === "ram" && m.name !== "ITCM").reduce((s, m) => s + m.size, 0)
@@ -439,6 +439,11 @@ const MODELLED: Record<string, Claim[]> = {
   ],
   stm32f767zi: [
     claim("LQFP144 pinout and supply rails", T.bare),
+    claim("Reset thresholds and VCAP", T.bare),
+    claim("Supply and backup currents", "tests/chips/stm32f405-supply.test.ts"),
+    claim("Pad ratings and clamps", "tests/chips/stm32f405-pad-ratings.test.ts"),
+    claim("ADC source impedance limits", "tests/chips/adc-sample-hold.test.ts"),
+    claim("DAC buffer swing", "tests/chips/dac.test.ts"),
     claim("Cortex-M7, flash banks and DMA", "tests/chips/stm32-registers.test.ts"),
     claim("Alternate functions per datasheet table", "tests/chips/stm32-pad-tables.test.ts"),
     claim("USART wake flags in Run", "tests/chips/usart-line-options.test.ts"),
