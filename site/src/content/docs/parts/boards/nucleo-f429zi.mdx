@@ -3,7 +3,7 @@ title: "Nucleo-F429ZI"
 description: "Trace the Nucleo-F429ZI headers, count button presses in binary, exchange serial messages and compare PWM with a DAC waveform in εmul."
 part: nucleo-f429zi
 notParts: [switch]
-verified: 2026-12-27
+verified: 2026-12-30
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -26,8 +26,8 @@ The Nucleo-F429ZI puts an [STM32F429ZI](part:stm32f429zi) microcontroller on a b
   "+5V": "5 V rail when USB powers CN1.",
   GND: "Common return for all headers.",
   VIN: "External supply input, 7 to 12 V.",
-  AREF: "Analog reference, tied to 3.3 V here.",
-  AVDD: "Analog supply, 3.3 V in εmul.",
+  AREF: "Analog reference, tied to AVDD.",
+  AVDD: "Analog supply, fed from 3.3 V through SB12.",
   AGND: "Analog return, common with GND.",
   A0: "ADC1 input 3. Wiper in the ADC lesson.",
   A1: "ADC1 input 10.",
@@ -110,12 +110,12 @@ The Nucleo-F429ZI puts an [STM32F429ZI](part:stm32f429zi) microcontroller on a b
   D69: "I2C2 clock (SCL), AF4.",
   D70: "Hardware I2C2 SMBus alert.",
   D71: "Shares D11 in εmul. Hardware link via JP6.",
-  D72: "No electrical connection on this board.",
+  D72: "Open by default. Close SB11 to connect PA1.",
 }} />
 
 ## How it works
 
-Where does a program send a signal when it writes to PB0? Expand the pin table and find PB0 in the **Pin / MCU** column. It reaches D33 on connector CN10, contact 31. On this board the same line also drives the green LED. A probe on D33 can show you a pulse too short to see by eye.
+Where does a program send a signal when it writes to PB0? Expand the pin table and find PB0 in the **Pin / MCU** column. It reaches D33 on connector CN10, contact 31. PB0 drives a 10 kΩ and 200 kΩ voltage divider. U7 follows the divider voltage and supplies the current for the green LED. A probe on D33 can show you a pulse too short to see by eye.
 
 | On the board | MCU pin | Active level |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ Where does a program send a signal when it writes to PB0? Expand the pin table a
 | USER | PC13 | High |
 | RESET | NRST | Low |
 
-A pull-down [resistor](part:resistor) keeps PC13 low until you press USER. Pressing it connects the pin to 3.3 V. The program decides what to do with that change. The black RESET button acts directly on the processor. Release it and the program starts again.
+The 220 kΩ pull-down [resistor](part:resistor) R58 keeps USER low. Pressing USER connects PC13 to 3.3 V through R59 (330 Ω). The black RESET button grounds NRST. When you release it, the chip’s internal pull-up charges the 100 nF [capacitor](part:capacitor) C53 and the program restarts.
 
 The ST-LINK section at the top of the board supplies an 8 MHz clock and carries serial data between the computer and USART3. The gallery programs use the chip’s clock multiplier to run at 180 MHz. The two programs for the meters and the counter keep the 16 MHz internal clock selected at reset.
 
@@ -137,7 +137,9 @@ The lower USB connector, CN13, belongs to the target chip. It cannot power the b
 
 The table covers the four Zio headers and two simulator contacts, TX and RX, for the ST-LINK virtual serial port. The board prints four names differently: 3V3 for +3V3, 5V for +5V, NRST for RESET on CN8, and AVDD for AREF on CN7. An **AF** number selects a peripheral function on a chip pin. See [DS9405, Table 12](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf#page=75) for the full list. Some functions are available only on hardware. εmul models the virtual serial port, USB device operation and Ethernet. It omits the ST-LINK debug link and storage drive and USB host operation.
 
-The model fixes the solder bridges and jumpers in one configuration. LD1 uses PB0, USER uses PC13, and D11 shares PA7 with D71. On a physical board JP6 controls the D71 connection. For the header map and the alternatives, see [UM1974 Rev 11, Table 17](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=53).
+You can open and close nine solder bridges in εmul. SB2, SB3, SB5, SB6 and SB12 start closed. SB10, SB11, SB14 and SB15 start open. Try opening SB2 during Blink. LD1 goes dark because U7 loses power, while the signal on D33 keeps toggling.
+
+The jumpers stay in their factory positions. With JP6 fitted, D11 and D71 share PA7. See [UM1974 Rev 11, Table 17](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=53) for the Zio headers and [Table 11](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=29) for the Ethernet pins.
 
 ### Connect Ethernet
 

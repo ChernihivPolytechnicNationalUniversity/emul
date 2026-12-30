@@ -3,7 +3,7 @@ title: "Nucleo-F429ZI"
 description: "在 εmul 中找到 Nucleo-F429ZI 板上共用的引脚，用四盏灯显示按键次数，收发串口消息，并观察 PWM 占空比和 DAC 波形。"
 part: nucleo-f429zi
 notParts: [switch]
-verified: 2026-12-27
+verified: 2026-12-30
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -26,8 +26,8 @@ Nucleo-F429ZI 开发板上有一颗 [STM32F429ZI](part:stm32f429zi) 单片机、
   "+5V": "CN1 供电时的 5 V 电源。",
   GND: "各组排针的公共地。",
   VIN: "外部供电输入，7 至 12 V。",
-  AREF: "模拟参考电压，模型中接 3.3 V。",
-  AVDD: "模拟电源，仿真中为 3.3 V。",
+  AREF: "模拟参考电压，与 AVDD 相连。",
+  AVDD: "模拟电源，经 SB12 接 3.3 V。",
   AGND: "模拟地，与 GND 相连。",
   A0: "ADC1 通道 3，接实验中的滑动端。",
   A1: "ADC1 通道 10。",
@@ -110,12 +110,12 @@ Nucleo-F429ZI 开发板上有一颗 [STM32F429ZI](part:stm32f429zi) 单片机、
   D69: "I2C2 时钟线 SCL，AF4。",
   D70: "实物的 I2C2 SMBus 报警线。",
   D71: "仿真中与 D11 共用，实物由 JP6 接通。",
-  D72: "此板上未连接。",
+  D72: "默认断开。闭合 SB11 后接到 PA1。",
 }} />
 
 ## 工作原理
 
-程序向 PB0 写入高电平，板上哪里能测到？展开引脚表，在 **板脚 / MCU** 一栏查找 PB0，就能找到 D33，它是 CN10 的第 31 脚。这条信号线还连着绿色 LED。把探针接到 D33，就能观察肉眼来不及分辨的短脉冲。
+程序向 PB0 写入高电平，板上哪里能测到？展开引脚表，在 **板脚 / MCU** 一栏查找 PB0，就能找到 D33，它是 CN10 的第 31 脚。PB0 接到由 10 kΩ 和 200 kΩ 电阻组成的分压器。电压跟随器 U7 的输出跟随分压后的电压，为绿色 LED 提供电流。把探针接到 D33，就能观察肉眼来不及分辨的短脉冲。
 
 | 板上器件 | MCU 引脚 | 有效电平 |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ Nucleo-F429ZI 开发板上有一颗 [STM32F429ZI](part:stm32f429zi) 单片机、
 | USER | PC13 | 高 |
 | RESET | NRST | 低 |
 
-松开 USER 时，下拉[电阻](part:resistor)使 PC13 保持低电平。按下 USER，PC13 就接到 3.3 V。怎样响应这个变化由程序决定。黑色的 RESET 按钮直接控制处理器复位，松开后程序从头运行。
+松开 USER 时，220 kΩ 的下拉[电阻](part:resistor) R58 使 PC13 保持低电平。按下 USER，PC13 经 R59（330 Ω）接到 3.3 V。按下黑色的 RESET 按钮，NRST 接地。松开后，芯片内部的上拉电阻给 100 nF 的[电容](part:capacitor) C53 充电，程序重新启动。
 
 板子上方的 ST-LINK 提供 8 MHz 时钟，还在计算机和 USART3 之间传递串口数据。来自示例库的三个程序用片内锁相环把主频提高到 180 MHz。电压表和计数器实验中的两个程序沿用复位时选中的 16 MHz 内部时钟。
 
@@ -137,7 +137,9 @@ Nucleo-F429ZI 开发板上有一颗 [STM32F429ZI](part:stm32f429zi) 单片机、
 
 引脚表列出了四组 Zio 排针，还有仿真器为 ST-LINK 虚拟串口引出的 TX 和 RX 两个接点。表中有四个名称与板上印字不同：+3V3 印作 3V3，+5V 印作 5V，CN8 的 RESET 印作 NRST，CN7 的 AREF 印作 AVDD。**AF** 编号用于选择芯片引脚的复用功能。完整列表见 [DS9405 表 12](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf#page=75)，其中一些功能仅能在实物上使用。εmul 模拟虚拟串口、USB 设备模式和以太网，未模拟 ST-LINK 调试接口和存储盘，也未模拟 USB 主机模式。
 
-模型中的焊桥和跳线采用固定配置。LD1 接 PB0，USER 接 PC13，D11 与 D71 共用 PA7。实物板上，D71 是否与 PA7 相连取决于 JP6。各排针的接线和其他配置见 [UM1974 第 11 版表 17](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=53)。
+在 εmul 中可以断开和闭合九个焊桥。SB2、SB3、SB5、SB6 和 SB12 默认闭合，SB10、SB11、SB14 和 SB15 默认断开。运行闪烁示例时，试着断开 SB2。U7 失去供电，LD1 熄灭，但 D33 上的电平仍在翻转。
+
+跳线保持出厂位置。JP6 接通时，D11 和 D71 共用 PA7。Zio 排针的引脚分配见 [UM1974 第 11 版表 17](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=53)，以太网引脚见[表 11](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=29)。
 
 ### 连接以太网
 

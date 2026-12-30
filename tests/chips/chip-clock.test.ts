@@ -116,7 +116,6 @@ describe("clock sources", () => {
       wire(g, "OUT", dd, "PH0")
       wire(g, "GND", gnd, "GND")
       if (vccWired) wire(v33, "V", g, "VCC")
-      // LD1 as on the board: PB0 → 510 Ω → LED → ground.
       const r = place("resistor", 20, 20, { value: "510 Ω" })
       const led = place("led", 26, 20, { value: "green" })
       wire(dd, "PB0", r, "1")
