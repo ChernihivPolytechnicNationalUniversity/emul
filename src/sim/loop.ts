@@ -512,7 +512,6 @@ class McuInstance {
   /** Net of BOOT0 (undefined: unsolved or absent, treated as low: boot from flash). */
   enableNet: number | undefined = undefined
   boot0Net: number | undefined = undefined
-  bootLevel = false
   /** Net of VBAT (undefined: unsolved or absent, treated as VDD: nothing survives an outage). */
   vbatNet: number | undefined = undefined
   vddaNet: number | undefined = undefined
@@ -3227,6 +3226,12 @@ export class SimLoop {
       if (!inst.mcu.loaded) continue
       const { rising, falling } = inst.mcu.chip.electrical.inputThresholdsOfVdd
       const supply = inst.powerNet === undefined ? inst.mcu.chip.electrical.vdd : inst.powerNet === GROUND ? 0 : engine.v[inst.powerNet]
+      const boot = inst.boot0Net === undefined || inst.boot0Net === GROUND ? 0 : engine.v[inst.boot0Net]
+      const levels = "line" in inst.mcu.chip ? inst.mcu.chip.electrical.bootThresholds : undefined
+      if (levels) {
+        const [fraction, offset] = inst.mcu.boot0 ? levels.falling : levels.rising
+        inst.mcu.boot0 = boot > supply * fraction + offset
+      } else inst.mcu.boot0 = boot > BOOT_HIGH
       const own = inst.mcu.inputThresholds
       if (inst.bootPinsAt !== null && engine.time >= inst.bootPinsAt) {
         inst.bootPinsAt = null
@@ -4092,12 +4097,6 @@ export class SimLoop {
       inst.vddaDown = inst.vdda < analogThreshold && inst.vddaNet !== undefined
       const outage = vddDown || inst.vddaDown
       const backupKept = vbatUp || !vddDown
-      const boot = inst.boot0Net === undefined || inst.boot0Net === GROUND ? 0 : engine.v[inst.boot0Net]
-      const levels = "line" in inst.mcu.chip ? inst.mcu.chip.electrical.bootThresholds : undefined
-      if (levels) {
-        const [fraction, offset] = inst.bootLevel ? levels.falling : levels.rising
-        inst.bootLevel = boot > vdd * fraction + offset
-      } else inst.bootLevel = boot > BOOT_HIGH
       const input = inst.mcu.chip.electrical.inputThresholdsOfVdd
       const resetLow = inst.mcu.chip.family === "avr" ? AVR_RESET_FRACTION * (Number.isFinite(vdd) ? vdd : 5) : bor ? vdd * (inst.powered ? input.falling : input.rising) : NRST_LOW
       if (outage || nrst < resetLow) {
@@ -4127,8 +4126,7 @@ export class SimLoop {
         // Back from an outage (not the first power-up, which is the run itself; nor a reset pin let go, marked as it went low).
         if (inst.everPowered && !inst.heldByResetPin) this.mark(inst.object, "power-on", `${this.refOf(inst.object)} powered up`)
         inst.everPowered = true
-        // The boot pins are sampled as reset is released.
-        inst.mcu.boot0 = !inst.go && inst.bootLevel
+        if (inst.go) inst.mcu.boot0 = false
         inst.go = false
         if (inst.offAt !== null) inst.mcu.runOnBattery(engine.time - inst.offAt)
         inst.reset(engine.time, inst.heldByResetPin ? { backup: true, supplyKept: true } : { backup: inst.offAt !== null })

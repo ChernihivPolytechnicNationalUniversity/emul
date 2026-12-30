@@ -5,6 +5,12 @@
 import { describe, expect, it } from "vitest"
 import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F407ZG, STM32F411CE, STM32F429ZI, STM32F746IG, STM32F767ZI, type ChipProfile } from "@/mcu/chip"
 import { LocalCore, makeCore } from "@/sim/core-host"
+import { builder } from "@/schematic/builder"
+import { GRID } from "@/schematic/geometry"
+import { partKey } from "@/schematic/types"
+import { coreOn } from "../lib/core-on"
+import { registerScript } from "../lib/register-script"
+import { started } from "../lib/run-bench"
 import { F401_DMA1_REQUESTS, F401_DMA2_REQUESTS, F411_DMA1_REQUESTS, F411_DMA2_REQUESTS } from "@/mcu/periph/dma"
 import { bareStm32, type BareStm32 } from "../lib/bare-stm32"
 
@@ -272,7 +278,7 @@ describe("STM32 power, clock and system registers", () => {
     }
   })
 
-  it("wakes the F767 from Sleep, Stop and either Standby edge (DS11532 p. 133)", () => {
+  it("wakes the F767 from Sleep, Stop and either Standby edge (DS11532 p. 133, RM0410 pp. 82, 143–149)", () => {
     for (const [mode, cr, cycles] of [
       ["Sleep", 0, 13],
       ["Stop", 0, 14 * 16],
@@ -292,17 +298,29 @@ describe("STM32 power, clock and system registers", () => {
       expect.soft(mcu.cpu.step() - 1, `${mode} CR1=0x${cr.toString(16)}, cycles before NOP`).toBe(Math.round(cycles))
     }
     for (const [falling, us] of [[false, 308], [true, 307]] as const) {
-      const { set, write, pad, mcu } = bareStm32(STM32F767ZI, { busy: true })
-      set(RCC + 0x40, 1 << 28)
-      write(PWR, 2)
-      write(PWR + 8, falling ? 1 << 8 : 0)
-      write(PWR + 12, 1 << 8)
-      write(0xe000ed10, 4)
-      pad("PA0", falling)
+      const { doc, place, wire } = builder(GRID)
+      const image = registerScript([[RCC + 0x40, 1 << 28], [PWR, 2], [PWR + 8, falling ? 1 << 8 : 0], [PWR + 12, 1 << 8], [0xe000ed10, 4]])
+      const chip = place("stm32f767zi", 0, 0, { firmware: "standby.elf", firmwareData: image.toString("base64") })
+      const supply = place("supply", -10, 0, { voltage: "3.3 V" })
+      const boot = place("switch", -10, 8)
+      for (const pin of ["VDD", "VDDA"]) wire(supply, "V", chip, pin)
+      wire(chip, "VSS", place("ground", -10, 20), "GND")
+      wire(supply, "V", boot, "1")
+      wire(boot, "2", chip, "BOOT0")
+      const { loop, run } = started(doc)
+      run(0.001)
+      const mcu = coreOn(loop, chip.id)
+      const wake = { port: 0, pin: 0 }
+      mcu.setPad(wake, falling)
       mcu.cpu.waitForEvent()
+      loop.setParts({ [partKey(boot.id, "SW")]: { on: true } })
+      expect(run(0.001).mcus[chip.id].power.mode).toBe("standby")
       const before = mcu.cpu.cycles
-      pad("PA0", !falling)
+      mcu.setPad(wake, !falling)
       expect.soft(mcu.cpu.cycles - before, falling ? "WKUP1 falling" : "WKUP1 rising").toBe(us * 16)
+      expect(run(0.001).mcus[chip.id].lastReset).toBe("standby")
+      expect.soft(mcu.cpu.scs.vtor, "BOOT_ADD1 on Standby exit").toBe(0x00100000)
+      loop.dispose()
     }
   })
 
