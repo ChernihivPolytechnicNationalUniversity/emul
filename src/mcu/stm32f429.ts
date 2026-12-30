@@ -363,6 +363,7 @@ export class Stm32 {
     this.rcc.onUnsupported = (what) => this.unmodelled.feature(what)
     this.rcc.backupDomainWritable = () => this.pwr.backupDomainWritable()
     this.rcc.onBackupDomainReset = () => this.resetBackupDomain()
+    this.pwr.wakePinHigh = (pad) => this.gpio[pad >>> 4].inputLevel(pad & 15)
     this.pwr.onPvdOutput = (vddBelow) => {
       this.exti.edge(PVD_EXTI_LINE, vddBelow)
       if (this.syscfg instanceof F76xSyscfg) this.syscfg.onBreakChange()
@@ -1460,6 +1461,7 @@ export class Stm32 {
     const vddCameUp = cause === "por" && !opts.supplyKept
     this.rcc.resetKind = cause === "standby" ? "standby" : vddCameUp ? "power" : "system"
     this.pwr.powerOn = vddCameUp
+    this.pwr.resetPin = cause === "por"
     this.dbgmcu.retain = !!this.chip.core.retainDebug && !vddCameUp
     this.pwr.backupDomainReset = cause === "por" && !opts.backup
     if (cause === "por") {

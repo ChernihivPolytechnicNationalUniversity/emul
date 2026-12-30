@@ -28,8 +28,9 @@ const CSR_BRE = 1 << 9
  * CR2/CSR2 with six wake-up pins of either polarity).
  */
 export class Pwr extends RegBlock {
-  /** Set before a reset: a power-on clears the Standby/wake-up flags, any other reset keeps them. */
   powerOn = true
+  resetPin = false
+  wakePinHigh: (pad: number) => boolean = () => false
   backupDomainReset = true
   rtcWakeBlocked = false
   readonly map: ChipProfile["pwr"]
@@ -100,12 +101,10 @@ export class Pwr extends RegBlock {
       if (!this.powerOn) this.regs[4] = sr1
       return
     }
-    // SBF and the wake-up flags survive everything but a power-on (they are how firmware
-    // learns it came back from Standby); so do the wake-up pin enables.
     if (this.powerOn) this.rtcWakeBlocked = false
     if (!this.powerOn && this.regs) {
       this.regs[1] = csr & (this.map === "v1" ? 0x103 : CSR_EIWUP | 2)
-      if (this.map === "v2") this.regs[3] = csr2 & 0x3f3f
+      if (this.map === "v2" && !this.resetPin) this.regs[3] = csr2 & 0x3f
     }
     if (this.backupDomainReset === false) this.regs[1] = (this.regs[1] & ~(CSR_BRE | CSR_BRR)) | (csr & (CSR_BRE | CSR_BRR))
     this.vddBelowPvd = false
@@ -199,6 +198,11 @@ export class Pwr extends RegBlock {
         const bre = this.backupDomainWritable() ? next & CSR_BRE : old & CSR_BRE
         if (this.backupRegulatorEiwup && ((bre ^ old) & CSR_BRE || next & CSR_EIWUP)) this.rtcWakeBlocked = !(next & CSR_EIWUP)
         return ((next & ~(CSR_BRE | CSR_BRR)) | bre | (bre ? CSR_BRR : 0)) >>> 0
+      }
+      case "CSR2": {
+        const enabled = (next & ~old) >>> 8
+        for (const [i, pad] of WKUP_V2.entries()) if (enabled & (1 << i) && this.wakePinHigh(pad)) next |= 1 << i
+        return next
       }
       case "CR2":
         // CWUPF1–6 clear the wake-up pin flags in CSR2.

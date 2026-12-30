@@ -296,7 +296,7 @@ describe("STM32 power, clock and system registers", () => {
     }
   })
 
-  it("wakes the F767 from Sleep, Stop and Standby (DS11532 p. 133, RM0410 pp. 139–141, 1149, ES0334 pp. 2, 6)", () => {
+  it("wakes the F767 from Sleep, Stop and Standby (DS11532 p. 133, RM0410 pp. 139–141, 148–149, 1149, ES0334 pp. 2, 6)", () => {
     for (const [mode, cr, cycles] of [
       ["Sleep", 0, 13],
       ["Stop", 0, 14 * 16],
@@ -346,18 +346,24 @@ describe("STM32 power, clock and system registers", () => {
       expect.soft(mcu.powerMode, `${mode}, RTC_CR=${control}, CSR1=${regulator}`).toBe(wake ? "run" : mode)
       expect.soft(mcu.lastReset, "RTC Standby exit").toBe(wake ? "standby" : null)
     }
-    for (const [falling, us] of [[false, 308], [true, 307]] as const) {
-      const { set, write, pad, mcu } = bareStm32(STM32F767ZI, { busy: true })
+    for (const [pin, flag, falling, us] of [["PC13", 8, false, 308], ["PA0", 1, true, 307]] as const) {
+      const { set, write, pad, mcu, run, read } = bareStm32(STM32F767ZI, { busy: true })
       set(RCC + 0x40, 1 << 28)
       write(PWR, 2)
-      write(PWR + 8, falling ? 1 << 8 : 0)
-      write(PWR + 12, 1 << 8)
+      write(PWR + 8, falling ? flag << 8 : 0)
+      write(PWR + 12, flag << 8)
       write(0xe000ed10, 4)
-      pad("PA0", falling)
+      pad(pin, falling)
       mcu.cpu.waitForEvent()
       const before = mcu.cpu.cycles
-      pad("PA0", !falling)
-      expect.soft(mcu.cpu.cycles - before, falling ? "WKUP1 falling" : "WKUP1 rising").toBe(us * 16)
+      pad(pin, !falling)
+      expect.soft(mcu.cpu.cycles - before, pin).toBe(us * 16)
+      run(0.001)
+      set(RCC + 0x40, 1 << 28)
+      expect.soft(read(PWR + 12), `${pin} keeps only WUPF`).toBe(flag)
+      write(PWR + 8, flag)
+      write(PWR + 12, flag << 8)
+      expect.soft(read(PWR + 12), `enable while ${pin} held`).toBe((flag << 8) | (falling ? 0 : flag))
     }
   })
 
