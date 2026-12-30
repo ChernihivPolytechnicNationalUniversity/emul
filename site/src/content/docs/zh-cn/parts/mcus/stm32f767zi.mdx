@@ -149,7 +149,7 @@ STM32F767ZIT6 是 [Nucleo-F767ZI](part:nucleo-f767zi) 开发板的主芯片。�
 
 ## 工作原理
 
-PG9 表示 G 端口的第 9 位。先在 `RCC_AHB1ENR` 中打开端口时钟，再用 `MODER` 选择输出模式，就能通过写入 `BSRR` 把引脚置高或拉低。要读取输入电平，就读 `IDR`。见 [RM0410 第 185–186 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=185) 和[第 231–234 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=231)。
+PG9 表示 G 端口的第 9 位。先在 `RCC_AHB1ENR` 中开启 GPIOG 时钟，再把 `MODER` 的第 19、18 位设为 `01`，选择输出模式。向 `BSRR` 的第 9 位写入 1，PG9 输出高电平。向第 25 位写入 1，PG9 输出低电平。要读取输入电平，就读 `IDR`。见 [RM0410 第 185–186 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=185) 和[第 231–234 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=231)。
 
 引脚还可以交给外设控制。例如，要让 USART3 从 PD8 发送数据，就把 PD8 设为复用模式并选择 AF7。上表列出了实物芯片的部分引脚功能。封装图见 [DS11532 第 57 页图 13](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=57)，完整的引脚功能见[第 66–102 页表 11 和表 13](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=66)。
 
@@ -161,20 +161,20 @@ PG9 表示 G 端口的第 9 位。先在 `RCC_AHB1ENR` 中打开端口时钟，�
 
 - 把 [3.3 V 电源](part:supply)接到 VDD、VDDA、VREF+、VBAT、PDR_ON 和 VDDUSB。除非实验要求单独供电，VDDSDMMC 也接到这一路。
 - 将 VSS、VSSA 和 BOOT0 [接地](part:ground)。采用默认启动配置时，BOOT0 为低电平就从闪存启动。NRST 内部有上拉电阻。
-- 两个 VCAP 引脚各接一颗 2.2 µF 的[电容](part:capacitor)到 VSS。这两个引脚是内核稳压器的输出端，不能接到 3.3 V 电源上。
+- 两个 VCAP 引脚各接一颗 2.2 µF 的[电容](part:capacitor)到 VSS。这两个引脚是内核稳压器的输出端，不能接到 3.3 V 电源上。在 εmul 中，两个 VCAP 引脚接在同一个稳压器输出节点上，VSSA 也已与 VSS 相连。设计实物电路时，请按图 25 接齐电源和去耦电容。
 
-电源接线见 [DS11532 第 106 页图 25](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=106) 和[第 112 页表 19](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=112)，启动选择见 [RM0410 第 82 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=82)。εmul 假定 PDR_ON 为高电平，未模拟外部电源监测和各路电源的上下电时序。各路独立电源对应的引脚见 [RM0410 第 119–120 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=119)。
+电源接线见 [DS11532 第 106 页图 25](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=106) 和[第 112 页表 19](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=112)，启动选择见 [RM0410 第 82 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=82)。εmul 假定 PDR_ON 为高电平，未模拟外部电源监测和各路电源的上下电时序。图 25 还标出了各路电源分别给哪些引脚供电。独立电源的上下电顺序见 [RM0410 第 119–120 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=119)。
 
 两个程序都沿用复位后的内部 16 MHz 时钟。Nucleo-F767ZI 的闪灯程序在 3.3 V 供电下开启过驱动模式，把闪存等待周期设为 7，主频升至 216 MHz。仿真器按 [RM0410 第 91 页表 7](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=91) 检查等待周期。程序可以读出缓存容量。εmul 未模拟指令缓存和数据缓存，因此无法用它验证写入缓存后 CPU 和 DMA 读到的数据是否一致。
 
-闪存选项 `nDBANK` 决定闪存分为一个区还是两个区，每个区都有 12 个扇区（[RM0410 第 88–89 页表 3–4](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=88)）。在 εmul 中更改这项设置时，原有数据仍留在原处，检查器会给出提示。供电电流和引脚电平阈值取自数据手册的估算值，模型没有使用 F767 开发板的实测数据。
+闪存选项 `nDBANK` 为 1 时，闪存只有一个存储体（bank），含 12 个扇区。为 0 时，闪存分成两个存储体，各有 12 个扇区（[RM0410 第 88–89 页表 3–4](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=88)）。在 εmul 中更改这项设置时，原有数据仍留在原处，检查器会给出提示。实物芯片切换后，原有数据可能损坏，需要擦除并重新编程（[RM0410 第 94–95 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=94)）。εmul 根据数据手册估算供电电流和引脚的输入电平阈值，这些数值没有在 F767 开发板上实测过。
 
-访问尚未模拟的外设时，检查器会提示外设名称，包括 Quad-SPI、SDMMC、SAI、SPDIFRX、DFSDM1、JPEG、DCMI、USB OTG HS、CEC、MDIOS 和 RNG。仅选择引脚复用功能不会触发提示。外部存储器控制器（FMC）可以访问仿真内存，引脚上没有相应的总线信号。CAN 可以配置寄存器，无法收发或过滤报文。片内 ROM 的引导程序也不会运行。
+访问尚未模拟的外设时，检查器会提示外设名称，包括 Quad-SPI、SDMMC、SAI、SPDIFRX、DFSDM1、JPEG、DCMI、USB OTG HS、CEC、MDIOS 和 RNG。仅选择引脚复用功能不会触发提示。外部存储器控制器（FMC）可以配置，但在 εmul 中这颗芯片没有外接存储器，FMC 也不会在引脚上输出信号。CAN 可以配置寄存器，无法收发或过滤报文。片内 ROM 的引导程序也不会运行。
 
 ## 示例
 
 <Example id="stm32f767zi-rails" title="同为高电平，为什么电压不同？">
-在 εmul 中单独给 VDDSDMMC 接 **1.8 V** 电源（[DS11532 第 28 页](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=28)），VDD 仍接 **3.3 V**。把两块[电压表](part:voltmeter)的正端分别接 PG9 和 PG13，负端都接 VSS。运行程序后，两个引脚都输出高电平，PG9 约为 1.8 V，PG13 约为 3.3 V。
+在 εmul 中单独给 VDDSDMMC 接一路电源，把它的 *Voltage* 设为 **1.8 V**（[DS11532 第 28 页](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=28)），VDD 仍接 **3.3 V**。把两块[电压表](part:voltmeter)的正端分别接 PG9 和 PG13，负端都接 VSS。运行程序后，两个引脚都输出高电平，PG9 约为 1.8 V，PG13 约为 3.3 V。
 
 程序只写了一次寄存器，就把两个输出同时置高。即使没有使用存储卡接口，PG9 也由 VDDSDMMC 供电，而 PG13 由 VDD 供电。停止仿真，断开独立电源，把 VDDSDMMC 改接到 VDD。再次运行，两块表的读数应该就相同了。见 [RM0410 第 120 页第 4.1.3 节](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=120)。
 </Example>

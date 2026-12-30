@@ -22,9 +22,9 @@ NUCLEO-F767ZI 的主芯片是 [STM32F767ZIT6](part:stm32f767zi)。只用一块�
   "IOREF": "3.3 V 逻辑电平参考。",
   "RESET": "拉低使芯片复位。",
   "+3.3 V": "稳压器经 SB3 输出的电源。",
-  "+5 V": "接上 CN1 时，板上电源从这里输出。",
+  "+5 V": "5 V 输出，来源由 JP3 选择。",
   "GND": "各组排针的公共地。",
-  "VIN": "7 至 12 V 输入，在 εmul 中仅给 ST-LINK 供电（UM1974 第 23 页表 7–8）。",
+  "VIN": "外部供电输入，7 至 12 V。给主芯片供电时，JP3 须置于 VIN-5V。",
   "AREF": "与 AVDD 和芯片的 VREF+ 相连。",
   "AVDD": "模拟电源，由 3.3 V 经 SB12 供电。",
   "AGND": "模拟地，与 GND 相连。",
@@ -109,14 +109,14 @@ NUCLEO-F767ZI 的主芯片是 [STM32F767ZIT6](part:stm32f767zi)。只用一块�
   "D69": "I2C2_SCL（AF4）",
   "D70": "数字输入或输出。",
   "D71": "经 JP6 与 D11 共用 PA7，也接以太网。",
-  "D72": "默认断开，闭合 SB11 后接到 PA1。",
+  "D72": "默认断开。在 εmul 中闭合 SB11 后接到 PA1。",
 }} />
 
 ## 工作原理
 
-同一条信号线在程序里和板上有不同的名字。程序写的是 PB0，也就是 B 端口的第 0 位。信号从这里到达 CN10 的第 31 脚，板上标为 D33。选择复用功能 AF2，还可以让定时器 TIM3 驱动 PB0。
+同一条信号线在程序里和板上有不同的名字。程序写的是 PB0，也就是 B 端口的第 0 位。信号从这里到达 CN10 的第 31 脚，手册和 εmul 把它标为 D33。选择复用功能 AF2，还可以让定时器 TIM3 驱动 PB0。
 
-上表列出了各个接点的部分用途。排针接线见 [UM1974 表 19，第 61–65 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=61)。芯片的模拟输入和复用功能见 [DS11532 表 11 和表 13，第 66–102 页](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=66)。
+上表列出了各个接点的部分用途。CN7 至 CN10 是 Zio 排针。CN1 旁的 TX 和 RX 是 εmul 为 ST-LINK 虚拟串口引出的接点。排针接线见 [UM1974 表 19，第 61–65 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=61)。芯片的模拟输入和复用功能见 [DS11532 表 11 和表 13，第 66–102 页](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=66)。
 
 | 板上器件 | 芯片引脚 | 有效电平 |
 | --- | --- | --- |
@@ -134,22 +134,34 @@ ST-LINK 还向 PH0 提供 8 MHz 时钟。板上没有安装晶振 X3，PH0 收�
 
 ## 在仿真器中
 
-JP3 固定在出厂位置 U5V（第 3、4 脚）。拔掉 CN1 的 USB 线后，VIN 通过 U5、D4 和 U3 给 ST-LINK 供电，目标芯片一侧的 +5 V 和 +3.3 V 电源仍然断开。实物板上，将 JP3 移到第 5、6 脚即可用 VIN 给目标芯片供电（UM1974 第 23–24 页，MB1137 原理图第 1、3 页）。
+跳线 JP3 决定由哪一路电源给主芯片和排针供电。点击某个位置，跳线帽就移到那里。点击跳线帽所在的位置，就会把它取下。
 
-CN13 用于把主芯片接到 USB 主机上。εmul 只支持设备模式，CN13 不能给开发板供电。板上的以太网控制器通过 RMII 与 LAN8742A 收发器相连，网线插在 CN14。跳线保持出厂位置时，以太网与 D11、D71 共用 PA7，还用 D18 上的 PB13 发送 TXD1 信号。使用以太网时请留出这些引脚。见 [UM1974 表 10–11，第 28–30 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=28)。
+| JP3 | 板上 +5 V 的来源 |
+| --- | --- |
+| U5V，第 3、4 脚 | CN1 的 USB，出厂位置 |
+| VIN-5V，第 5、6 脚 | VIN 的 7 至 12 V，经 U5 |
+| E5V，第 1、2 脚 | CN11 第 6 脚的 5 V |
 
-在 εmul 中，SB2、SB3、SB5、SB6 和 SB12 默认闭合，SB10、SB11、SB14 和 SB15 默认断开。点击焊桥就能改变它的状态。比如，断开 SB5 就会切断 PD8 到计算机的发送通路。标有 *Soon* 的焊桥另一端没有接入仿真电路（MB1137 原理图第 1、2、5、6 页）。
+εmul 中的 CN11 没有接点，E5V 无法接入电源。JP3 在这个位置或取下跳线帽时，USB 和 VIN 都不会给主芯片供电。JP3 在 U5V 时，VIN 只给 ST-LINK 供电。JP3 在 VIN-5V 时，只接 USB 线也只能给 ST-LINK 供电。见 [UM1974 表 7–8，第 23 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=23)和 MB1137 原理图第 1、3 页。
 
-测量时要留意两处简化。实物板由缓冲器 U7 从 `+3V3_PER` 取电来驱动 LD1。εmul 省去了 U7，由 PB0 经 R32（510 Ω）直接驱动 LD1。因此只要 PB0 保持高电平，断开 SB2 后 LD1 仍然亮着。仿真还省去了 NRST 上的 100 nF [电容](part:capacitor) C53，因此没有这颗电容带来的复位延时（MB1137 原理图第 2、6 页）。
+想用 VIN 给开发板供电，先拔掉 CN1 的 USB 线，把 JP3 移到 VIN-5V。再在 VIN 和 GND 之间接上 7 至 12 V 的[电池](part:battery)或电源，正极接 VIN。绿灯 LD6 亮起，程序开始运行。使用实物时，还要先取下 JP1，等 LD6 亮起后才能重新接上 CN1（[UM1974 第 24 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=24)）。
 
-虚拟串口可以使用。εmul 未模拟 ST-LINK 调试和存储功能、USB 供电协商、稳压器的启动时序及以太网收发器的模拟特性。D26 至 D31 可以当作普通 GPIO 使用，Quad-SPI 标记仅说明实物板的接线。仿真器不支持 Quad-SPI 传输，也不模拟 Cortex-M7 的指令缓存和数据缓存。
+LD6 亮起表示 +5 V 电源已接通。只接外部 3.3 V 时，它不会亮（[UM1974 第 7.5 节，第 25 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=25)）。εmul 未模拟 JP1 和 USB 电流协商，也不检查 ST 针对各 VIN 电压规定的电流上限。
+
+CN13 用于把主芯片接到 USB 主机上。εmul 只支持设备模式，CN13 不能给开发板供电。使用实物时，先给开发板供电，再接 CN13 的 USB 线。以太网接口是 CN14。打开 *Network*，从开发板的端口拖一根线到路由器，就能接入网络。芯片通过 RMII 与 LAN8742A 收发器相连。跳线保持出厂位置时，以太网与 D11、D71 共用 PA7，还用 D18 上的 PB13 发送 TXD1 信号。使用以太网时请留出这些引脚。见 [UM1974 表 10–11，第 28–30 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=28)。
+
+在 εmul 中，SB2、SB3、SB5、SB6 和 SB12 默认闭合，SB10、SB11、SB14 和 SB15 默认断开。点击焊桥就能改变它的状态。比如，断开 SB5 就会切断 PD8 到计算机的发送通路。按 ST 的说明，只有 F303ZE 版本才闭合 SB10、SB11、SB14 和 SB15（MB1137 原理图第 6 页），这几处改动请只在 εmul 中试验。标有 *Soon* 的焊桥无法切换。
+
+实物板由缓冲器 U7 从 `+3V3_PER` 取电来驱动 LD1。εmul 省去了 U7，由 PB0 经 R32（510 Ω）直接驱动 LD1。因此只要 PB0 保持高电平，断开 SB2 后 LD1 仍然亮着。仿真还省去了 NRST 上的 100 nF [电容](part:capacitor) C53，因此没有这颗电容带来的复位延时（MB1137 原理图第 2、6 页）。
+
+εmul 未模拟 ST-LINK 调试和存储功能、USB 供电协商、稳压器的启动时序及以太网收发器的模拟特性。D26 至 D31 可以当作普通 GPIO 使用，Quad-SPI 标记仅说明实物板的接线。仿真器不支持 Quad-SPI 传输，也不模拟 Cortex-M7 的指令缓存和数据缓存。
 
 ## 示例
 
 <Example id="nucleo-f767zi-blink" title="对照串口消息观察亮灯顺序" app="nucleo-f767zi-blink">
 运行 *Nucleo-F767ZI blink*。打开 *Computer*，选择开发板的 ST-LINK 虚拟串口，按下方程序的设置选用 **115200 8N1** 和 *Text* 模式。每点亮一盏灯，程序就会发出灯的名称。观察串口中依次出现的 `LD1`、`LD2` 和 `LD3`。
 
-按住 B1，串口消息和灯光切换都会加快，顺序仍然相同。在等待循环里找出读取 PC13 的语句。按键改变的是程序点亮下一盏灯之前的等待时间。
+按住 B1，每盏灯的点亮时间从约 500 ms 缩短到 100 ms，顺序不变。在等待循环里找到 `HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_13)`，看看程序怎样选择延时。
 </Example>
 
 <Example id="nucleo-f767zi-button" title="用两盏灯显示 USER 的输入电平">
@@ -167,11 +179,11 @@ CN13 用于把主芯片接到 USB 主机上。εmul 只支持设备模式，CN13
 <Example id="nucleo-f767zi-bridge" title="闭合焊桥，接通信号通路">
 先让 SB14 保持断开。程序让 D29 输出高电平，把 A4 当作数字输入。PF5 的内部下拉电阻使输入保持低电平，所以绿灯 LD1 不亮。
 
-在 εmul 中闭合 SB14，D29 和 A4 连通，LD1 随即亮起。再次断开焊桥，灯就灭了。整个过程中，程序始终让 PD12 输出高电平，改变的只有两个引脚之间的连接。接线见 MB1137 原理图第 6 页。
+放大 CN10 左侧的区域。SB14 是三个焊桥中间的那个，位于 SB10 和 SB15 之间。点击它使其闭合，D29 和 A4 连通，LD1 随即亮起。再次断开焊桥，灯就灭了。整个过程中，程序始终让 PD12 输出高电平，改变的只有两个引脚之间的连接。接线见 MB1137 原理图第 6 页。
 </Example>
 
 <Example id="nucleo-f767zi-dac" title="DAC 的输出能有多接近电源电压和地电位？">
 电压表正端接 D24，负端接 GND。程序把 PA4 设为模拟模式，打开数模转换器（DAC）的输出缓冲器。松开 B1 时写入最小码值，按住时写入最大码值。
 
-预期读数分别约为 **0.2 V** 和 **3.1 V**。开启缓冲器后，εmul 将输出下限设在比地电位高 0.2 V 处，上限设在比 3.3 V 模拟电源低 0.2 V 处。见 [DS11532 表 83，第 171 页](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=171)。
+预期读数分别约为 **0.2 V** 和 **3.1 V**。开启缓冲器后，εmul 将输出下限设在比[地电位](part:ground)高 0.2 V 处，上限设在比 3.3 V 模拟电源低 0.2 V 处。见 [DS11532 表 83，第 171 页](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=171)。
 </Example>

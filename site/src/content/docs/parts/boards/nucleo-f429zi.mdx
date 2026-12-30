@@ -23,9 +23,9 @@ The Nucleo-F429ZI puts an [STM32F429ZI](part:stm32f429zi) microcontroller on a b
   IOREF: "3.3 V logic reference.",
   RESET: "Pull low to reset the processor.",
   "+3V3": "Regulated 3.3 V rail.",
-  "+5V": "5 V rail when USB powers CN1.",
+  "+5V": "5 V output, from the source JP3 selects.",
   GND: "Common return for all headers.",
-  VIN: "External supply input, 7 to 12 V.",
+  VIN: "External supply input, 7 to 12 V. Needs JP3 on VIN-5V to power the chip.",
   AREF: "Analog reference, tied to AVDD.",
   AVDD: "Analog supply, fed from 3.3 V through SB12.",
   AGND: "Analog return, common with GND.",
@@ -110,7 +110,7 @@ The Nucleo-F429ZI puts an [STM32F429ZI](part:stm32f429zi) microcontroller on a b
   D69: "I2C2 clock (SCL), AF4.",
   D70: "Hardware I2C2 SMBus alert.",
   D71: "Shares D11 in εmul. Hardware link via JP6.",
-  D72: "Open by default. Close SB11 to connect PA1.",
+  D72: "Open by default. In εmul, close SB11 to connect PA1.",
 }} />
 
 ## How it works
@@ -125,21 +125,37 @@ Where does a program send a signal when it writes to PB0? Expand the pin table a
 | USER | PC13 | High |
 | RESET | NRST | Low |
 
-The 220 kΩ pull-down [resistor](part:resistor) R58 keeps USER low. Pressing USER connects PC13 to 3.3 V through R59 (330 Ω). The black RESET button grounds NRST. Release it and the program starts again.
+With USER released, the 220 kΩ pull-down [resistor](part:resistor) R58 holds PC13 low. Pressing USER connects PC13 to 3.3 V through R59 (330 Ω). The black RESET button grounds NRST. Release it and the program starts again.
 
 The ST-LINK section at the top of the board supplies an 8 MHz clock and carries serial data between the computer and USART3. The gallery programs use the chip’s clock multiplier to run at 180 MHz. The two programs for the meters and the counter keep the 16 MHz internal clock selected at reset.
 
 ## In the simulator
 
-Leave the upper USB cable at CN1 connected for these lessons. εmul supplies the board through CN1 and makes 5 V and 3.3 V available on CN8. The simulated USB supply limits current at 500 mA. On a physical board with the standard USB configuration, ST specifies a maximum of **300 mA for the board and shield together** after USB enumeration ([UM1974, §7.4.1](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=22)).
+Leave the upper USB cable at CN1 connected and JP3 on U5V for these lessons. The board then runs from CN1 and makes 5 V and 3.3 V available on CN8. The simulated USB supply limits current at 500 mA. On a physical board with the standard USB configuration, ST specifies a maximum of **300 mA for the board and shield together** after USB enumeration ([UM1974, §7.4.1](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=22)).
+
+Jumper JP3 chooses what powers the chip and the headers. Click a position to move the cap there. Click the fitted position to take the cap off.
+
+| JP3 | Source of the board's +5 V |
+| --- | --- |
+| U5V, pins 3–4 | USB at CN1, factory setting |
+| VIN-5V, pins 5–6 | 7 to 12 V on VIN, through U5 |
+| E5V, pins 1–2 | 5 V on CN11 pin 6 |
+
+CN11 has no contacts in εmul, so nothing can feed E5V. With JP3 there, or with no cap, neither USB nor VIN powers the chip. In the U5V position, VIN powers only the ST-LINK. In the VIN-5V position, the USB cable alone powers only the ST-LINK. See [UM1974, Tables 7–8, p. 23](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=23) and sheets 1 and 3 of the MB1137 schematic.
+
+To run the board from VIN, unplug CN1 and move JP3 to VIN-5V. Then connect a [battery](part:battery) or a supply of 7 to 12 V between VIN and GND, with its positive side on VIN. The green LD6 lights and the program runs. On a physical board, remove JP1 first and plug CN1 back in only after LD6 is on ([UM1974, p. 24](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=24)).
+
+LD6 shows that the +5 V rail is up. An external 3.3 V supply on its own does not light it ([UM1974, §7.5, p. 25](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=25)). εmul does not model JP1 or USB current negotiation, and it does not check the current limits that ST sets for each VIN voltage.
+
+If you saved a schematic that runs this board from VIN with the USB cable out before JP3 could be moved, it opens with JP3 on VIN-5V.
 
 The lower USB connector, CN13, belongs to the target chip. It cannot power the board. On real hardware, power the board before plugging in CN13 ([UM1974, §7.10](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=28)).
 
 The table covers the four Zio headers and two simulator contacts, TX and RX, for the ST-LINK virtual serial port. The board prints four names differently: 3V3 for +3V3, 5V for +5V, NRST for RESET on CN8, and AVDD for AREF on CN7. An **AF** number selects a peripheral function on a chip pin. See [DS9405, Table 12](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf#page=75) for the full list. Some functions are available only on hardware. εmul models the virtual serial port, USB device operation and Ethernet. It omits the ST-LINK debug link and storage drive and USB host operation.
 
-You can open and close nine solder bridges in εmul. SB2, SB3, SB5, SB6 and SB12 start closed. SB10, SB11, SB14 and SB15 start open.
+You can open and close nine solder bridges in εmul. SB2, SB3, SB5, SB6 and SB12 start closed. SB10, SB11, SB14 and SB15 start open. ST closes those four only on the F303ZE version of this board (MB1137, sheet 6), so make those changes only in εmul.
 
-The jumpers stay in their factory positions. With JP6 fitted, D11 and D71 share PA7. See [UM1974 Rev 11, Table 17](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=53) for the Zio headers and [Table 11](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=29) for the Ethernet pins.
+The other jumpers stay in their factory positions. With JP6 fitted, D11 and D71 share PA7. See [UM1974 Rev 11, Table 17](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=53) for the Zio headers and [Table 11](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=29) for the Ethernet pins.
 
 ### Connect Ethernet
 
