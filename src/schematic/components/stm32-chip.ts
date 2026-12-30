@@ -106,8 +106,9 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
   const model: Element[] = [
     { kind: "SHORT", nodes: ["VSS", "VSSA"].filter(has) },
     { kind: "GND", node: "VSS" },
+    ...(supply("VCAP_2") ? [{ kind: "SHORT" as const, nodes: ["VCAP_1", "VCAP_2"] }] : []),
     ...mcuModel(chip, {
-      vdd: "VDD", gnd: "VSS", vbat: supply("VBAT"), vddusb: has("VDDUSB") ? "VDDUSB" : undefined, vddsdmmc: supply("VDDSDMMC"),
+      vdd: "VDD", gnd: "VSS", vbat: supply("VBAT"), vcap: supply("VCAP_1"), vddusb: has("VDDUSB") ? "VDDUSB" : undefined, vddsdmmc: supply("VDDSDMMC"),
       nrst: has("NRST") ? "NRST" : undefined, boot0: has("BOOT0") ? "BOOT0" : undefined,
       pads: pins.filter((p) => p.mcu).map((p) => p.id),
     }),

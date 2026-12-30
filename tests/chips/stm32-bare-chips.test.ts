@@ -16,6 +16,7 @@ import { getDef } from "@/schematic/registry"
 import { parseElf } from "@/mcu/elf"
 import { partKey, pinKey, type PlacedObject, type Schematic } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
+import { coreOn } from "../lib/core-on"
 import { FIRMWARE } from "../lib/firmware"
 import { patchWords } from "../lib/patch-elf"
 
@@ -159,8 +160,56 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
       return size === 2 ? view.getUint16(0, true) : view.getUint32(0, true)
     }
-    return { dd, order, word }
+    return { dd, order, word, loop, run }
   }
+
+  it("holds the F767 in reset across each brown-out band and feeds both VCAP pins (DS11532 pp. 106, 110, 113, RM0410 p. 143)", async () => {
+    for (const [bor, falling, rising, vos, volts] of [
+      [3, 1.68, 1.72, 1, 1.14],
+      [2, 2.19, 2.29, 2, 1.26],
+      [1, 2.50, 2.59, 3, 1.32],
+      [0, 2.83, 2.92, 0, 1.14],
+    ]) {
+      const levels = [3.3, falling + 0.01, falling - 0.01, rising - 0.01, rising + 0.01]
+      const switches: string[] = []
+      const { dd, loop, run } = await powered("stm32f767zi", {}, (b, chip, gnd) => {
+        b.wire(chip, "VDD", chip, "VDDA")
+        levels.forEach((v, i) => {
+          const rail = b.place("supply", 40, i * 6, { voltage: `${v} V` })
+          const sw = b.place("switch", 35, i * 6)
+          b.wire(rail, "V", sw, "1")
+          b.wire(sw, "2", chip, "VDD")
+          switches.push(partKey(sw.id, "SW"))
+          b.doc.parts[switches[i]] = { on: i === 0 }
+        })
+        for (const pin of ["VCAP_1", "VCAP_2"]) {
+          const cap = b.place("capacitor", 20, pin === "VCAP_1" ? 0 : 6, { value: "2.2 µF" })
+          b.wire(chip, pin, cap, "1")
+          b.wire(cap, "2", gnd, "GND")
+        }
+      })
+      const { bus } = coreOn(loop, dd.id)
+      const rcc = 0x40023800
+      bus.write32(rcc + 0x40, bus.read32(rcc + 0x40) | (1 << 28))
+      bus.write32(rcc, bus.read32(rcc) & ~(1 << 24))
+      bus.write32(0x40007000, vos << 14)
+      bus.write32(rcc, bus.read32(rcc) | (1 << 24))
+      const scaled = run(1)
+      bus.write32(rcc, bus.read32(rcc) & ~(1 << 24))
+      const resetScale = run(1)
+      for (const pin of ["VCAP_1", "VCAP_2"]) {
+        expect.soft(scaled.pinVoltage[pinKey(dd.id, pin)], `${pin} at VOS ${vos}`).toBeNear(volts, 0.001)
+        expect.soft(resetScale.pinVoltage[pinKey(dd.id, pin)], `${pin} with PLL off`).toBeNear(1.14, 0.001)
+      }
+      bus.write32(0x40023c08, 0x08192a3b)
+      bus.write32(0x40023c08, 0x4c5d6e7f)
+      bus.write32(0x40023c14, 0xffffaaf2 | (bor << 2))
+      for (const [i, up] of [true, true, false, false, true].entries()) {
+        loop.setParts(Object.fromEntries(switches.map((key, j) => [key, { on: j === i }])))
+        expect.soft(run(1).mcus[dd.id].powered, `BOR_LEV ${bor}, ${levels[i]} V`).toBe(up)
+      }
+    }
+  })
 
   it.each([
     { id: "stm32f746ig", rail: "VDDUSB", pads: ["PA11", "PA12", "PB14", "PB15"], adjacent: ["PA10", "PB13"], source: "DS10916 p. 104" },

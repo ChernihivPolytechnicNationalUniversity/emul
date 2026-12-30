@@ -151,6 +151,8 @@ export interface CoreHost {
   /** The core's own time (from its last reset); a pipelined core reports the end of the run issued. */
   readonly time: number
   readonly porThreshold: number
+  readonly porRelease?: number
+  readonly coreVoltage?: number
   boot0: boolean
   /** Whether the core hands edges over as it makes them (a part or peer must answer at the edge's time). */
   yieldOnOutput: boolean
@@ -306,6 +308,12 @@ export class LocalCore implements CoreHost {
   }
   get porThreshold() {
     return this.mcu.porThreshold
+  }
+  get porRelease() {
+    return this.mcu.porRelease
+  }
+  get coreVoltage() {
+    return this.mcu.coreVoltage
   }
   get boot0() {
     return this.mcu.boot0
@@ -579,7 +587,7 @@ export const STOP_REASONS: StopReason[] = ["breakpoint", "step", "pause", "bkpt"
 /** Command bank layout (Float64 offsets within the bank). */
 export const CMD = { TARGET: 0, FLAGS: 1, HSE_HZ: 2, HSE_KIND: 3, HSE_START: 4, LSE_HZ: 5, LSE_KIND: 6, LSE_START: 7, LEVELS: 8, ANALOG: 8 + PAD_KEYS, BATTERY: 8 + 2 * PAD_KEYS, BASE: 9 + 2 * PAD_KEYS, STEP: 10 + 2 * PAD_KEYS, STEPS: 11 + 2 * PAD_KEYS, IN_UPTO: 12 + 2 * PAD_KEYS, VDD: 13 + 2 * PAD_KEYS, VBAT: 14 + 2 * PAD_KEYS, READBACK: 15 + 2 * PAD_KEYS, SOURCE_OHMS: 15 + 3 * PAD_KEYS, SOURCE_FARADS: 15 + 4 * PAD_KEYS, VREF: 15 + 5 * PAD_KEYS, VRESET: 16 + 5 * PAD_KEYS, ANALOG_LOW: 17 + 5 * PAD_KEYS, ANALOG_HIGH: 17 + 6 * PAD_KEYS, SIZE: 17 + 7 * PAD_KEYS } as const
 /** Output bank layout. */
-export const OUT = { TIME: 0, FLAGS: 1, IDD: 2, POR: 3, STEPS: 4, STOP_PC: 5, STOP_REASON: 6, BACKUP: 7, DRIVE: 8, DUTY: 8 + PAD_KEYS, DUTY_BASE: 8 + 2 * PAD_KEYS, VIH: 8 + 3 * PAD_KEYS, VIL: 8 + 4 * PAD_KEYS, BAUD: 8 + 5 * PAD_KEYS, SIZE: 8 + 6 * PAD_KEYS } as const
+export const OUT = { TIME: 0, FLAGS: 1, IDD: 2, POR: 3, STEPS: 4, STOP_PC: 5, STOP_REASON: 6, BACKUP: 7, DRIVE: 8, DUTY: 8 + PAD_KEYS, DUTY_BASE: 8 + 2 * PAD_KEYS, VIH: 8 + 3 * PAD_KEYS, VIL: 8 + 4 * PAD_KEYS, BAUD: 8 + 5 * PAD_KEYS, POR_RELEASE: 8 + 6 * PAD_KEYS, VCAP: 9 + 6 * PAD_KEYS, SIZE: 10 + 6 * PAD_KEYS } as const
 /** Edge rings: [time, code] pairs; code = key·4 + level (0 low, 1 high, 2 released). */
 export const OUT_RING = 8192
 export const IN_RING = 2048
@@ -851,9 +859,14 @@ export class RemoteCore implements CoreHost {
     return this.inFlight ? this.targetTime : this.lastTime
   }
   get porThreshold() {
-    // Before the first run: the part's own power-on threshold, an STM32's option bytes at their default (BOR off: 1.7 V).
     if (this.outBank[OUT.POR]) return this.outBank[OUT.POR]
-    return this.chip.family === "avr" ? this.chip.electrical.por.falling : this.chip.family === "pic" || this.chip.family === "esp8266" ? this.chip.electrical.por : 1.7
+    return this.chip.family === "avr" ? this.chip.electrical.por.falling : this.chip.family === "pic" || this.chip.family === "esp8266" ? this.chip.electrical.por : this.chip.electrical.bor?.falling[3] ?? 1.7
+  }
+  get porRelease() {
+    return this.outBank[OUT.POR_RELEASE] || ("line" in this.chip && this.chip.electrical.bor?.rising[3]) || this.porThreshold
+  }
+  get coreVoltage() {
+    return this.outBank[OUT.VCAP]
   }
   get sync() {
     return this.yieldOnOutput

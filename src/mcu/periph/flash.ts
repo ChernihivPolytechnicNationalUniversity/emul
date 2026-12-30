@@ -241,9 +241,13 @@ export class FlashIf extends RegBlock {
   resetOnStandby() {
     return (this.optcr & (1 << 7)) === 0
   }
+  get borLevel() {
+    return (this.optcr >>> 2) & 3
+  }
+
   /** BOR_LEV as the VDD the chip is held in reset below (V); "off" is the bare POR threshold. */
   borThreshold(): number {
-    return [2.7, 2.4, 2.1, 1.7][(this.optcr >>> 2) & 3]
+    return [2.7, 2.4, 2.1, 1.7][this.borLevel]
   }
   /** RDP level (0, 1, or 2 when 0xCC) — stored for the firmware to read, not enforced. */
   rdpLevel(): 0 | 1 | 2 {

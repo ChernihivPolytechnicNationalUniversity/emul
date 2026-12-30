@@ -1229,7 +1229,17 @@ export class Stm32 {
   }
 
   get porThreshold() {
-    return this.flash.borThreshold()
+    return this.chip.electrical.bor?.falling[this.flash.borLevel] ?? this.flash.borThreshold()
+  }
+
+  get porRelease() {
+    return this.chip.electrical.bor?.rising[this.flash.borLevel] ?? this.porThreshold
+  }
+
+  get coreVoltage() {
+    const regulator = this.chip.electrical.coreRegulator
+    if (!regulator || this.lowPower === "standby") return 0
+    return regulator.byScale?.[this.pwr.voltageScale() - 1] ?? regulator.volts
   }
 
   /** Where the core is, power-wise: running, in Sleep after WFI/WFE, or in a deep sleep. */

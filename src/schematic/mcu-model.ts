@@ -23,7 +23,7 @@ export function mcuModel(chip: ChipProfile, at: { vdd: NodeRef; gnd: NodeRef; pa
     { kind: "R", a: at.vdd, b: at.gnd, value: e.vdd / (e.supply ? resetRunAmps(e.supply) : e.idd.run[0] + e.idd.run[1] * (chip.resetMHz ?? 16)), live: "$idd", supply: true, limits: { voltage: e.vddMax, fail: "short" } },
   ]
   if (at.vbat && e.supply) out.push({ kind: "R", a: at.vbat, b: at.gnd, value: BACKUP_DOMAIN_IDLE_OHMS, live: "$vbat", hidden: true })
-  if (at.vcap && e.coreRegulator) out.push({ kind: "REG", in: at.vdd, out: at.vcap, gnd: at.gnd, value: e.coreRegulator.volts, imax: e.coreRegulator.inrushAmps, label: "Core regulator (VCAP)" })
+  if (at.vcap && e.coreRegulator) out.push({ kind: "REG", in: at.vdd, out: at.vcap, gnd: at.gnd, value: e.coreRegulator.volts, imax: e.coreRegulator.inrushAmps, live: e.coreRegulator.byScale ? "$vcap" : undefined, label: "Core regulator (VCAP)" })
   // NRST idles high on the internal pull-up; a button or the supervisor pulls it low.
   if (at.nrst) out.push({ kind: "R", a: at.nrst, b: at.vdd, value: e.nrstPullUp, limits: pin })
   if (at.boot0 && e.boot0PullDown) out.push({ kind: "R", a: at.boot0, b: at.gnd, value: e.boot0PullDown, limits: { ...pin, voltage: e.bootVoltageMax ?? pin.voltage } })

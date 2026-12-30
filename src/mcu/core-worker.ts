@@ -177,6 +177,8 @@ function publish(parity: number, running: boolean, idd: number) {
   out[OUT.STOP_REASON] = stop ? STOP_REASONS.indexOf(stop.reason) : 0
   out[OUT.IDD] = lastIdd = idd
   out[OUT.POR] = c.porThreshold
+  out[OUT.POR_RELEASE] = c.porRelease ?? c.porThreshold
+  out[OUT.VCAP] = c.coreVoltage ?? 0
   out[OUT.BACKUP] = c.backupDomainState?.() ?? 0
   const supply = Number.isFinite(vdd) ? vdd : c.chip.electrical.vdd
   for (let i = 0; i < padList.length; i++) {

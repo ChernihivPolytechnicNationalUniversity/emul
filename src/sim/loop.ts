@@ -502,6 +502,7 @@ class McuInstance {
   /** What the pads last read as, for the engine to skip its scan while nothing changed. */
   padVersion = -1
   idd = 0
+  coreVoltage: number | undefined
   padsLive = false
   /** Net of the pin that powers the MCU (undefined: unsolved, treated as powered), and whether it is up. */
   powerNet: number | undefined = undefined
@@ -3138,10 +3139,11 @@ export class SimLoop {
     }
     const inst = this.mcus.get(object)
     // A board's own chips (not its MCU's pads) answer below, as any digital part does.
-    if (inst?.mcu.loaded && (node === "$idd" || node === "$vbat" || inst.pads.has(node) || !this.digitalParts.has(object))) {
+    if (inst?.mcu.loaded && (node === "$idd" || node === "$vbat" || node === "$vcap" || inst.pads.has(node) || !this.digitalParts.has(object))) {
       // The supply load follows the power mode: the resistance that draws the mode's current.
       if (node === "$idd") return () => (inst.mcu.loaded ? inst.mcu.chip.electrical.vdd / inst.idd : null)
       if (node === "$vbat") return () => inst.vbatOhms
+      if (node === "$vcap") return () => inst.coreVoltage ?? null
       const pad = inst.pads.get(node)
       if (!pad) return () => null
       const padKey = pad.port * 16 + pad.pin
@@ -3725,6 +3727,7 @@ export class SimLoop {
     for (const inst of this.mcus.values()) {
       inst.burnt = false
       inst.powered = false
+      inst.vddDown = true
       inst.everPowered = false
       inst.heldByResetPin = false
       inst.reset(0)
@@ -4075,10 +4078,13 @@ export class SimLoop {
       // The backup domain lives on VBAT: with it up through an outage the RTC keeps counting.
       const vbatUp = inst.vbatNet !== undefined && inst.vbatNet !== GROUND && engine.v[inst.vbatNet] > VBAT_MIN
       // An AVR has its own power-on threshold (VPOT) and brown-out detector, handled in its model.
-      const vddDown = vdd < (inst.mcu.chip.family === "avr" || inst.mcu.chip.family === "pic" || inst.mcu.chip.family === "esp8266" ? inst.mcu.porThreshold : Math.max(VDD_POR, inst.mcu.porThreshold))
+      const bor = "line" in inst.mcu.chip ? inst.mcu.chip.electrical.bor : undefined
+      const threshold = bor && inst.vddDown ? inst.mcu.porRelease ?? inst.mcu.porThreshold : inst.mcu.porThreshold
+      const vddDown = vdd < ("line" in inst.mcu.chip && !bor ? Math.max(VDD_POR, threshold) : threshold)
+      const analogThreshold = bor ? (inst.vddaDown || inst.vddDown ? bor.rising[3] : bor.falling[3]) : VDD_POR
       inst.vdda = inst.vddaNet === undefined ? vdd : inst.vddaNet === GROUND ? 0 : engine.v[inst.vddaNet]
       inst.vddDown = vddDown
-      inst.vddaDown = inst.vdda < VDD_POR && inst.vddaNet !== undefined
+      inst.vddaDown = inst.vdda < analogThreshold && inst.vddaNet !== undefined
       const outage = vddDown || inst.vddaDown
       const backupKept = vbatUp || !vddDown
       const resetLow = inst.mcu.chip.family === "avr" ? AVR_RESET_FRACTION * (Number.isFinite(vdd) ? vdd : 5) : NRST_LOW
@@ -4152,6 +4158,11 @@ export class SimLoop {
       const live = !inst.burnt && inst.powered
       if (live !== inst.padsLive) refresh = true
       inst.padsLive = live
+      if ("line" in inst.mcu.chip && inst.mcu.chip.electrical.coreRegulator?.byScale) {
+        const volts = live ? inst.mcu.coreVoltage : undefined
+        if (volts !== inst.coreVoltage) refresh = true
+        inst.coreVoltage = volts
+      }
       if (inst.held) continue
       // A core held in reset still has pads (floating, or as the reset left them).
       const version = inst.mcu.padVersion()
@@ -4389,7 +4400,7 @@ export class SimLoop {
       const part = this.digitalParts.get(obj.id)
       if (part && (part.combinational || this.freshParts.has(part))) continue
       for (const el of getDef(obj.def)?.model ?? []) {
-        const node = el.kind === "GPIO" ? el.node : el.kind === "R" ? el.live : undefined
+        const node = el.kind === "GPIO" ? el.node : el.kind === "R" || el.kind === "REG" ? el.live : undefined
         if (node !== undefined) pins[pinKey(obj.id, node)] = this.resolvePin(obj.id, node)()
       }
     }
