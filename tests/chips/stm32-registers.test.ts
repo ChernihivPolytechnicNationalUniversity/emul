@@ -516,11 +516,12 @@ describe("STM32 power, clock and system registers", () => {
 })
 
 describe("STM32 DMA request tables", () => {
-  it("routes SPI TX on both F767 DMA controllers without aliasing channel 8 to 0 (RM0410 pp. 252–253, 273, 1348–1352)", () => {
+  it("checks F767 DMA ports and SPI TX routing (RM0410 pp. 72, 75, 77, 252–253, 268, 271, 273, 1348–1352)", () => {
     const spi2 = 0x40003800
     const spi4 = 0x40013400
-    for (const [dma, stream, channel, spi, left] of [
+    for (const [dma, stream, channel, spi, left, memory = 0x20000000, error = 0] of [
       [0x40026000, 4, 0, spi2, 0],
+      [0x40026000, 4, 0, spi2, 1, 0x40020014, 8],
       [0x40026000, 4, 8, spi2, 1],
       [0x40026000, 6, 9, spi2, 0],
       [0x40026400, 2, 9, spi4, 0],
@@ -535,9 +536,10 @@ describe("STM32 DMA request tables", () => {
       write(spi, (1 << 9) | (1 << 8) | (1 << 6) | (1 << 2))
       write(cr + 4, 1)
       write(cr + 8, spi + 12)
-      write(cr + 12, 0x20000000)
+      write(cr + 12, memory)
       write(cr, (channel << 25) | (1 << 6) | 1)
       run(1e-5)
+      expect.soft(read(dma + 4) & 8, "TEIF4 for GPIO on the DMA1 memory port").toBe(error)
       expect.soft([read(cr) >>> 25, read(cr + 4)], `DMA 0x${dma.toString(16)} stream ${stream} channel ${channel}`).toEqual([channel, left])
     }
   })

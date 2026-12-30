@@ -223,7 +223,10 @@ export class Dma extends RegBlock implements Clocked {
     const dir = (cr >>> 6) & 3
     const psize = (1 << ((cr >>> 11) & 3)) as 1 | 2 | 4
     const msize = (1 << ((cr >>> 13) & 3)) as 1 | 2 | 4
-    if (this.apb1Only && (dir === 2 || s.par < 0x40000000 || s.par >= 0x40010000)) return this.transferError(s, b)
+    if (this.apb1Only) {
+      if (dir === 2 || s.par < 0x40000000 || s.par >= 0x40010000) return this.transferError(s, b)
+      if (s.m0ar >= 0x40000000 && s.m0ar < 0x60000000) return this.transferError(s, b)
+    }
     try {
       if (dir === 0) {
         // Peripheral → memory.
