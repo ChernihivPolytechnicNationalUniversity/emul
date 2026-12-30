@@ -17,8 +17,8 @@ const LPTIM1_BASE = 0x40002400
 const EXTI_BASE = 0x40013c00
 const EXTI_REG = { IMR: 0x00, EMR: 0x04, RTSR: 0x08, FTSR: 0x0c, SWIER: 0x10, PR: 0x14 }
 
-function peripheral(cfgr = 0, arr = 99, cmp = 49, ier = 0, start = 4) {
-  const timer = new Lptim(STM32F746IG.lptim!)
+function peripheral(cfgr = 0, arr = 99, cmp = 49, ier = 0, start = 4, profile = STM32F746IG) {
+  const timer = new Lptim(profile.lptim!)
   const interrupts: number[] = []
   timer.raiseIrq = (irq) => interrupts.push(irq)
   timer.setClock(16e6, 16e6, true)
@@ -117,13 +117,26 @@ describe("STM32F746 LPTIM1 registers and clocks", () => {
     expect(read("CFGR")).toBe(0x01feeedf)
   })
 
-  it("divides the counter clock by 1 to 128 with PRESC", () => {
+  it("prescales CNT but delays F767 matches by one kernel clock (ES0334 pp. 3, 16)", () => {
     for (let presc = 0; presc < 8; presc++) {
       const { timer, read } = peripheral(presc << 9)
       timer.tick(40 * (1 << presc))
       expect(read("CNT"), `PRESC = ${presc}`).toBe(40)
       timer.tick(60 * (1 << presc))
       expect(read("CNT"), `PRESC = ${presc}`).toBe(0)
+    }
+    for (const presc of [0, 2]) {
+      const divider = 1 << presc
+      const { timer, read, interrupts } = peripheral(presc << 9, 5, 2, 3, 4, STM32F767ZI)
+      const state = () => [read("ISR") & 3, interrupts.length, timer.level]
+      timer.tick(2 * divider)
+      expect.soft(state(), `CMP at /${divider}`).toEqual([0, 0, false])
+      timer.tick(1)
+      expect.soft(state(), "one kernel clock after CMP").toEqual([1, 1, true])
+      timer.tick(3 * divider - 1)
+      expect.soft(state(), `ARR at /${divider}`).toEqual([1, 1, true])
+      timer.tick(1)
+      expect.soft(state(), "one kernel clock after ARR").toEqual([3, 2, false])
     }
   })
 

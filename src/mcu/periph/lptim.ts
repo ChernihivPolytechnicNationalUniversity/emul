@@ -39,6 +39,7 @@ export class Lptim extends RegBlock implements Clocked {
   private operational = true
   private phase = 0
   private prescale = 0
+  private pendingMatches = 0
   private enableDelay = 0
   private startDelay = 0
   private armed = false
@@ -186,6 +187,7 @@ export class Lptim extends RegBlock implements Clocked {
   }
 
   private disable() {
+    this.pendingMatches = 0
     this.enableDelay = this.startDelay = this.prescale = this.phase = 0
     this.armed = this.running = this.continuous = this.completed = this.down = this.waveform = false
     this.regs[7] = 0
@@ -199,6 +201,11 @@ export class Lptim extends RegBlock implements Clocked {
     }
     this.drive()
     this.onActive(false)
+  }
+
+  private match(bit: number) {
+    if (this.spec.delayMatches) this.pendingMatches |= bit
+    else this.flag(bit)
   }
 
   private flag(bits: number) {
@@ -216,6 +223,7 @@ export class Lptim extends RegBlock implements Clocked {
   }
 
   private begin(delay: number) {
+    this.pendingMatches = 0
     this.running = false
     this.startDelay = delay
     this.regs[7] = this.prescale = 0
@@ -290,8 +298,8 @@ export class Lptim extends RegBlock implements Clocked {
   private countEncoder(down: boolean) {
     const count = this.regs[7]
     this.regs[7] = down ? count === 0 ? this.arr : count - 1 : count >= this.arr ? 0 : count + 1
-    if (this.regs[7] === this.cmp) this.flag(CMPM)
-    if (this.regs[7] === this.arr) this.flag(ARRM)
+    if (this.regs[7] === this.cmp) this.match(CMPM)
+    if (this.regs[7] === this.arr) this.match(ARRM)
     if ((down && count === 0) || (!down && count >= this.arr)) this.applyPreload()
     this.waveform = this.regs[7] > this.cmp
     this.drive()
@@ -340,15 +348,16 @@ export class Lptim extends RegBlock implements Clocked {
         }
       } else {
         this.regs[7] = count
-        if (count === this.arr) this.flag(ARRM)
+        if (count === this.arr) this.match(ARRM)
         if (count > this.cmp) this.waveform = true
       }
-      if (this.regs[7] === this.cmp) this.flag(CMPM)
+      if (this.regs[7] === this.cmp) this.match(CMPM)
       this.drive()
     }
   }
 
   private kernelTicksUntilEvent() {
+    if (this.pendingMatches) return 1
     let next = Infinity
     for (const transfer of this.transfers) if (transfer.remaining) next = Math.min(next, transfer.remaining)
     if (this.enableDelay) next = Math.min(next, this.enableDelay)
@@ -358,6 +367,8 @@ export class Lptim extends RegBlock implements Clocked {
   }
 
   private advanceKernel(ticks: number) {
+    const matches = this.pendingMatches
+    this.pendingMatches = 0
     const wasEnabling = this.enableDelay > 0
     const wasStarting = this.startDelay > 0
     if (wasEnabling) this.enableDelay = Math.max(0, this.enableDelay - ticks)
@@ -372,6 +383,14 @@ export class Lptim extends RegBlock implements Clocked {
       const count = Math.floor(this.prescale / this.divider)
       this.prescale %= this.divider
       this.advanceCounter(count)
+    }
+    if (matches) {
+      this.flag(matches)
+      if (!(this.cfgr & ENC)) {
+        if (matches & CMPM) this.waveform = true
+        if (matches & ARRM && !(this.cfgr & WAVE)) this.waveform = false
+        this.drive()
+      }
     }
     this.transferRegisters(ticks)
   }

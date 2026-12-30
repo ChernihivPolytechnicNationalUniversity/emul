@@ -118,6 +118,7 @@ export type ChipBlocks = {
 }
 
 export type LptimProfile = {
+  delayMatches?: true
   base: number
   irq: number
   clockSelectOffset: number
@@ -830,7 +831,7 @@ export const STM32F767ZI: ChipProfile = {
   af: "f76x",
   rtcBackupRegisters: 32,
   backupSram: BACKUP_SRAM_4KB,
-  lptim: { ...STM32F746IG.lptim!, pads: STM32F746IG.lptim!.pads.filter(({ pad }) => pad !== "PH2") },
+  lptim: { ...STM32F746IG.lptim!, delayMatches: true, pads: STM32F746IG.lptim!.pads.filter(({ pad }) => pad !== "PH2") },
   adc: {
     ...RM0385_ADC_TRIGGERS,
     sampleHold: { switchOhms: 6e3, farads: 4e-12, maxSourceOhms: 50e3 },
