@@ -4,6 +4,7 @@ import type { LoadProfile } from "./load-profile"
 import { LOGIC_UNKNOWN } from "./logic-codes"
 import { partKey, pinKey, type ComponentDef, type Damage, type PartState, type Schematic, type SwitchContact } from "@/schematic/types"
 import { circuitIn, type Circuit, type FlowGraph } from "@/schematic/circuit"
+import type { ChipElectrical } from "@/mcu/chip"
 import { parsePad, type PadRef } from "@/mcu/stm32f429"
 import { rcFrequency } from "@/mcu/pic/chip"
 import type { ClockSource } from "@/mcu/periph/rcc"
@@ -53,7 +54,6 @@ function quadrature(p: number): { a: boolean; b: boolean } {
 }
 /** STM32 power-on reset threshold (DS9405/DS10916 VPOR/PDR ≈ 1.7 V); below it the core is held in reset. */
 const VDD_POR = 1.7
-/** NRST input low threshold: the reset pin is a Schmitt input like any other (VIL 0.3 VDD). */
 /** How far one lockstepped core may run ahead of another (seconds). */
 const LOCKSTEP_LEAD = 1e-6
 const NRST_LOW = 0.3 * 3.3
@@ -398,6 +398,7 @@ type PadInput = { pad: PadRef; node: number; key: string; digital: boolean; gpio
 
 class McuInstance {
   mcu: CoreHost
+  readonly inputThresholds: ChipElectrical["inputThresholdsOfVdd"]
   /** Model node ("CN7-10", "$PB7") → pad. */
   readonly pads = new Map<string, PadRef>()
   /**
@@ -547,6 +548,7 @@ class McuInstance {
     this.defId = defId
     const def = getDef(defId)
     this.mcu = makeCore(def?.chip, def?.mcuMemory, spawn)
+    this.inputThresholds = this.mcu.chip.electrical.inputThresholdsOfVdd
     if (!def?.model) return
     for (const el of def.model) {
       if (el.kind !== "GPIO") continue
@@ -554,6 +556,13 @@ class McuInstance {
       const pad = mcuName ? parsePad(mcuName) : null
       if (pad) this.pads.set(el.node, pad)
     }
+  }
+
+  resetAsserted(nrst: number, vdd: number) {
+    const { rising, falling, designOffsets } = this.inputThresholds
+    if (designOffsets) return this.powered ? nrst <= vdd * falling + designOffsets.falling : nrst < vdd * rising + designOffsets.rising
+    if (this.mcu.chip.family === "avr") return nrst < AVR_RESET_FRACTION * (Number.isFinite(vdd) ? vdd : 5)
+    return nrst < NRST_LOW
   }
 
   status(): McuStatus {
@@ -3231,7 +3240,9 @@ export class SimLoop {
   private sampleInputs(engine: Engine) {
     for (const inst of this.mcus.values()) {
       if (!inst.mcu.loaded) continue
-      const { rising, falling } = inst.mcu.chip.electrical.inputThresholdsOfVdd
+      const { rising, falling, designOffsets } = inst.inputThresholds
+      const highOffset = designOffsets?.rising ?? 0
+      const lowOffset = designOffsets?.falling ?? 0
       const supply = inst.powerNet === undefined ? inst.mcu.chip.electrical.vdd : inst.powerNet === GROUND ? 0 : engine.v[inst.powerNet]
       const boot = inst.boot0Net === undefined || inst.boot0Net === GROUND ? 0 : engine.v[inst.boot0Net]
       const levels = "line" in inst.mcu.chip ? inst.mcu.chip.electrical.bootThresholds : undefined
@@ -3250,7 +3261,7 @@ export class SimLoop {
       for (const { pad, node, digital, key, gpio } of inst.inputs) {
         const v = node === GROUND ? 0 : engine.v[node]
         const rail = gpio.vddNet === undefined ? supply : gpio.vddNet === GROUND ? 0 : engine.v[gpio.vddNet]
-        const { high, low } = own ? own.call(inst.mcu, pad, rail) : { high: rising * rail, low: falling * rail }
+        const { high, low } = own ? own.call(inst.mcu, pad, rail) : { high: rising * rail + highOffset, low: falling * rail + lowOffset }
         // The ADC samples the pad's net as the last solve left it (a step old at most).
         inst.mcu.setAnalog(pad, v)
         const padKey = pad.port * 16 + pad.pin
@@ -3260,18 +3271,20 @@ export class SimLoop {
           if (!net?.padsReadCircuit()) continue
           net.sampled = true
         }
+        const above = designOffsets ? v >= high : v > high
+        const below = designOffsets ? v <= low : v < low
+        const level = above ? true : below ? false : null
         const release = inst.release[padKey]
         let under: GpioState | undefined
         if (release) {
           under = (inst.sampled.size && inst.sampled.get(key)) || inst.solvedDrive[padKey]
           const kind = releaseKind(under)
-          if (kind && release.observe(kind, v, high, low)) {
+          if (kind && release.observe(kind, level)) {
             inst.readback.set(padKey, release.code)
             inst.mcu.setReadback(pad, release.code)
           }
         }
-        if (v > high) inst.mcu.setPad(pad, true, under)
-        else if (v < low) inst.mcu.setPad(pad, false, under)
+        if (level !== null) inst.mcu.setPad(pad, level, under)
       }
       for (const a of inst.exactAnalog) this.feedLevels(inst, engine, a)
     }
@@ -4112,9 +4125,7 @@ export class SimLoop {
       inst.vddaDown = inst.vdda < analogThreshold && inst.vddaNet !== undefined
       const outage = vddDown || inst.vddaDown
       const backupKept = vbatUp || !vddDown
-      const input = inst.mcu.chip.electrical.inputThresholdsOfVdd
-      const resetLow = inst.mcu.chip.family === "avr" ? AVR_RESET_FRACTION * (Number.isFinite(vdd) ? vdd : 5) : bor ? vdd * (inst.powered ? input.falling : input.rising) : NRST_LOW
-      if (outage || nrst < resetLow) {
+      if (outage || inst.resetAsserted(nrst, vdd)) {
         if (inst.powered) {
           inst.powered = false
           if (outage) this.mark(inst.object, "power-off", `${this.refOf(inst.object)} lost power`)

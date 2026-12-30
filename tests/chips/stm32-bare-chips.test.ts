@@ -167,7 +167,17 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
     return { dd, order, word, loop, run, ...b }
   }
 
-  it("holds the F767 in reset across each brown-out band and feeds both VCAP pins (DS11532 pp. 106, 110, 112–113, RM0410 pp. 114, 143)", async () => {
+  it("holds the F767 in reset on NRST or brown-out and feeds both VCAP pins (DS11532 pp. 106, 110, 112–113, 156–157, RM0410 pp. 114, 143)", async () => {
+    const reset = await powered("stm32f767zi", { VDD: "3.3 V", VDDA: "3.3 V" })
+    const nrst = reset.place("supply", -10, 12)
+    reset.wire(nrst, "V", reset.dd, "NRST")
+    for (const [volts, up] of [[1.11, false], [1.78, false], [1.79, true], [1.12, true]] as const) {
+      nrst.props = { voltage: `${volts} V` }
+      reset.loop.setDoc(reset.doc)
+      expect.soft(reset.run(1).mcus[reset.dd.id].powered, `NRST at ${volts} V`).toBe(up)
+    }
+    reset.loop.dispose()
+
     for (const [bor, falling, rising, vos, volts] of [
       [3, 1.68, 1.72, 1, 1.14],
       [2, 2.19, 2.29, 2, 1.26],
@@ -246,8 +256,22 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
   it.each([
     { id: "stm32f746ig", rail: "VDDUSB", pads: ["PA11", "PA12", "PB14", "PB15"], adjacent: ["PA10", "PB13"], source: "DS10916 pp. 104, 144–145" },
     { id: "stm32f767zi", rail: "VDDUSB", pads: ["PA11", "PA12", "PB14", "PB15"], adjacent: ["PA10", "PB13"], loaded: "PA10", source: "DS11532 pp. 106, 109, 156–159" },
-    { id: "stm32f767zi", rail: "VDDSDMMC", pads: ["PD6", "PD7", "PG9", "PG10", "PG11", "PG12"], adjacent: ["PD5", "PG13"], source: "DS11532 pp. 106, 108, 156–157, RM0410 p. 120" },
-  ])("drive and read $id pads on $rail and their neighbours on VDD ($source)", async ({ id, rail, pads, adjacent, loaded }) => {
+    { id: "stm32f767zi", rail: "VDDSDMMC", pads: ["PD6", "PD7", "PG9", "PG10", "PG11", "PG12"], adjacent: ["PD5", "PG13"], source: "DS11532 pp. 106, 108, 156–158, RM0410 p. 120",
+      inputs: [{ pin: "PF0", rising: 1.785, falling: 1.115 }, { pin: "PG9", rising: 1.11, falling: 0.59 }] },
+  ])("drive and read $id pads on $rail and their neighbours on VDD ($source)", async ({ id, rail, pads, adjacent, loaded, inputs }) => {
+    for (const { pin, rising, falling } of inputs ?? []) {
+      const b = await powered(id, { VDD: "3.3 V", VDDA: "3.3 V", [rail]: "1.8 V" })
+      const source = b.place("supply", 40, 0)
+      b.wire(source, "V", b.dd, pin)
+      for (const [volts, bit] of [[rising - 0.01, 0], [rising + 0.01, 1], [1.8, 1], [falling + 0.01, 1], [falling - 0.01, 0]]) {
+        source.props = { voltage: `${volts} V` }
+        b.loop.setDoc(b.doc)
+        b.run(1)
+        const levels = await b.word(bench + 16 + 2 * (pin.charCodeAt(1) - 65), 2)
+        expect.soft((levels >> Number(pin.slice(2))) & 1, `${pin} at ${volts} V`).toBe(bit)
+      }
+      b.loop.dispose()
+    }
     for (const [voltage, high] of [["3.3 V", 3.3], ["1.8 V", 1.8], [null, 0]] as const) {
       const { dd, order, word } = await powered(id, { VDD: "3.3 V", VDDA: "3.3 V", ...(voltage ? { [rail]: voltage } : {}) }, (b, chip, gnd) => {
         ;[...pads, ...adjacent].forEach((pin, i) => {

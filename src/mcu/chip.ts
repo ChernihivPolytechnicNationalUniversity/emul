@@ -79,7 +79,7 @@ export type ChipElectrical = {
   bootVoltageMax?: number
   bootThresholds?: { rising: [number, number]; falling: [number, number] }
   nrstVoltageMax?: number
-  inputThresholdsOfVdd: { rising: number; falling: number }
+  inputThresholdsOfVdd: { rising: number; falling: number; designOffsets?: { rising: number; falling: number } }
   outputOhms?: number
   reference?: { minVolts: number; maxVolts: number; minSource: string; vddaSource: string }
   adcInternal: { vrefint: number; v25: number; avgSlope: number }
@@ -876,7 +876,7 @@ export const STM32F767ZI: ChipProfile = {
     bootVoltageMax: 9,
     reference: { minVolts: 1.7, maxVolts: 3.6, minSource: "DS11532 Tables 72 and 83", vddaSource: "DS11532 Table 72" },
     bootThresholds: { rising: [0.17, 0.7], falling: [0.1, 0.1] },
-    inputThresholdsOfVdd: { rising: 0.7, falling: 0.3 },
+    inputThresholdsOfVdd: { rising: 0.45, falling: 0.35, designOffsets: { rising: 0.3, falling: -0.04 } },
     outputOhms: 0.4 / 8e-3,
     pads: {
       ft: { aboveVdd: 3.6, voltageMax: 5.5 },
