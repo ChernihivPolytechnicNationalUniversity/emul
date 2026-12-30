@@ -356,6 +356,7 @@ export class Stm32 {
     this.rcc.now = () => this.now
     this.rcc.onChange = () => {
       for (const c of [...this.lowPowerTimers, this.rtc, this.flash]) this.sync(c)
+      this.refreshOscillatorPins()
       this.clockDirty = true
       this.cpu.stop = true
     }
@@ -1038,6 +1039,12 @@ export class Stm32 {
     this.pwr.resetBackupRegulator()
   }
 
+  private refreshOscillatorPins() {
+    const count = (control: number) => !(control & 1) ? 0 : this.chip.bypassOutputGpio && control & 4 ? 1 : 2
+    this.gpio[7].reserveOscillatorPins(0, count(this.rcc.get("CR") >>> 16))
+    this.gpio[2].reserveOscillatorPins(14, count(this.rcc.get("BDCR")))
+  }
+
   private connectOscillators(rcc: Rcc) {
     this.oscillators = {
       tick: () => rcc.settle(),
@@ -1485,6 +1492,7 @@ export class Stm32 {
     this.bus.clearRam()
     if (this.firmware) for (const seg of this.firmware.segments) if (this.bus.memoryAt(seg.addr)?.kind === "ram") this.bus.load(seg.addr, seg.data)
     this.bus.resetPeripherals()
+    this.refreshOscillatorPins()
     if (this.syscfg instanceof F76xSyscfg) {
       this.bus.swapFlashBanks(false)
       this.syscfg.set("MEMRMP", Number(this.flash.selectAdd1(this.boot0)))

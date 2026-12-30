@@ -287,7 +287,7 @@ describe("STM32 power, clock and system registers", () => {
     }
   })
 
-  it("checks F767 clock switching, APB limits, voltage scale and flash latency (RM0410 pp. 91, 123–125, 143, 165–166, 172–174, 315, DS11532 pp. 109–110, 139, 141)", () => {
+  it("checks F767 clock switching, APB limits, voltage scale and flash latency (RM0410 pp. 91, 123–125, 143, 165–166, 172–174, 206, 230, 315, DS11532 pp. 109–110, 139, 141)", () => {
     for (const [vos, warnings] of [
       [1, [expect.stringContaining("144 MHz")]],
       [2, [expect.stringContaining("180 MHz")]],
@@ -336,6 +336,22 @@ describe("STM32 power, clock and system registers", () => {
       expect.soft(read(RCC) & 2, "HSI still starting").toBe(0)
       mcu.run(0.5e-6)
       expect.soft(read(RCC) & 2, "HSI ready after 2.2 µs").toBe(2)
+    }
+    const { mcu, set, write } = bareStm32(STM32F767ZI)
+    set(RCC + 0x30, 0x84)
+    set(RCC + 0x40, 1 << 28)
+    set(PWR, 1 << 8)
+    for (const [port, first, control, enable] of [[7, 0, RCC, 1 << 16], [2, 14, RCC + 0x70, 1]] as const) {
+      const gpio = 0x40020000 + port * 0x400
+      const drive = () => [first, first + 1].map((pin) => mcu.padDrive({ port, pin }))
+      set(control, enable)
+      write(gpio, 5 << (first * 2))
+      write(gpio + 24, 3 << first)
+      expect.soft(drive(), "crystal owns both pins").toEqual([null, null])
+      write(control, control === RCC ? 1 : 0)
+      expect.soft(drive(), "GPIO resumes").toEqual(["high", "high"])
+      set(control, enable | (enable << 2))
+      expect.soft(drive(), "bypass owns only the input").toEqual([null, "high"])
     }
   })
 

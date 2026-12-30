@@ -197,6 +197,7 @@ export type ChipProfile = {
   /** RCC reset values that differ between parts (RM0090 §6.3 vs §7.3); absent → the RCC table default. */
   rccResets?: Partial<Record<"APB1ENR" | "AHB1LPENR" | "AHB2LPENR" | "AHB3LPENR" | "APB1LPENR" | "APB2LPENR" | "PLLI2SCFGR", number>>
   rccMasks?: Record<string, number>
+  bypassOutputGpio?: true
   gateGpioUsart?: true
   rtcApbBit?: number
   backupRegulatorEiwup?: true
@@ -683,6 +684,7 @@ export const STM32F401CE: ChipProfile = {
 export const STM32F746IG: ChipProfile = {
   ethernet: true,
   line: "f7",
+  bypassOutputGpio: true,
   apbLimitsMHz: { normal: [45, 90], overdrive: [54, 108] },
   id: "stm32f746ig",
   name: "STM32F746IGT6",
@@ -772,6 +774,7 @@ export const STM32F767ZI: ChipProfile = {
   id: "stm32f767zi",
   name: "STM32F767ZIT6",
   line: "f7",
+  bypassOutputGpio: true,
   apbLimitsMHz: { normal: [45, 90], overdrive: [54, 108] },
   core: CORTEX_M7_F76X,
   idcode: 0x10010451,
@@ -881,6 +884,7 @@ export const STM32F767ZI: ChipProfile = {
 /** STM32L476RG (DS10198, RM0351). Only expose blocks with a working L4 register map. */
 export const STM32L476RG: ChipProfile = {
   line: "l4",
+  bypassOutputGpio: true,
   apbLimitsMHz: { normal: [80, 80] },
   id: "stm32l476rg",
   name: "STM32L476RGT6",

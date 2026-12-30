@@ -428,8 +428,8 @@ export class Rcc extends RegBlock {
         }
         // HSICAL reads back as a plausible calibration value.
         if (d.rw! & 0xff00) v = (v & ~0xff00) | 0x1000
-        if (v !== old) this.bump()
         this.regs[0] = v >>> 0
+        if (v !== old) this.bump()
         if (this.startup) this.settle()
         else this.flagCrReady(v & ~old)
         return this.refreshHse()
@@ -496,8 +496,8 @@ export class Rcc extends RegBlock {
           v = BDCR_BDRST
           if (!(old & BDCR_BDRST)) this.onBackupDomainReset()
         }
-        if (v !== old) this.bump()
         this.regs[this.bdcrIndex] = v >>> 0
+        if (v !== old) this.bump()
         return this.refreshLse()
       }
     }

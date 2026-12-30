@@ -106,6 +106,7 @@ export class Gpio extends RegBlock {
   onOutput: ((port: number) => void) | null = null
 
   private analog = 0
+  private oscillatorModes = 0
   private locked = 0
   private lockStep = 0
   private lockPins = 0
@@ -140,7 +141,7 @@ export class Gpio extends RegBlock {
     this.regs[0] = (this.l4 ? L4_MODER : RESET_MODER)[this.index] ?? 0
     this.regs[2] = (this.l4 ? L4_OSPEEDR : RESET_OSPEEDR)[this.index] ?? 0
     this.regs[3] = RESET_PUPDR[this.index] ?? 0
-    this.analog = analogPinsOf(this.regs[0])
+    this.analog = analogPinsOf(this.regs[0] | this.oscillatorModes)
     this.locked = this.lockStep = 0
     this.ownHigh = 0
     this.draining = 0
@@ -175,9 +176,19 @@ export class Gpio extends RegBlock {
     return pins | LCKK
   }
 
+  reserveOscillatorPins(first: number, count: number) {
+    const modes = ((1 << (count * 2)) - 1) << (first * 2)
+    if (modes === this.oscillatorModes) return
+    this.oscillatorModes = modes
+    this.showDigitalInputs(this.regs[0])
+    this.version++
+    this.onOutput?.(this.index)
+    this.followOwnDrive()
+  }
+
   private showDigitalInputs(moder: number) {
     const before = this.analog
-    this.analog = analogPinsOf(moder)
+    this.analog = analogPinsOf(moder | this.oscillatorModes)
     const switched = (before ^ this.analog) & this.input
     if (!switched) return
     for (let pin = 0; pin < 16; pin++) if (switched & (1 << pin)) this.onInput?.(this.index, pin, !(this.analog & (1 << pin)))
@@ -228,13 +239,13 @@ export class Gpio extends RegBlock {
   // --- pin-level view ------------------------------------------------------------------
 
   mode(pin: number): 0 | 1 | 2 | 3 {
-    return ((this.regs[0] >>> (pin * 2)) & 3) as 0 | 1 | 2 | 3
+    return (((this.regs[0] | this.oscillatorModes) >>> (pin * 2)) & 3) as 0 | 1 | 2 | 3
   }
   openDrain(pin: number) {
     return (this.regs[1] & (1 << pin)) !== 0
   }
   pull(pin: number): 0 | 1 | 2 | 3 {
-    return ((this.regs[3] >>> (pin * 2)) & 3) as 0 | 1 | 2 | 3
+    return (((this.regs[3] & ~this.oscillatorModes) >>> (pin * 2)) & 3) as 0 | 1 | 2 | 3
   }
   odr(pin: number) {
     return (this.regs[5] & (1 << pin)) !== 0
