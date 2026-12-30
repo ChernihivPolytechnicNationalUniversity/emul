@@ -6,8 +6,8 @@
  *   LD2 (blue)   turns over with every ping the neighbour answered
  *   VCP          115200 8N1: the address, the link and the neighbour in words
  */
-#if defined STM32F429xx || defined NUCLEO_F767ZI || defined OLIMEX_E407
-#ifdef NUCLEO_F767ZI
+#if defined STM32F429xx || defined STM32F767xx || defined OLIMEX_E407
+#ifdef STM32F767xx
 #include "stm32f7xx_hal.h"
 #else
 #include "stm32f4xx_hal.h"
@@ -25,7 +25,7 @@ const char *const port_board = "Olimex STM32-E407", *const port_controller = "LA
 #define HSE_SOURCE RCC_HSE_ON
 #define HSE_DIVIDER 6
 #else
-#ifdef NUCLEO_F767ZI
+#ifdef STM32F767xx
 const char *const port_board = "Nucleo-F767ZI";
 #else
 const char *const port_board = "Nucleo-F429ZI";
