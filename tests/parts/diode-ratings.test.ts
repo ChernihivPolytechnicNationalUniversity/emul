@@ -31,7 +31,7 @@ describe("a pad's protection diodes", () => {
     ["atmega328p", "PB0", "VCC", "GND", 0.04], // DS40002061B p. 308: DC current per I/O pin
     ["atmega328p", "PC0", "AVCC", "GND", 0.04],
     ["pic16f628a", "RB0", "VDD", "VSS", 0.02], // DS40044G p. 135: input clamp current
-    ["lcd-1602-i2c", "SDA", "VCC", "GND", 0.02], // SCPS068K p. 4: input clamp current
+    ["lcd-1602-i2c", "SDA", "VCC", "GND", 0.02], // SCPS068K p. 4: input clamp current below ground; no burning current is given above VCC
     ["lcd-1602", "E", "VDD", "VSS", 0.1], // JESD78 latch-up test: the HD44780U sheet gives no current
   ])("%s %s: hold it a junction past either rail up to the rated current and burn above it", (...row) => {
     const [part, pin, vcc, gnd, rated] = row

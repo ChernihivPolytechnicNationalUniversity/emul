@@ -6,7 +6,7 @@ import { GRID } from "@/schematic/geometry"
 import { allDefs } from "@/schematic/registry"
 import { partKey, pinKey, type ComponentDef, type PlacedObject } from "@/schematic/types"
 import type { ServoSnapshot } from "@/sim/servo"
-import { FIRMWARE } from "../lib/firmware"
+import { exampleBase64, FIRMWARE } from "../lib/firmware"
 import { started } from "../lib/run-bench"
 import { fed, FEEDS, type Feed } from "../lib/supply-bench"
 
@@ -90,6 +90,18 @@ const RETURNS: { link: string; hears: boolean; wire: (b: Bench, lead: Contact, g
   { link: "1 kΩ", hears: true, wire: through("resistor", { value: "1 kΩ" }, ["1", "2"]) },
   { link: "a diode", hears: true, wire: through("diode", {}, ["1", "2"]) },
   { link: "a diode the wrong way round", hears: false, wire: through("diode", {}, ["2", "1"]) },
+  {
+    link: "a saturated NPN transistor",
+    hears: true,
+    wire: (b, lead, ground) => {
+      const [bias, base, switched] = [b.place("dc-source", 60, 60, { value: "5 V" }), b.place("resistor", 60, 80, { value: "1 kΩ" }), b.place("npn", 60, 100)]
+      b.wire(bias, "-", ...ground)
+      b.wire(bias, "+", base, "1")
+      b.wire(base, "2", switched, "B")
+      b.wire(...lead, switched, "C")
+      b.wire(switched, "E", ...ground)
+    },
+  },
   { link: "nothing", hears: false, wire: () => {} },
   {
     link: "10 Ω that 0.3 A of another load lifts by 3 V",
@@ -123,6 +135,19 @@ function microsecondsHeard(wire: (typeof RETURNS)[number]["wire"], reversed: boo
   return pulses.map((seconds) => seconds && Math.round(seconds * 1e6))
 }
 
+function ticksOfANucleo(): string {
+  const b = builder(GRID)
+  const board = b.place("nucleo-f429zi", 0, 0, { firmware: "nucleo-uart.elf", firmwareData: exampleBase64("nucleo-uart.elf") })
+  const adapter = b.place("usb-uart-cp2102", 120, 0)
+  b.wire(board, "VCP-TX", adapter, "RXD")
+  through("ammeter", {}, ["+", "-"])(b, [adapter, "GND"], [board, "CN8-11"])
+  const { loop, run } = started(b.doc)
+  const port = `${adapter.id}:TXD`
+  loop.setPortLines(port, { open: true })
+  loop.setPortFormat(port, 115200, "8N1")
+  return run(1.2).ports[port].text
+}
+
 function typedThroughAnAmmeter(reversed: boolean): string[] {
   const b = builder(GRID)
   const adapters = [0, 60].map((x) => b.place("usb-uart-cp2102", x, 0))
@@ -133,15 +158,20 @@ function typedThroughAnAmmeter(reversed: boolean): string[] {
   if (reversed) b.doc.objects.reverse()
   const { loop, run } = started(b.doc)
   const [atHere, atThere] = adapters.map(({ id }) => `${id}:TXD`)
-  for (const port of [atHere, atThere]) {
-    loop.setPortLines(port, { open: true })
-    loop.setPortFormat(port, 1e6, "8N1")
+  const typed = () => {
+    for (const port of [atHere, atThere]) {
+      loop.setPortLines(port, { open: true })
+      loop.setPortFormat(port, 1e6, "8N1")
+    }
+    run(0.01)
+    loop.sendSerial(atHere, "from here")
+    loop.sendSerial(atThere, "from there")
+    const { ports } = run(0.01)
+    return [ports[atHere].text, ports[atThere].text]
   }
-  run(0.01)
-  loop.sendSerial(atHere, "from here")
-  loop.sendSerial(atThere, "from there")
-  const { ports } = run(0.01)
-  return [ports[atHere].text, ports[atThere].text]
+  const first = typed()
+  loop.restart()
+  return [...first, ...typed()]
 }
 
 describe("a signal", () => {
@@ -149,8 +179,12 @@ describe("a signal", () => {
     for (const reversed of [false, true]) expect.soft(microsecondsHeard(wire, reversed), `wired, linked and stray servo, drawn in ${reversed ? "reverse" : "this"} order`).toEqual([1753, hears ? 1753 : null, null])
   })
 
-  it("typed at 1 Mbaud arrives both ways between two USB adapters with an ammeter between their grounds", () => {
-    for (const reversed of [false, true]) expect.soft(typedThroughAnAmmeter(reversed)).toEqual(["from there", "from here"])
+  it("typed at 1 Mbaud arrives both ways across an ammeter between grounds, and again after a restart", () => {
+    for (const reversed of [false, true]) expect.soft(typedThroughAnAmmeter(reversed)).toEqual(["from there", "from here", "from there", "from here"])
+  })
+
+  it("from an STM32's USART arrives whole through an ammeter in the ground", () => {
+    expect(ticksOfANucleo()).toMatch(/^tick 0\r\n((tick|Крок) \d+\r\n)+$/)
   })
 })
 

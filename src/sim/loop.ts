@@ -1510,7 +1510,8 @@ export class SimLoop {
     const span = (engine?.net.nodes ?? 0) + 1
     const lineAt = (node: number, ground: number) => root(node) * span + returnOf(root(node), ground) + 1
     this.lineAt = lineAt
-    this.heard.clear()
+    const stillHearing = new Set(relink ? [...oldNets.values()].flatMap((n) => (n.spansGrounds() ? this.readersOf(n) : [])) : [])
+    for (const reader of this.heard.keys()) if (!stillHearing.has(reader)) this.heard.delete(reader)
     this.edgeDrives.clear()
     const groundOf = (object: string) => this.groundOf(object)
     // Nets on the digital path: two pads on one net (of two cores, or one core's pads wired together), at a terminal, or at a digital part.
@@ -1701,9 +1702,10 @@ export class SimLoop {
       for (const { inst } of n.pads) n.grounds.add(inst.groundNet)
       n.lone = n.pads.length === 1 && n.padsOnly() && !n.spansGrounds()
       n.slow = this.slowNets.has(n.node)
-      const known = before(n.node, n.ground) !== undefined
+      const old = before(n.node, n.ground)
+      const known = old !== undefined
       const split = !relink && !known && !n.source && linesOn.get(n.node)!.length > 1
-      if (engine && (n.spansGrounds() || split)) n.level = engine.vol(n.node) - engine.vol(n.ground) > LOGIC_HIGH
+      if (engine && (n.spansGrounds() || old?.spansGrounds() || split)) n.level = engine.vol(n.node) - engine.vol(n.ground) > LOGIC_HIGH
       if (!n.spansGrounds() && (known || split || n.terminal)) for (const probe of n.logic) this.logEdge(probe, n.terminal || n.level, engine?.time ?? 0)
     }
     if (relink && engine) {
@@ -1926,8 +1928,10 @@ export class SimLoop {
     const loaded = new Set<number>()
     const reached = new Set<DigitalPart>()
     const drives = ({ part, pin }: { part: DigitalPart; pin: string }) => this.outputsOf(engine, part).includes(pin)
+    const partsOn = new Map<number, DigitalNet["parts"]>()
+    for (const n of nets.values()) partsOn.set(n.node, [...(partsOn.get(n.node) ?? []), ...n.parts])
     const behind = (net: number) => {
-      for (const output of [...nets.values()].flatMap((n) => (n.node === net ? n.parts : []))) {
+      for (const output of partsOn.get(net) ?? []) {
         const { part } = output
         if (reached.has(part) || !drives(output)) continue
         reached.add(part)
@@ -2163,6 +2167,8 @@ export class SimLoop {
       const conducts = (el.kind === "R" && !el.live && !isOpenCircuit(el.value)) || el.kind === "L" || (el.kind === "SW" && switchClosed(el.closed, this.readPart(partKey(el.object, el.part))))
       if (conducts) return [[el.a, el.b]]
       if (el.kind === "D" && !el.padDiode) return [[el.anode, el.cathode]]
+      if (el.kind === "Q") return [[el.c, el.e]]
+      if (el.kind === "M") return [[el.d, el.s]]
       return el.kind === "BAT" || (el.kind === "V" && el.shape !== "pulse") ? [[el.plus, el.minus]] : []
     })
     const besides = new Map<number, (ground: number) => number>()
@@ -2489,7 +2495,17 @@ export class SimLoop {
     if (engine.time > 0 && !this.circuitBehind(engine, net)) this.listen(engine, net, engine.v, time)
   }
 
+  private readersOf(net: DigitalNet): string[] {
+    return [
+      ...net.logic.map((probe) => `probe ${probe}`),
+      ...net.pads.map(({ inst, pad }) => `${inst.object}/${pad.port * 16 + pad.pin}`),
+      ...net.rx.map((t) => `${t.object}/rx`),
+      ...net.parts.map(({ part, pin }) => `${part.object}/${pin}`),
+    ]
+  }
+
   private circuitBehind(engine: Engine, net: DigitalNet): boolean {
+    for (const { strong, output, drive } of net.drivers.values()) if (strong && output !== undefined && !engine.holds(output, drive)) return true
     for (const pulse of this.pulses) if (pulse.net === net && net.drivers.get(pulse.id)?.level !== engine.holdsPulse(pulse.source)) return true
     for (const [output, { drive, time }] of this.edgeDrives) {
       const pad = engine.net.elements[output]
@@ -3943,6 +3959,7 @@ export class SimLoop {
       t.txEdges = []
       t.txLevel = !t.format.invert
       t.txBusyUntil = 0
+      t.txDrivenUntil = -Infinity
       t.outbox.clear()
     }
     // The boards power up anew: their bridges re-enumerate, and the PC's ports start closed.
@@ -4927,6 +4944,7 @@ export class SimLoop {
     const inst = this.mcus.get(object)
     if (!inst?.mcu.loaded) return
     inst.burnt = true
+    for (const net of this.digitalNets.values()) if (net.spansGrounds()) for (const { pad } of net.pads.filter((p) => p.inst === inst)) net.drivers.delete(`${object}/${pad.port * 16 + pad.pin}`)
     inst.mcu.halt(`burnt out: ${reason}`)
   }
 
