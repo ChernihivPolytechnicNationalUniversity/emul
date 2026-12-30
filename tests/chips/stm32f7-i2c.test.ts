@@ -11,8 +11,8 @@ const HCLK = 216e6
 const PCLK = 54e6
 
 const R = { CR1: 0x00, CR2: 0x04, TIMINGR: 0x10, ISR: 0x18, ICR: 0x1c, RXDR: 0x24, TXDR: 0x28 }
-const ISR = { TXIS: 1 << 1, RXNE: 1 << 2, NACKF: 1 << 4, STOPF: 1 << 5, TC: 1 << 6, BUSY: 1 << 15 }
-const CR2 = { RD_WRN: 1 << 10, START: 1 << 13, STOP: 1 << 14, AUTOEND: 1 << 25 }
+const ISR = { TXIS: 1 << 1, RXNE: 1 << 2, NACKF: 1 << 4, STOPF: 1 << 5, TC: 1 << 6, TCR: 1 << 7, BUSY: 1 << 15 }
+const CR2 = { RD_WRN: 1 << 10, START: 1 << 13, STOP: 1 << 14, RELOAD: 1 << 24, AUTOEND: 1 << 25 }
 const sadd = (addr7: number) => addr7 << 1
 const nbytes = (n: number) => n << 16
 
@@ -97,10 +97,21 @@ function bus() {
 }
 
 describe("I2C v2 register map against a 24C02", () => {
-  it("writes a word address + 2 bytes with AUTOEND", () => {
+  it("writes with AUTOEND, including equal-length RELOAD chunks (RM0410 p. 1227)", () => {
     const { writeAB, pages } = bus()
     writeAB()
-    expect(pages(), "EEPROM took 'A','B' at 0x10").toBe("AB")
+    expect.soft(pages(), "EEPROM took 'A','B' at 0x10").toBe("AB")
+
+    const single = bus()
+    single.wr(R.CR2, sadd(0x50) | nbytes(1) | CR2.RELOAD | CR2.START)
+    expect.soft(single.flag(ISR.TXIS), "word address").toBe(true)
+    single.wr(R.TXDR, 0x10)
+    expect.soft(single.flag(ISR.TCR), "address sent").toBe(true)
+    single.wr(R.CR2, sadd(0x50) | nbytes(1) | CR2.AUTOEND)
+    expect.soft(single.flag(ISR.TXIS), "one more byte").toBe(true)
+    single.wr(R.TXDR, 0x41)
+    expect.soft(single.flag(ISR.STOPF), "AUTOEND after reload").toBe(true)
+    expect.soft(single.pages()[0], "single-byte write at 0x10").toBe("A")
   })
 
   it("clocks SCL from TIMINGR", () => {

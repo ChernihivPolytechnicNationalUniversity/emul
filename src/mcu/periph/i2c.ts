@@ -484,10 +484,10 @@ export class I2c extends RegBlock implements Clocked {
         if (next & V2_CR2_PECBYTE) this.onUnsupported(`${this.name} PEC`)
         this.regs[1] = (next & ~(V2_CR2_START | V2_CR2_STOP)) >>> 0
         if (!this.enabled()) return this.regs[1]
-        // NBYTES written while TCR is up: the transfer goes on with the new count.
-        if (this.isr & ISR_TCR && !(written & V2_CR2_START) && ((next >>> 16) & 0xff) !== ((old >>> 16) & 0xff)) this.v2Reload((next >>> 16) & 0xff)
+        const nbytes = (written >>> 16) & 0xff
+        if (this.isr & ISR_TCR && nbytes && !(written & (V2_CR2_START | V2_CR2_STOP))) this.v2Reload(nbytes)
         if (written & V2_CR2_START) {
-          this.nbytesLeft = (next >>> 16) & 0xff
+          this.nbytesLeft = nbytes
           this.transmitter = (next & V2_CR2_RD_WRN) === 0
           this.isr &= ~(ISR_TC | ISR_TCR)
           this.pendingStart = true
