@@ -222,10 +222,6 @@ function resolveValue(v: Value, props: Record<string, string>): number {
   return parseValue(text)
 }
 
-/**
- * Nets are formed by wires, component-internal SHORTs and GND elements. Only nets touched by a
- * conducting element get a matrix node; everything else is high impedance and reads 0 V.
- */
 function resolveLimits(l: Limits | undefined, props: Record<string, string>): ResolvedLimits | undefined {
   if (!l) return undefined
   const num = (v: Value | undefined) => {
@@ -392,9 +388,11 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
   for (const group of doc.nets) if (!(group[0] in doc.flow.pins)) for (const key of group) contacts.set(key, group[0])
   for (const [key, group] of contacts) conductors.union(key, group)
   const partShorts: string[][] = []
+  const references: string[] = []
   for (const obj of doc.objects) {
     const def = getDef(obj.def)
     if (!def?.model) continue
+    if (def.mcuVref) references.push(node(obj, def.mcuVref))
     const props = { ...def.defaults, ...obj.props }
     const ties = groundTiesOf(def)
     const shorts = new UnionFind()
@@ -420,7 +418,6 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
   const conductorOf = new Map<string, string>()
   for (const [root, keys] of conductors.classes()) for (const key of keys) conductorOf.set(key, root)
 
-  // Nets that need a matrix row: touched by a conducting element.
   const active = new Set<string>()
   const touched = new Set<string>()
   const touch = (obj: PlacedObject, ref: string) => {
@@ -512,6 +509,8 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
     if (el.clamp?.rail) touch(obj, el.clamp.rail)
     if (el.ratingNode) touch(obj, el.ratingNode)
   }
+
+  for (const key of references) active.add(uf.find(key))
 
   // Reference node: explicit ground, else the first source's minus, else nothing.
   let groundRoot = uf.find(GND_KEY)

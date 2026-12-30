@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { builder } from "@/schematic/builder"
+import { builder, disconnect } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
 import { parseElf } from "@/mcu/elf"
@@ -164,7 +164,7 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
       return size === 2 ? view.getUint16(0, true) : view.getUint32(0, true)
     }
-    return { dd, order, word, loop, run }
+    return { dd, order, word, loop, run, ...b }
   }
 
   it("holds the F767 in reset across each brown-out band and feeds both VCAP pins (DS11532 pp. 106, 110, 112–113, RM0410 pp. 114, 143)", async () => {
@@ -261,13 +261,27 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
     }
   })
 
-  it("make VDDA the ADC's reference on the F405 in LQFP64, where VREF+ is bonded to it", async () => {
+  it("use VDDA when VREF+ is bonded to it and follow a separate reference pin (DS11532 pp. 57, 164–165)", async () => {
     for (const [vdda, code] of [["3.3 V", 1551], ["2.5 V", 2048]] as const) {
       const { order, word } = await powered("stm32f405rg", { VDD: "3.3 V", VDDA: vdda, PA0: "1.25 V" })
       await order(MEASURE)
       expect.soft(await word(bench + 4, 4), `VDDA ${vdda}: applied`).toBe(1)
       expect.soft(await word(ANALOG, 2), `VDDA ${vdda}: 1.25 V`).toBeNear(code, 8)
     }
+    const b = await powered("stm32f767zi", { VDD: "3.3 V", VDDA: "3.3 V", PA0: "1.25 V" })
+    const floating = "VREF+ floating: no ADC/DAC reference"
+    const measure = async (label: string, code: number, warning: string | null) => {
+      b.loop.setDoc(b.doc)
+      const snap = await b.order(MEASURE)
+      expect.soft(snap.mcus[b.dd.id].reference, label).toBe(warning)
+      expect.soft(await b.word(ANALOG, 2), label).toBeNear(code, 8)
+    }
+    await measure("open at power-up", 4095, floating)
+    const lead = b.wire(b.place("supply", -10, 16, { voltage: "2.5 V" }), "V", b.dd, "VREF+")
+    await measure("2.5 V reference", 2048, null)
+    disconnect(b.doc, lead)
+    await measure("reference removed", 4095, floating)
+    b.loop.dispose()
   })
 })
 
