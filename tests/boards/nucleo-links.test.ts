@@ -9,12 +9,14 @@ import { coreOn } from "../lib/core-on"
 import { EYE_SETTLED } from "../lib/eye"
 import { registerScript } from "../lib/register-script"
 import { started } from "../lib/run-bench"
+import { grounded } from "../lib/supply-bench"
 
 const headerPin = (mcu: string) => nucleoF429zi.pins.find((pin) => pin.mcu === mcu)!.id
 
 function bench(states: Record<string, PartState> = {}, drivenHigh?: string) {
   const { place, wire, doc } = builder(GRID)
   const board = place("nucleo-f429zi", 0, 0)
+  grounded({ place, wire }, board)
   const parts = Object.fromEntries(Object.entries(states).map(([id, state]) => [partKey(board.id, id), state]))
   if (drivenHigh) {
     const level = place("logic-state", 100, 0)
@@ -87,6 +89,7 @@ describe("the Nucleo-144's 0 Ω links and solder bridges (MB1137 sheets 1, 2, 5 
       doc.parts[partKey(board.id, "USB")] = off
       doc.parts[partKey(board.id, "SB3")] = off
       wire(place("supply", -15, 5, { voltage: "3 V" }), "V", board, V3V3)
+      grounded({ place, wire }, board)
       const { loop, run } = started(doc)
       const { bus } = coreOn(loop, board.id)
       run(0.001)

@@ -348,7 +348,7 @@ describe("the current in a wire", () => {
       expect.soft(along(home), "ground symbol → J2-2: the pad's return, not lost into the symbol").toBeNear(-through, leak)
     })
 
-    it("passes through the reference when a chip's ground pins are left unwired", () => {
+    it("stays at zero when a chip's ground pins are left unwired", () => {
       for (const id of ["pic16f627", "atmega328p", "stm32f405rg"]) {
         const def = getDef(id)!
         const b = builder(GRID)
@@ -356,7 +356,7 @@ describe("the current in a wire", () => {
         const rail = b.place("supply", -10, 0, { value: "+3V3", voltage: "3.3 V" })
         const feed = b.wire(rail, "V", chip, pinsWith(def, def.mcuPower!)[0])
         const { now, leak } = run(b.doc, 0.03, 3.3)
-        expect.soft(wireAmps(now, feed, b.doc), `${id}: the rail feeds the chip`).toBeGreaterThan(1e-6)
+        expect.soft(wireAmps(now, feed, b.doc), `${id}: the rail feeds nothing`).toBeNear(0, leak)
         expect.soft(pinAmps(now, chip, pinsWith(def, def.mcuPower!)[0]), `${id}: its supply lead carries what the wire brings`).toBeNear(wireAmps(now, feed, b.doc), leak)
         for (const pin of pinsWith(def, [...groundTiesOf(def).keys()][0])) expect.soft(pinAmps(now, chip, pin), `${id}: ${pin}, with nothing on it`).toBeNear(0, leak)
       }

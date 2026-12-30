@@ -28,9 +28,9 @@ export function mcuModel(chip: ChipProfile, at: { vdd: NodeRef; gnd: NodeRef; pa
   // NRST idles high on the internal pull-up; a button or the supervisor pulls it low.
   if (at.nrst) out.push({ kind: "R", a: at.nrst, b: at.vdd, value: e.nrstPullUp, limits: e.nrstVoltageMax ? undefined : pin })
   if (e.pads && e.nrstVoltageMax && at.nrst)
-    out.push({ kind: "GPIO", node: at.nrst, clamp: { injection: e.pads.injectedCurrentMax }, limits: { ...pin, reverse: e.pads.reverseVolts, voltage: e.nrstVoltageMax } })
+    out.push({ kind: "GPIO", node: at.nrst, clamp: { injection: e.pads.injectedCurrentMax }, limits: { ...pin, voltage: e.nrstVoltageMax } })
   if (e.pads && e.bootVoltageMax && !e.boot0PullDown && at.boot0)
-    out.push({ kind: "GPIO", node: at.boot0, clamp: { injection: e.pads.injectedCurrentMax }, limits: { ...pin, reverse: 0, voltage: e.bootVoltageMax } })
+    out.push({ kind: "GPIO", node: at.boot0, clamp: { injection: e.pads.injectedCurrentMax }, limits: { ...pin, voltage: e.bootVoltageMax } })
   if (at.boot0 && e.boot0PullDown) out.push({ kind: "R", a: at.boot0, b: at.gnd, value: e.boot0PullDown, limits: { ...pin, voltage: e.bootVoltageMax ?? pin.voltage } })
   const drive = e.outputOhms ? { ohms: e.outputOhms } : undefined
   for (const node of at.pads) {
@@ -52,10 +52,9 @@ type McuDefinition = Pick<ComponentDef, "chip" | "model" | "pins" | "mcuPower" |
 
 function classify(el: Pad, pad: string, classes: PadClasses, def: McuDefinition, relatedRail?: NodeRef): Pad {
   const fail = el.limits?.fail ?? "short"
-  const reverse = classes.reverseVolts
   if (classes.tta.pads.includes(pad)) {
     const rail = classes.tta.clampToVdda ? def.mcuVdda ?? el.vddNode : el.vddNode
-    return { ...el, clamp: { injection: classes.injectedCurrentMax, rail }, limits: { reverse, current: el.limits?.current, voltage: classes.tta.voltageMax, fail } }
+    return { ...el, clamp: { injection: classes.injectedCurrentMax, rail }, limits: { current: el.limits?.current, voltage: classes.tta.voltageMax, fail } }
   }
   const backup = classes.backupDomain.pads.includes(pad)
   const vbus = classes.vbus?.pads.includes(pad) ? classes.vbus : undefined
@@ -66,7 +65,7 @@ function classify(el: Pad, pad: string, classes: PadClasses, def: McuDefinition,
     ratingNode: classes.ft.voltageMax && relatedRail !== el.vddNode ? relatedRail : undefined,
     pull: classes.otgId.pads.includes(pad) ? classes.otgId.pullOhms : undefined,
     clamp: { injection: classes.injectedCurrentMax },
-    limits: { reverse, current: backup ? classes.backupDomain.currentMax : el.limits?.current, ...(vbus ? { voltage: vbus.voltageMax } : { aboveSupply: classes.ft.aboveVdd, voltage: classes.ft.voltageMax }), fail },
+    limits: { current: backup ? classes.backupDomain.currentMax : el.limits?.current, ...(vbus ? { voltage: vbus.voltageMax } : { aboveSupply: classes.ft.aboveVdd, voltage: classes.ft.voltageMax }), fail },
   }
 }
 

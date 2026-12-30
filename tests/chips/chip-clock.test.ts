@@ -14,6 +14,7 @@ import { SimLoop, type McuStatus } from "@/sim/loop"
 import { coreOn } from "../lib/core-on"
 import { exampleBase64 } from "../lib/firmware"
 import { registerScript } from "../lib/register-script"
+import { grounded } from "../lib/supply-bench"
 
 /** A loop over a document, with the core of the one MCU on it and a tick-by-tick runner. */
 function start(doc: Schematic, mcuId: string) {
@@ -174,6 +175,7 @@ describe("clock sources", () => {
     doc.parts[partKey(u.id, "USB")] = { on: false }
     doc.parts[partKey(u.id, "SB3")] = { on: false }
     wire(place("supply", -15, 5, { voltage: "3.3 V" }), "V", u, "CN8-7")
+    grounded({ place, wire }, u)
     const external = start(doc, u.id)
     external.run(0.02)
     expect.soft(external.status().powered, "external 3.3 V powers U8").toBe(true)

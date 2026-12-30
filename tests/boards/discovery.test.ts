@@ -10,6 +10,7 @@ import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey, type PlacedObject, type Schematic } from "@/schematic/types"
 import { SimLoop, type Snapshot } from "@/sim/loop"
 import { settling } from "../lib/run-bench"
+import { grounded } from "../lib/supply-bench"
 
 /** UM1472 Table 7 / SCH-B sheet 1, P1 then P2, pin 1 to 50. */
 const P1 = "GND GND VDD VDD GND NRST PC1 PC0 PC3 PC2 PA1 PA0 PA3 PA2 PA5 PA4 PA7 PA6 PC5 PC4 PB1 PB0 GND PB2 PE7 PE8 PE9 PE10 PE11 PE12 PE13 PE14 PE15 PB10 PB11 PB12 PB13 PB14 PB15 PD8 PD9 PD10 PD11 PD12 PD13 PD14 PD15 NC GND GND"
@@ -51,6 +52,7 @@ describe("STM32F4-Discovery pins (UM1472 Table 7)", () => {
 const { place, wire, doc: built } = builder(GRID)
 const doc: Schematic = built
 const u = place("stm32f4-discovery", 0, 0)
+grounded({ place, wire }, u)
 
 const loop = new SimLoop()
 const failures: string[] = []

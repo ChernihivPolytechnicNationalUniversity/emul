@@ -14,6 +14,7 @@ import { getDef } from "@/schematic/registry"
 import { partKey, pinKey } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
 import { serialSources, PortNamer, unopenedPorts } from "@/components/computer/sources"
+import { grounded } from "../lib/supply-bench"
 import { ticking } from "../lib/run-bench"
 import { exampleBase64 } from "../lib/firmware"
 
@@ -23,6 +24,7 @@ function bench(def: string, parts: Record<string, { on: boolean }> = {}, wired =
   const { doc, place, wire } = builder(GRID)
   const nano = place("arduino-nano", 10, 10, { firmware: "avr-blink.elf", firmwareData: exampleBase64("avr-blink.elf") })
   const adapter = place(def, 40, 10)
+  grounded({ place, wire }, adapter)
   if (wired) {
     wire(adapter, "GND", nano, "J1-4")
     wire(adapter, "RXD", nano, "J1-1")

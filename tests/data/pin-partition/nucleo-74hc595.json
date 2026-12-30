@@ -1,6 +1,7 @@
 {
   "source": "example nucleo-74hc595",
   "objects": [
+    "ground@-5,38 (ground)",
     "ground@41,24 (ground)",
     "ground@46,28 (ground)",
     "ground@74,36 (ground)",
@@ -24,6 +25,7 @@
     "U2 (hc595)"
   ],
   "nets": [
+    ["ground@-5,38.GND","U1.CN9-23"],
     ["ground@41,24.GND","U2.OE"],
     ["ground@46,28.GND","U2.GND"],
     ["ground@74,36.GND","LED1.2","LED2.2","LED3.2","LED4.2","LED5.2","LED6.2","LED7.2","LED8.2"],

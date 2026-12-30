@@ -76,7 +76,7 @@ describe("where a core runs", () => {
     const before = loop.snapshot()!.mcus[nano.id]
     const b = builder(GRID)
     const lcd = b.place("lcd-1602", 30, 20)
-    for (const [p, lp] of [["J1-15", "RS"], ["J1-14", "E"], ["J1-8", "D4"], ["J1-7", "D5"], ["J1-6", "D6"], ["J1-5", "D7"]]) b.wire(nano, p, lcd, lp)
+    for (const [p, lp] of [["J1-15", "RS"], ["J1-14", "E"], ["J1-8", "D4"], ["J1-7", "D5"], ["J1-6", "D6"], ["J1-5", "D7"], ["J1-4", "VSS"]]) b.wire(nano, p, lcd, lp)
     const withLcd = copied(doc)
     absorb(withLcd, b.doc)
     loop.setDoc(withLcd)

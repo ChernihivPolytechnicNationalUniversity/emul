@@ -14,6 +14,7 @@ import { partKey, pinKey, type Schematic } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
 import { LogicStore } from "@/components/logic/logic-store"
 import { analyserChannels, analyserProbeId } from "@/components/logic/analyser-parts"
+import { exampleBase64 } from "../lib/firmware"
 import { CHANNEL_COLORS, LOGIC_ANALYSER } from "@/schematic/components/logic-analyser"
 
 function bench() {
@@ -75,5 +76,35 @@ describe("the logic analyser part", () => {
     const s = loop.snapshot()!
     expect(s.probes[ch.id].v).toBeCloseTo(2.5, 1)
     expect(store.has(ch.id)).toBe(true)
+  })
+
+  it("reads its channels from its own GND: nothing with it open, the same edges 10 V up", () => {
+    const edges = (ground: "wired" | "open", lift: number) => {
+      const { doc, place, wire } = builder(GRID)
+      const la = place("logic-analyser-8ch", 40, 10)
+      const uno = place("arduino-uno", 80, 10, { firmware: "avr-adc.elf", firmwareData: exampleBase64("avr-adc.elf") })
+      wire(uno, "IOL-2", la, "CH0")
+      if (ground === "wired") wire(uno, "POWER-6", la, "GND")
+      const source = place("dc-source", 10, 10, { value: `${lift} V` })
+      wire(source, "+", uno, "POWER-6")
+      wire(source, "-", place("ground", 10, 30), "GND")
+      const loop = new SimLoop()
+      loop.setDoc(doc)
+      loop.setParts(doc.parts)
+      loop.setProbes(channels(doc).map((c) => c.probe))
+      loop.setLogic(true)
+      loop.setRunning(true)
+      const store = new LogicStore()
+      for (let t = 0; t <= 300; t += 20) {
+        loop.advance(t)
+        const s = loop.snapshot()!
+        if (s.logic) store.push(s.logic, s.traceProbes)
+      }
+      return store.edges(analyserProbeId(la.id, "CH0"))?.count ?? 0
+    }
+    expect(edges("open", 0.001), "GND open").toBe(0)
+    const wired = edges("wired", 0.001)
+    expect(wired, "GND wired").toBeGreaterThan(5)
+    expect(edges("wired", 10), "GND wired, 10 V up").toBe(wired)
   })
 })

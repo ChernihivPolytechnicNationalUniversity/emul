@@ -150,6 +150,7 @@ describe("nano-bench D0 behind the bridge", () => {
     const g = b.place("ground", 12, 20)
     b.wire(b.nano, "J1-2", r, "1")
     b.wire(r, "2", g, "GND")
+    b.wire(b.nano, "J1-4", g, "GND")
     const { loop, run } = started(b.doc)
     run(0.2)
     // 10 k against 1 k + ≈ 450 Ω from +5V: ≈ 4.1 V on D0.
@@ -186,6 +187,7 @@ describe("nano-bench 3V3 with only a capacitor on it", () => {
     const g = b.place("ground", 12, 10)
     b.wire(b.nano, "J2-14", c, "1")
     b.wire(c, "2", g, "GND")
+    b.wire(b.nano, "J2-2", g, "GND")
     const { loop, run } = started(b.doc)
     for (let i = 0; i < 20; i++) {
       run(0.005)

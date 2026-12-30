@@ -2359,6 +2359,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const lit = React.useMemo(() => (searching ? new Set(hits.map((h) => h.object)) : null), [searching, hits])
   const objectById = React.useMemo(() => new Map(docObjects.map((o) => [o.id, o])), [docObjects])
   const staticFound = React.useMemo(() => staticProblems(docObjects, nets), [docObjects, nets])
+  const groundless = React.useMemo(() => new Set(staticFound.flatMap((p) => (p.key.endsWith(":no-ground") && p.object ? [p.object] : []))), [staticFound])
   const findings = committedField.findings
   const checkFound = React.useMemo(() => checkProblems(findings), [findings])
   // The solver reports many times a second; the list follows a few times a second.
@@ -2368,7 +2369,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [netDoc, network, networkVersion, wirelessBoards, sim.live],
   )
-  const problems = React.useMemo(() => sortProblems([...staticFound, ...checkFound, ...networkFound, ...runtimeProblems(docObjects, runtimeSim)], docObjects), [staticFound, checkFound, networkFound, docObjects, runtimeSim])
+  const problems = React.useMemo(() => sortProblems([...staticFound, ...checkFound, ...networkFound, ...runtimeProblems(docObjects, runtimeSim, groundless)], docObjects), [staticFound, checkFound, networkFound, docObjects, runtimeSim, groundless])
   const [activeProblem, setActiveProblem] = React.useState<string | null>(null)
   /** The pointer on an explorer row: the field rings the object, the camera stays. */
   const [hoverObject, setHoverObject] = React.useState<string | null>(null)

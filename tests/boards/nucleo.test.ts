@@ -13,6 +13,7 @@ import { SimLoop, type Snapshot } from "@/sim/loop"
 import { atRest } from "../lib/dc-run"
 import { ticking } from "../lib/run-bench"
 import { EYE_SETTLED } from "../lib/eye"
+import { grounded } from "../lib/supply-bench"
 
 const doc = nucleoBlink.build(GRID)
 const u = doc.objects.find((o) => o.def === "nucleo-f429zi")!
@@ -134,6 +135,7 @@ describe("Nucleo-144 without firmware", () => {
     const b = builder(GRID)
     const f767 = b.place("nucleo-f767zi", 0, 0)
     b.wire(b.place("supply", -15, 5, { voltage: "10 V" }), "V", f767, "CN8-15")
+    grounded(b, f767)
     b.doc.parts[partKey(f767.id, "USB")] = { on: false }
     const { volts } = atRest(b.doc)
     expect.soft(volts(f767, "CN8-9"), "JP3 on U5V isolates VIN from +5 V").toBeNear(0, 1e-3)

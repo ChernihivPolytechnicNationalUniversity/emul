@@ -1,10 +1,14 @@
 {
   "source": "example nucleo-spi",
   "objects": [
+    "ground@-5,38 (ground)",
+    "ground@40,38 (ground)",
     "U1 (nucleo-f429zi)",
     "U2 (nucleo-f429zi)"
   ],
   "nets": [
+    ["ground@-5,38.GND","U1.CN9-23"],
+    ["ground@40,38.GND","U2.CN9-23"],
     ["U1.CN7-10","U2.CN9-14"],
     ["U1.CN7-12","U2.CN9-18"],
     ["U1.CN7-14","U2.CN9-20"],

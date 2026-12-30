@@ -2,7 +2,7 @@ import { getDef, getMeta } from "@/schematic/registry"
 import { burntPin, damageText } from "@/schematic/damage"
 import type { NetMap } from "@/schematic/nets"
 import { pinKey, type Damage, type PinDef, type PlacedObject } from "@/schematic/types"
-import type { McuStatus } from "@/sim/loop"
+import type { DiodeOverload, McuStatus } from "@/sim/loop"
 import { compareRefs } from "./field-index"
 import { DS18B20_FAMILY, ds18b20Serial, parseSerial, type Ds18b20Snapshot } from "@/sim/ds18b20"
 import { romCode } from "@/sim/onewire"
@@ -49,6 +49,31 @@ const NOT_SUPPLIED = [/^rgb-led/, /^seven-segment/, /^resonator$/, /^ds18b20$/]
 
 const suppliedPart = (defId: string, category: string | undefined) => !!category && SUPPLIED_CATEGORIES.has(category) && !NOT_SUPPLIED.some((r) => r.test(defId))
 
+const GROUNDED_CATEGORIES = new Set(["boards", "instruments"])
+
+function meetsAnotherPart(o: PlacedObject, pin: PinDef, nets: Pick<NetMap, "netOfPin" | "pinsOf">): boolean {
+  const net = nets.netOfPin(pinKey(o.id, pin.id))
+  return !!net && nets.pinsOf(net).some((key) => !key.startsWith(`${o.id}:`))
+}
+
+function reachesAnotherGround(from: PlacedObject, byId: ReadonlyMap<string, PlacedObject>, nets: Pick<NetMap, "netOfPin" | "pinsOf">): boolean {
+  const seen = new Set([from.id])
+  const queue = [from]
+  for (const o of queue)
+    for (const pin of getDef(o.def)?.pins ?? []) {
+      const net = nets.netOfPin(pinKey(o.id, pin.id))
+      for (const key of net ? nets.pinsOf(net) : []) {
+        const next = byId.get(key.slice(0, key.indexOf(":")))
+        const def = next && getDef(next.def)
+        if (!next || !def || def.virtual || seen.has(next.id)) continue
+        if (def.pins.length === 1 || def.pins.some((p) => p.kind === "gnd")) return true
+        seen.add(next.id)
+        queue.push(next)
+      }
+    }
+  return false
+}
+
 const label = (p: PinDef) => p.label || p.mcu || p.id
 const listPins = (pins: PinDef[]) => {
   const names = [...new Set(pins.map(label))]
@@ -60,6 +85,7 @@ const nameOf = (o: PlacedObject) => o.props?.ref || getMeta(o.def)?.name || o.de
 /** Problems the bench shows without running: supply, ground, firmware. */
 export function staticProblems(objects: readonly PlacedObject[], nets: Pick<NetMap, "connected" | "netOfPin" | "pinsOf" | "kindsOf">): Problem[] {
   const out: Problem[] = [...oneWireProblems(objects, nets)]
+  const byId = new Map(objects.map((o) => [o.id, o]))
   for (const o of objects) {
     const def = getDef(o.def)
     if (!def) continue
@@ -78,6 +104,9 @@ export function staticProblems(objects: readonly PlacedObject[], nets: Pick<NetM
       if (ground.length && openGround.length === ground.length)
         out.push({ key: `${o.id}:no-ground`, severity: "error", object: o.id, pin: ground[0].id, title: `${who} has no ground`, detail: `${listPins(ground)} not wired.`, fix: `Wire ${label(ground[0])} to ground.` })
     }
+    const ground = def.pins.filter((p) => p.kind === "gnd")
+    if (GROUNDED_CATEGORIES.has(def.category) && ground.length && !ground.some((p) => meetsAnotherPart(o, p, nets)) && reachesAnotherGround(o, byId, nets))
+      out.push({ key: `${o.id}:no-ground`, severity: "error", object: o.id, pin: ground[0].id, title: `${who} has no ground`, detail: `${listPins(ground)} not wired to the circuit: the current has no way back to its source.`, fix: `Wire ${label(ground[0])} to the ground of the circuit.` })
     if (def.chip && !o.props?.firmware)
       out.push({ key: `${o.id}:no-firmware`, severity: "info", object: o.id, title: `${who} has no firmware`, detail: "Nothing runs until code is built or loaded.", fix: "Open its code (⌘J) and Compile, or drop an .elf on it." })
   }
@@ -185,15 +214,33 @@ export type RuntimeReadout = {
   digital?: (object: string) => unknown
 }
 
+const milliamps = (amps: number) => `${(amps * 1e3).toFixed(amps < 9.95e-3 ? 1 : 0)} mA`
+
+function diodeProblem(o: PlacedObject, { pin, to, amps, chip, safeAmps, burnAmps }: DiodeOverload, groundless: boolean): Problem {
+  const def = getDef(o.def)?.pins.find((p) => p.id === pin)
+  const name = def ? label(def) : pin.replace("$", "")
+  const [beyond, remedy] =
+    to === "to supply" ? ["above the chip's VCC", `Lower the signal on ${name} with a divider or a level shifter.`] : ["below the chip's GND", groundless ? "Wire GND to the ground of the circuit." : `Keep the signal on ${name} above GND, or limit its current with a resistor.`]
+  return {
+    key: `${o.id}:pad-diode`,
+    severity: "warning",
+    object: o.id,
+    ...(def && { pin }),
+    title: `${nameOf(o)}: ${milliamps(amps)} through ${name}'s diode`,
+    detail: `${name} is ${beyond}, so its protection diode conducts. ${chip}: up to ${safeAmps * 1e3} mA is safe, over ${burnAmps * 1e3} mA burns it.`,
+    fix: remedy,
+  }
+}
+
 /** Problems only a running simulation shows: burnt parts, stopped or unpowered MCUs, a solver that cannot settle. */
-export function runtimeProblems(objects: readonly PlacedObject[], sim: RuntimeReadout): Problem[] {
+export function runtimeProblems(objects: readonly PlacedObject[], sim: RuntimeReadout, groundless: ReadonlySet<string> = new Set()): Problem[] {
   const out: Problem[] = []
   for (const o of objects) {
     const who = nameOf(o)
     const damage = sim.damage[o.id]
     if (damage) {
       const def = getDef(o.def)
-      const pin = damage.reason.startsWith("voltage") ? burntPin(def, damage) : undefined
+      const pin = damage.reason.startsWith("voltage") || damage.padDiode === "to supply" ? burntPin(def, damage) : undefined
       out.push({ key: `${o.id}:burnt`, severity: "error", object: o.id, title: damage.fatal ? `${who} burnt out` : `${who} is damaged`, detail: damageText(def, damage), fix: pin ? `Lower the signal on ${pin} with a divider or a level shifter, then restart the simulation.` : "Fix what overloaded it, then restart the simulation." })
     }
     if (!sim.live) continue
@@ -204,6 +251,7 @@ export function runtimeProblems(objects: readonly PlacedObject[], sim: RuntimeRe
     }
     const status = sim.mcu(o.id)
     if (!status || !status.firmware) continue
+    if (status.diodeOverload) out.push(diodeProblem(o, status.diodeOverload, groundless.has(o.id)))
     if (!status.powered)
       out.push({ key: `${o.id}:reset`, severity: "warning", object: o.id, title: `${who} is held in reset`, detail: "Its supply is below the power-on level.", fix: "Check its supply and ground wiring." })
     else if (status.halted)

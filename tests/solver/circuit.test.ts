@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest"
 import type { HdlNetlist } from "emul-shared/hdl"
 import { circuitOf, flowGraph, runsOf, type Circuit, type FlowGraph } from "@/schematic/circuit"
 import { moved, wiringOf, withSegments } from "@/schematic/wire-edits"
+import { builder } from "@/schematic/builder"
 import { examples } from "@/schematic/examples"
 import { WireGraph } from "@/schematic/wires/graph"
-import { buildNetlist } from "@/sim/netlist"
+import { buildNetlist, GROUND } from "@/sim/netlist"
 import { FlowGate, TopologyGate } from "@/sim/topology"
 import { GRID, objectPins } from "@/schematic/geometry"
 import { getDef, setLibrary } from "@/schematic/registry"
@@ -198,5 +199,32 @@ describe("what the solver is sent again", () => {
     expect.soft(gate.latest(wiringOf(graph, whole).circuit.flow), "moved whole in the store, its looks shifted: nothing to send").toBe(first)
     const branched = withSegments(doc, [{ id: "branch", a: doc.wires[0].a, b: { x: doc.wires[0].a.x, y: doc.wires[0].a.y - 5 * GRID } }])
     expect.soft(gate.latest(wiringOf(graph, branched).circuit.flow), "a branch is sent").not.toBe(first)
+  })
+})
+
+describe("the ground each part stands on", () => {
+  const twoBoards = (join: (b: ReturnType<typeof builder>, boards: PlacedObject[]) => void) => {
+    const b = builder(GRID)
+    const boards = [0, 60].map((x) => b.place("nodemcu-devkit", x, 0))
+    join(b, boards)
+    const { groundOf } = buildNetlist(b.doc)
+    return boards.map(({ id }) => groundOf.get(id))
+  }
+
+  it("is the reference in each of two circuits no wire joins, so that neither drifts", () => {
+    expect(twoBoards(() => {})).toEqual([GROUND, GROUND])
+  })
+
+  it("is the board's own when only a signal wire joins it to the other", () => {
+    const [first, second] = twoBoards((b, [one, other]) => b.wire(one, "J2-5", other, "J2-2"))
+    expect.soft(first).toBe(GROUND)
+    expect.soft(second).toBeGreaterThan(GROUND)
+  })
+
+  it("is one for both once their grounds are wired together", () => {
+    expect(twoBoards((b, [one, other]) => {
+      b.wire(one, "J2-5", other, "J2-2")
+      b.wire(one, "J2-7", other, "J2-7")
+    })).toEqual([GROUND, GROUND])
   })
 })

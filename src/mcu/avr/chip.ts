@@ -27,6 +27,7 @@ export type AvrElectrical = {
   resetVoltageMax: number
   /** DC current per I/O pin, A. */
   pinCurrentMax: number
+  padDiodeAmps: { powered: number; unpowered: number }
   /** DC current through the VCC and GND pins, A. */
   supplyCurrentMax: number
   /** I/O pin capacitance, F (Table 29-14 Ci). */
@@ -134,6 +135,7 @@ export const ATMEGA328P: AvrProfile = {
     pinAboveVcc: 0.5,
     resetVoltageMax: 13,
     pinCurrentMax: 0.04,
+    padDiodeAmps: { powered: 1e-3, unpowered: 5e-3 },
     supplyCurrentMax: 0.2,
     pinCapacitance: 10e-12,
     inputThresholdsOfVdd: { rising: 0.6, falling: 0.3 },

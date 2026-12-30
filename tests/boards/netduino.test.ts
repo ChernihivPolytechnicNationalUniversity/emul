@@ -14,6 +14,7 @@ import { partKey, pinKey } from "@/schematic/types"
 import { SimLoop, type Snapshot } from "@/sim/loop"
 import { settling } from "../lib/run-bench"
 import { periods, startingProject } from "../lib/starting-project"
+import { grounded } from "../lib/supply-bench"
 
 const pin = (id: string) => netduinoPlus2.pins.find((p) => p.id === id)!
 
@@ -42,6 +43,7 @@ describe("netduino pins (CW0034 §Arduino headers)", () => {
 
 const { place, wire, doc } = builder(GRID)
 const u = place("netduino-plus-2", 0, 0)
+grounded({ place, wire }, u)
 const loop = new SimLoop()
 const failures: string[] = []
 loop.onFailure = (f) => failures.push(`${f.ref}: ${f.damage.reason}`)

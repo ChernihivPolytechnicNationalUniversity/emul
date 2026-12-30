@@ -419,10 +419,11 @@ describe("the parts in an AC analysis", () => {
 
   it("have a board's pins as its firmware left them", () => {
     const at = (state: GpioState) => {
-      const { doc, signal, add, resistor, wire } = driven({ offset: "1 V" })
+      const { doc, signal, add, ground, resistor, wire } = driven({ offset: "1 V" })
       const [board, r] = [add("arduino-uno"), resistor("100 kΩ")]
       wire(signal, "+", r, "1")
       wire(r, "2", board, D8)
+      ground(board, "POWER-6")
       return response(doc, signal, { v: volts(board, D8) }, [1, 10], { held: { time: 1, pins: { [pinKey(board.id, D8)]: state } } }).at("v", 1)[0]
     }
     const pad = getDef("arduino-uno")!.model!.find((el) => el.kind === "GPIO" && el.node === D8) as { drive: { ohms: number }; pull: number }

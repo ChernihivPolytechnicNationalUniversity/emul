@@ -61,6 +61,7 @@ const R_DAC = 100
 export const R_PULL = 40e3
 /** Output resistance of an ideal regulator: keeps two in parallel solvable and sharing. */
 const R_REG = 0.01
+const PAD_LEAK = 1e-8
 const REG_MODES = ["regulating", "dropout", "current limit", "off", "starved input"] as const
 /** A regulator in its current limit saturates over its dropout voltage, or over this (V) if that is less. */
 const REG_VSAT = 0.2
@@ -237,6 +238,7 @@ const SETTLED_TAIL = 1e-5
  */
 const LEAF_DV = 1e-3
 const LEAF_TAU_SHARE = 0.05
+const BLOCKING_DIODE_VOLTS = 0.2
 /** `leafWas` of a pad that has not changed this step. */
 const LEAF_UNMARKED = 255
 const SETTLED_DRIFT = 1e-3
@@ -1012,6 +1014,7 @@ export class Engine {
     this.leafMarked = new Uint8Array(n)
     this.leafWas = new Uint8Array(net.elements.length).fill(LEAF_UNMARKED)
     this.leafOldCurrent = new Float64Array(net.elements.length)
+    this.leafShift = new Float64Array(n)
     this.leafNext = new Float64Array(n)
     this.leafBefore = new Float64Array(n)
     this.leafWasVolts = new Float64Array(net.elements.length)
@@ -1439,7 +1442,7 @@ export class Engine {
       if (el.kind === "SW") this.addG(el.a, el.b, 0)
       else if (el.kind === "GPIO") {
         if (el.vddNet !== undefined) this.addG(el.node, el.vddNet, 0)
-        this.addG(el.node, el.gndNet ?? GROUND, 0)
+        this.addG(el.node, el.gndNet, 0)
       }
     }
   }
@@ -1459,7 +1462,7 @@ export class Engine {
     if (q !== GROUND) A[this.cell(at, q)] -= gk
   }
 
-  private vol(i: number, from: Float64Array) {
+  vol(i: number, from: Float64Array = this.v) {
     return i === GROUND ? 0 : from[i]
   }
 
@@ -1712,11 +1715,12 @@ export class Engine {
           // Driver: 25 Ω to VDD or ground. Pull: 40 kΩ to VDD or ground. Floating: nothing.
           // With a rail node the high side is a conductance to that rail, so the pad follows it.
           const st = this.gpioState[i]
+          if (withA && el.gndNet !== GROUND) this.addG(el.node, el.gndNet, PAD_LEAK)
           if (st === 0) break
           if (st === GPIO_VOLTS) {
             // A sourced voltage: R_DAC to ground plus the current that sets the level.
-            if (withA) this.addG(el.node, GROUND, 1 / R_DAC)
-            if (withZ) this.addI(GROUND, el.node, this.gpioVolts[i] / R_DAC)
+            if (withA) this.addG(el.node, el.gndNet, 1 / R_DAC)
+            if (withZ) this.addI(el.gndNet, el.node, this.gpioVolts[i] / R_DAC)
             break
           }
           const r = st <= 2 ? this.ohms[i] : el.pull || R_PULL
@@ -1725,8 +1729,8 @@ export class Engine {
             if (withA) this.addG(el.node, el.vddNet, 1 / r)
             break
           }
-          if (withA) this.addG(el.node, el.gndNet ?? GROUND, 1 / r)
-          if (withZ && high) this.addI(GROUND, el.node, el.vdd / r)
+          if (withA) this.addG(el.node, el.gndNet, 1 / r)
+          if (withZ && high) this.addI(el.gndNet, el.node, el.vdd / r)
           break
         }
         case "CHG": {
@@ -2858,7 +2862,7 @@ export class Engine {
     // With `leaves`, all that moved since the circuit settled is its leaves' load: the leaves are
     // exact whatever they read, and what the rails still have to move by is held to `LEAF_DV`.
     for (let i = 0; i < n; i++) {
-      if (leaves && this.fastLeaf(i, dt)) continue
+      if (leaves && this.restingLeaf(i, dt)) continue
       const dv = Math.abs(this.v[i] - this.prevV[i])
       if (dv > (leaves ? LEAF_DV : tail ? SETTLED_TAIL : SETTLED_DV)) return false
       if (dv > SETTLED_DV) still = false
@@ -2870,7 +2874,7 @@ export class Engine {
       if (el.kind === "C" && Math.abs(this.capI[i]) > el.value * SETTLED_DRIFT) {
         // A fast leaf's capacitor is where its pads put it; another still settling from a leaf's
         // load step has what it has left to move by the resistance it sees.
-        if (leaves && ((el.a !== GROUND && this.fastLeaf(el.a, dt)) || (el.b !== GROUND && this.fastLeaf(el.b, dt)))) continue
+        if (leaves && ((el.a !== GROUND && this.restingLeaf(el.a, dt)) || (el.b !== GROUND && this.restingLeaf(el.b, dt)))) continue
         still = false
         if (tail) continue
         if (!leaves) return false
@@ -2905,7 +2909,7 @@ export class Engine {
       for (let i = 0; i < elements.length; i++) {
         const el = elements[i]
         if (el.kind !== "C" || Math.abs(this.capI[i]) <= this.storage[i] * SETTLED_DRIFT) continue
-        if (leaves && ((el.a !== GROUND && this.fastLeaf(el.a, dt)) || (el.b !== GROUND && this.fastLeaf(el.b, dt)))) continue
+        if (leaves && ((el.a !== GROUND && this.restingLeaf(el.a, dt)) || (el.b !== GROUND && this.restingLeaf(el.b, dt)))) continue
         if (el.a !== GROUND) rhs[el.a] -= this.capI[i]
         if (el.b !== GROUND) rhs[el.b] += this.capI[i]
       }
@@ -3210,10 +3214,10 @@ export class Engine {
 
   /** What a pad in state `st` (`volts` for a sourced voltage) ties its node to: sets `linkG`, and `linkNode` or the fixed `linkV`. */
   private padLink(i: number, el: Pad, st: number, volts: number) {
-    this.linkNode = GROUND
+    this.linkNode = el.gndNet
     this.linkV = 0
     if (st === 0) {
-      this.linkG = 0
+      this.linkG = el.gndNet === GROUND ? 0 : PAD_LEAK
       return
     }
     if (st === GPIO_VOLTS) {
@@ -3226,15 +3230,14 @@ export class Engine {
     if (st === 1 || st === 3) {
       if (el.vddNet !== undefined) this.linkNode = el.vddNet
       else this.linkV = el.vdd
-    } else this.linkNode = el.gndNet ?? GROUND
+    }
   }
   private linkG = 0
   private linkNode = GROUND
   private linkV = 0
 
-  /** A leaf whose RC settles within the step with its pads as they are: its voltage follows them at once. */
-  private fastLeaf(node: number, dt: number) {
-    return this.leafElements[node] !== null && !Number.isNaN(this.leafSolve(node, dt))
+  private restingLeaf(node: number, dt: number) {
+    return this.leafElements[node] !== null && Math.abs(this.leafSolve(node, dt) - this.v[node]) <= SETTLED_TAIL
   }
 
   /** The leaf's voltage with its pads as they are and its other ends where the circuit has them; NaN if its RC is slow for the step. */
@@ -3244,20 +3247,27 @@ export class Engine {
     let g = GMIN
     let j = 0
     let farads = 0
+    let floor = -Infinity
+    let ceiling = Infinity
     for (const i of this.leafElements[node]!) {
       const el = elements[i]
       if (el.kind === "C") farads += el.value
-      else if (el.kind === "R") {
+      else if (el.kind === "D") {
+        if (el.anode === node) ceiling = Math.min(ceiling, this.vol(el.cathode, v) + BLOCKING_DIODE_VOLTS)
+        else floor = Math.max(floor, this.vol(el.anode, v) - BLOCKING_DIODE_VOLTS)
+      } else if (el.kind === "R") {
         const gi = 1 / this.ohms[i]
         g += gi
         j += gi * this.vol(el.a === node ? el.b : el.a, v)
       } else if (el.kind === "GPIO") {
         this.padLink(i, el, i === override ? drive : this.gpioState[i], this.gpioVolts[i])
         g += this.linkG
-        j += this.linkG * (this.linkNode === GROUND ? this.linkV : v[this.linkNode])
+        j += this.linkG * (this.linkV + this.vol(this.linkNode, v))
       }
     }
-    return farads / g > LEAF_TAU_SHARE * dt ? NaN : j / g
+    const settled = j / g
+    const diodeConducts = Math.min(settled, v[node]) < floor || Math.max(settled, v[node]) > ceiling
+    return diodeConducts || farads / g > LEAF_TAU_SHARE * dt ? NaN : settled
   }
 
   /** Add `sign` × the current the leaf at `vl` draws from each of its rails (pads as they were with `before`) into `leafDelta`. */
@@ -3268,6 +3278,7 @@ export class Engine {
       const el = elements[i]
       let rail = GROUND
       let g = 0
+      let above = 0
       if (el.kind === "R") {
         rail = el.a === node ? el.b : el.a
         g = 1 / this.ohms[i]
@@ -3276,13 +3287,14 @@ export class Engine {
         this.padLink(i, el, was ? this.leafWas[i] : this.gpioState[i], was ? this.leafWasVolts[i] : this.gpioVolts[i])
         rail = this.linkNode
         g = this.linkG
+        above = this.linkV
       }
       if (rail === GROUND || g === 0) continue
       if (!this.railMarked[rail]) {
         this.railMarked[rail] = 1
         this.railTouched.push(rail)
       }
-      this.leafDelta[rail] += sign * g * (v[rail] - vl)
+      this.leafDelta[rail] += sign * g * (v[rail] + above - vl)
     }
   }
   private readonly railTouched: number[] = []
@@ -3352,11 +3364,12 @@ export class Engine {
           const cur = vd / this.ohms[i]
           this.record(el, i, 0, cur, vd, vd * cur)
         } else if (el.kind === "C") this.record(el, i, 0, 0, this.vol(el.a, v) - this.vol(el.b, v), 0)
+        else if (el.kind === "D") this.record(el, i, 0, 0, this.vol(el.anode, v) - this.vol(el.cathode, v), 0)
         else if (el.kind === "GPIO") {
           const vn = this.vol(el.node, v)
-          const rated = el.gndNet === undefined ? vn : vn - this.vol(el.gndNet, v)
+          const rated = vn - this.vol(el.gndNet, v)
           this.padLink(i, el, this.gpioState[i], this.gpioVolts[i])
-          const to = this.linkNode === GROUND ? this.linkV : v[this.linkNode]
+          const to = this.linkV + this.vol(this.linkNode, v)
           const cur = this.linkG === 0 ? 0 : (vn - to) * this.linkG
           this.record(el, i, 0, cur, vn, this.linkG === 0 ? 0 : (cur * cur) / this.linkG, rated, this.padVoltageMax(el, v))
         }
@@ -3383,15 +3396,19 @@ export class Engine {
           }
         } else if (el.kind === "GPIO") {
           const was = this.leafWas[i] !== LEAF_UNMARKED ? this.leafWas[i] : this.gpioState[i]
+          this.leafShift[node] += this.padConductance(i, el, this.gpioState[i]) - this.padConductance(i, el, was)
           this.padTerms(i, el, was, -old[i])
           this.padTerms(i, el, this.gpioState[i], this.rCurrent[i])
         }
         if (this.rRatio[i] !== 0 && !this.loadedElements.includes(i)) this.loadedElements.push(i)
       }
+    this.leafCommits++
     return true
   }
   private readonly leafBefore: Float64Array
   private readonly leafOldCurrent: Float64Array
+  private readonly leafShift: Float64Array
+  private leafCommits = 0
 
   /** A pad's current `cur` in state `st` into the terminal currents, as `updateState` adds it. */
   private padTerms(i: number, el: Pad, st: number, cur: number) {
@@ -3401,6 +3418,11 @@ export class Engine {
     tc[this.termOf[base]] += cur
     const back = this.padReturnSlot(i, el, st)
     if (back >= 0) tc[back] -= cur
+  }
+
+  private padConductance(i: number, el: Pad, state: number): number {
+    this.padLink(i, el, state, this.gpioVolts[i])
+    return this.linkG
   }
 
   private padReturnSlot(i: number, el: Pad, st: number): number {
@@ -4056,7 +4078,7 @@ export class Engine {
     for (let k = 0; k < this.scaledPads.length; k++) {
       const i = this.scaledPads[k]
       const el = elements[i] as Pad
-      const supply = this.vol(el.vddNet!, this.v) - (el.gndNet === undefined ? 0 : this.vol(el.gndNet, this.v))
+      const supply = this.vol(el.vddNet!, this.v) - this.vol(el.gndNet, this.v)
       const scale = (el.ohmsAt - CMOS_VT) / Math.max(supply - CMOS_VT, 0.2)
       const steps = Math.round(Math.log(scale) / CMOS_STEP)
       if (steps === this.padSteps[i]) continue
@@ -5173,7 +5195,7 @@ export class Engine {
     // Sourcing: stay on, picking regulate/dropout by what the input can give. Only a
     // regulator asked to sink, or one idle under an output held higher, switches off.
     else if (iPrev > 1e-6) mode = regOrDrop
-    else if (avail <= 0.02) mode = REG_OPEN
+    else if (avail <= (prev === REG_DROPOUT ? 0 : 0.02)) mode = REG_OPEN
     else if (prev === REG_OPEN) mode = vout < target - 2e-3 ? regOrDrop : REG_OPEN
     else if (iPrev < -1e-6 || vout > target + 2e-3) mode = REG_OPEN
     else mode = regOrDrop
@@ -5764,7 +5786,7 @@ export class Engine {
         case "GPIO": {
           const st = this.gpioState[i]
           const vn = this.vol(el.node, this.v)
-          const rated = el.gndNet === undefined ? vn : vn - this.vol(el.gndNet, this.v)
+          const rated = vn - this.vol(el.gndNet, this.v)
           const voltageMax = this.padVoltageMax(el, this.v)
           if (st === 0) {
             this.record(el, i, dt, 0, vn, 0, rated, voltageMax)
@@ -5772,7 +5794,7 @@ export class Engine {
           }
           const back = this.padReturnSlot(i, el, st)
           if (st === GPIO_VOLTS) {
-            const cur = (vn - this.gpioVolts[i]) / R_DAC
+            const cur = (rated - this.gpioVolts[i]) / R_DAC
             tc[this.termOf[base]] += cur
             if (back >= 0) tc[back] -= cur
             this.record(el, i, dt, cur, vn, Math.abs(cur * cur * R_DAC), rated, voltageMax)
@@ -5780,7 +5802,7 @@ export class Engine {
           }
           const r = st <= 2 ? this.ohms[i] : el.pull || R_PULL
           const high = st === 1 || st === 3
-          const rail = high ? (el.vddNet !== undefined ? this.vol(el.vddNet, this.v) : el.vdd) : el.gndNet !== undefined ? this.vol(el.gndNet, this.v) : 0
+          const rail = high && el.vddNet !== undefined ? this.vol(el.vddNet, this.v) : this.vol(el.gndNet, this.v) + (high ? el.vdd : 0)
           const cur = (vn - rail) / r
           tc[this.termOf[base]] += cur
           if (back >= 0) tc[back] -= cur
@@ -6172,8 +6194,8 @@ export class Engine {
   private padVoltageMax(el: Pad, v: Float64Array): number | undefined {
     const lim = el.limits
     if (lim?.aboveSupply === undefined) return lim?.voltage
-    const gnd = el.gndNet === undefined ? 0 : this.vol(el.gndNet, v)
-    const supply = (el.vddNet === undefined ? el.vdd : this.vol(el.vddNet, v)) - gnd
+    const gnd = this.vol(el.gndNet, v)
+    const supply = el.vddNet === undefined ? el.vdd : this.vol(el.vddNet, v) - gnd
     const lowest = el.ratingNet === undefined ? supply : Math.min(supply, this.vol(el.ratingNet, v) - gnd)
     return Math.min(lim.voltage ?? Infinity, Math.max(0, lowest) + lim.aboveSupply)
   }
@@ -6314,7 +6336,7 @@ export class Engine {
     this.failures.push({
       object: el.object,
       ref: el.ref,
-      damage: { element: el.element, fail: how, fatal: el.limits?.fatal ?? true, reason },
+      damage: { element: el.element, padDiode: el.kind === "D" ? el.padDiode : undefined, fail: how, fatal: el.limits?.fatal ?? true, reason },
     })
   }
 
@@ -6348,7 +6370,7 @@ export class Engine {
           mag = Math.abs(this.vol(el.d, v) - this.vol(el.s, v))
           break
         case "GPIO":
-          mag = Math.abs(this.vol(el.node, v) - (el.gndNet === undefined ? 0 : this.vol(el.gndNet, v)))
+          mag = Math.abs(this.vol(el.node, v) - this.vol(el.gndNet, v))
           break
         case "OPAMP":
           mag = Math.abs(this.vol(el.vcc, v) - this.vol(el.vee, v))
@@ -6520,6 +6542,7 @@ export class Engine {
   private factorize(): boolean {
     this.luValid = this.lu.factorize(this.A)
     this.factorizations++
+    this.leafShift.fill(0)
     return this.luValid
   }
 
@@ -6531,6 +6554,10 @@ export class Engine {
 
   get factorizationCount(): number {
     return this.factorizations
+  }
+
+  get padChanges(): number {
+    return this.factorizations + this.leafCommits
   }
 
   get orderingCount(): number {
@@ -6559,12 +6586,12 @@ export class Engine {
       const high = this.leafSolve(at, dt, index, GPIO_CODE.high)
       if (Number.isFinite(low) && Number.isFinite(high)) return { low, high }
     }
-    const vdd = pad.vddNet === undefined ? pad.vdd : this.vol(pad.vddNet, this.v)
-    const gnd = pad.gndNet === undefined ? 0 : this.vol(pad.gndNet, this.v)
+    const swing = pad.vddNet === undefined ? pad.vdd : this.vol(pad.vddNet, this.v) - this.vol(pad.gndNet, this.v)
     const rhs = (this.unitRhs ??= new Float64Array(this.size))
     const out = (this.unitOut ??= new Float64Array(this.size))
     rhs.fill(0)
-    rhs[pad.node] = (vdd - gnd) / this.ohms[index]
+    rhs[pad.node] = swing / this.ohms[index]
+    if (pad.vddNet === undefined && pad.gndNet !== GROUND) rhs[pad.gndNet] = -swing / this.ohms[index]
     let lu = this.lu
     if (this.precision) {
       lu = this.padLu ??= new SparseLU(this.size)
@@ -6573,6 +6600,64 @@ export class Engine {
     if (!lu.solve(rhs, out)) return null
     const low = this.v[at] - (state === GPIO_CODE.high ? out[at] : 0)
     return { low, high: low + out[at] }
+  }
+
+  holds(index: number, drive: GpioState): boolean {
+    return typeof drive === "number" ? this.gpioState[index] === GPIO_VOLTS && this.gpioVolts[index] === drive : this.gpioState[index] === (drive ? GPIO_CODE[drive] : 0)
+  }
+
+  holdsPulse(source: Extract<Resolved, { kind: "V" }>): boolean {
+    return pulseHigh(this.stepEnd, source)
+  }
+
+  edgeReader(drives: ReadonlyMap<number, { drive: GpioState }>, parts: PartReader): (time: number) => Float64Array | null {
+    const sources: { source: Extract<Resolved, { kind: "V" }>; now: { value: number } }[] = []
+    const elements = this.net.elements.map((source) => {
+      if (source.kind !== "V" || !source.amplitude) return source
+      const now = { ...source, amplitude: 0 }
+      sources.push({ source, now })
+      return now
+    })
+    const copy = new Engine({ ...this.net, elements })
+    copy.solveEveryStep = true
+    copy.theta = 1
+    const solved = new Map<string, Float64Array>()
+    let at = NaN
+    return (time) => {
+      if (at !== this.time) {
+        at = this.time
+        solved.clear()
+        copy.adopt(this)
+        copy.ohms.set(this.ohms)
+        copy.capI.fill(0)
+        copy.subV.set(this.v)
+      }
+      let state = ""
+      for (const { source, now } of sources) {
+        now.value = this.sourceVoltage(source, time)
+        state += `${now.value},`
+      }
+      copy.gpioState.set(this.gpioState)
+      copy.gpioVolts.set(this.gpioVolts)
+      for (const [index, { drive }] of drives) {
+        copy.gpioState[index] = typeof drive === "number" ? GPIO_VOLTS : drive ? GPIO_CODE[drive] : 0
+        if (typeof drive === "number") copy.gpioVolts[index] = drive
+        state += `${index}=${drive},`
+      }
+      const known = solved.get(state)
+      if (known) return known
+      copy.v.set(this.v)
+      copy.luValid = false
+      copy.stepDt = DT
+      if (!copy.solve(DT, parts)) return null
+      const v = copy.v.slice()
+      solved.set(state, v)
+      return v
+    }
+  }
+
+  settledAmps(index: number): number {
+    return this.stress[index] * (this.net.elements[index].limits?.current ?? 0)
   }
 
   drawnFrom(index: number, end: number): number {
@@ -6603,7 +6688,7 @@ export class Engine {
       farads += this.storage[i]
       companion += this.precision ? this.capG[i] + this.strayG[i] : el.value / ((el.euler ? 1 : this.theta) * this.luDt)
     }
-    const conductance = 1 / out[node] - companion
+    const conductance = 1 / out[node] - companion + this.leafShift[node]
     return { ohms: conductance > 0 ? 1 / conductance : Infinity, farads }
   }
 
@@ -6680,6 +6765,7 @@ function findLeaves(net: Netlist): (Int32Array | null)[] {
   })
   const fits = (node: number, i: number) => {
     const el = net.elements[i]
+    if (el.kind === "D" && el.padDiode) return el.anode !== el.cathode && node === (el.padDiode === "to supply" ? el.anode : el.cathode)
     return ((el.kind === "R" && !el.live) || el.kind === "C") ? el.a !== el.b : el.kind === "GPIO" && el.node === node && el.vddNet !== node && el.gndNet !== node
   }
   // A pad on it is what makes a leaf: a node of resistors and capacitors alone may be slow (a capacitor behind its ESR).

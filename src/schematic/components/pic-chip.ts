@@ -114,15 +114,10 @@ export function picFields(): PropField[] {
   return [{ key: "config", label: "Configuration word", type: "text", placeholder: "from the HEX image (2007h)" }]
 }
 
-/**
- * The electrical side of a PIC16F62x: the supply as a load the loop sets from the core's state,
- * and a CMOS driver per pad. The engine's driver has one resistance for both ways: the sink figure,
- * 0.6 V at 8.5 mA (D080; decision D47). PORTB's weak pull-up is the D070 typical, 200 µA at 5 V into
- * a grounded pin. Exceeding 25 mA a pin, VDD + 0.3 V, or 14 V on RA4/MCLR, burns the part.
- */
 export function picMcuModel(chip: PicProfile, at: { vdd: string; gnd: string; pads: string[] }): Element[] {
   const e = chip.electrical
-  const pin = { current: e.pinCurrentMax, aboveSupply: e.pinAboveVdd, fail: "short" } as const
+  const pin = { current: e.pinCurrentMax, fail: "short" } as const
+  const highVoltage: Record<string, number> = { RA4: e.ra4Max, RA5: e.mclrMax }
   return [
     { kind: "R", a: at.vdd, b: at.gnd, value: e.vdd / byVdd5(e.iddIntosc), live: "$idd", supply: true, limits: { voltage: e.vddAbsMax, fail: "short" } },
     ...at.pads.map(
@@ -132,7 +127,8 @@ export function picMcuModel(chip: PicProfile, at: { vdd: string; gnd: string; pa
         vddNode: at.vdd,
         drive: { ohms: e.sinkOhms },
         pull: node.startsWith("RB") ? e.vdd / e.pullUpCurrent.typ : undefined,
-        limits: node === "RA4" || node === "RA5" ? { current: e.pinCurrentMax, voltage: e.mclrMax, fail: "short" } : pin,
+        clamp: { injection: e.inputClampCurrentMax, rail: node in highVoltage ? undefined : at.vdd },
+        limits: node in highVoltage ? { ...pin, voltage: highVoltage[node] } : pin,
       }),
     ),
   ]

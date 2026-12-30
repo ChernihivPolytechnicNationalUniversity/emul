@@ -14,6 +14,7 @@ import { settling } from "../lib/run-bench"
 import { coreOn } from "../lib/core-on"
 import { EYE_SETTLED } from "../lib/eye"
 import { FIRMWARE } from "../lib/firmware"
+import { grounded } from "../lib/supply-bench"
 
 /** UM §6.3.1 / §6.3.2, pin 1 to 26. */
 const EXT1 = "PA11 PA8 PA12 PA9 3.3V GND PA10 PC10 PC11 PC12 PD2 PB5 PB6 PA6 PB7 PB8 PB9 PA5 PC0 PC1 PB0 PA7 VBAT PC13 RST PB1"
@@ -58,6 +59,7 @@ describe("olimex-h405 pins (UM §6.3)", () => {
 
 const { place, wire, doc } = builder(GRID)
 const u = place("olimex-stm32-h405", 0, 0)
+grounded({ place, wire }, u)
 const loop = new SimLoop()
 const failures: string[] = []
 loop.onFailure = (f) => failures.push(`${f.ref}: ${f.damage.reason}`)

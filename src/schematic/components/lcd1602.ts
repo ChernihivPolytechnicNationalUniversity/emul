@@ -23,7 +23,11 @@ const BACKLIGHT_LIMITS = { current: 0.04, fail: "open" } as const
 /** 5 V at the 1.2 mA typical supply current. */
 const MODULE_LOAD = 5 / 1.2e-3
 
-const CONTROLLER_INPUT = { aboveSupply: 0.3, voltage: 7, fail: "short" } as const
+const LATCH_UP_TEST_AMPS = 0.1
+const PCF8574_INPUT_CLAMP_AMPS = 20e-3
+const INPUT_LIMITS = { voltage: 7, fail: "short" } as const
+const CONTROLLER_INPUT = { clamp: { injection: LATCH_UP_TEST_AMPS, rail: "VDD" }, limits: INPUT_LIMITS }
+const EXPANDER_INPUT = { clamp: { injection: PCF8574_INPUT_CLAMP_AMPS, rail: "VCC" }, limits: INPUT_LIMITS }
 
 const GLASS_FIELDS = [
   { key: "glass", label: "Glass", type: "select" as const, options: [{ value: "blue", label: "Blue (negative, transmissive)" }, { value: "yellow-green", label: "Yellow-green (positive)" }] },
@@ -66,8 +70,8 @@ export const lcd1602: ComponentDef = boardDef(moduleLayouts["lcd-1602"], {
   parts: glass,
   model: [
     { kind: "R", a: "VDD", b: "VSS", value: MODULE_LOAD, label: "Module supply", limits: { voltage: 7, fail: "short" } },
-    ...["RS", "RW", "E", "V0"].map((node): Element => ({ kind: "GPIO", node, vddNode: "VDD", gndNode: "VSS", limits: CONTROLLER_INPUT })),
-    ...[0, 1, 2, 3, 4, 5, 6, 7].map((i): Element => ({ kind: "GPIO", node: `D${i}`, vddNode: "VDD", gndNode: "VSS", drive: { ohms: 0.4 / 1.2e-3 }, limits: CONTROLLER_INPUT })),
+    ...["RS", "RW", "E", "V0"].map((node): Element => ({ kind: "GPIO", node, vddNode: "VDD", gndNode: "VSS", ...CONTROLLER_INPUT })),
+    ...[0, 1, 2, 3, 4, 5, 6, 7].map((i): Element => ({ kind: "GPIO", node: `D${i}`, vddNode: "VDD", gndNode: "VSS", drive: { ohms: 0.4 / 1.2e-3 }, ...CONTROLLER_INPUT })),
     ...["RS", "RW", "D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7"].map((node): Element => ({ kind: "R", a: "VDD", b: node, value: 5 / 125e-6, hidden: true, label: `${node} pull-up` })),
     ...backlight("A", "K"),
   ],
@@ -107,8 +111,8 @@ export const lcd1602I2c: ComponentDef = boardDef(moduleLayouts["lcd-1602-i2c"], 
     // The contrast pot (10 kΩ on the boards; the schematic prints no value): VCC to ground, V0 on the wiper.
     { kind: "R", a: "VCC", b: "$v0", value: (p) => Math.max(1, 10e3 * (1 - Number(p.contrast ?? 16) / 100)), hidden: true, label: "Contrast pot, upper" },
     { kind: "R", a: "$v0", b: "GND", value: (p) => Math.max(1, (10e3 * Number(p.contrast ?? 16)) / 100), hidden: true, label: "Contrast pot, lower" },
-    { kind: "GPIO", node: "SDA", vddNode: "VCC", gndNode: "GND", drive: { ohms: 0.4 / 3e-3 }, limits: { aboveSupply: 0.5, voltage: 7, fail: "short" } },
-    { kind: "GPIO", node: "SCL", vddNode: "VCC", gndNode: "GND", limits: { aboveSupply: 0.5, voltage: 7, fail: "short" } },
+    { kind: "GPIO", node: "SDA", vddNode: "VCC", gndNode: "GND", drive: { ohms: 0.4 / 3e-3 }, ...EXPANDER_INPUT },
+    { kind: "GPIO", node: "SCL", vddNode: "VCC", gndNode: "GND", ...EXPANDER_INPUT },
     { kind: "R", a: "VCC", b: "SDA", value: 4.7e3, label: "SDA pull-up" },
     { kind: "R", a: "VCC", b: "SCL", value: 4.7e3, label: "SCL pull-up" },
     { kind: "R", a: "VCC", b: "$a", value: (p) => (p.jumper === "removed" ? 1e12 : 1e-3), hidden: true, label: "Backlight jumper" },

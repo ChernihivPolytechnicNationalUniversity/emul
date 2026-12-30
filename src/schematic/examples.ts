@@ -8,7 +8,7 @@ import { ttlLabs } from "./examples/ttl"
 import { metronome } from "./metronome"
 import { buzzerExamples } from "./buzzers"
 import { example, type Example } from "./example"
-import { ledWithResistor, mainsRectifier, standWithScreen } from "./examples/blocks"
+import { groundedNucleo, ledWithResistor, mainsRectifier, standWithScreen } from "./examples/blocks"
 import { nucleoSevenSeg } from "./examples/sevenseg"
 import { nucleoKeypad } from "./examples/keypad"
 import { nucleoEncoder } from "./examples/encoder"
@@ -255,7 +255,7 @@ export const nucleoSquare = example({
   icon: CpuIcon,
   projects: [{ ref: "U1", load: nucleoApp("square") }],
   circuit(c) {
-    const u = c.part("nucleo-f429zi", { at: [0, 0] })
+    const u = groundedNucleo(c)
     const r1 = c.part("resistor", { at: [37, 16], props: { value: "1 kΩ", power: "0.25" } })
     const r2 = c.part("resistor", { at: [37, 38], props: { value: "10 kΩ", power: "0.25" } })
     const gnd = c.ground(45, 44)
@@ -497,8 +497,8 @@ export const nucleoSpi = example({
     { ref: "U2", load: nucleoApp("spi-slave") },
   ],
   circuit(c) {
-    const u1 = c.part("nucleo-f429zi", { at: [0, 0] })
-    const u2 = c.part("nucleo-f429zi", { at: [45, 0] })
+    const u1 = groundedNucleo(c)
+    const u2 = groundedNucleo(c, [45, 0])
     const master = spi(u1.pin("D13"), u1.pin("D11"), u1.pin("D12"), u1.pin("D10"))
     const slave = spi(u2.pin("D56"), u2.pin("D59"), u2.pin("D58"), u2.pin("D57"))
     const through = (x: number, line: keyof typeof slave.lines) => [{ x }, { y: c.cell(slave.lines[line])[1] }]
@@ -518,7 +518,7 @@ export const nucleoI2c = example({
   icon: CpuIcon,
   projects: [{ ref: "U1", load: nucleoApp("i2c") }],
   circuit(c) {
-    const u = c.part("nucleo-f429zi", { at: [0, 0] })
+    const u = groundedNucleo(c)
     const mem = c.part("eeprom-24c", { at: [45, 10], props: { value: "24C02" } })
     const rail = c.supply(43, 1, 3.3)
     const r1 = c.part("resistor", { at: [41, 3], rotation: 90, props: { value: "4.7 kΩ", power: "0.25" }, labels: { ref: [41.45, 4.75, "end"], value: [41.45, 5.25, "end"] } })
@@ -573,7 +573,7 @@ export const nucleoAdc = example({
   icon: CpuIcon,
   projects: [{ ref: "U1", load: nucleoApp("adc") }],
   circuit(c) {
-    const u = c.part("nucleo-f429zi", { at: [0, 0] })
+    const u = groundedNucleo(c)
     // Pin 1 is on the rail, so the wiper voltage is 3.3 V × (1 − position).
     const pot = c.part("potentiometer", { at: [-12, 24], props: { value: "10 kΩ", pos: "0.7", power: "0.25" } })
     c.wire(u.pin("A0"), pot.pin("W"), [{ x: -2 }, { y: 22 }, { x: -10 }])

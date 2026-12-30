@@ -202,6 +202,7 @@ describe("a core that starts over while the bench goes on", () => {
     const peer = builder(GRID)
     const v = peer.place("nucleo-f429zi", 80, 0, blink)
     peer.wire(u, "CN10-31", v, "CN10-31")
+    peer.wire(u, "CN8-11", v, "CN8-11")
     const both = copied(alone.doc)
     absorb(both, peer.doc)
     load(both)

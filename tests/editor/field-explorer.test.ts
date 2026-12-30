@@ -211,6 +211,22 @@ describe("problems on the bench", () => {
     expect(problems.filter((p) => p.object === board.id && p.severity !== "info")).toEqual([])
   })
 
+  it("a board fed from the drawing asks for its ground, one on its cable with a lamp of its own does not", () => {
+    const b = builder(GRID)
+    const [fed, alone] = [b.place("nodemcu-devkit", 0, 0), b.place("nodemcu-devkit", 60, 0)]
+    b.wire(b.place("supply", -10, 10, { voltage: "5 V" }), "V", fed, "J1-15")
+    const r = b.place("resistor", 80, 10)
+    b.wire(alone, "J2-8", r, "1")
+    b.wire(r, "2", alone, "J2-9")
+    const errors = () => staticProblems(b.doc.objects, netsOf(b.doc.objects, b.doc.wires)).filter((p) => p.severity === "error")
+    expect(errors()).toEqual([expect.objectContaining({ object: fed.id, title: `${fed.props!.ref} has no ground`, fix: "Wire GND to the ground of the circuit." })])
+    const ground = b.place("ground", -10, 20)
+    b.wire(ground, "GND", fed, "J1-10")
+    expect(errors()).toEqual([])
+    const stub = b.doc.objects.filter((o) => o !== ground)
+    expect(staticProblems(stub, netsOf(stub, b.doc.wires)).filter((p) => p.severity === "error").map((p) => p.object), "a wire that ends nowhere").toEqual([fed.id])
+  })
+
   it("a board with no firmware is a note, not an error", () => {
     const { doc, board } = bench()
     const p = staticProblems(doc.objects, netsOf(doc.objects, doc.wires)).find((x) => x.object === board.id)
