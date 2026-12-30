@@ -7,6 +7,7 @@
  * the pin-outs, ARM DDI0439 (Cortex-M4) and DDI0489 (Cortex-M7) for the ID registers.
  */
 
+import { RM0410_WINDOWS, type BlockWindow } from "./blocks"
 import { DS8626_SUPPLY, type SupplyTables } from "./supply"
 
 export type MemoryRegion = {
@@ -189,6 +190,9 @@ export type ChipProfile = {
   /** I²C instances: I2C1–3 on F4 (RM0090 Table 1), I2C1–4 on F7 (RM0385 Table 1). */
   i2cCount: 0 | 3 | 4
   dma?: "rm0410"
+  windows?: BlockWindow[]
+  canCount?: number
+  exti?: { lines: number; irqs: Record<number, number> }
   /** USART register map: "v1" (F4: SR/DR) or "v2" (F7: ISR/ICR/RDR/TDR). */
   usart: "v1" | "v2"
   /** SPI register map: "v1" (F4: DFF, one-word holding registers) or "v2" (F7: DS, FIFOs). */
@@ -776,6 +780,9 @@ export const STM32F767ZI: ChipProfile = {
     packageData: { at: 0x1ff0f7e0, value: 0x0200 },
   },
   dma: "rm0410",
+  windows: RM0410_WINDOWS,
+  canCount: 3,
+  exti: { lines: 25, irqs: { 19: 62, 20: 76, 24: 109 } },
   ethernet: true,
   i2cCount: 4,
   usart: "v2",

@@ -3,7 +3,7 @@
  * the pad interface the board model plugs into. Which part it is (F429, F746, ...) comes from
  * the chip profile: memory map, core identity, device id.
  */
-import { blockName } from "./blocks"
+import { blockName, windowAt } from "./blocks"
 import { Bus, type Peripheral } from "./bus"
 import type { Clocked } from "./periph/clocked"
 import { blocksOf, internalChannelVolts, STM32F429ZI, type ChipProfile, type MemoryRegion } from "./chip"
@@ -61,9 +61,13 @@ class Unmodelled implements Peripheral {
   readonly name = "unmodelled"
   readonly base = 0x40000000
   readonly size = 0x20000000
+  windows?: ChipProfile["windows"]
+  covers(addr: number) {
+    return !!windowAt(addr, this.windows)
+  }
   readonly hits = new Map<number, { reads: number; writes: number }>()
   private note(addr: number, write: boolean) {
-    const block = addr & ~0x3ff
+    const block = (addr & ~0x3ff) >>> 0
     const h = this.hits.get(block) ?? { reads: 0, writes: 0 }
     if (write) h.writes++
     else h.reads++
@@ -90,7 +94,7 @@ class Unmodelled implements Peripheral {
     const byBlock = new Map<string, { block: string; reads: number; writes: number }>()
     for (const [what, n] of this.features) byBlock.set(what, { block: what, reads: 0, writes: n })
     for (const [addr, h] of this.hits) {
-      const block = blockName(addr)
+      const block = blockName(addr, this.windows)
       const b = byBlock.get(block) ?? { block, reads: 0, writes: 0 }
       b.reads += h.reads
       b.writes += h.writes
@@ -385,8 +389,8 @@ export class Stm32 {
     this.crc.clocked = () => this.rcc.enabled("AHB1ENR", AHB1ENR_CRCEN)
     bus.attach(this.crc)
     if (chip.line !== "f401" && chip.line !== "f411") {
-      for (const spec of l4 ? CAN_SPECS.slice(0, 1) : CAN_SPECS) {
-        const c = new BxCan(spec, spec.name === "CAN1")
+      for (const spec of CAN_SPECS.slice(0, chip.canCount ?? (l4 ? 1 : 2))) {
+        const c = new BxCan(spec)
         const pads = CAN_PADS[spec.name]
         const rx = pads.rx.map((n) => ({ port: n.charCodeAt(1) - 65, pin: Number(n.slice(2)) })).filter((p) => blocks.gpio.includes(String.fromCharCode(65 + p.port)))
         c.rxLevel = () => {
@@ -394,12 +398,14 @@ export class Stm32 {
           return null
         }
         c.clocked = () => this.rcc.apbClockOn(1, spec.rccBit)
+        if (chip.canCount) this.rcc.apbGated[1] |= 1 << spec.rccBit
         c.onUnsupported = (what) => this.unmodelled.feature(what)
         this.can.push(c)
         bus.attach(c)
       }
     }
-    this.exti = new Exti(this.syscfg, (irq) => this.cpu.scs.raiseIrq(irq), l4 ? L4_EXTI_MAP : f4ExtiMap(chip.lptim ? LPTIM_EXTI_LINE + 1 : LPTIM_EXTI_LINE))
+    const lines = chip.exti?.lines ?? (chip.lptim ? LPTIM_EXTI_LINE + 1 : LPTIM_EXTI_LINE)
+    this.exti = new Exti(this.syscfg, (irq) => this.cpu.scs.raiseIrq(irq), l4 ? L4_EXTI_MAP : f4ExtiMap(lines, chip.exti?.irqs))
     this.exti.onEvent = () => {
       this.cpu.eventRegister = true
     }
@@ -517,6 +523,7 @@ export class Stm32 {
     }
     connectTimers(this.tim)
     this.rcc.onApbChange = (apb, changed, asserted) => {
+      if (apb === 1 && chip.canCount) for (const c of this.can) if (asserted & (1 << c.spec.rccBit)) c.reset()
       for (const t of this.tim) {
         const bit = 1 << t.spec.rccBit
         if (t.spec.apb !== apb || !(changed & bit)) continue
@@ -750,6 +757,7 @@ export class Stm32 {
     this.dwt = new Dwt(() => this.cpu.cycles)
     bus.attach(this.dwt)
     bus.attach(this.dbgmcu)
+    this.unmodelled.windows = chip.windows
     bus.fallback = this.unmodelled
   }
 

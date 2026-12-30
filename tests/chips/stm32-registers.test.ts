@@ -113,7 +113,7 @@ describe("STM32 identity and memory", () => {
     expect(bareStm32(STM32F411CE).mcu.adc).toHaveLength(1)
   })
 
-  it("has no ports, displays, DAC or memories the line lacks", () => {
+  it("distinguishes absent blocks from unmodelled peripheral windows (RM0410 pp. 77–80)", () => {
     const at = ({ mcu }: BareStm32) => (addr: number) => mcu.bus.peripheralAt(addr)?.name ?? ""
     each([{ chips: F40X }], (chip, _, name) => {
       expect.soft(chip.mcu.gpio, `${name}: GPIOA–I`).toHaveLength(9)
@@ -125,6 +125,14 @@ describe("STM32 identity and memory", () => {
     for (const port of [0, 1, 2, 3, 4, 7]) expect.soft(at(f411)(0x40020000 + 0x400 * port), `F411 port ${port}`).toMatch(/GPIO/)
     expect.soft([0x40021400, 0x40021800, 0x40007400, 0xa0000000, 0x40024000, 0x40016800, 0x4002b000].map(at(f411)).join(), "F411").not.toMatch(/GPIO|DAC|FMC|FSMC|BKPSRAM|LTDC|DMA2D/)
     expect.soft(f411.mcu.bkpsram, "F411").toBeNull()
+    const f767 = bareStm32(STM32F767ZI)
+    for (const [address, block] of [
+      [0x40011c00, "SDMMC2"], [0x40017400, "DFSDM1"], [0x40017800, "MDIOS"],
+      [0x50051ffc, "JPEG"], [0xa0001000, "QUADSPI"], [0x90000000, "QUADSPI memory"],
+    ] as const) {
+      f767.read(address)
+      expect.soft(f767.reported(), `0x${address.toString(16)} in the inspector`).toContain(block)
+    }
   })
 })
 

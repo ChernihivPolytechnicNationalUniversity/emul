@@ -201,7 +201,7 @@ export class Bus {
    * Answers accesses in the peripheral window that no model claims, so firmware touching an
    * unmodelled block reads zeros instead of faulting. Null makes such accesses BusFaults.
    */
-  fallback: Peripheral | null = null
+  fallback: (Peripheral & { covers?: (addr: number) => boolean }) | null = null
   /** Set on any flash write so the CPU can drop its decoded-instruction cache. */
   flashDirty = false
   /**
@@ -304,6 +304,7 @@ export class Bus {
     if (addr >= PERIPH_BASE && addr < PERIPH_END) return this.periph[(addr - PERIPH_BASE) >>> PERIPH_GRAIN] ?? this.fallback ?? undefined
     if (addr >= PPB_BASE && addr < PPB_END) return this.ppb[(addr - PPB_BASE) >>> PERIPH_GRAIN]
     for (const p of this.others) if (addr >= p.base && addr < p.base + p.size) return p
+    if (this.fallback?.covers?.(addr)) return this.fallback
     return undefined
   }
 

@@ -407,8 +407,8 @@ const L4_INTERNAL_LINE_IRQ: Record<number, number> = { 16: 1, 18: 41, 19: 2, 20:
 type ExtiBank = { at: number; suffix: string; configurable: number; direct: number }
 export type ExtiMap = { base: number; banks: ExtiBank[]; irq: (line: number) => number }
 
-export function f4ExtiMap(lines: number): ExtiMap {
-  return { base: 0x40013c00, banks: [{ at: 0, suffix: "", configurable: 2 ** lines - 1, direct: 0 }], irq: extiIrq }
+export function f4ExtiMap(lines: number, irqs?: Record<number, number>): ExtiMap {
+  return { base: 0x40013c00, banks: [{ at: 0, suffix: "", configurable: 2 ** lines - 1, direct: 0 }], irq: (line) => irqs?.[line] ?? extiIrq(line) }
 }
 
 export const L4_EXTI_MAP: ExtiMap = {

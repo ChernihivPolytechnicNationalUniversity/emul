@@ -28,8 +28,22 @@ const BLOCKS: [number, string][] = [
 ]
 const SIZES: Record<string, number> = { "USB OTG HS": 0x40000, "USB OTG FS": 0x40000, ETH: 0x2000, DMA1: 0x400, DMA2: 0x400 }
 
+export type BlockWindow = [base: number, name: string, size?: number]
+
+export const RM0410_WINDOWS: BlockWindow[] = [
+  [0x40003400, "CAN3"], [0x40004000, "SPDIFRX"], [0x40011c00, "SDMMC2"], [0x40012c00, "SDMMC1"],
+  [0x40017400, "DFSDM1"], [0x40017800, "MDIOS"], [0x50051000, "JPEG", 0x1000],
+  [0x90000000, "QUADSPI memory", 0x10000000], [0xa0001000, "QUADSPI", 0x1000],
+]
+
+export function windowAt(addr: number, windows?: BlockWindow[]) {
+  return windows?.find(([base, , size = 0x400]) => addr >= base && addr < base + size)
+}
+
 /** Block name for a peripheral-window address, or the address in hex when none is known. */
-export function blockName(addr: number): string {
+export function blockName(addr: number, windows?: BlockWindow[]): string {
+  const override = windowAt(addr, windows)
+  if (override) return override[1]
   let best: [number, string] | null = null
   for (const b of BLOCKS) if (b[0] <= addr && (!best || b[0] > best[0])) best = b
   if (best && addr < best[0] + (SIZES[best[1]] ?? 0x400)) return best[1]

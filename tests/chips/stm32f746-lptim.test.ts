@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { LogicStore } from "@/components/logic/logic-store"
-import { STM32F429ZI, STM32F746IG } from "@/mcu/chip"
+import { STM32F429ZI, STM32F746IG, STM32F767ZI } from "@/mcu/chip"
 import { Lptim } from "@/mcu/periph/lptim"
 import { Rcc } from "@/mcu/periph/rcc"
 import { parsePad, Stm32 } from "@/mcu/stm32f429"
@@ -583,16 +583,22 @@ describe("STM32F746 EXTI line 23, LPTIM1's wake-up (RM0385 §11.8, Table 18)", (
   const APB1ENR_LPTIM1EN = 1 << 9
   const LPTIM1_IRQ = STM32F746IG.lptim!.irq
 
-  it("holds line 23 in every EXTI register on the F746 and stops at line 22 on the F429", () => {
+  it("implements EXTI through line 22, 23 or 24 by die (RM0410 pp. 319–326)", () => {
     for (const [chip, lines] of [
       [STM32F429ZI, 0x7fffff],
       [STM32F746IG, 0xffffff],
+      [STM32F767ZI, 0x1ffffff],
     ] as const) {
       const mcu = new Stm32(chip)
       for (const reg of ["IMR", "EMR", "RTSR", "FTSR"] as const) {
         mcu.bus.write(EXTI_BASE + EXTI_REG[reg], 0xffffffff, 4)
-        expect.soft(mcu.bus.read(EXTI_BASE + EXTI_REG[reg], 4) >>> 0, `${chip.id} ${reg} implements lines 0…${chip === STM32F746IG ? 23 : 22}`).toBe(lines)
+        expect.soft(mcu.bus.read(EXTI_BASE + EXTI_REG[reg], 4) >>> 0, `${chip.id} ${reg}`).toBe(lines)
       }
+      mcu.bus.write32(EXTI_BASE + EXTI_REG.SWIER, 1 << 24)
+      expect.soft(mcu.bus.read32(EXTI_BASE + EXTI_REG.PR), `${chip.id} PR24`).toBe(lines & (1 << 24))
+      expect.soft(mcu.bus.read32(0xe000e20c) & (1 << 13), `${chip.id} IRQ109`).toBe((lines & (1 << 24)) >>> 11)
+      mcu.bus.write32(EXTI_BASE + EXTI_REG.PR, 1 << 24)
+      expect.soft(mcu.bus.read32(EXTI_BASE + EXTI_REG.SWIER), `${chip.id} SWIER24`).toBe(0)
     }
   })
 
