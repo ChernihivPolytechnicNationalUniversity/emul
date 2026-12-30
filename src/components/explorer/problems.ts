@@ -2,7 +2,7 @@ import { getDef, getMeta } from "@/schematic/registry"
 import { burntPin, damageText } from "@/schematic/damage"
 import type { NetMap } from "@/schematic/nets"
 import { pinKey, type Damage, type PinDef, type PlacedObject } from "@/schematic/types"
-import type { McuStatus } from "@/sim/loop"
+import type { DiodeOverload, McuStatus } from "@/sim/loop"
 import { compareRefs } from "./field-index"
 import { DS18B20_FAMILY, ds18b20Serial, parseSerial, type Ds18b20Snapshot } from "@/sim/ds18b20"
 import { romCode } from "@/sim/onewire"
@@ -214,15 +214,33 @@ export type RuntimeReadout = {
   digital?: (object: string) => unknown
 }
 
+const milliamps = (amps: number) => `${(amps * 1e3).toFixed(amps < 9.95e-3 ? 1 : 0)} mA`
+
+function diodeProblem(o: PlacedObject, { pin, to, amps, chip, safeAmps, burnAmps }: DiodeOverload, groundless: boolean): Problem {
+  const def = getDef(o.def)?.pins.find((p) => p.id === pin)
+  const name = def ? label(def) : pin.replace("$", "")
+  const [beyond, remedy] =
+    to === "to supply" ? ["above the chip's VCC", `Lower the signal on ${name} with a divider or a level shifter.`] : ["below the chip's GND", groundless ? "Wire GND to the ground of the circuit." : `Keep the signal on ${name} above GND, or limit its current with a resistor.`]
+  return {
+    key: `${o.id}:pad-diode`,
+    severity: "warning",
+    object: o.id,
+    ...(def && { pin }),
+    title: `${nameOf(o)}: ${milliamps(amps)} through ${name}'s diode`,
+    detail: `${name} is ${beyond}, so its protection diode conducts. ${chip}: up to ${safeAmps * 1e3} mA is safe, over ${burnAmps * 1e3} mA burns it.`,
+    fix: remedy,
+  }
+}
+
 /** Problems only a running simulation shows: burnt parts, stopped or unpowered MCUs, a solver that cannot settle. */
-export function runtimeProblems(objects: readonly PlacedObject[], sim: RuntimeReadout): Problem[] {
+export function runtimeProblems(objects: readonly PlacedObject[], sim: RuntimeReadout, groundless: ReadonlySet<string> = new Set()): Problem[] {
   const out: Problem[] = []
   for (const o of objects) {
     const who = nameOf(o)
     const damage = sim.damage[o.id]
     if (damage) {
       const def = getDef(o.def)
-      const pin = damage.reason.startsWith("voltage") ? burntPin(def, damage) : undefined
+      const pin = damage.reason.startsWith("voltage") || damage.padDiode === "to supply" ? burntPin(def, damage) : undefined
       out.push({ key: `${o.id}:burnt`, severity: "error", object: o.id, title: damage.fatal ? `${who} burnt out` : `${who} is damaged`, detail: damageText(def, damage), fix: pin ? `Lower the signal on ${pin} with a divider or a level shifter, then restart the simulation.` : "Fix what overloaded it, then restart the simulation." })
     }
     if (!sim.live) continue
@@ -233,6 +251,7 @@ export function runtimeProblems(objects: readonly PlacedObject[], sim: RuntimeRe
     }
     const status = sim.mcu(o.id)
     if (!status || !status.firmware) continue
+    if (status.diodeOverload) out.push(diodeProblem(o, status.diodeOverload, groundless.has(o.id)))
     if (!status.powered)
       out.push({ key: `${o.id}:reset`, severity: "warning", object: o.id, title: `${who} is held in reset`, detail: "Its supply is below the power-on level.", fix: "Check its supply and ground wiring." })
     else if (status.halted)

@@ -6634,6 +6634,10 @@ export class Engine {
     }
   }
 
+  settledAmps(index: number): number {
+    return this.stress[index] * (this.net.elements[index].limits?.current ?? 0)
+  }
+
   drawnFrom(index: number, end: number): number {
     const el = this.net.elements[index]
     const amps = el.kind === "Q" ? el.polarity * (this.rCurrent[index] + end * this.rIb[index]) : this.rCurrent[index]

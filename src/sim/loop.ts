@@ -2,7 +2,7 @@ import { isWithoutDebug } from "emul-shared/elf"
 import { getDef, setLibrary } from "@/schematic/registry"
 import type { LoadProfile } from "./load-profile"
 import { LOGIC_UNKNOWN } from "./logic-codes"
-import { partKey, pinKey, type ComponentDef, type Damage, type PartState, type Schematic, type SwitchContact } from "@/schematic/types"
+import { partKey, pinKey, type ComponentDef, type Damage, type PadDiode, type PartState, type Schematic, type SwitchContact } from "@/schematic/types"
 import { circuitIn, type Circuit, type FlowGraph } from "@/schematic/circuit"
 import { parsePad, type PadRef } from "@/mcu/stm32f429"
 import { rcFrequency } from "@/mcu/pic/chip"
@@ -369,6 +369,8 @@ function encodeText(text: string, charset: string): Uint8Array {
   return new TextEncoder().encode(text)
 }
 
+export type DiodeOverload = { pin: string; to: PadDiode; amps: number; chip: string; safeAmps: number; burnAmps: number }
+
 /** What the UI shows about an MCU: where its core is and how it is doing. */
 export type McuStatus = CoreStatus & {
   firmware: string
@@ -376,6 +378,7 @@ export type McuStatus = CoreStatus & {
   powered: boolean
   reference: string | null
   weakBootPins?: string[]
+  diodeOverload?: DiodeOverload
   analogSupply: string | null
 }
 
@@ -3418,6 +3421,21 @@ export class SimLoop {
     inst.sourceStamps.set(key, { engine, count, time: engine.time, ohms: source?.ohms ?? NaN })
   }
 
+  private diodeOverload(inst: McuInstance): { diodeOverload: DiodeOverload } | null {
+    const { engine } = this
+    const { chip } = inst.mcu
+    if (!engine || chip.family !== "avr" || inst.burnt) return null
+    const { padDiodeAmps, pinCurrentMax: burnAmps } = chip.electrical
+    const safeAmps = inst.powered ? padDiodeAmps.powered : padDiodeAmps.unpowered
+    let worst: DiodeOverload | null = null
+    for (const [i, el] of engine.net.elements.entries()) {
+      if (el.kind !== "D" || !el.padDiode || el.object !== inst.object) continue
+      const amps = engine.settledAmps(i)
+      if (amps > (worst?.amps ?? safeAmps)) worst = { pin: el.keys[el.padDiode === "to ground" ? 1 : 0].slice(inst.object.length + 1), to: el.padDiode, amps, chip: chip.name, safeAmps, burnAmps }
+    }
+    return worst && { diodeOverload: worst }
+  }
+
   private sampleInputs(engine: Engine) {
     for (const inst of this.mcus.values()) {
       if (!inst.mcu.loaded) continue
@@ -5148,7 +5166,7 @@ export class SimLoop {
       marks: this.drainMarks(),
       damage: this.damage,
       rate: this.rate,
-      mcus: Object.fromEntries([...this.mcus].map(([id, inst]) => [id, inst.status()])),
+      mcus: Object.fromEntries([...this.mcus].map(([id, inst]) => [id, { ...inst.status(), ...this.diodeOverload(inst) }])),
       terminals: Object.fromEntries([...this.terminals].map(([id, t]) => [id, { text: t.text, framingErrors: t.decoder.framingErrors, parityErrors: t.decoder.parityErrors, breaks: t.decoder.breaks }])),
       ports: Object.fromEntries(
         [...this.ports].map(([id, p]) => [

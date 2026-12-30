@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest"
+import { runtimeProblems, staticProblems } from "@/components/explorer/problems"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
-import { pinKey } from "@/schematic/types"
+import { partKey, pinKey, type PlacedObject } from "@/schematic/types"
+import { wiringOf } from "@/schematic/wire-edits"
+import { WireGraph } from "@/schematic/wires/graph"
 import { reading, start } from "../lib/field-bench"
+import { exampleBase64 } from "../lib/firmware"
+import { started } from "../lib/run-bench"
 
 type Supplied = [part: string, pin: string, vcc: string, gnd: string]
 
@@ -90,5 +95,39 @@ describe("diode ratings", () => {
     const t = start(doc)
     expect.soft(t.run(0.8).damage[d.id], "alive at 0.8 s").toBeFalsy()
     expect.soft(t.run(0.5).damage[d.id], "dead by 1.3 s").toBeTruthy()
+  })
+})
+
+describe("a Nano whose pin's protection diode carries the current", () => {
+  type Bench = ReturnType<typeof builder>
+  const fed = (volts: string, ohms: string) => (b: Bench, nano: PlacedObject) => {
+    const [source, series] = [b.place("dc-source", 60, 0, { value: volts }), b.place("resistor", 60, 20, { value: ohms })]
+    b.wire(source, "-", nano, "J1-4")
+    b.wire(source, "+", series, "1")
+    b.wire(series, "2", nano, "J1-5")
+  }
+  const returning = (ohms: string) => (b: Bench, nano: PlacedObject) => {
+    const [source, series] = [b.place("dc-source", 60, 0, { value: "5 V" }), b.place("resistor", 60, 20, { value: ohms })]
+    b.doc.parts[partKey(nano.id, "USB")] = { on: false }
+    b.wire(source, "+", nano, "J2-4")
+    b.wire(source, "-", b.place("ground", 60, 40), "GND")
+    b.wire(series, "2", source, "-")
+    b.wire(series, "1", nano, "J1-5")
+  }
+
+  it.each([
+    { wired: "D2 at 12 V through 2.2 kΩ", wire: fed("12 V", "2.2 kΩ"), says: { title: "U1: 3.0 mA through D2's diode", fix: "Lower the signal on D2 with a divider or a level shifter." } },
+    { wired: "GND open and D2 to ground through 1 Ω", wire: returning("1 Ω"), says: { title: expect.stringMatching(/^U1: 2\d mA through D2's diode$/), fix: "Wire GND to the ground of the circuit." } },
+    { wired: "D2 at 12 V through 10 kΩ, 0.6 mA", wire: fed("12 V", "10 kΩ"), says: undefined },
+  ])("$wired: warned past the 1 mA of Microchip 7810D p. 258", ({ wire, says }) => {
+    const b = builder(GRID)
+    const nano = b.place("arduino-nano", 0, 0, { ref: "U1", firmware: "avr-adc.elf", firmwareData: exampleBase64("avr-adc.elf") })
+    wire(b, nano)
+    const { mcus, damage } = started(b.doc).run(0.5)
+    const { nets } = wiringOf(new WireGraph(), b.doc)
+    const groundless = new Set(staticProblems(b.doc.objects, nets).flatMap((p) => (p.key === `${nano.id}:no-ground` ? [nano.id] : [])))
+    const found = runtimeProblems(b.doc.objects, { live: true, converged: true, damage, mcu: (id) => mcus[id] }, groundless)
+    const { title, fix } = found.find((p) => p.key === `${nano.id}:pad-diode`) ?? {}
+    expect(title && { title, fix }).toEqual(says)
   })
 })

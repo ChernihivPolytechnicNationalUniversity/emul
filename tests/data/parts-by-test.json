@@ -323,7 +323,7 @@
   "tests/parts/charge-boost.test.ts": ["battery","capacitor","dc-source","diode","dw03","ground","inductor","led","lx-lcbst","mt3608","resistor","switch","tp4056"],
   "tests/parts/cs43l22.test.ts": [],
   "tests/parts/diode-bridge.test.ts": ["ac-source","capacitor","capacitor-polarized","diode","ground","npn","resistor","transformer","voltmeter","zener"],
-  "tests/parts/diode-ratings.test.ts": ["atmega328p","dc-source","diode","ground","lcd-1602","lcd-1602-i2c","pic16f628a","resistor"],
+  "tests/parts/diode-ratings.test.ts": ["arduino-nano","atmega328p","dc-source","diode","ground","lcd-1602","lcd-1602-i2c","pic16f628a","resistor"],
   "tests/parts/ds18b20.test.ts": ["ds18b20","ground","resistor","supply"],
   "tests/parts/eeprom-address-counter.test.ts": [],
   "tests/parts/eeprom-sizes.test.ts": ["eeprom-24c"],
