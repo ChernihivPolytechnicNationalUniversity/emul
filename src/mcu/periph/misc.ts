@@ -18,6 +18,7 @@ const CR_PLS_SHIFT = 5
 const CR_DBP = 1 << 8
 const CSR_PVDO = 1 << 2
 const CSR_BRR = 1 << 3
+const CSR_EIWUP = 1 << 8
 const CSR_BRE = 1 << 9
 
 /**
@@ -30,6 +31,7 @@ export class Pwr extends RegBlock {
   /** Set before a reset: a power-on clears the Standby/wake-up flags, any other reset keeps them. */
   powerOn = true
   backupDomainReset = true
+  rtcWakeBlocked = false
   readonly map: ChipProfile["pwr"]
   private readonly pvdLevels: PvdLevels | null
   private vdd: number
@@ -46,7 +48,7 @@ export class Pwr extends RegBlock {
   /** F411 / F401 (RM0383 Rev 4, RM0368 Rev 6 §5.4.1): their own CR layout, see the CR definition. */
   readonly f411: boolean
 
-  constructor(map: ChipProfile["pwr"] = "v1", pvdLevels: PvdLevels | null = null, vdd = 3.3, overdrive = true, small: "f411" | "f401" | null = null) {
+  constructor(map: ChipProfile["pwr"] = "v1", pvdLevels: PvdLevels | null = null, vdd = 3.3, overdrive = true, small: "f411" | "f401" | null = null, private readonly backupRegulatorEiwup = false) {
     const f411 = small !== null
     super(
       "PWR",
@@ -77,7 +79,7 @@ export class Pwr extends RegBlock {
           ]
         : [
             { name: "CR1", offset: 0x00, reset: 0x0000c000 },
-            { name: "CSR1", offset: 0x04, reset: 0, rw: 0x00000200 },
+            { name: "CSR1", offset: 0x04, reset: 0, rw: CSR_BRE | (backupRegulatorEiwup ? CSR_EIWUP : 0) },
             { name: "CR2", offset: 0x08, reset: 0, rw: 0x00003f00 },
             { name: "CSR2", offset: 0x0c, reset: 0, rw: 0x00003f00 },
           ],
@@ -100,8 +102,9 @@ export class Pwr extends RegBlock {
     }
     // SBF and the wake-up flags survive everything but a power-on (they are how firmware
     // learns it came back from Standby); so do the wake-up pin enables.
+    if (this.powerOn) this.rtcWakeBlocked = false
     if (!this.powerOn && this.regs) {
-      this.regs[1] = csr & (this.map === "v1" ? 0x303 : 0x202) & ~(CSR_BRE | CSR_BRR)
+      this.regs[1] = csr & (this.map === "v1" ? 0x103 : CSR_EIWUP | 2)
       if (this.map === "v2") this.regs[3] = csr2 & 0x3f3f
     }
     if (this.backupDomainReset === false) this.regs[1] = (this.regs[1] & ~(CSR_BRE | CSR_BRR)) | (csr & (CSR_BRE | CSR_BRR))
@@ -194,6 +197,7 @@ export class Pwr extends RegBlock {
       case "CSR":
       case "CSR1": {
         const bre = this.backupDomainWritable() ? next & CSR_BRE : old & CSR_BRE
+        if (this.backupRegulatorEiwup && ((bre ^ old) & CSR_BRE || next & CSR_EIWUP)) this.rtcWakeBlocked = !(next & CSR_EIWUP)
         return ((next & ~(CSR_BRE | CSR_BRR)) | bre | (bre ? CSR_BRR : 0)) >>> 0
       }
       case "CR2":

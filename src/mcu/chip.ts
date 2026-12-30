@@ -198,6 +198,7 @@ export type ChipProfile = {
   rccResets?: Partial<Record<"APB1ENR" | "AHB1LPENR" | "AHB2LPENR" | "AHB3LPENR" | "APB1LPENR" | "APB2LPENR" | "PLLI2SCFGR", number>>
   rccMasks?: Record<string, number>
   rtcApbBit?: number
+  backupRegulatorEiwup?: true
   iwdgWindow?: true
   apbLimitsMHz: { normal: [number, number]; overdrive?: [number, number] }
   scaleLimitsMHz?: [normal: number, overdrive: number][]
@@ -817,6 +818,7 @@ export const STM32F767ZI: ChipProfile = {
   },
   rccMasks: { CR: 0x150d00f9, PLLCFGR: 0x7f437fff, DCKCFGR2: 0x3fffffff },
   rtcApbBit: 10,
+  backupRegulatorEiwup: true,
   iwdgWindow: true,
   scaleLimitsMHz: [[180, 216], [168, 180], [144, 144]],
   windows: RM0410_WINDOWS,

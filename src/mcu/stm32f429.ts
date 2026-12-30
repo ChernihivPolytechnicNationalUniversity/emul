@@ -296,7 +296,7 @@ export class Stm32 {
     this.cpu = new Cpu(this.bus, chip.core)
     this.dma2d = new Dma2d(chip.dma2dTransforms)
     this.dbgmcu = new Dbgmcu(chip.idcode)
-    this.pwr = new Pwr(chip.pwr, chip.electrical.pvd ?? null, chip.electrical.vdd, !f40x, chip.line === "f411" ? "f411" : chip.line === "f401" ? "f401" : null)
+    this.pwr = new Pwr(chip.pwr, chip.electrical.pvd ?? null, chip.electrical.vdd, !f40x, chip.line === "f411" ? "f411" : chip.line === "f401" ? "f401" : null, chip.backupRegulatorEiwup)
     if (chip.scaleLimitsMHz) {
       this.pwr.pllState = () => this.rcc.clocks().source === "PLL" ? "system" : this.rcc.regs[0] & (1 << 24) ? "on" : "off"
       this.rcc.sleeping = () => this.cpu.sleeping && !this.cpu.deep
@@ -690,7 +690,7 @@ export class Stm32 {
     this.rtc.onUnsupported = (what) => this.unmodelled.feature(what)
     this.rtc.onLine = (line, level) => {
       if (this.lowPower !== "standby") this.exti.edge(rtcExti[line], level)
-      else if (level) this.wakeFromStandby(-1)
+      else if (level && !this.pwr.rtcWakeBlocked) this.wakeFromStandby(-1)
     }
     this.rtc.clockHz = () => this.rcc.rtcHz()
     this.rtc.backupDomainWritable = () => this.pwr.backupDomainWritable()
