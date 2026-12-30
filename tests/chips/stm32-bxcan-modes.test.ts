@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest"
 import { symbolize } from "@/debug/disasm"
+import { boardFromObject, DebugController } from "@/debug/session"
 import { STM32F407VG, STM32F411CE, STM32F429ZI, STM32F746IG, STM32F767ZI } from "@/mcu/chip"
 import { Stm32 } from "@/mcu/stm32f429"
 
@@ -43,9 +44,11 @@ function soc({ chip, base, bit, pin, af }: typeof CELLS[number], clocked = true)
 
 describe("STM32 bxCAN modes (RM0410 pp. 80, 190, 1516, 1536–1546, 1552–1555, DS11532 p. 89)", () => {
   it("is asleep with its reset values, and enters initialization on INRQ", () => {
+    const debug = new DebugController({ setRunning() {}, reveal() {} })
     for (const cell of CELLS) {
       const { w, r } = soc(cell)
-      expect.soft(symbolize([], cell.base, cell.chip.windows), `${cell.chip.name}: debugger label`).toBe(`<${cell.name}>`)
+      debug.sync([boardFromObject({ id: "U1" }, cell.chip.id)])
+      expect.soft(symbolize([], cell.base, debug.peripheralWindows("U1")), `${cell.chip.name}: debugger label`).toBe(`<${cell.name}>`)
       expect.soft(r(MSR) & 3, `${cell.chip.name}: SLAK after reset`).toBe(SLAK)
       expect.soft([r(BTR), (r(FMR) & cell.fmrMask) >>> 0], `${cell.chip.name}: BTR, FMR`).toEqual([0x01230000, cell.fmr])
       const last = 0x244 + 8 * (cell.banks - 1)
