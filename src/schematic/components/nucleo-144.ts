@@ -228,7 +228,7 @@ function circuit(chip: ChipProfile, pins: BoardPin[]): ModelElement[] {
     { kind: "REG", in: "CN8-15", out: "$5v", gnd: GND, value: 5, dropout: 1.1, imax: 0.8 },
     { kind: "R", a: "$5v", b: V5, value: 0.02 },
     { kind: "REG", in: "$5v", out: "$u6out", gnd: GND, value: 3.3, dropout: 0.2, imax: 0.65 },
-    { kind: "SW", a: "$u6out", b: "$3v3", part: "SB3", closed: "on" },
+    { kind: "SW", a: "$u6out", b: "$3v3", part: "SB3", closed: "on", ron: 0 },
     { kind: "R", a: "$3v3", b: V3V3, value: 0.02 },
     { kind: "SHORT", nodes: [V3V3, "CN8-3"] },
     { kind: "SHORT", nodes: [AVDD, "CN7-6"] },
