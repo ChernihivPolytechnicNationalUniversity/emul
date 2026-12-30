@@ -14,7 +14,7 @@ export const placedParts: readonly string[] = Object.freeze([
 
 export const drawnByHand: readonly string[] = Object.freeze([
   "esp-12e","esp-01","esp-01s",
-  "stm32f746ig","stm32f429zi","stm32f407vg","stm32f407zg","stm32f405rg","stm32f411ce","stm32f401ce","stm32f401cc","atmega328p","atmega328p-au","pic16f627",
+  "stm32f746ig","stm32f767zi","stm32f429zi","stm32f407vg","stm32f407zg","stm32f405rg","stm32f411ce","stm32f401ce","stm32f401cc","atmega328p","atmega328p-au","pic16f627",
   "pic16f627-04","pic16f628","pic16f628-04","pic16lf627","pic16lf628","pic16f627a","pic16f628a","pic16f648a","pic16lf627a","pic16lf628a",
   "pic16lf648a","crystal","resonator","oscillator","eeprom-24c","hc595","hct595",
   "74ls00","74ls04","74ls08","74ls32","74ls47","74ls74","74ls76","74ls86","74ls90","74ls93","ne555","opamp-generic","opamp-lm358","opamp-lm741","opamp-tl072",

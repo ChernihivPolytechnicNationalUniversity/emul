@@ -140,7 +140,7 @@
   "tests/chips/spi-bits.test.ts": [],
   "tests/chips/spi-edges.test.ts": [],
   "tests/chips/stm32-backup-domain.test.ts": [],
-  "tests/chips/stm32-bare-chips.test.ts": ["capacitor","crystal","ground","led","resistor","stm32f401cc","stm32f401ce","stm32f405rg","stm32f407vg","stm32f407zg","stm32f411ce","stm32f429zi","stm32f746ig","supply","switch"],
+  "tests/chips/stm32-bare-chips.test.ts": ["capacitor","crystal","ground","led","resistor","stm32f401cc","stm32f401ce","stm32f405rg","stm32f407vg","stm32f407zg","stm32f411ce","stm32f429zi","stm32f746ig","stm32f767zi","supply","switch"],
   "tests/chips/stm32-busy-wait.test.ts": [],
   "tests/chips/stm32-bxcan-modes.test.ts": [],
   "tests/chips/stm32-core.test.ts": [],

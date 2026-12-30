@@ -21,10 +21,26 @@ import { patchWords } from "../lib/patch-elf"
 
 const LQFP100 = { VBAT: 6, PC13: 7, PH0: 12, PH1: 13, NRST: 14, VSSA: 20, VDDA: 22, PA0: 23, PA13: 72, PA14: 76, PD2: 83, BOOT0: 94, PE1: 98, PE2: 1 }
 const LQFP144 = { VBAT: 6, PC13: 7, PF0: 10, PH0: 23, PH1: 24, NRST: 25, VSSA: 31, VDDA: 33, PA0: 34, PG13: 128, BOOT0: 138, PE1: 142, PE2: 1 }
+const F767_LQFP144 = {
+  PE2: 1, PE3: 2, PE4: 3, PE5: 4, PE6: 5, VBAT: 6, PC13: 7, PC14: 8, PC15: 9, PF0: 10,
+  PF1: 11, PF2: 12, PF3: 13, PF4: 14, PF5: 15, PF6: 18, PF7: 19, PF8: 20, PF9: 21, PF10: 22,
+  PH0: 23, PH1: 24, NRST: 25, PC0: 26, PC1: 27, PC2: 28, PC3: 29, VSSA: 31, "VREF+": 32, VDDA: 33,
+  PA0: 34, PA1: 35, PA2: 36, PA3: 37, PA4: 40, PA5: 41, PA6: 42, PA7: 43, PC4: 44, PC5: 45,
+  PB0: 46, PB1: 47, PB2: 48, PF11: 49, PF12: 50, PF13: 53, PF14: 54, PF15: 55, PG0: 56, PG1: 57,
+  PE7: 58, PE8: 59, PE9: 60, PE10: 63, PE11: 64, PE12: 65, PE13: 66, PE14: 67, PE15: 68, PB10: 69,
+  PB11: 70, VCAP_1: 71, PB12: 73, PB13: 74, PB14: 75, PB15: 76, PD8: 77, PD9: 78, PD10: 79, PD11: 80,
+  PD12: 81, PD13: 82, PD14: 85, PD15: 86, PG2: 87, PG3: 88, PG4: 89, PG5: 90, PG6: 91, PG7: 92,
+  PG8: 93, VDDUSB: 95, PC6: 96, PC7: 97, PC8: 98, PC9: 99, PA8: 100, PA9: 101, PA10: 102, PA11: 103,
+  PA12: 104, PA13: 105, VCAP_2: 106, PA14: 109, PA15: 110, PC10: 111, PC11: 112, PC12: 113, PD0: 114, PD1: 115,
+  PD2: 116, PD3: 117, PD4: 118, PD5: 119, VDDSDMMC: 121, PD6: 122, PD7: 123, PG9: 124, PG10: 125, PG11: 126,
+  PG12: 127, PG13: 128, PG14: 129, PG15: 132, PB3: 133, PB4: 134, PB5: 135, PB6: 136, PB7: 137, BOOT0: 138,
+  PB8: 139, PB9: 140, PE0: 141, PE1: 142, PDR_ON: 143,
+}
 const LQFP64 = { VBAT: 1, PC13: 2, PH0: 5, PH1: 6, NRST: 7, VSSA: 12, VDDA: 13, PA0: 14, PA13: 46, PA14: 49, PD2: 54, BOOT0: 60, PB9: 62 }
 const UFQFPN48 = { VBAT: 1, PC13: 2, PH0: 5, PH1: 6, NRST: 7, VSSA: 8, VDDA: 9, PA0: 10, PA13: 34, PA14: 37, BOOT0: 44, PB9: 46 }
 
 const CHIPS = [
+  { id: "stm32f767zi", name: "STM32F767ZI", pkg: "LQFP144", io: 114, at: F767_LQFP144, vdd: [17, 30, 39, 52, 62, 72, 84, 108, 131, 144], vss: [16, 38, 51, 61, 83, 94, 107, 120, 130], ports: "ABCDEFGH" },
   { id: "stm32f407vg", name: "STM32F407VG", pkg: "LQFP100", io: 82, at: LQFP100, vdd: [11, 19, 28, 50, 75, 100], vss: [10, 27, 74, 99], ports: "ABCDEH" },
   { id: "stm32f407zg", name: "STM32F407ZG", pkg: "LQFP144", io: 114, at: LQFP144, vdd: [17, 30, 39, 52, 62, 72, 84, 95, 108, 121, 131, 144], vss: [16, 38, 51, 61, 83, 94, 107, 120, 130], ports: "ABCDEFGH" },
   { id: "stm32f405rg", name: "STM32F405RG", pkg: "LQFP64", io: 51, at: LQFP64, vdd: [19, 32, 48, 64], vss: [18, 63], ports: "ABCDH" },
@@ -51,7 +67,7 @@ describe("STM32 bare chips", () => {
     for (const { id, name, pkg } of CHIPS) expect.soft(getDef(id), id).toMatchObject({ category: "mcus", chip: id, name, info: { Package: pkg } })
   })
 
-  it("bring out every I/O the package bonds, and only those", () => {
+  it("bring out exactly the bonded GPIOs (DS11532 pp. 18, 66–85)", () => {
     for (const { id, io, ports } of CHIPS) {
       const gpio = getDef(id)!.pins.filter((p) => p.mcu)
       expect.soft(gpio, id).toHaveLength(io)
@@ -59,7 +75,7 @@ describe("STM32 bare chips", () => {
     }
   })
 
-  it("number their pins as the datasheet's pin table", () => {
+  it("number their pins as the datasheet specifies (DS11532 pp. 57, 66–85)", () => {
     for (const { id, at, vdd, vss } of CHIPS) {
       const pin = (name: string) => getDef(id)!.pins.find((p) => p.id === name)
       for (const [name, n] of Object.entries(at)) expect.soft(pin(name)?.connectorPin, `${id} ${name}`).toBe(n)
@@ -69,7 +85,7 @@ describe("STM32 bare chips", () => {
   })
 })
 
-describe.each(["stm32f401cc", "stm32f401ce", "stm32f405rg", "stm32f407vg", "stm32f407zg", "stm32f411ce", "stm32f429zi", "stm32f746ig"])("STM32 bare chip %s with a supply pin missing", (id) => {
+describe.each(["stm32f401cc", "stm32f401ce", "stm32f405rg", "stm32f407vg", "stm32f407zg", "stm32f411ce", "stm32f429zi", "stm32f746ig", "stm32f767zi"])("STM32 bare chip %s with a supply pin missing", (id) => {
   const firmware = "exam-pvd.elf"
   const image = patchWords(readFileSync(join(FIRMWARE, "examples", firmware)), { g_pfnVectors: 0x20010000 })
   const chipOn = (pins: string[], more?: (at: { dd: PlacedObject; gnd: PlacedObject; v33: PlacedObject } & ReturnType<typeof builder>) => void) => {
@@ -144,20 +160,26 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
     return { dd, order, word }
   }
 
-  it("drive the F746's PA11, PA12, PB14 and PB15 from VDDUSB and the pads beside them from VDD", async () => {
-    for (const [vddusb, high] of [["3.3 V", 3.3], ["1.8 V", 1.8], [null, 0]] as const) {
-      const { dd, order, word } = await powered("stm32f746ig", { VDD: "3.3 V", VDDA: "3.3 V", ...(vddusb ? { VDDUSB: vddusb } : {}) }, (b, chip, gnd) => {
-        ;["PA11", "PA12", "PB14", "PB15", "PA10", "PB13"].forEach((pin, i) => {
+  it.each([
+    { id: "stm32f746ig", rail: "VDDUSB", pads: ["PA11", "PA12", "PB14", "PB15"], adjacent: ["PA10", "PB13"], source: "DS10916 p. 104" },
+    { id: "stm32f767zi", rail: "VDDUSB", pads: ["PA11", "PA12", "PB14", "PB15"], adjacent: ["PA10", "PB13"], source: "DS11532 pp. 106, 109" },
+    { id: "stm32f767zi", rail: "VDDSDMMC", pads: ["PD6", "PD7", "PG9", "PG10", "PG11", "PG12"], adjacent: ["PD5", "PG13"], source: "DS11532 pp. 106, 108, RM0410 p. 120" },
+  ])("drive $id pads from $rail and their neighbours from VDD ($source)", async ({ id, rail, pads, adjacent }) => {
+    for (const [voltage, high] of [["3.3 V", 3.3], ["1.8 V", 1.8], [null, 0]] as const) {
+      const { dd, order, word } = await powered(id, { VDD: "3.3 V", VDDA: "3.3 V", ...(voltage ? { [rail]: voltage } : {}) }, (b, chip, gnd) => {
+        ;[...pads, ...adjacent].forEach((pin, i) => {
           const load = b.place("resistor", 40, 4 * i, { value: "100 kΩ" })
           b.wire(chip, pin, load, "1")
           b.wire(load, "2", gnd, "GND")
         })
       })
-      for (const [pin, pad, volts] of [["PA11", 11, high], ["PA12", 12, high], ["PB14", 30, high], ["PB15", 31, high], ["PA10", 10, 3.3], ["PB13", 29, 3.3]] as const) {
+      for (const pin of [...pads, ...adjacent]) {
+        const pad = (pin.charCodeAt(1) - 65) * 16 + Number(pin.slice(2))
+        const volts = pads.includes(pin) ? high : 3.3
         const snap = await order(DRIVE, pad)
-        expect.soft(await word(bench + 12, 4), `VDDUSB ${high} V, ${pin}: ordered`).toBe(pad)
-        expect.soft(await word(bench + 4, 4), `VDDUSB ${high} V, ${pin}: applied`).toBe(await word(bench, 4))
-        expect.soft(snap.pinVoltage[pinKey(dd.id, pin)], `VDDUSB ${high} V, ${pin} driven high`).toBeNear(volts, 0.02)
+        expect.soft(await word(bench + 12, 4), `${rail} ${high} V, ${pin}: ordered`).toBe(pad)
+        expect.soft(await word(bench + 4, 4), `${rail} ${high} V, ${pin}: applied`).toBe(await word(bench, 4))
+        expect.soft(snap.pinVoltage[pinKey(dd.id, pin)], `${rail} ${high} V, ${pin} driven high`).toBeNear(volts, 0.02)
       }
     }
   })
