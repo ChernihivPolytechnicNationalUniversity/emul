@@ -6580,6 +6580,60 @@ export class Engine {
     return { low, high: low + out[at] }
   }
 
+  holds(index: number, drive: GpioState): boolean {
+    return typeof drive === "number" ? this.gpioState[index] === GPIO_VOLTS && this.gpioVolts[index] === drive : this.gpioState[index] === (drive ? GPIO_CODE[drive] : 0)
+  }
+
+  holdsPulse(source: Extract<Resolved, { kind: "V" }>): boolean {
+    return pulseHigh(this.stepEnd, source)
+  }
+
+  edgeReader(drives: ReadonlyMap<number, { drive: GpioState }>, parts: PartReader): (time: number) => Float64Array | null {
+    const sources: { source: Extract<Resolved, { kind: "V" }>; now: { value: number } }[] = []
+    const elements = this.net.elements.map((source) => {
+      if (source.kind !== "V" || !source.amplitude) return source
+      const now = { ...source, amplitude: 0 }
+      sources.push({ source, now })
+      return now
+    })
+    const copy = new Engine({ ...this.net, elements })
+    copy.solveEveryStep = true
+    copy.theta = 1
+    const solved = new Map<string, Float64Array>()
+    let at = NaN
+    return (time) => {
+      if (at !== this.time) {
+        at = this.time
+        solved.clear()
+        copy.adopt(this)
+        copy.ohms.set(this.ohms)
+        copy.capI.fill(0)
+        copy.subV.set(this.v)
+      }
+      let state = ""
+      for (const { source, now } of sources) {
+        now.value = this.sourceVoltage(source, time)
+        state += `${now.value},`
+      }
+      copy.gpioState.set(this.gpioState)
+      copy.gpioVolts.set(this.gpioVolts)
+      for (const [index, { drive }] of drives) {
+        copy.gpioState[index] = typeof drive === "number" ? GPIO_VOLTS : drive ? GPIO_CODE[drive] : 0
+        if (typeof drive === "number") copy.gpioVolts[index] = drive
+        state += `${index}=${drive},`
+      }
+      const known = solved.get(state)
+      if (known) return known
+      copy.v.set(this.v)
+      copy.luValid = false
+      copy.stepDt = DT
+      if (!copy.solve(DT, parts)) return null
+      const v = copy.v.slice()
+      solved.set(state, v)
+      return v
+    }
+  }
+
   drawnFrom(index: number, end: number): number {
     const el = this.net.elements[index]
     const amps = el.kind === "Q" ? el.polarity * (this.rCurrent[index] + end * this.rIb[index]) : this.rCurrent[index]

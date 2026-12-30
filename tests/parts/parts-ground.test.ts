@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { allDefs } from "@/schematic/registry"
-import { partKey, pinKey, type ComponentDef } from "@/schematic/types"
+import { partKey, pinKey, type ComponentDef, type PlacedObject } from "@/schematic/types"
+import type { ServoSnapshot } from "@/sim/servo"
 import { FIRMWARE } from "../lib/firmware"
 import { started } from "../lib/run-bench"
 import { fed, FEEDS, type Feed } from "../lib/supply-bench"
@@ -73,6 +74,85 @@ function ranOn(def: ComponentDef, feed: Feed): string {
   const burnt = Object.values(damage).map((d) => `, burnt: ${d.reason}`)
   return `${mcus[chip.id].instructions > 100 ? "runs" : "dead"}${burnt}`
 }
+
+type Contact = [part: PlacedObject, pin: string]
+type Bench = ReturnType<typeof builder>
+
+const through = (id: string, props: Record<string, string>, [from, to]: [string, string]) => (b: Bench, lead: Contact, ground: Contact) => {
+  const link = b.place(id, 40, 60, props)
+  b.wire(...lead, link, from)
+  b.wire(link, to, ...ground)
+}
+
+const RETURNS: { link: string; hears: boolean; wire: (b: Bench, lead: Contact, ground: Contact) => void }[] = [
+  { link: "an ammeter", hears: true, wire: through("ammeter", {}, ["+", "-"]) },
+  { link: "22 Ω", hears: true, wire: through("resistor", { value: "22 Ω" }, ["1", "2"]) },
+  { link: "1 kΩ", hears: true, wire: through("resistor", { value: "1 kΩ" }, ["1", "2"]) },
+  { link: "a diode", hears: true, wire: through("diode", {}, ["1", "2"]) },
+  { link: "a diode the wrong way round", hears: false, wire: through("diode", {}, ["2", "1"]) },
+  { link: "nothing", hears: false, wire: () => {} },
+  {
+    link: "10 Ω that 0.3 A of another load lifts by 3 V",
+    hears: false,
+    wire: (b, lead, ground) => {
+      const [other, load] = [b.place("dc-source", 60, 60, { value: "6 V" }), b.place("resistor", 60, 80, { value: "10 Ω", power: "5" })]
+      through("resistor", { value: "10 Ω", power: "5" }, ["1", "2"])(b, lead, ground)
+      b.wire(other, "-", ...ground)
+      b.wire(other, "+", load, "1")
+      b.wire(load, "2", ...lead)
+    },
+  },
+]
+
+function microsecondsHeard(wire: (typeof RETURNS)[number]["wire"], reversed: boolean): (number | null)[] {
+  const b = builder(GRID)
+  const signal = b.place("pulse-source", 0, 0, { high: "5 V", low: "0 V", freq: "50 Hz", width: "1753 µs", rint: "25 Ω" })
+  const servos = ["wired", "linked", "stray"].map((name, i) => {
+    const servo = b.place("servo-sg90", 40 * i, 20, { ref: name })
+    const battery = b.place("dc-source", 40 * i, 40, { value: "5 V" })
+    b.wire(battery, "+", servo, "VCC")
+    b.wire(battery, "-", servo, "GND")
+    b.wire(signal, "+", servo, "SIG")
+    return servo
+  })
+  b.wire(servos[0], "GND", signal, "-")
+  wire(b, [servos[1], "GND"], [signal, "-"])
+  if (reversed) b.doc.objects.reverse()
+  const { digital } = started(b.doc).run(0.045)
+  const pulses = servos.map(({ id }) => (digital[id] as ServoSnapshot).pulse)
+  return pulses.map((seconds) => seconds && Math.round(seconds * 1e6))
+}
+
+function typedThroughAnAmmeter(reversed: boolean): string[] {
+  const b = builder(GRID)
+  const adapters = [0, 60].map((x) => b.place("usb-uart-cp2102", x, 0))
+  const [here, there] = adapters
+  b.wire(here, "TXD", there, "RXD")
+  b.wire(there, "TXD", here, "RXD")
+  through("ammeter", {}, ["+", "-"])(b, [here, "GND"], [there, "GND"])
+  if (reversed) b.doc.objects.reverse()
+  const { loop, run } = started(b.doc)
+  const [atHere, atThere] = adapters.map(({ id }) => `${id}:TXD`)
+  for (const port of [atHere, atThere]) {
+    loop.setPortLines(port, { open: true })
+    loop.setPortFormat(port, 1e6, "8N1")
+  }
+  run(0.01)
+  loop.sendSerial(atHere, "from here")
+  loop.sendSerial(atThere, "from there")
+  const { ports } = run(0.01)
+  return [ports[atHere].text, ports[atThere].text]
+}
+
+describe("a signal", () => {
+  it.each(RETURNS)("whose ground comes back through $link: heard $hears, whichever part is drawn first", ({ hears, wire }) => {
+    for (const reversed of [false, true]) expect.soft(microsecondsHeard(wire, reversed), `wired, linked and stray servo, drawn in ${reversed ? "reverse" : "this"} order`).toEqual([1753, hears ? 1753 : null, null])
+  })
+
+  it("typed at 1 Mbaud arrives both ways between two USB adapters with an ammeter between their grounds", () => {
+    for (const reversed of [false, true]) expect.soft(typedThroughAnAmmeter(reversed)).toEqual(["from there", "from here"])
+  })
+})
 
 describe("parts", () => {
   it("pass no current to the common ground except through a wire", () => {
