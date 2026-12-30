@@ -500,7 +500,7 @@
       "sources": "0a4e500e9f7cec302821d7c874f93f57e8d5e1b038e5660eb178326f62b28a24",
       "toolchain": "428ad8be62703ebb34a3a3feba457b7199a42090785df4fe66b96a172997cad4",
       "elf": "nucleo-f767zi-blink.U1.elf",
-      "bytes": 1571732
+      "bytes": 1579092
     }
   },
   "nucleo-i2c": {
