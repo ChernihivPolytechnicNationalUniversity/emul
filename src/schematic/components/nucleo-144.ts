@@ -311,6 +311,7 @@ export function nucleo144({ id, name, chip, card, qspi, contacts, records, vinFe
     pinsAreSockets: true,
     chip: chip.id,
     mcuPower: V3V3,
+    mcuVbat: V3V3,
     mcuReset: NRST,
     mcuVref: AVDD,
     mcuVdda: AVDD,
