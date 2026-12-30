@@ -752,7 +752,7 @@ export class Stm32 {
       eth.clocks = () => ({ mac: clock(AHB1ENR_ETHMACEN), tx: clock(AHB1ENR_ETHMACTXEN), rx: clock(AHB1ENR_ETHMACRXEN) })
       eth.routed = () => {
         const pads = this.ethPads
-        if (!pads) return { ref: false, mdio: false, tx: false, rx: false }
+        if (!pads || !eth.phy?.powered) return { ref: false, mdio: false, tx: false, rx: false }
         const on = (...names: (keyof RmiiPads)[]) => names.every((n) => this.padHasAf(pads[n].port, pads[n].pin, AF_ETH))
         const ref = (this.syscfg.get("PMC") & PMC_RMII) !== 0 && on("refClk")
         return { ref, mdio: on("mdio", "mdc"), tx: ref && on("txEn", "txd0", "txd1"), rx: ref && on("crsDv", "rxd0", "rxd1") }
@@ -1929,6 +1929,12 @@ export class Stm32 {
         }
         break
       }
+      case "power":
+        if (eth.phy) {
+          eth.phy.powered = cmd.on
+          eth.phy.reset(this.now)
+        }
+        break
       case "link":
         eth.phy?.plug(cmd.partner, this.now)
         break

@@ -475,6 +475,7 @@ class McuInstance {
     this.digitalPads.clear()
     const def = getDef(this.defId)
     this.mcu = makeCore(def?.chip, def?.mcuMemory, spawn)
+    this.phyPowered = true
     this.resets++
     this.applyDebug()
     if (this.data) this.mcu.load(this.data.slice(0), this.name)
@@ -514,6 +515,8 @@ class McuInstance {
   boot0Net: number | undefined = undefined
   /** Net of VBAT (undefined: unsolved or absent, treated as VDD: nothing survives an outage). */
   vbatNet: number | undefined = undefined
+  phySupply?: { net: number; min: number }
+  phyPowered = true
   vddaNet: number | undefined = undefined
   vbatOhms: number | null = null
   vddDown = true
@@ -1434,6 +1437,8 @@ export class SimLoop {
       inst.enableNet = def?.mcuEnable ? netOf(def.mcuEnable) : undefined
       inst.boot0Net = def?.mcuBoot0 ? netOf(def.mcuBoot0) : undefined
       inst.vbatNet = def?.mcuVbat ? netOf(def.mcuVbat) : undefined
+      const phy = def?.ethernet?.phySupply
+      inst.phySupply = phy && { net: netOf(phy.node) ?? GROUND, min: phy.min }
       inst.vddaNet = def?.mcuVdda ? netOf(def.mcuVdda) : undefined
       const vrefPin = def?.mcuVref ? pinKey(inst.object, def.mcuVref) : undefined
       inst.vrefNet = vrefPin ? engine.net.pinNet.get(vrefPin) : undefined
@@ -4081,6 +4086,14 @@ export class SimLoop {
       if (!inst.mcu.ready) {
         inst.base = engine.time
         continue
+      }
+      const phy = inst.phySupply
+      if (phy) {
+        const on = phy.net !== GROUND && engine.v[phy.net] >= phy.min
+        if (on !== inst.phyPowered) {
+          inst.phyPowered = on
+          inst.mcu.ethCommand?.({ kind: "power", on })
+        }
       }
       // Reset is held while VDD is below the POR threshold or NRST is pulled low; the core
       // starts from the vector table when both are released.
