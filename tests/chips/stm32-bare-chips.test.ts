@@ -16,9 +16,11 @@ import { getDef } from "@/schematic/registry"
 import { parseElf } from "@/mcu/elf"
 import { partKey, pinKey, type PlacedObject, type Schematic } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
+import { spawnNodeCore } from "../../scripts/lib/core-threads"
 import { coreOn } from "../lib/core-on"
 import { FIRMWARE } from "../lib/firmware"
 import { patchWords } from "../lib/patch-elf"
+import { registerScript } from "../lib/register-script"
 
 const LQFP100 = { VBAT: 6, PC13: 7, PH0: 12, PH1: 13, NRST: 14, VSSA: 20, VDDA: 22, PA0: 23, PA13: 72, PA14: 76, PD2: 83, BOOT0: 94, PE1: 98, PE2: 1 }
 const LQFP144 = { VBAT: 6, PC13: 7, PF0: 10, PH0: 23, PH1: 24, NRST: 25, VSSA: 31, VDDA: 33, PA0: 34, PG13: 128, BOOT0: 138, PE1: 142, PE2: 1 }
@@ -50,8 +52,9 @@ const CHIPS = [
   { id: "stm32f401ce", name: "STM32F401CE", pkg: "UFQFPN48", io: 36, at: UFQFPN48, vdd: [24, 36, 48], vss: [23, 35, 47], ports: "ABCH" },
 ]
 
-function started(doc: Schematic) {
+function started(doc: Schematic, spawnCore: SimLoop["spawnCore"] = null) {
   const loop = new SimLoop()
+  loop.spawnCore = spawnCore
   loop.setDoc(doc)
   loop.setParts(doc.parts)
   loop.setRunning(true)
@@ -164,7 +167,7 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
     return { dd, order, word, loop, run }
   }
 
-  it("holds the F767 in reset across each brown-out band and feeds both VCAP pins (DS11532 pp. 106, 110, 113, RM0410 p. 143)", async () => {
+  it("holds the F767 in reset across each brown-out band and feeds both VCAP pins (DS11532 pp. 106, 110, 112–113, RM0410 pp. 114, 143)", async () => {
     for (const [bor, falling, rising, vos, volts] of [
       [3, 1.68, 1.72, 1, 1.14],
       [2, 2.19, 2.29, 2, 1.26],
@@ -209,6 +212,23 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
         loop.setParts(Object.fromEntries(switches.map((key, j) => [key, { on: j === i }])))
         expect.soft(run(1).mcus[dd.id].powered, `BOR_LEV ${bor}, ${levels[i]} V`).toBe(up)
       }
+    }
+    const { doc, place, wire } = builder(GRID)
+    const bor3 = registerScript([[0x40023c08, 0x08192a3b], [0x40023c08, 0x4c5d6e7f], [0x40023c14, 0xffffaaf2]])
+    const chip = place("stm32f767zi", 0, 0, { firmware: "bor.elf", firmwareData: bor3.toString("base64") })
+    const supply = place("supply", -10, 0, { voltage: "3.3 V" })
+    for (const pin of ["VDD", "VDDA"]) wire(supply, "V", chip, pin)
+    wire(chip, "VSS", place("ground", -10, 10), "GND")
+    const { loop, run } = started(doc, spawnNodeCore)
+    try {
+      expect(run(5).mcus[chip.id].powered).toBe(true)
+      const low = { ...doc, objects: doc.objects.map(o => o === supply ? { ...o, props: { voltage: "2.75 V" } } : o) }
+      loop.setDoc(low)
+      expect(run(5).mcus[chip.id].powered, "BOR3 at 2.75 V").toBe(false)
+      loop.setDoc({ ...low, objects: low.objects.map(o => o === chip ? { ...o, props: { firmware: "open746-ports.elf", firmwareData: image.toString("base64") } } : o) })
+      expect(run(5).mcus[chip.id].powered, "factory options at 2.75 V after loading in a worker").toBe(true)
+    } finally {
+      loop.dispose()
     }
   })
 

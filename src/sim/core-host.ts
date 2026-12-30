@@ -887,6 +887,8 @@ export class RemoteCore implements CoreHost {
     this.haltReason = null
     this.stopFlag = null
     this.post({ t: "load", data, name }, [data])
+    this.outBank[OUT.POR] = 0
+    this.outBank[OUT.POR_RELEASE] = 0
     this.runningFlag = true
     this.lastTime = 0
     this.padsAtReset()
