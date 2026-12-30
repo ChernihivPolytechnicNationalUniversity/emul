@@ -18,7 +18,7 @@
 import type { AfMap } from "../chip"
 import { parseAfPads, type AfPadTable } from "../pads"
 import type { Clocked } from "./clocked"
-import { RegBlock, type RegDef } from "./regblock"
+import { keepBits, RegBlock, type RegDef } from "./regblock"
 
 export type I2cFlavour = "v1" | "v2"
 
@@ -174,14 +174,16 @@ export class I2c extends RegBlock implements Clocked {
   onActive: (on: boolean) => void = () => {}
   onUnsupported: (what: string) => void = () => {}
   private active = false
+  private readonly timingLock: boolean
   private readonly analogFilterSeconds: readonly [min: number, max: number]
 
   /** `noiseFilter` false: no I2C_FLTR, as on F405/F407 (RM0090 §27.6.10: "F42xxx and F43xxx only"). */
-  constructor(spec: I2cSpec, flavour: I2cFlavour, noiseFilter = true, analogFilterSeconds: readonly [min: number, max: number] = [0, 0]) {
+  constructor(spec: I2cSpec, flavour: I2cFlavour, noiseFilter = true, analogFilterSeconds: readonly [min: number, max: number] = [0, 0], timingLock = false) {
     super(spec.name, spec.base, 0x400, flavour === "v2" ? V2_REGS : noiseFilter ? V1_REGS : V1_REGS.filter((d) => d.name !== "FLTR"))
     this.spec = spec
     this.flavour = flavour
     this.analogFilterSeconds = analogFilterSeconds
+    this.timingLock = timingLock
   }
 
   setClock(pclkHz: number, hclkHz: number) {
@@ -469,7 +471,10 @@ export class I2c extends RegBlock implements Clocked {
 
   private v2Write(d: RegDef, next: number, old: number, written: number): number | void {
     switch (d.name) {
+      case "TIMINGR":
+        return this.timingLock && this.enabled() ? old : next
       case "CR1":
+        if (this.timingLock && old & V2_CR1_PE) next = keepBits(next, old, V2_CR1_ANFOFF | (15 << 8))
         if (!this.onDmaRequest && next & V2_CR1_DMA && !(old & V2_CR1_DMA)) this.onUnsupported(`${this.name} DMA`)
         if (next & V2_CR1_SMBUS && !(old & V2_CR1_SMBUS)) this.onUnsupported(`${this.name} SMBus`)
         this.regs[0] = next
@@ -478,7 +483,7 @@ export class I2c extends RegBlock implements Clocked {
           this.isr = ISR_TXE
         }
         this.v2CheckIrq()
-        return
+        return next
       case "CR2": {
         if (next & V2_CR2_ADD10 && !(old & V2_CR2_ADD10)) this.onUnsupported(`${this.name} 10-bit addressing`)
         if (next & V2_CR2_PECBYTE) this.onUnsupported(`${this.name} PEC`)

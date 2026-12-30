@@ -213,6 +213,7 @@ export type ChipProfile = {
   spi: "v1" | "v2"
   /** I²C register map: "v1" (F4: CR1 START/STOP, SR1/SR2, CCR) or "v2" (F7: CR2 NBYTES, ISR, TIMINGR). */
   i2c: "v1" | "v2"
+  i2cTimingLock?: true
   i2cAnalogFilterSeconds?: readonly [min: number, max: number]
   /** PWR register map: "v1" (F4: CR/CSR, one WKUP pin) or "v2" (F7: CR1/CSR1 plus CR2/CSR2 for six WKUP pins). */
   pwr: "v1" | "v2" | "l4"
@@ -818,6 +819,7 @@ export const STM32F767ZI: ChipProfile = {
   usart: "v2",
   spi: "v2",
   i2c: "v2",
+  i2cTimingLock: true,
   i2cAnalogFilterSeconds: DS11532_I2C_ANALOG_FILTER_SECONDS,
   pwr: "v2",
   tim: "v2",

@@ -5,6 +5,8 @@
  */
 import { describe, expect, it } from "vitest"
 import { I2c, I2C_SPECS } from "@/mcu/periph/i2c"
+import { STM32F767ZI } from "@/mcu/chip"
+import { bareStm32 } from "../lib/bare-stm32"
 import { Eeprom24 } from "@/sim/digital"
 
 const HCLK = 216e6
@@ -114,8 +116,20 @@ describe("I2C v2 register map against a 24C02", () => {
     expect.soft(single.pages()[0], "single-byte write at 0x10").toBe("A")
   })
 
-  it("clocks SCL from TIMINGR", () => {
+  it("clocks SCL from TIMINGR and locks timing with PE on F767 (RM0410 pp. 1218–1219, 1224)", () => {
     const { writeAB, sclRises } = bus()
+    const { set, write, read } = bareStm32(STM32F767ZI)
+    const i2c = 0x40005400
+    set(0x40023840, 1 << 21)
+    write(i2c + R.TIMINGR, 0x00303d5b)
+    write(i2c + R.CR1, 1)
+    write(i2c + R.TIMINGR, 0x00300102)
+    write(i2c + R.CR1, 0x1f03)
+    expect.soft(read(i2c + R.TIMINGR), "TIMINGR locked").toBe(0x00303d5b)
+    expect.soft(read(i2c + R.CR1), "ANFOFF and DNF locked, TXIE writable").toBe(3)
+    write(i2c + R.CR1, 0)
+    write(i2c + R.CR1, 0x1f00)
+    expect.soft(read(i2c + R.CR1), "filters writable with PE clear").toBe(0x1f00)
     writeAB()
     const period = sclRises.length > 12 ? (sclRises[11] - sclRises[2]) / 9 : 0
     expect(period * 1e6, "(SCLL+1 + SCLH+1) × 222 ns and three I2CCLK periods to see each edge").toBeNear(8 + 6 / 54, 0.02)

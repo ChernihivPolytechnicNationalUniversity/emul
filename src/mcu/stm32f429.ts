@@ -596,7 +596,7 @@ export class Stm32 {
       bus.attach(x)
     }
     for (const spec of I2C_SPECS.slice(0, chip.i2cCount)) {
-      const x = new I2c(spec, chip.i2c, chip.line !== "f40x", chip.i2cAnalogFilterSeconds)
+      const x = new I2c(spec, chip.i2c, chip.line !== "f40x", chip.i2cAnalogFilterSeconds, chip.i2cTimingLock)
       if (l4) x.onDmaRequest = (line) => this.dmaRequest(spec.name + "_" + line)
       const pads = i2cPads(spec.name, chip.af)
       x.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
