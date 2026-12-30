@@ -188,6 +188,7 @@ export type ChipProfile = {
   rccResets?: Partial<Record<"AHB1LPENR" | "APB1LPENR" | "APB2LPENR" | "PLLI2SCFGR", number>>
   /** I²C instances: I2C1–3 on F4 (RM0090 Table 1), I2C1–4 on F7 (RM0385 Table 1). */
   i2cCount: 0 | 3 | 4
+  dma?: "rm0410"
   /** USART register map: "v1" (F4: SR/DR) or "v2" (F7: ISR/ICR/RDR/TDR). */
   usart: "v1" | "v2"
   /** SPI register map: "v1" (F4: DFF, one-word holding registers) or "v2" (F7: DS, FIFOs). */
@@ -774,6 +775,7 @@ export const STM32F767ZI: ChipProfile = {
     ...typicalCalibration(0x1ff0f44a),
     packageData: { at: 0x1ff0f7e0, value: 0x0200 },
   },
+  dma: "rm0410",
   ethernet: true,
   i2cCount: 4,
   usart: "v2",

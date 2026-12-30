@@ -30,7 +30,7 @@ import { L4AdcBlock, l4AdcPad, type L4Adc } from "./periph/adc-l4"
 import { L4Dma, L4_DMA_SPECS } from "./periph/dma-l4"
 import { AdcBlock, adcPad, Dac, DAC_PADS, type Adc, type AdcSource } from "./periph/adc"
 import { BackupSram } from "./periph/bkpsram"
-import { Dma, DMA_SPECS, DMA1_REQUESTS, DMA2_REQUESTS, F401_DMA1_REQUESTS, F401_DMA2_REQUESTS, F411_DMA1_REQUESTS, F411_DMA2_REQUESTS } from "./periph/dma"
+import { Dma, DMA_SPECS, RM0410_REQUESTS, DMA1_REQUESTS, DMA2_REQUESTS, F401_DMA1_REQUESTS, F401_DMA2_REQUESTS, F411_DMA1_REQUESTS, F411_DMA2_REQUESTS } from "./periph/dma"
 import { Dma2d } from "./periph/dma2d"
 import { Eth, type EthCommand, type EthEvent, type RmiiPads } from "./periph/eth"
 import { Lan8742a } from "./periph/lan8742a"
@@ -117,12 +117,6 @@ const AF_ETH = 11
 const VDDA_RESOLUTION = 1e-4
 const INTERNAL_PULL_OHMS = 40e3
 const FLOATING_NODE_LEAK_OHMS = 1e10
-const DMA_STREAM_CR = 0x10
-const DMA_STREAM_NDTR = 0x14
-const DMA_STREAM_STRIDE = 0x18
-const DMA_SxCR_EN = 1
-const DMA_SxCR_CHSEL_SHIFT = 25
-
 export { padName, parsePad, type PadRef } from "./pads"
 export type ResetCause = "por" | "system" | "iwdg" | "wwdg" | "standby"
 export type PowerMode = "run" | "sleep" | "stop" | "standby"
@@ -483,8 +477,8 @@ export class Stm32 {
       if (blocks.gpio.includes(String.fromCharCode(65 + i))) bus.attach(g)
     }
     for (const [i, spec] of (l4 ? L4_DMA_SPECS : DMA_SPECS).entries()) {
-      const tables = chip.line === "f411" ? [F411_DMA1_REQUESTS, F411_DMA2_REQUESTS] : chip.line === "f401" ? [F401_DMA1_REQUESTS, F401_DMA2_REQUESTS] : [DMA1_REQUESTS, DMA2_REQUESTS]
-      const d = l4 ? new L4Dma(spec, i) : new Dma(spec, tables[i])
+      const tables = chip.dma === "rm0410" ? RM0410_REQUESTS : chip.line === "f411" ? [F411_DMA1_REQUESTS, F411_DMA2_REQUESTS] : chip.line === "f401" ? [F401_DMA1_REQUESTS, F401_DMA2_REQUESTS] : [DMA1_REQUESTS, DMA2_REQUESTS]
+      const d = l4 ? new L4Dma(spec, i) : new Dma(spec, tables[i], chip.dma === "rm0410")
       d.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
       d.sync = () => this.sync(d)
       d.reschedule = () => this.schedule()
@@ -2105,19 +2099,10 @@ export class Stm32 {
 
   private dmaTransfersLeft(source: string): number {
     let left = 0
-    this.dma.forEach((d, i) => {
+    for (const d of this.dma) {
       this.sync(d)
-      if (d instanceof L4Dma) {
-        left = Math.max(left, d.transfersLeft(source))
-        return
-      }
-      const routes = i === 0 ? DMA1_REQUESTS : DMA2_REQUESTS
-      routes.forEach((channels, stream) => {
-        const cr = d.peekWord(DMA_STREAM_CR + DMA_STREAM_STRIDE * stream)
-        const routed = (channels[(cr >>> DMA_SxCR_CHSEL_SHIFT) & 7] ?? "").split("/").includes(source)
-        if (cr & DMA_SxCR_EN && routed) left = Math.max(left, d.peekWord(DMA_STREAM_NDTR + DMA_STREAM_STRIDE * stream))
-      })
-    })
+      left = Math.max(left, d.transfersLeft(source))
+    }
     return left
   }
 
