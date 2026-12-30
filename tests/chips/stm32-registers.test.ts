@@ -296,7 +296,7 @@ describe("STM32 power, clock and system registers", () => {
     }
   })
 
-  it("wakes the F767 from Sleep, Stop and either Standby edge (DS11532 p. 133)", () => {
+  it("wakes the F767 from Sleep, Stop and Standby (DS11532 p. 133, RM0410 pp. 139–141, 1149)", () => {
     for (const [mode, cr, cycles] of [
       ["Sleep", 0, 13],
       ["Stop", 0, 14 * 16],
@@ -314,6 +314,25 @@ describe("STM32 power, clock and system registers", () => {
       mcu.cpu.waitForEvent()
       mcu.cpu.eventRegister = true
       expect.soft(mcu.cpu.step() - 1, `${mode} CR1=0x${cr.toString(16)}, cycles before NOP`).toBe(Math.round(cycles))
+    }
+    const rtc = 0x40002800
+    for (const [mode, control, wake] of [["stop", 0x4403, false], ["standby", 0x403, false], ["standby", 0x4403, true]] as const) {
+      const { mcu, set, write, read, run } = bareStm32(STM32F767ZI)
+      set(RCC + 0x40, 1 << 28)
+      write(PWR, 0x100 | (mode === "standby" ? 2 : 0))
+      set(RCC + 0x70, 1)
+      set(RCC + 0x70, 0x8100)
+      run(0.001)
+      write(rtc + 0x24, 0xca)
+      write(rtc + 0x24, 0x53)
+      write(rtc + 0x14, 15)
+      write(rtc + 8, control)
+      write(0xe000ed10, 4)
+      mcu.cpu.waitForInterrupt()
+      run(0.005)
+      expect.soft(read(rtc + 12) & 0x400, "WUTF").toBe(0x400)
+      expect.soft(mcu.powerMode, `${mode}, RTC_CR=${control}, EXTI masked`).toBe(wake ? "run" : mode)
+      expect.soft(mcu.lastReset, "RTC Standby exit").toBe(wake ? "standby" : null)
     }
     for (const [falling, us] of [[false, 308], [true, 307]] as const) {
       const { set, write, pad, mcu } = bareStm32(STM32F767ZI, { busy: true })

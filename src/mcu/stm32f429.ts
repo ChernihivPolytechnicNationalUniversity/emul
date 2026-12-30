@@ -433,9 +433,7 @@ export class Stm32 {
     }
     this.exti.onLine = (line) => this.timerEvent(`EXTI${line}`)
     const rtcExti = l4 ? L4_RTC_EXTI : F4_RTC_EXTI
-    const wakesFromStandby = l4 ? Object.values(rtcExti) : [17, 18, 19, 20, 21, 22, 23]
     this.exti.onWake = (line) => {
-      if (this.lowPower === "standby" && wakesFromStandby.includes(line)) this.wakeFromStandby(-1)
       if (this.lowPower === "stop" && line === LPTIM_EXTI_LINE) this.releaseLptimInterrupt()
     }
     bus.attach(this.exti)
@@ -690,7 +688,10 @@ export class Stm32 {
     this.rtc.reschedule = () => this.schedule()
     this.rtc.onActive = (on) => this.setActive(this.rtc, on)
     this.rtc.onUnsupported = (what) => this.unmodelled.feature(what)
-    this.rtc.onLine = (line, level) => this.exti.edge(rtcExti[line], level)
+    this.rtc.onLine = (line, level) => {
+      if (this.lowPower !== "standby") this.exti.edge(rtcExti[line], level)
+      else if (level) this.wakeFromStandby(-1)
+    }
     this.rtc.clockHz = () => this.rcc.rtcHz()
     this.rtc.backupDomainWritable = () => this.pwr.backupDomainWritable()
     this.rtc.shadowRegistersClocked = () => this.lowPower === null
