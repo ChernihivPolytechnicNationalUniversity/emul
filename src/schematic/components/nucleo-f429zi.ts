@@ -46,7 +46,7 @@ export const nucleoF429zi = nucleo144({
     notModelled: [
       { what: "No ST-LINK SWD protocol" },
       { what: "No ST-LINK mass storage" },
-      { what: "No U7 buffer between PB0 and LD1" },
+      { what: "No U7 buffer for LD1" },
       { what: "No C53 on NRST" },
       ...ETHERNET.map((what) => ({ part: "Ethernet", what })),
       { what: "No USB host mode" },
