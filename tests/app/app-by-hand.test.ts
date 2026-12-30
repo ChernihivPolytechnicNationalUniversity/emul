@@ -308,11 +308,11 @@ describe("a lesson done by hand", () => {
   }, 180_000)
 
   it("Nucleo toggles LD3 on each USER press with the STM32F429 HAL blink ELF", async () => {
-    const nucleo = await place("Nucleo-F429ZI", "nucleo-f429zi", 880, 540)
+    const nucleo = await place("Nucleo-F429ZI", "nucleo-f429zi", 880, 540, "Nucleo-144")
     await load("firmware/examples/nucleo-blink.elf")
     await choose("View", "Fit all")
     await roundTrip(async () => {
-      const light = (id: string) => nucleo.locator(`[data-led=${id}] .led-core`).evaluate((lens) => Number(getComputedStyle(lens).opacity))
+      const light = (id: string) => nucleo.locator(`[data-led=${id}]`).evaluate((lamp) => Math.round(255 * Number(getComputedStyle(lamp).getPropertyValue("--led-level"))))
       await expect.poll(() => light("LD1")).toBeGreaterThan(0)
       await expect.poll(() => light("LD3")).toBe(0)
       for (const lit of [true, false]) {
