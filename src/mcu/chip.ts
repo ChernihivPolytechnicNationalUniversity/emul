@@ -175,6 +175,8 @@ export type ChipProfile = {
     /** Sector sizes of one bank in order; a second bank repeats them (SNB codes 16 + index). */
     sectors: number[]
     banks: 1 | 2
+    bankSelect?: { optcr: number; dualSectors: number[] }
+    waitStates?: [minVolts: number, mhzPerCycle: number][]
     /** System memory: where the ST bootloader lives, entered with BOOT0 high. */
     system: { base: number; size: number }
     /** Where the option bytes read back from. */
@@ -759,6 +761,8 @@ export const STM32F767ZI: ChipProfile = {
     map: "v2",
     sectors: [32, 32, 32, 32, 128, 256, 256, 256, 256, 256, 256, 256].map((k) => k * 1024),
     banks: 1,
+    bankSelect: { optcr: 0xffffaafd, dualSectors: [16, 16, 16, 16, 64, 128, 128, 128, 128, 128, 128, 128].map((k) => k * 1024) },
+    waitStates: [[2.7, 30], [2.4, 24], [2.1, 22], [1.8, 20]],
     system: { base: 0x00100000, size: 0xedc0 },
     optionBytes: 0x1fff0000,
     latencyBits: 4,

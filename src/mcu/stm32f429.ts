@@ -18,7 +18,7 @@ import { Lptim } from "./periph/lptim"
 import { Exti, f4ExtiMap, Gpio, GPIO_PORTS, L4_EXTI_MAP, type PadDrive } from "./periph/gpio"
 import { parsePad, type PadRef } from "./pads"
 import { FlashIf } from "./periph/flash"
-import { Dbgmcu, Dwt, Pwr, Syscfg } from "./periph/misc"
+import { Dbgmcu, Dwt, F76xSyscfg, Pwr, Syscfg } from "./periph/misc"
 import { L4Syscfg } from "./periph/syscfg-l4"
 import { Crc } from "./periph/crc"
 import { BxCan, CAN_PADS, CAN_SPECS } from "./periph/can"
@@ -290,7 +290,7 @@ export class Stm32 {
     const f40x = chip.line === "f40x" || chip.line === "f411" || chip.line === "f401"
     const l4 = chip.line === "l4"
     const blocks = blocksOf(chip)
-    this.syscfg = l4 ? new L4Syscfg() : new Syscfg(chip.line)
+    this.syscfg = l4 ? new L4Syscfg() : chip.flash.bankSelect ? new F76xSyscfg() : new Syscfg(chip.line)
     this.fmc = new Fmc(blocks.fmc === "sdram")
     this.rcc = l4 ? new L4Rcc(chip.lptim) : new Rcc(chip.lptim, chip.rccResets, !f40x, chip.line === "f411" || chip.line === "f401", chip.line === "f411", chip.line === "f7")
     this.rtc = new Rtc(chip.rtcBackupRegisters, l4 ? "l4" : chip.line === "f7" ? "f7" : "f4")
@@ -306,9 +306,12 @@ export class Stm32 {
     const flashRegion = chip.memory.find((m) => m.kind === "flash")!
     this.flash = new FlashIf(chip.flash.map, chip.flash, flashRegion.base, chip.line === "f40x" ? "f40x" : chip.line === "f411" || chip.line === "f401" ? "f411" : "full")
     this.flash.bus = bus
+    this.flash.onUnsupported = (what) => this.unmodelled.feature(what)
+    this.flash.onActive = (on) => this.setActive(this.flash, on)
     bus.flashWriter = (addr, value, size) => this.flash.programWrite(addr, value, size)
     this.bonded = chip.electrical.supply ? bondedEnables(chip.electrical.supply, chip.notBonded ?? []) : null
     this.flash.onBusy = (seconds, psize) => {
+      if (chip.flash.bankSelect && !this.flash.busyAt(this.cpu.pc)) return
       const t = chip.electrical.supply
       if (t && psize === PSIZE_X64) this.unmodelled.feature("flash program/erase current at x64 parallelism (DS8626 Table 39 gives none: x64 needs VPP); taken as x32's")
       const amps = t ? flashProgramEraseAmps(t, psize) : 0
@@ -323,17 +326,18 @@ export class Stm32 {
     this.flash.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
     // Wait states: the core pays ACR.LATENCY per new flash line unless the prefetch buffer
     // (sequential code) or the ART / instruction cache has it; data reads likewise (DCEN).
-    this.cpu.flashRanges = [flashRegion.base, ...(flashRegion.aliases ?? [])].map((b) => [b, b + flashRegion.size])
+    this.cpu.flashRanges = [flashRegion.base, ...(flashRegion.aliases ?? [])].map((b) => [b, b + flashRegion.size, !!chip.flash.bankSelect && b === flashRegion.base])
     this.flash.onAcr = (acr, resetCaches) => {
       const v1 = chip.flash.map !== "v2"
+      const narrow = v1 || this.flash.dualBank
       this.cpu.flashTiming = {
         latency: acr & ((1 << chip.flash.latencyBits) - 1),
         prefetch: (acr & (1 << 8)) !== 0,
         cache: (acr & (1 << 9)) !== 0,
-        lineBytes: v1 ? 16 : 32,
+        lineBytes: narrow ? 16 : 32,
         dataLines: v1 ? (acr & (1 << 10) ? 8 : 0) : acr & (1 << 9) ? 64 : 0,
       }
-      this.cpu.lineShift = v1 ? 4 : 5
+      this.cpu.lineShift = narrow ? 4 : 5
       if (resetCaches) this.cpu.resetFlashCaches()
     }
     bus.onFlashRead = (addr) => this.cpu.dataPenalty(addr)
@@ -341,7 +345,7 @@ export class Stm32 {
     this.installFactoryBytes()
     this.rcc.now = () => this.now
     this.rcc.onChange = () => {
-      for (const c of [...this.lowPowerTimers, this.rtc]) this.sync(c)
+      for (const c of [...this.lowPowerTimers, this.rtc, this.flash]) this.sync(c)
       this.clockDirty = true
       this.cpu.stop = true
     }
@@ -367,6 +371,20 @@ export class Stm32 {
     if (this.syscfg instanceof L4Syscfg) {
       this.syscfg.onUnsupported = (what) => this.unmodelled.feature(what)
       this.syscfg.onSram2Erase = () => bus.memoryAt(L4_SRAM2_BASE)!.bytes.fill(0)
+    }
+    if (this.syscfg instanceof F76xSyscfg) {
+      const syscfg = this.syscfg
+      syscfg.voltage = this.vdda
+      syscfg.onUnsupported = (what) => this.unmodelled.feature(what)
+      syscfg.onSwap = (swap) => {
+        const swapped = swap && this.flash.dualBank
+        if (swapped === !!bus.flash.bankXor) return
+        bus.swapFlashBanks(swapped)
+        this.cpu.resetFlashCaches()
+        this.cpu.stop = true
+      }
+      this.flash.onOptions = () => syscfg.onSwap(!!(syscfg.get("MEMRMP") & 0x100))
+      this.pwr.pvdLocked = () => !!(syscfg.get("CBR") & 4)
     }
     bus.attach(this.syscfg)
     this.crc = new Crc(l4 || chip.line === "f7")
@@ -1169,7 +1187,13 @@ export class Stm32 {
   /** The system clock source and its rate, plus what is wrong with HSE/LSE if firmware waits on one. */
   clockStatus(): ClockStatus {
     const c = this.clocks
-    return { source: c.source, pllSource: this.rcc.pllSource(), sysclk: c.sysclk, hse: this.rcc.hse, lse: this.rcc.lse, problems: this.rcc.clockProblems() }
+    const problems = this.rcc.clockProblems()
+    const rate = this.chip.flash.waitStates?.find(([min]) => this.vdda >= min)
+    if (rate && this.bus.memoryAt(this.cpu.pc)?.isFlash) {
+      const minimum = Math.ceil(c.hclk / (rate[1] * 1e6)) - 1
+      if (this.cpu.flashTiming.latency < minimum) problems.push(`FLASH needs ${minimum} wait states at ${c.hclk / 1e6} MHz and ${this.vdda} V`)
+    }
+    return { source: c.source, pllSource: this.rcc.pllSource(), sysclk: c.sysclk, hse: this.rcc.hse, lse: this.rcc.lse, problems }
   }
 
   get porThreshold() {
@@ -1382,6 +1406,10 @@ export class Stm32 {
     this.bus.clearRam()
     if (this.firmware) for (const seg of this.firmware.segments) if (this.bus.memoryAt(seg.addr)?.kind === "ram") this.bus.load(seg.addr, seg.data)
     this.bus.resetPeripherals()
+    if (this.syscfg instanceof F76xSyscfg) {
+      this.bus.swapFlashBanks(false)
+      this.syscfg.set("MEMRMP", Number(this.flash.selectAdd1(this.boot0)))
+    }
     if (!backupSramKept) this.bkpsram?.loseContents()
     // CSR reset flags: PIN for every reset; POR/BOR only for power-on; the watchdogs and SFTRST by cause.
     if (cause === "standby") this.pwr.flagStandbyExit(this.standbyWakePin)
@@ -1416,7 +1444,8 @@ export class Stm32 {
         this.syscfg.bootedFrom(booted)
       }
       this.cpu.reset(vector)
-      if (vector === this.chip.flash.system.base) this.unmodelled.feature("system bootloader (BOOT0 high)")
+      if (this.chip.flash.bankSelect && this.bus.memoryAt(vector)?.name === "SYSTEM") this.unmodelled.feature("system bootloader and dual-bank image selection")
+      else if (vector === this.chip.flash.system.base) this.unmodelled.feature("system bootloader (BOOT0 high)")
       if (this.flash.iwdgHardware()) this.iwdg.hardwareStart()
     } else this.cpu.halted = new CpuHalt("fault", "no firmware loaded", 0)
     this.cpu.dbg?.onReset()
@@ -1477,6 +1506,7 @@ export class Stm32 {
       for (const [i, x] of this.i2c.entries()) x.setClock(l4 ? l4.kernelHz(12 + 2 * i, c, c.pclk1, true) : c.pclk1, c.hclk)
       for (const a of this.adc) a.setClock(l4 ? l4.adcHz(c.sysclk) : c.pclk2, c.hclk)
       this.iwdg.setClock(c.hclk)
+      this.flash.setClock(c.hclk)
       this.wwdg.setClock(c.pclk1, c.hclk)
       this.rtc.setClock(c.hclk)
       this.rtc.refreshClock()
@@ -1570,6 +1600,7 @@ export class Stm32 {
     if (this.stallPending < 0.5 / hz) this.stallPending = this.stallPendingCharge = 0
     this.time += cycles / hz
     this.sliceStart = this.cpu.cycles
+    this.sync(this.flash)
   }
 
   /**
@@ -2102,6 +2133,7 @@ export class Stm32 {
   setSupply(volts: number) {
     if (Math.abs(volts - this.vdda) < VDDA_RESOLUTION) return
     this.vdda = volts
+    if (this.syscfg instanceof F76xSyscfg) this.syscfg.voltage = volts
     this.pwr.setVdd(volts)
     if (this.vrefPlus === null) this.referTo(volts)
   }

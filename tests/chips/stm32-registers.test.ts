@@ -136,8 +136,8 @@ describe("STM32 flash interface", () => {
     })
   })
 
-  it("answers an erase of a sector it does not have with WRPERR, not PGSERR (RM0090 §3.7.4, RM0383 §3.6.4)", () => {
-    each([{ chips: [...F40X, STM32F429ZI], sector: 12 }, { chips: [STM32F411CE], sector: 8 }], ({ read, write }, { sector }, name) => {
+  it("sets WRPERR for an invalid sector (RM0090 §3.7.4, RM0383 §3.6.4, RM0410 p. 106)", () => {
+    each([{ chips: [...F40X, STM32F429ZI, STM32F767ZI], sector: 12 }, { chips: [STM32F411CE], sector: 8 }], ({ read, write }, { sector }, name) => {
       write(FLASH + 0x04, 0x45670123)
       write(FLASH + 0x04, 0xcdef89ab)
       const erase = (1 << 1) | (sector << 3) | (2 << 8)
@@ -145,6 +145,51 @@ describe("STM32 flash interface", () => {
       write(FLASH + 0x10, erase | (1 << 16))
       expect.soft(read(FLASH + 0x0c) & ((1 << 4) | (1 << 7)), name).toBe(1 << 4)
     })
+  })
+
+  it("swaps both F767 views and erases only physical bank 2 (RM0410 pp. 88–89, 99–114, 241, DS11532 p. 151)", () => {
+    const { read, write, set, reset, run, reported } = bareStm32(STM32F767ZI)
+    const cr = FLASH + 0x10
+    const options = FLASH + 0x14
+    const start = 1 << 16
+    const word = 2 << 8
+    const bank1 = 0x08004000
+    const bank2 = 0x08104000
+    const programOptions = (value: number) => {
+      write(FLASH + 8, 0x08192a3b)
+      write(FLASH + 8, 0x4c5d6e7f)
+      write(options, (value & ~1) | 2)
+    }
+    expect.soft(read(options), "factory OPTCR").toBe(0xffffaafd)
+    expect.soft(read(0x1fff0000), "stored option and complement").toBe(0x5500aaff)
+    programOptions(read(options) & ~(1 << 29))
+    expect.soft(reported(), "undefined data after bank change").toContainEqual(expect.stringMatching(/nDBANK/))
+    reset("system")
+    write(FLASH + 4, 0x45670123)
+    write(FLASH + 4, 0xcdef89ab)
+    write(cr, word | 1)
+    write(bank1, 0x11111111)
+    run(20e-6)
+    write(bank2, 0x22222222)
+    run(20e-6)
+    set(RCC + 0x44, 1 << 14)
+    const views = () => [bank1, bank2, 0x00204000, 0x00304000].map(read)
+    write(SYSCFG, 1 << 8)
+    expect.soft(views(), "SWP_FB exchanges AXIM and ITCM together").toEqual([0x22222222, 0x11111111, 0x22222222, 0x11111111])
+    const dual = read(options)
+    programOptions(dual & ~(1 << 22))
+    write(cr, word | (0x11 << 3) | 2 | start)
+    expect.soft(read(FLASH + 12) & 0x10, "nWRP6 protects bank 2 sectors 0 and 1").toBe(0x10)
+    write(FLASH + 12, 0x10)
+    programOptions(dual)
+    write(cr, word | (1 << 15) | start)
+    run(7.999)
+    expect.soft(read(FLASH + 12) & 0x10000, "x32 bank erase still busy").toBe(0x10000)
+    run(0.00101)
+    expect.soft(read(FLASH + 12) & 0x10000, "x32 bank erase takes 8 s").toBe(0)
+    expect.soft(views(), "MER2 while swapped").toEqual([0xffffffff, 0x11111111, 0xffffffff, 0x11111111])
+    write(SYSCFG, 0)
+    expect.soft(views(), "bank 1 survives").toEqual([0x11111111, 0xffffffff, 0x11111111, 0xffffffff])
   })
 
   it("has RDERR and SPRMOD on the F401 and F411 (RM0383 §3.8.4, §3.8.6), OPTCR1 only on the F42x", () => {

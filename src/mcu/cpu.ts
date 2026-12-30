@@ -100,6 +100,7 @@ function pollPrefix(addrs: number[], instrs: Instr[]) {
 /** What a line fetch costs, as `fetchCost` found it (`Cpu.lineKind`). */
 export const LINE_FREE = 0
 export const LINE_PLAIN = 1
+const LINE_LOOKUP = 2
 
 export class Cpu {
   readonly bus: Bus
@@ -774,9 +775,9 @@ export class Cpu {
   lineShift = 4
   /** Address ranges that are flash (with its aliases), for the timing above; kept as a 64 KB page map for the check. */
   private flashPages = new Uint8Array(1 << 16)
-  set flashRanges(ranges: [number, number][]) {
+  set flashRanges(ranges: [number, number, bypassArt?: boolean][]) {
     this.flashPages.fill(0)
-    for (const [lo, hi] of ranges) for (let p = lo >>> 16; p <= (hi - 1) >>> 16; p++) this.flashPages[p] = 1
+    for (const [lo, hi, bypassArt] of ranges) for (let p = lo >>> 16; p <= (hi - 1) >>> 16; p++) this.flashPages[p] = bypassArt ? 2 : 1
     this.artEpoch++
   }
   /**
@@ -848,9 +849,6 @@ export class Cpu {
     while (h[i] !== -1) i = (i + 1) & (ART_HASH - 1)
     h[i] = line
   }
-  private inFlash(addr: number) {
-    return this.flashPages[addr >>> 16] === 1
-  }
   /** A fetch from a new flash line: pay the wait states unless prefetched or cached. */
   private fetchPenalty(addr: number, line: number) {
     this.cycles += this.fetchCost(addr, line)
@@ -861,7 +859,12 @@ export class Cpu {
     const sequential = line === this.lastLine + 1
     this.lastLine = line
     this.lineKind = LINE_FREE
-    if (!this.inFlash(addr)) return 0
+    const path = this.flashPages[addr >>> 16]
+    if (!path) return 0
+    if (path === 2) {
+      this.lineKind = LINE_LOOKUP
+      return t.latency
+    }
     if (t.cache && this.artHas(line)) return 0
     if (t.cache) this.artAdd(line)
     else this.lineKind = LINE_PLAIN
@@ -873,7 +876,7 @@ export class Cpu {
     if (!t.latency) return
     const line = addr >>> this.lineShift
     const lines = t.dataLines
-    if (lines) {
+    if (lines && this.flashPages[addr >>> 16] !== 2) {
       const ring = this.dataRing
       for (let i = 0; i < lines; i++) if (ring[i] === line) return
       ring[this.dataNext] = line

@@ -36,6 +36,7 @@ export class Pwr extends RegBlock {
   private vddBelowPvd = false
   private pvdStoppedByStandby = false
   onPvdOutput: (vddBelow: boolean) => void = () => {}
+  pvdLocked?: () => boolean
   onUnsupported: (what: string) => void = () => {}
 
   /** Over-/under-drive (ODEN, ODSWEN, UDEN, MRUDS, LPUDS, ADCDC1): F42x and F7 only (RM0090 §5.1.4 vs §5.1.3). */
@@ -147,6 +148,7 @@ export class Pwr extends RegBlock {
     switch (d.name) {
       case "CR":
       case "CR1": {
+        if (this.pvdLocked?.()) next = (next & ~0xf0) | (old & 0xf0)
         // The regulator flags in CSR follow CR at once: VOSRDY, ODRDY (from ODEN), ODSWRDY (from ODSWEN).
         let csr = this.regs[1] & ~((1 << 14) | (1 << 16) | (1 << 17))
         csr |= 1 << 14
@@ -266,6 +268,35 @@ export class Syscfg extends RegBlock {
     // CMPCR.READY mirrors CMP_PD.
     if (d.name === "CMPCR") return current & 1 ? 0x101 : 0
     return current
+  }
+}
+
+export class F76xSyscfg extends Syscfg {
+  onSwap: (swap: boolean) => void = () => {}
+  onUnsupported: (what: string) => void = () => {}
+  voltage = 0
+
+  constructor() {
+    super("f7", 0x40013800, [
+      { name: "MEMRMP", offset: 0, rw: 0xd00 },
+      { name: "PMC", offset: 4, rw: 0x8700ff },
+      ...syscfgRegs("f7").filter((reg) => reg.offset >= 8),
+      { name: "CBR", offset: 0x1c, rw: 5 },
+    ])
+  }
+
+  protected onWrite(d: RegDef, next: number, old: number) {
+    if (d.name === "CBR") return old | next
+    if (d.name === "MEMRMP") {
+      if ((next ^ old) & 0x100) this.onSwap(!!(next & 0x100))
+      if (next & ~old & 0xc00) this.onUnsupported("SYSCFG SWP_FMC memory swap")
+    }
+    return next
+  }
+
+  protected onRead(d: RegDef, current: number) {
+    if (d.name === "CMPCR" && (this.voltage < 2.4 || this.voltage > 3.6)) return current
+    return super.onRead(d, current)
   }
 }
 

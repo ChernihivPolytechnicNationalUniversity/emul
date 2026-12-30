@@ -109,6 +109,7 @@ export class Memory {
   readonly external: MemoryRegion["external"]
   readonly cpuDataOnly: boolean
   readonly cpuOnly: boolean
+  bankXor = 0
   /**
    * An external memory answers only once its controller has set it up (FMC SDRAM init
    * sequence): before that reads are whatever floats on the bus and writes are lost.
@@ -165,7 +166,7 @@ export class Memory {
   }
   /** Byte offset of `addr` in this block through any of its aliases, or -1. */
   offsetOf(addr: number): number {
-    for (const b of this.bases) if (addr >= b && addr < b + this.bytes.length) return addr - b
+    for (const b of this.bases) if (addr >= b && addr < b + this.bytes.length) return (addr - b) ^ this.bankXor
     return -1
   }
 }
@@ -250,7 +251,8 @@ export class Bus {
         for (let p = first; p <= last; p++) {
           if (this.pageMem[p] !== null) this.pageMixed[p] = 1
           this.pageMem[p] = m
-          this.pageBase[p] = b
+          const offset = (p - first) << PAGE_SHIFT
+          this.pageBase[p] = b + offset - (offset ^ m.bankXor)
         }
       }
     this.onLayoutChange?.()
@@ -638,8 +640,16 @@ export class Bus {
 
   /** Erased flash reads 0xFF; RAM comes up zeroed (real RAM is random, zero is the kinder lie). ROM is left alone. */
   clearMemories() {
+    this.swapFlashBanks(false)
     for (const m of this.memories) if (m.kind !== "rom") m.bytes.fill(m.isFlash ? 0xff : 0)
     this.flashDirty = true
+  }
+  swapFlashBanks(swapped: boolean) {
+    const xor = swapped ? this.flash.bytes.length / 2 : 0
+    if (this.flash.bankXor === xor) return
+    this.flash.bankXor = xor
+    this.flashDirty = true
+    this.index()
   }
   /**
    * What address 0 aliases (RM0090 §2.4, SYSCFG MEMRMP): the boot pins pick flash, system
