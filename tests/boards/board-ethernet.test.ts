@@ -14,6 +14,7 @@ import { networkBench } from "../lib/network-bench"
 
 const BOARDS = {
   "nucleo-f429zi": { elf: "eth-hello-nucleo.elf", name: "Nucleo-F429ZI" },
+  "nucleo-f767zi": { elf: "eth-hello-f767.elf", name: "Nucleo-F767ZI" },
   "olimex-stm32-e407": { elf: "eth-hello-e407.elf", name: "Olimex STM32-E407" },
   "netduino-plus-2": { elf: "eth-hello-netduino.elf", name: "Netduino Plus 2" },
 }

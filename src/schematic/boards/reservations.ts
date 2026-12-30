@@ -134,6 +134,8 @@ const drawings: Record<string,Record<string,Drawing>> = {
   },
 }
 
+drawings["nucleo-f767zi"] = drawings["nucleo-f429zi"]
+
 export function reservationArt(model: string,ref: string) {
   const art = drawings[model]?.[ref]
   if (!art?.shapes) throw Error("Unknown reserved drawing "+model+" "+ref)

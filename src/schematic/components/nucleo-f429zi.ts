@@ -3,6 +3,7 @@ import { STM32F429ZI } from "@/mcu/chip"
 import { DOCS } from "../datasheets/docs"
 import type { ComponentDef } from "../types"
 import { nucleo144 } from "./nucleo-144"
+import { nucleoF767zi } from "./nucleo-f767zi"
 
 export const nucleoF429zi = nucleo144({
   id: "nucleo-f429zi",
@@ -55,4 +56,4 @@ export const nucleoF429zi = nucleo144({
   },
 })
 
-export const defs: ComponentDef[] = [nucleoF429zi]
+export const defs: ComponentDef[] = [nucleoF429zi, nucleoF767zi]

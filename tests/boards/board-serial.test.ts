@@ -51,6 +51,7 @@ eachBoardWith<Setup>("serial", {
   "arduino-nano": AVR, "arduino-uno": AVR,
   "d1-mini": ESP, "d1-r1": ESP, "d1-r2": ESP, "nodemcu-devkit": ESP, "nodemcu-v3": ESP,
   "nucleo-f429zi": { image: "examples/nucleo-uart.elf", baud: 115200, says: /^tick 0\r\n/, answers: "OK" },
+  "nucleo-f767zi": { image: "stm32/build/usb-cdc-f767.elf", baud: 115200, says: /^vcp 0\r\n/, answers: "ok" },
   "nucleo-l476rg": { image: "nucleo-l476rg/serial.elf", baud: 38400, says: /^USART2 ready.*\r\n/, answers: "OK" },
   "open746i-c": { image: "stm32/build/serial-f746.elf", baud: 115200, says: /^serial ready\r\n/, answers: "OK", set: { BOOT: { on: false } } },
 }, talksBothWays)

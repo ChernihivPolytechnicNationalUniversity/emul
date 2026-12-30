@@ -4,12 +4,43 @@
  * the on-board ones; the USER button goes back in through EXTI.
  */
 import { beforeAll, describe, expect, it } from "vitest"
+import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { nucleoBlink } from "@/schematic/examples"
 import { partKey, pinKey } from "@/schematic/types"
 import { SimLoop, type Snapshot } from "@/sim/loop"
+import { coreOn } from "../lib/core-on"
 import { EYE_SETTLED } from "../lib/eye"
 import { exampleBase64 } from "../lib/firmware"
+import { registerScript } from "../lib/register-script"
+import { started } from "../lib/run-bench"
+
+describe("nucleo-f767zi", () => {
+  it("U8 drives LD1–LD3 and reads B1 high on press (UM1974 p. 25, MB1137 pp. 2, 6, RM0410 pp. 78, 185–186, 231–233, 1898)", () => {
+    const { doc, place } = builder(GRID)
+    const ledPins = [0, 7, 14]
+    const program = registerScript([
+      [0x40023830, (1 << 1) | (1 << 2)],
+      [0x40020400, ledPins.reduce((bits, pin) => bits | (1 << (2 * pin)), 0)],
+    ])
+    const u = place("nucleo-f767zi", 0, 0, { firmware: "leds.elf", firmwareData: program.toString("base64") })
+    const { loop, run } = started(doc)
+    const { bus } = coreOn(loop, u.id)
+    run(EYE_SETTLED)
+    expect.soft(bus.read32(0xe0042000) & 0xfff, "U8 device ID").toBe(0x451)
+    expect.soft(bus.read32(0x40020810) & (1 << 13), "PC13 released").toBe(0)
+    for (const [index, pin] of ledPins.entries()) {
+      bus.write32(0x40020414, 1 << pin)
+      const snap = run(EYE_SETTLED)
+      const lit = ["LD1", "LD2", "LD3"].filter(id => snap.parts[partKey(u.id, id)]?.on)
+      expect.soft(lit, `PB${pin} high`).toEqual([`LD${index + 1}`])
+    }
+    loop.setParts({ ...doc.parts, [partKey(u.id, "B1")]: { pressed: true } })
+    run(EYE_SETTLED)
+    expect.soft(bus.read32(0x40020810) & (1 << 13), "PC13 pressed").toBe(1 << 13)
+    loop.dispose()
+  })
+})
 
 describe("nucleo-blink: the example through the circuit", () => {
   const doc = nucleoBlink.build(GRID)

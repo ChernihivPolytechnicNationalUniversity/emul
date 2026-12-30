@@ -67,6 +67,7 @@ eachBoardWith<Setup>("power", {
   "netduino-plus-2": { image: "prebuilt/discovery-running-light.U1.elf", reset: null }, // its button is BOOT0, reset is on the header alone
   "nodemcu-devkit": ESP, "nodemcu-v3": ESP,
   "nucleo-f429zi": { image: "examples/nucleo-blink.elf", reset: "RESET" },
+  "nucleo-f767zi": { image: "examples/open746-factory.elf", reset: "RESET" },
   "nucleo-l476rg": { image: "nucleo-l476rg/blink.elf", reset: "RESET" },
   "olimex-stm32-e407": { image: "prebuilt/e407-blink.U1.elf", reset: "RESET", set: { DC: { on: false }, PWR_DC: { on: false }, PWR_OTG1: { on: true } }, cables: ["USB_OTG1"] },
   "olimex-stm32-h405": { image: "prebuilt/discovery-running-light.U1.elf", reset: "RESET" },

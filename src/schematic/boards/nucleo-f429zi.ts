@@ -2,8 +2,11 @@ import { readLayout, type BoardLayout } from "./layout"
 
 export default readLayout({
   version: 1,
-  models: ["nucleo-f429zi"],
+  models: ["nucleo-f429zi", "nucleo-f767zi"],
   main: "U8",
+  modelPrint: {
+    "nucleo-f767zi": { U8: { first: "STM32F767ZIT6" } },
+  },
   width: 86.36,
   height: 137.16,
   mounts: [[13.1, 27.4], [72.39, 28.5], [52.25, 80.9], [13.97, 105], [72.39, 105]],

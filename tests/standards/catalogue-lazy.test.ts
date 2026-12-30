@@ -38,6 +38,8 @@ describe("the registry of a fresh page", () => {
     const r = await freshRegistry()
     await r.ensureDefs(["nucleo-f429zi"])
     expect(r.getDef("nucleo-f429zi")?.pins.length).toBeGreaterThan(0)
+    const { variantChoices } = await import("@/schematic/families")
+    expect.soft(variantChoices("nucleo-f429zi"), "swap U8 with all wires in place").toContainEqual({ id: "nucleo-f767zi", label: "STM32F767ZI", rewires: false })
     expect(r.loadedFiles()).toEqual(["nucleo-f429zi"])
     expect(r.getDef("open746i-c")).toBeUndefined()
   })
