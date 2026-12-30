@@ -1,5 +1,5 @@
 import { type Tier } from "@/schematic/detail"
-import { LedLens } from "./LedLens"
+import { LedHalo, LedLens } from "./LedLens"
 import { caseInput } from "./case-input"
 import { PartLabel } from "./PartLabel"
 import type { PartLabelSpec } from "@/schematic/part-label"
@@ -18,6 +18,7 @@ export type SmdLedProps = {
   partText?: (x: number, y: number) => string | undefined
   lamps?: Lamps
   growth?: number
+  haloRadius?: number
 }
 
 function Lamp({ id, name, lamps, children }: { id: string; name?: string; lamps: Lamps; children: ReactNode }) {
@@ -38,7 +39,7 @@ export function SmdLed(props: SmdLedProps) {
   return props.label ? <><PartLabel print={props.label} />{lit}</> : lit
 }
 
-function emitter({ part, g, level, tier, name: title, partText }: SmdLedProps) {
+function emitter({ part, g, level, tier, name: title, partText, haloRadius }: SmdLedProps) {
   const { color, x, y, label, smd } = part
   const mm = g(1) / MM_PER_CELL
   const length = smd.lengthMm * mm
@@ -50,16 +51,14 @@ function emitter({ part, g, level, tier, name: title, partText }: SmdLedProps) {
     "data-tier": tier,
   }
   const width = smd.widthMm * mm
-  if (tier === "silhouette") {
-    return <rect {...placement} data-feature="case" x={-width / 2} y={-length / 2} width={width} height={length} rx={0.14 * mm} fill="var(--led-reduced)" />
-  }
-  if (tier === "simple") {
-    const w = width * 0.73
-    const h = length * 0.73
+  const unit = ledUnit(length)
+  if (tier !== "full") {
+    const simple = tier === "simple"
     return (
       <g {...placement}>
-        <rect data-feature="case" x={-width / 2} y={-length / 2} width={width} height={length} rx={0.16 * mm} fill="var(--secondary)" />
-        <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={0.09 * mm} fill="var(--led-reduced)" />
+        <LedHalo radius={haloRadius} unit={unit} />
+        <rect data-feature="case" x={-width / 2} y={-length / 2} width={width} height={length} rx={(simple ? 0.16 : 0.14) * mm} fill={simple ? "var(--secondary)" : "var(--led-reduced)"} />
+        {simple && <rect x={-width * 0.365} y={-length * 0.365} width={width * 0.73} height={length * 0.73} rx={0.09 * mm} fill="var(--led-reduced)" />}
       </g>
     )
   }
@@ -67,9 +66,9 @@ function emitter({ part, g, level, tier, name: title, partText }: SmdLedProps) {
   return (
     <g {...placement}>
       {title && <title>{title}</title>}
-      <g transform={`scale(${ledUnit(length)})`}>
+      <g transform={`scale(${unit})`}>
         <rect data-feature="case" x={-across / 2} y={-20.5} width={across} height={41} rx={4.8} fill="var(--secondary)" stroke="var(--border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        <LedLens width={across} />
+        <LedLens width={across} haloRadius={haloRadius} />
         {!part.printed && label && (
           <g transform={`rotate(${-smd.angle}) translate(0 36)`}>
             <text transform={partText?.(0, 0)} fontSize={13} fill="var(--foreground)" textAnchor="middle" dominantBaseline="central" fontFamily="var(--font-mono)" fontWeight={400} pointerEvents="none">{label}</text>

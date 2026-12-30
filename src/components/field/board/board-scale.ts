@@ -110,7 +110,7 @@ export function useLivePaint(root: RefObject<SVGGElement | null>, scale: BoardSc
       opacity: (px: number) => focusOpacities(layout, source, px),
       leds: leds.map(p => ({
         ref: p.ref,
-        haloUnit: p.kind === "AddressableLed" ? ledUnit(addressableLeds[p.package].body) : undefined,
+        unit: ledUnit(p.kind === "SmdLed" ? p.length : addressableLeds[p.package].body),
         growth: p.kind === "SmdLed" ? (px: number) => beaconLength(p.length, px, room.get(p.ref)!) / p.length : undefined,
       })),
     }
@@ -118,11 +118,11 @@ export function useLivePaint(root: RefObject<SVGGElement | null>, scale: BoardSc
   useLayoutEffect(() => {
     if (!root.current || (typeof scale === "number" && !hasLampFeed)) return
     const parts = new Map([...root.current.querySelectorAll("[data-ref]")].map((node) => [node.getAttribute("data-ref")!, node]))
-    const lights = marks.leds.map(({ ref, haloUnit, growth }) => {
+    const lights = marks.leds.map(({ ref, unit, growth }) => {
       const node = parts.get(ref)
       const lens = focus && growth ? node?.querySelector("[data-grow]") : undefined
-      const halo = hasLampFeed && haloUnit ? node?.querySelector(".led-halo") : undefined
-      return { haloUnit, growth, lens, halo }
+      const halo = hasLampFeed ? node?.querySelector(".led-halo") : undefined
+      return { unit, growth, lens, halo }
     })
     const pads = root.current.querySelector("[data-mating]")
     const written = new Map<Element, string>()
@@ -133,9 +133,10 @@ export function useLivePaint(root: RefObject<SVGGElement | null>, scale: BoardSc
     }
     const paintLights = (px: number) => {
       const cell = cellPixels(px)
-      for (const { haloUnit, growth, lens, halo } of lights) {
-        if (lens && growth) write(lens, "transform", `scale(${growth(px)})`)
-        if (halo && haloUnit) write(halo, "r", String(ledHaloRadius(cell, haloUnit)))
+      for (const { unit, growth, lens, halo } of lights) {
+        const factor = focus && growth ? growth(px) : 1
+        if (lens) write(lens, "transform", `scale(${factor})`)
+        if (halo) write(halo, "r", String(ledHaloRadius(cell * factor, unit)))
       }
     }
     if (typeof scale === "number") return paintLights(scale)

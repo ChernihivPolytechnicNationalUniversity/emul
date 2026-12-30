@@ -6,7 +6,7 @@ import { showBoard, unmountAll } from "./board"
 const lampsOf = (source: (typeof boardSources)[number]) => boardLayoutOf(source)!.parts.flatMap((part) => (part.kind === "SmdLed" ? [part.bind] : []))
 const withLamps = [...boardSources, ...moduleSources].filter((source) => lampsOf(source).length)
 
-const sizes = [["silhouette", 2], ["simple", 8], ["full", 60]] as const
+const sizes = [["silhouette", 2], ["simple", 4], ["full", 60]] as const
 
 describe("the LEDs of a stopped board", () => {
   afterEach(unmountAll)
@@ -31,7 +31,7 @@ describe("the LEDs of a stopped board", () => {
 
       for (const lamp of lamps) {
         expect.soft(drawn(lamp).getAttribute("data-tier"), lamp).toBe(tier)
-        expect.soft([...drawn(lamp).querySelectorAll(".led-halo")].map((halo) => getComputedStyle(halo).opacity), `${tier}: the halo of ${lamp}`).toEqual(tier === "full" ? ["0"] : [])
+        expect.soft(getComputedStyle(drawn(lamp).querySelector(".led-halo")!).opacity, `${tier}: the halo of ${lamp}`).toBe("0")
         expect.soft(drawn(lamp).closest("[role=button]"), `${tier}: ${lamp} is not a button`).toBeNull()
         const target = drawn(lamp).querySelector("rect") ?? drawn(lamp)
         target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))

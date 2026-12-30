@@ -21,7 +21,7 @@ export const cellRules = {
   SolderBridge: leaded,
   ZeroOhmLink: leaded,
   ZeroOhmSelector: chip,
-  SmdLed: socket,
+  SmdLed: indicator,
   BicolourLed: indicator,
   AddressableLed: indicator,
   DisplayPanel: moulded,
