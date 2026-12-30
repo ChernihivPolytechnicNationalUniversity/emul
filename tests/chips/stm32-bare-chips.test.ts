@@ -40,7 +40,7 @@ const LQFP64 = { VBAT: 1, PC13: 2, PH0: 5, PH1: 6, NRST: 7, VSSA: 12, VDDA: 13, 
 const UFQFPN48 = { VBAT: 1, PC13: 2, PH0: 5, PH1: 6, NRST: 7, VSSA: 8, VDDA: 9, PA0: 10, PA13: 34, PA14: 37, BOOT0: 44, PB9: 46 }
 
 const CHIPS = [
-  { id: "stm32f767zi", name: "STM32F767ZI", pkg: "LQFP144", io: 114, at: F767_LQFP144, vdd: [17, 30, 39, 52, 62, 72, 84, 108, 131, 144], vss: [16, 38, 51, 61, 83, 94, 107, 120, 130], ports: "ABCDEFGH" },
+  { id: "stm32f767zi", name: "STM32F767ZI", pkg: "LQFP144", io: 114, at: F767_LQFP144, source: "DS11532 pp. 18, 57, 66–85", vdd: [17, 30, 39, 52, 62, 72, 84, 108, 131, 144], vss: [16, 38, 51, 61, 83, 94, 107, 120, 130], ports: "ABCDEFGH" },
   { id: "stm32f407vg", name: "STM32F407VG", pkg: "LQFP100", io: 82, at: LQFP100, vdd: [11, 19, 28, 50, 75, 100], vss: [10, 27, 74, 99], ports: "ABCDEH" },
   { id: "stm32f407zg", name: "STM32F407ZG", pkg: "LQFP144", io: 114, at: LQFP144, vdd: [17, 30, 39, 52, 62, 72, 84, 95, 108, 121, 131, 144], vss: [16, 38, 51, 61, 83, 94, 107, 120, 130], ports: "ABCDEFGH" },
   { id: "stm32f405rg", name: "STM32F405RG", pkg: "LQFP64", io: 51, at: LQFP64, vdd: [19, 32, 48, 64], vss: [18, 63], ports: "ABCDH" },
@@ -67,20 +67,22 @@ describe("STM32 bare chips", () => {
     for (const { id, name, pkg } of CHIPS) expect.soft(getDef(id), id).toMatchObject({ category: "mcus", chip: id, name, info: { Package: pkg } })
   })
 
-  it("bring out exactly the bonded GPIOs (DS11532 pp. 18, 66–85)", () => {
-    for (const { id, io, ports } of CHIPS) {
+  it("bring out every I/O the package bonds, and only those", () => {
+    for (const { id, io, ports, source } of CHIPS) {
+      const label = source ? `${id} (${source})` : id
       const gpio = getDef(id)!.pins.filter((p) => p.mcu)
-      expect.soft(gpio, id).toHaveLength(io)
-      expect.soft(new Set(gpio.map((p) => p.id[1])), id).toEqual(new Set(ports))
+      expect.soft(gpio, label).toHaveLength(io)
+      expect.soft(new Set(gpio.map((p) => p.id[1])), label).toEqual(new Set(ports))
     }
   })
 
-  it("number their pins as the datasheet specifies (DS11532 pp. 57, 66–85)", () => {
-    for (const { id, at, vdd, vss } of CHIPS) {
+  it("number their pins as the datasheet's pin table", () => {
+    for (const { id, at, vdd, vss, source } of CHIPS) {
+      const label = source ? `${id} (${source})` : id
       const pin = (name: string) => getDef(id)!.pins.find((p) => p.id === name)
-      for (const [name, n] of Object.entries(at)) expect.soft(pin(name)?.connectorPin, `${id} ${name}`).toBe(n)
-      expect.soft(pin("VDD")?.note, id).toBe(`all ${vdd.length} VDD pads: pins ${vdd.join(", ")}`)
-      expect.soft(pin("VSS")?.note, id).toBe(`all ${vss.length} VSS pads: pins ${vss.join(", ")}`)
+      for (const [name, n] of Object.entries(at)) expect.soft(pin(name)?.connectorPin, `${label} ${name}`).toBe(n)
+      expect.soft(pin("VDD")?.note, label).toBe(`all ${vdd.length} VDD pads: pins ${vdd.join(", ")}`)
+      expect.soft(pin("VSS")?.note, label).toBe(`all ${vss.length} VSS pads: pins ${vss.join(", ")}`)
     }
   })
 })
