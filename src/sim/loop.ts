@@ -1294,6 +1294,11 @@ export class SimLoop {
     for (const id of [...this.ports.keys()]) if (!portIds.has(id)) this.ports.delete(id)
   }
 
+  private dropMcu(inst: McuInstance) {
+    inst.mcu.dispose()
+    this.mcus.delete(inst.object)
+  }
+
   /**
    * Boards carry their firmware in props (name + base64 image). Create an emulated MCU for each
    * one, load it when the image changes, and drop MCUs whose board left the document.
@@ -1305,7 +1310,12 @@ export class SimLoop {
       const data = obj.props?.firmwareData
       if (!data) continue
       seen.add(obj.id)
+      const def = getDef(obj.def)
       let inst = this.mcus.get(obj.id)
+      if (inst && inst.mcu.chip.id !== def?.chip) {
+        this.dropMcu(inst)
+        inst = undefined
+      }
       const reflash = !!inst && inst.loadedFrom !== ""
       if (!inst) {
         inst = new McuInstance(obj.id, obj.def, this.coreSpawner)
@@ -1340,7 +1350,7 @@ export class SimLoop {
           this.mapInputs()
         }
       }
-      inst.settings = { ...getDef(obj.def)?.defaults, ...obj.props, ...(this.observed && { [EXACT_PROP]: "1" }), ...("factory" in inst.mcu.chip && { [OBJECT_PROP]: obj.id }), ...(this.air && inst.mcu.chip.family === "esp8266" && { [AIR_PROP]: this.air, [OBJECT_PROP]: obj.id }) }
+      inst.settings = { ...def?.defaults, ...obj.props, ...(this.observed && { [EXACT_PROP]: "1" }), ...("factory" in inst.mcu.chip && { [OBJECT_PROP]: obj.id }), ...(this.air && inst.mcu.chip.family === "esp8266" && { [AIR_PROP]: this.air, [OBJECT_PROP]: obj.id }) }
       const ranFor = inst.mcu.time
       inst.mcu.configure?.(inst.settings)
       if (inst.mcu.time < ranFor) {
@@ -1348,11 +1358,7 @@ export class SimLoop {
         inst.digitalPads.clear()
       }
     }
-    for (const id of [...this.mcus.keys()])
-      if (!seen.has(id)) {
-        this.mcus.get(id)!.mcu.dispose()
-        this.mcus.delete(id)
-      }
+    for (const inst of this.mcus.values()) if (!seen.has(inst.object)) this.dropMcu(inst)
     this.syncWires()
   }
 

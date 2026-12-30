@@ -19,7 +19,7 @@ import { registerScript } from "../lib/register-script"
 import { started } from "../lib/run-bench"
 
 describe("nucleo-f767zi", () => {
-  it("U8 drives LD1–LD3 and reads B1 high on press (UM1974 p. 25, MB1137 pp. 2, 6, RM0410 pp. 78, 185–186, 231–233, 1898)", () => {
+  it("after switching from F429ZI, U8 drives LD1–LD3 and reads B1 high (UM1974 pp. 25, 76, 79, MB1137 pp. 2, 6, RM0410 pp. 78, 185–186, 231–233, 1898)", () => {
     const { doc, place } = builder(GRID)
     const ledPins = [0, 7, 14]
     const program = registerScript([
@@ -27,7 +27,8 @@ describe("nucleo-f767zi", () => {
       [0x40020400, ledPins.reduce((bits, pin) => bits | (1 << (2 * pin)), 0)],
     ])
     const u = place("nucleo-f767zi", 0, 0, { firmware: "leds.elf", firmwareData: program.toString("base64") })
-    const { loop, run } = started(doc)
+    const { loop, run } = started({ ...doc, objects: [{ ...u, def: "nucleo-f429zi" }] })
+    loop.setDoc(doc)
     const { bus } = coreOn(loop, u.id)
     run(EYE_SETTLED)
     expect.soft(bus.read32(0xe0042000) & 0xfff, "U8 device ID").toBe(0x451)
