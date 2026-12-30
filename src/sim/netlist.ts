@@ -522,23 +522,35 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
   // Reference node: explicit ground, else the first part's own ground, else the first source's minus, else nothing.
   let groundRoot = uf.find(GND_KEY)
   if (!active.has(groundRoot)) groundRoot = [...ownGround.values()].map((key) => uf.find(key)).find((root) => active.has(root)) ?? firstMinus ?? groundRoot
+  // Nothing fixes the voltage between circuits no wire joins, so each stands on a ground of its own at 0 V. Left to the
+  // node leak, the ground of the second would drift by volts and the solver would never come to rest.
+  const circuits = new UnionFind()
+  const circuitOf = (root: string) => circuits.find(`net ${root}`)
+  for (const obj of doc.objects) for (const pin of getDef(obj.def)?.pins ?? []) circuits.union(`part ${obj.id}`, `net ${uf.find(pinKey(obj.id, pin.id))}`)
+  for (const key of [...groundTies.keys(), ...touched]) circuits.union(`part ${key.slice(0, key.indexOf(":"))}`, `net ${uf.find(key)}`)
+  const references = new Map([[circuitOf(groundRoot), groundRoot]])
+  for (const key of ownGround.values()) {
+    const root = uf.find(key)
+    if (active.has(root) && !references.has(circuitOf(root))) references.set(circuitOf(root), root)
+  }
+  const grounds = new Set(references.values())
   const index = new Map<string, number>()
-  for (const root of active) if (root !== groundRoot) index.set(root, index.size)
+  for (const root of active) if (!grounds.has(root)) index.set(root, index.size)
   const netOf = (obj: PlacedObject, ref: string) => {
     const root = uf.find(node(obj, ref))
-    return root === groundRoot ? GROUND : (index.get(root) ?? GROUND)
+    return grounds.has(root) ? GROUND : (index.get(root) ?? GROUND)
   }
 
   const groundOf = new Map<string, number>()
   for (const [id, key] of ownGround) {
     const root = uf.find(key)
-    groundOf.set(id, root === groundRoot ? GROUND : (index.get(root) ?? GROUND))
+    groundOf.set(id, grounds.has(root) ? GROUND : (index.get(root) ?? GROUND))
   }
   for (const obj of doc.objects) {
     if (groundOf.has(obj.id)) continue
     const pins = getDef(obj.def)?.pins.filter((p) => p.kind === "gnd").map((p) => uf.find(pinKey(obj.id, p.id))) ?? []
     const root = pins.find((r) => active.has(r))
-    if (root !== undefined) groundOf.set(obj.id, root === groundRoot ? GROUND : index.get(root)!)
+    if (root !== undefined) groundOf.set(obj.id, grounds.has(root) ? GROUND : index.get(root)!)
   }
 
   const groundAt = new Map<string, number>()
@@ -895,7 +907,7 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
 
   for (const key of touched) {
     const root = uf.find(key)
-    if (root === groundRoot) nodeNet.set(key, GROUND)
+    if (grounds.has(root)) nodeNet.set(key, GROUND)
     else if (index.has(root)) nodeNet.set(key, index.get(root)!)
   }
 
@@ -907,7 +919,7 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
     if (!def) continue
     for (const pin of def.pins) {
       const root = uf.find(node(obj, pin.id))
-      if (root === groundRoot) pinNet.set(pinKey(obj.id, pin.id), GROUND)
+      if (grounds.has(root)) pinNet.set(pinKey(obj.id, pin.id), GROUND)
       else if (index.has(root)) pinNet.set(pinKey(obj.id, pin.id), index.get(root)!)
     }
   }
