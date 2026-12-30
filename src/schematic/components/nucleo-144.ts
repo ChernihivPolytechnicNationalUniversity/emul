@@ -282,7 +282,7 @@ export function nucleo144({ id, name, chip, card, qspi, contacts, records }: Nuc
   const def = boardDef(layout, {
     id,
     name,
-    board: { vendor: "STMicroelectronics", mcu, mhz: card.mhz, volts: 3.3, tags: ["ST-LINK"], photo: "nucleo-f429zi.webp", core, memory: card.memory, onBoard: ["ST-LINK", "Ethernet", "USB OTG"], alias: "Nucleo-144", printed: "MB1137" },
+    board: { vendor: "STMicroelectronics", mcu, mhz: card.mhz, volts: 3.3, tags: ["ST-LINK"], photo: `${id}.webp`, core, memory: card.memory, onBoard: ["ST-LINK", "Ethernet", "USB OTG"], alias: "Nucleo-144", printed: "MB1137" },
     description: mcu,
     keywords: ["STM32", mcu, name.toUpperCase(), "Nucleo", "Nucleo-144", "MB1137", "ST-LINK", core.replace(/F$/, "")],
     nativeUsb: { part: "CN13" },
