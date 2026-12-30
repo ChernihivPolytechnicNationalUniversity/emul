@@ -376,7 +376,10 @@ export class Rcc extends RegBlock {
   protected onWrite(d: RegDef, next: number, old: number, _written: number): number | void {
     switch (d.name) {
       case "CR": {
-        let v = next & ~CR_HSERDY
+        const sws = (this.regs[2] >>> 2) & 3
+        const oscillator = sws === 1 || (sws === 2 && this.pllSource() === "HSE") ? CR_HSEON : CR_HSION
+        const protectedBits = oscillator | (sws === 2 ? CR_PLLON : 0) | (old & CR_HSEON ? CR_HSEBYP : 0)
+        let v = keepBits(next, old, protectedBits) & ~CR_HSERDY
         if (v & CR_HSEON && !(old & CR_HSEON)) this.hseOnAt = this.now()
         if (v & CR_HSEON) v |= old & CR_HSERDY
         if (this.startup) {
