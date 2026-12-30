@@ -697,12 +697,12 @@ export class Stm32 {
     const rtcApb = chip.rtcApbBit
     if (rtcApb !== undefined) this.rtc.busEnabled = () => this.rcc.apbClockOn(1, rtcApb)
     bus.attach(this.rtc)
+    this.rcc.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
     if (this.rcc instanceof L4Rcc) {
-      this.rcc.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
       this.rcc.watchdogNeedsLsi = () => this.iwdg.running
       this.connectL4Gates(this.rcc)
     }
-    if (this.rcc instanceof L4Rcc || this.rcc.startup) this.connectOscillators(this.rcc)
+    this.connectOscillators(this.rcc)
     this.cpu.onEvent = () => {
       for (const c of this.synced.keys()) this.sync(c)
       if (this.padQueue.length) this.drainPadQueue()
@@ -1526,7 +1526,6 @@ export class Stm32 {
       this.synced.set(this.eth, this.cpu.cycles)
     }
     if (this.rtc.running) this.synced.set(this.rtc, this.cpu.cycles)
-    if (this.oscillators) this.synced.set(this.oscillators, this.cpu.cycles)
     // VBUS on PA9 and what the board holds D+ at are read afresh: a worker core is sent a pad's voltage
     // only when it changes, and a board's RTS or DISC pull-up can hold D+ at the same level through the
     // power cycle. The host looks at the line itself, whatever the core last told it.
@@ -1581,7 +1580,7 @@ export class Stm32 {
       this.rtc.refreshClock()
       this.refreshLptimClock(c.hclk)
       this.ltdc.setClock(c.hclk)
-      if (this.oscillators) this.schedule()
+      if (this.oscillators) this.setActive(this.oscillators, this.rcc.secondsUntilOscillatorReady() !== Infinity)
     }
     return this.clocksCache
   }

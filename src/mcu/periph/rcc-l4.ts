@@ -106,7 +106,6 @@ const MSISRANGE_MAX = 7
 
 export class L4Rcc extends Rcc {
   onGate: (bank: number, changed: number, asserted: number) => void = () => {}
-  raiseIrq: (irq: number) => void = () => {}
   private wasReady = 0
 
   constructor(lptim?: LptimProfile) {

@@ -56,7 +56,7 @@ const REGS: RegDef[] = [
   { name: "CR", offset: 0x00, reset: 0x00000083, rw: 0x150dff01 },
   { name: "PLLCFGR", offset: 0x04, reset: 0x24003010, rw: 0x0f437fff },
   { name: "CFGR", offset: 0x08, reset: 0, rw: 0xffffffff & ~0xc },
-  { name: "CIR", offset: 0x0c, reset: 0 },
+  { name: "CIR", offset: 0x0c, rw: 0x7f00 },
   { name: "AHB1RSTR", offset: 0x10 },
   { name: "AHB2RSTR", offset: 0x14 },
   { name: "AHB3RSTR", offset: 0x18 },
@@ -97,6 +97,7 @@ export class Rcc extends RegBlock {
   /** Fired when the clock tree may have changed (the SoC ends its run slice to re-time). */
   onChange: (() => void) | null = null
 
+  raiseIrq: (irq: number) => void = () => {}
   readonly lptim: LptimProfile | undefined
   onLptimReset: () => void = () => {}
   readonly apbGated: Record<1 | 2, number> = { 1: 0, 2: 0 }
@@ -125,6 +126,7 @@ export class Rcc extends RegBlock {
       .filter((d) => pllsai || timpreOnly || d.name !== "DCKCFGR")
       .map((d) => (d.name === "DCKCFGR" && timpreOnly ? { ...d, rw: 1 << 24 } : d))
       .map((d) => (d.name === "PLLI2SCFGR" && timpreOnly ? { ...d, rw: plli2sm ? 0x70007fff : 0x70007fc0 } : d))
+      .map((d) => (d.name === "CIR" && !pllsai ? { ...d, rw: 0x3f00 } : d))
       .map((d) => (d.name === "CR" && !pllsai ? { ...d, rw: d.rw! & ~CR_PLLSAION } : d))
       .map((d) => (resets[d.name] === undefined ? d : { ...d, reset: resets[d.name] }))
     if (lptim) regs.push({ name: "DCKCFGR2", offset: lptim.clockSelectOffset, rw: 0x1fffffff })
@@ -217,6 +219,21 @@ export class Rcc extends RegBlock {
   lseHz(): number {
     return this.refreshLse() & BDCR_LSERDY ? this.lse!.hz : 0
   }
+  private flagReady(flags: number) {
+    const cir = 0x0c >>> 2
+    if (this.def(0x0c)?.name !== "CIR") return
+    const enabled = flags & (this.regs[cir] >>> 8)
+    if (!enabled) return
+    this.regs[cir] |= enabled
+    this.raiseIrq(5)
+  }
+
+  private flagCrReady(rising: number) {
+    let flags = rising & CR_HSIRDY ? 1 << 2 : 0
+    for (const [i, enable] of PLL_ENABLES.entries()) if (rising & (enable << 1)) flags |= 1 << (4 + i)
+    if (flags) this.flagReady(flags)
+  }
+
   /** Bring HSERDY up to date with the source and the start-up delay; returns CR. */
   protected refreshHse(): number {
     const cr = this.regs[0]
@@ -225,6 +242,7 @@ export class Rcc extends RegBlock {
     const v = ready ? cr | CR_HSERDY : cr & ~CR_HSERDY
     if (v !== cr) {
       this.regs[0] = v >>> 0
+      if (ready) this.flagReady(1 << 3)
       this.bump()
     }
     return this.regs[0]
@@ -237,17 +255,18 @@ export class Rcc extends RegBlock {
     const v = ready ? bdcr | BDCR_LSERDY : bdcr & ~BDCR_LSERDY
     if (v !== bdcr) {
       this.regs[i] = v >>> 0
+      if (ready) this.flagReady(1 << 1)
       this.bump()
     }
     return this.regs[i]
   }
   settle() {
     const startup = this.startup
+    let cr = this.refreshHse()
+    this.refreshLse()
     if (!startup) return
     const now = this.now()
     const csr = 0x74 >>> 2
-    let cr = this.refreshHse()
-    this.refreshLse()
     const oldCsr = this.regs[csr]
     if (now >= this.lsiReadyAt) {
       this.regs[csr] |= 2
@@ -279,6 +298,8 @@ export class Rcc extends RegBlock {
     const ready = cr & [CR_HSIRDY, CR_HSERDY, CR_PLLRDY, 0][sw]
     const cfgr = ready ? ((this.regs[2] & ~12) | (sw << 2)) >>> 0 : this.regs[2]
     if (cr !== this.regs[0] || oldCsr !== this.regs[csr] || cfgr !== this.regs[2]) {
+      this.flagCrReady(cr & ~this.regs[0])
+      if (this.regs[csr] & ~oldCsr & 2) this.flagReady(1)
       this.regs[0] = cr
       this.regs[2] = cfgr
       this.bump()
@@ -373,7 +394,7 @@ export class Rcc extends RegBlock {
     return value
   }
 
-  protected onWrite(d: RegDef, next: number, old: number, _written: number): number | void {
+  protected onWrite(d: RegDef, next: number, old: number, written: number): number | void {
     switch (d.name) {
       case "CR": {
         const sws = (this.regs[2] >>> 2) & 3
@@ -400,8 +421,11 @@ export class Rcc extends RegBlock {
         if (v !== old) this.bump()
         this.regs[0] = v >>> 0
         if (this.startup) this.settle()
+        else this.flagCrReady(v & ~old)
         return this.refreshHse()
       }
+      case "CIR":
+        return next & ~((written >>> 16) & 0xff)
       case "CFGR": {
         // SWS mirrors SW when the selected source is ready.
         const sw = next & 3
@@ -441,6 +465,7 @@ export class Rcc extends RegBlock {
           } else if (!(v & 1)) this.lsiReadyAt = Infinity
           else if (!(old & 1)) this.lsiReadyAt = this.now() + this.startup.lsi
           else v |= old & 2
+          if (v & ~old & 2) this.flagReady(1)
           if (v & (1 << 24)) v &= 0x00ffffff
           if ((v & 1) !== (old & 1)) this.bump()
           return v >>> 0

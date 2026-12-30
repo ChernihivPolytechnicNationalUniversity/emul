@@ -244,20 +244,26 @@ describe("STM32 power, clock and system registers", () => {
     expect.soft(read(backup), "BKP31R retained while the APB interface was gated").toBe(123)
   })
 
-  it("checks F767 clock switching, APB limits, voltage scale and flash latency (RM0410 pp. 91, 123–125, 143, 165–166, DS11532 pp. 109–110, 139, 141)", () => {
+  it("checks F767 clock switching, APB limits, voltage scale and flash latency (RM0410 pp. 91, 123–125, 143, 165–166, 172–174, 315, DS11532 pp. 109–110, 139, 141)", () => {
     for (const [vos, warnings] of [
       [1, [expect.stringContaining("144 MHz")]],
       [2, [expect.stringContaining("180 MHz")]],
       [3, []],
     ] as const) {
-      const { read, write, set, mcu } = bareStm32(STM32F767ZI)
+      const { read, write, set, mcu, pending } = bareStm32(STM32F767ZI)
       set(RCC + 0x40, 1 << 28)
       write(PWR, vos << 14)
+      write(RCC + 12, 1 << 12)
       write(RCC + 4, (9 << 24) | (216 << 6) | 8)
       set(RCC, 1 << 24)
       mcu.run(299e-6)
       expect.soft(read(RCC) & (1 << 25), "432 MHz VCO still locking").toBe(0)
+      expect.soft(pending(5), "no RCC interrupt before lock").toBe(false)
       mcu.run(2e-6)
+      expect.soft(pending(5), "PLL ready wakes WFI").toBe(true)
+      expect.soft(read(RCC + 12), "PLLRDYIE and PLLRDYF").toBe(0x1010)
+      write(RCC + 12, 1 << 20)
+      expect.soft(read(RCC + 12), "PLLRDYC clears the flag and reads zero").toBe(0)
       expect.soft(read(RCC) & (1 << 25), "PLL ready at the 300 µs bound").toBe(1 << 25)
       write(RCC + 8, 2)
       const apbWarnings = () => mcu.clockStatus().problems.filter((message) => message.includes("PCLK"))
