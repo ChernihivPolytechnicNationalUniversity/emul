@@ -1,4 +1,5 @@
 import type { AfMap } from "../chip"
+import { parseAfPads } from "../pads"
 import { RegBlock, type RegDef } from "./regblock"
 
 export type TimKind = "advanced" | "gp32" | "gp16" | "gp2" | "gp1" | "basic"
@@ -1455,23 +1456,8 @@ const AUX_PADS: Record<string, string> = {
   TIM8: "ETR PA0 PI3; BKIN PA6 PI4; BKIN2 PA8 PI1 @3",
 }
 
-function parsePads(spec: string | undefined) {
-  if (!spec) return []
-  const [body, afText] = spec.split("@")
-  const af = Number(afText)
-  const out: { tag: string; port: number; pin: number; af: number }[] = []
-  for (const group of body.split(";")) {
-    const [tag, ...pads] = group.trim().split(/\s+/)
-    for (const p of pads) {
-      const pm = /^P([A-K])(\d+)$/.exec(p)!
-      out.push({ tag, port: "ABCDEFGHIJK".indexOf(pm[1]), pin: Number(pm[2]), af })
-    }
-  }
-  return out
-}
-
 export function timPads(name: string, map?: AfMap): TimPad[] {
-  return parsePads(PADS[name]).filter((p) => map !== "l4" || p.port <= 2).map(({ tag, port, pin, af }) => {
+  return parseAfPads(PADS[name], map).filter((p) => map !== "l4" || p.port <= 2).map(({ tag, port, pin, af }) => {
     const m = /^CH(\d)(n?)$/.exec(tag)!
     return { port, pin, af, channel: Number(m[1]) - 1, complementary: m[2] === "n" }
   })
@@ -1486,9 +1472,9 @@ export function timAuxPads(name: string, map: AfMap): TimAuxPad[] {
       TIM8: ["ETR PA0; BKIN PA6 PB7; BKIN2 PB6 @3", "BKIN2 PC9 @1"],
       TIM15: ["BKIN PA9 PB12 @14"], TIM16: ["BKIN PB5 @14"], TIM17: ["BKIN PA10 PB4 @14"],
     }
-    return (pads[name] ?? []).flatMap(parsePads).map(({ tag, port, pin, af }) => ({ port, pin, af, line: tag as TimAuxLine }))
+    return parseAfPads(pads[name]).map(({ tag, port, pin, af }) => ({ port, pin, af, line: tag as TimAuxLine }))
   }
-  return parsePads(AUX_PADS[name])
-    .filter(({ tag }) => tag !== "BKIN2" || map === "f74x")
+  return parseAfPads(AUX_PADS[name], map)
+    .filter(({ tag }) => tag !== "BKIN2" || map === "f74x" || map === "f76x")
     .map(({ tag, port, pin, af }) => ({ port, pin, af, line: tag as TimAuxLine }))
 }

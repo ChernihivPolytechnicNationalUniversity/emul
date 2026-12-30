@@ -16,6 +16,7 @@
  * back in through `pinEdge`, which also lets it see a slave holding SDA low for ACK.
  */
 import type { AfMap } from "../chip"
+import { parseAfPads, type AfPadTable } from "../pads"
 import type { Clocked } from "./clocked"
 import { RegBlock, type RegDef } from "./regblock"
 
@@ -986,21 +987,13 @@ const L4_PADS: Record<string, string> = {
   I2C3: "SCL PC0; SDA PC1 @4",
 }
 
-const PADS: Record<AfMap, Record<string, string>> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f74x: DS10916_REV5_PADS }
+const DS11532_REV9_PADS: AfPadTable = {
+  ...DS10916_REV5_PADS,
+  I2C4: [DS10916_REV5_PADS.I2C4, "SCL PB6 PB8@1; SDA PB7 PB9@1 @11"],
+}
+
+const PADS: Record<AfMap, AfPadTable> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f74x: DS10916_REV5_PADS, f76x: DS11532_REV9_PADS }
 
 export function i2cPads(name: string, map: AfMap): I2cPad[] {
-  const spec = PADS[map][name]
-  if (!spec) return []
-  const at = spec.lastIndexOf("@")
-  const body = spec.slice(0, at)
-  const af = Number(spec.slice(at + 1))
-  const out: I2cPad[] = []
-  for (const group of body.split(";")) {
-    const [tag, ...pads] = group.trim().split(/\s+/)
-    for (const p of pads) {
-      const pm = /^P([A-K])(\d+)(?:@(\d+))?$/.exec(p)!
-      out.push({ port: "ABCDEFGHIJK".indexOf(pm[1]), pin: Number(pm[2]), af: pm[3] ? Number(pm[3]) : af, line: tag as I2cLine })
-    }
-  }
-  return out
+  return parseAfPads(PADS[map][name], map).map(({ tag, ...pad }) => ({ ...pad, line: tag as I2cLine }))
 }

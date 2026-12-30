@@ -33,6 +33,7 @@
  * slave only moves when a pin it listens to changes.
  */
 import type { AfMap } from "../chip"
+import { parseAfPads, type AfPadTable } from "../pads"
 import type { Clocked } from "./clocked"
 import { RegBlock, type RegDef } from "./regblock"
 
@@ -944,23 +945,17 @@ const L4_PADS: Record<string, string> = {
   SPI3: "NSS PA4 PA15; SCK PB3 PC10; MISO PB4 PC11; MOSI PB5 PC12 @6",
 }
 
-const PADS: Record<AfMap, Record<string, string>> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f74x: DS10916_REV5_PADS }
+const DS11532_REV9_PADS: AfPadTable = {
+  ...DS10916_REV5_PADS,
+  SPI1: [DS10916_REV5_PADS.SPI1, "NSS PG10; SCK PG11; MISO PG9; MOSI PD7 @5"],
+  SPI2: [DS10916_REV5_PADS.SPI2, "NSS PA11; SCK PA12 @5"],
+  SPI6: [DS10916_REV5_PADS.SPI6, "NSS PA4 PA15@7; SCK PA5 PB3; MISO PA6 PB4; MOSI PA7 PB5 @8"],
+}
+
+const PADS: Record<AfMap, AfPadTable> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f74x: DS10916_REV5_PADS, f76x: DS11532_REV9_PADS }
 
 export function spiPads(name: string, map: AfMap): SpiPad[] {
-  const spec = PADS[map][name]
-  if (!spec) return []
-  const at = spec.lastIndexOf("@")
-  const body = spec.slice(0, at)
-  const af = Number(spec.slice(at + 1))
-  const out: SpiPad[] = []
-  for (const group of body.split(";")) {
-    const [tag, ...pads] = group.trim().split(/\s+/)
-    for (const p of pads) {
-      const pm = /^P([A-K])(\d+)(?:@(\d+))?$/.exec(p)!
-      out.push({ port: "ABCDEFGHIJK".indexOf(pm[1]), pin: Number(pm[2]), af: pm[3] ? Number(pm[3]) : af, line: tag as SpiLine })
-    }
-  }
-  return out
+  return parseAfPads(PADS[map][name], map).map(({ tag, ...pad }) => ({ ...pad, line: tag as SpiLine }))
 }
 
 export type I2sLine = "CK" | "WS" | "SD" | "MCK"
@@ -985,6 +980,7 @@ const I2S_MCK: Record<AfMap, Record<string, SpiPad[]>> = {
     SPI3: [{ port: 1, pin: 10, af: 6, line: "MCK" }],
   },
   f74x: {},
+  f76x: {},
 }
 
 /** Pads the SoC wires to an SPI beyond `spiPads`: the I²S master clock. */
@@ -998,7 +994,7 @@ export function i2sMckPads(name: string, map: AfMap): SpiPad[] {
  * no I²S (SPI1/4/5/6, the F7 map).
  */
 export function i2sPads(name: string, map: AfMap): I2sPad[] {
-  if (map === "f74x" || (name !== "SPI2" && name !== "SPI3")) return []
+  if (map === "f74x" || map === "f76x" || (name !== "SPI2" && name !== "SPI3")) return []
   const as: Partial<Record<SpiLine, I2sLine>> = { SCK: "CK", NSS: "WS", MOSI: "SD", MCK: "MCK" }
   return [...spiPads(name, map), ...i2sMckPads(name, map)].filter((p) => as[p.line]).map((p) => ({ port: p.port, pin: p.pin, af: p.af, line: as[p.line]! }))
 }

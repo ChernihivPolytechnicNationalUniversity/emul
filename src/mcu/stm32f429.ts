@@ -15,13 +15,13 @@ import { CpuHalt, emulatorError } from "./faults"
 import type { BlockInfo, CoreDebugCommand, CoreRegisters, DebugStop, DebugWrite, InspectReply, InspectRequest, MemoryChunk } from "@/debug/protocol"
 import { RegBlock } from "./periph/regblock"
 import { Lptim } from "./periph/lptim"
-import { Exti, f4ExtiMap, Gpio, GPIO_PORTS, L4_EXTI_MAP, type PadDrive } from "./periph/gpio"
+import { Exti, f4ExtiMap, Gpio, GPIO_PORTS, L4_EXTI_MAP, unmodelledF767Pad, type PadDrive } from "./periph/gpio"
 import { parsePad, type PadRef } from "./pads"
 import { FlashIf } from "./periph/flash"
 import { Dbgmcu, Dwt, F76xSyscfg, Pwr, Syscfg } from "./periph/misc"
 import { L4Syscfg } from "./periph/syscfg-l4"
 import { Crc } from "./periph/crc"
-import { BxCan, CAN_PADS, CAN_SPECS } from "./periph/can"
+import { BxCan, canPads, CAN_SPECS } from "./periph/can"
 import { L4Rcc } from "./periph/rcc-l4"
 import { Rcc, type ClockSource, type ClockTree } from "./periph/rcc"
 import { Rtc } from "./periph/rtc"
@@ -391,7 +391,7 @@ export class Stm32 {
     if (chip.line !== "f401" && chip.line !== "f411") {
       for (const spec of CAN_SPECS.slice(0, chip.canCount ?? (l4 ? 1 : 2))) {
         const c = new BxCan(spec)
-        const pads = CAN_PADS[spec.name]
+        const pads = canPads(spec.name, chip.af)
         const rx = pads.rx.map((n) => ({ port: n.charCodeAt(1) - 65, pin: Number(n.slice(2)) })).filter((p) => blocks.gpio.includes(String.fromCharCode(65 + p.port)))
         c.rxLevel = () => {
           for (const p of rx) if (this.padHasAf(p.port, p.pin, pads.af)) return this.gpio[p.port].inputLevel(p.pin)
@@ -430,6 +430,10 @@ export class Stm32 {
       const g = new Gpio(i, drainSpeed, l4)
       const rcc = this.rcc
       if (rcc instanceof L4Rcc) g.clocked = () => rcc.gate(0x4c, i)
+      if (chip.af === "f76x") g.onAlternate = (pin, af) => {
+        const missing = unmodelledF767Pad(i, pin, af)
+        if (missing) this.unmodelled.feature(missing)
+      }
       g.onPad = (port, pin, level) => {
         if (this.lowPower !== "standby") return
         const wkup = this.pwr.wakeupPin(port, pin, level)

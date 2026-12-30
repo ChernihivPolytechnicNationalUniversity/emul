@@ -96,7 +96,7 @@ describe("STM32 identity and memory", () => {
     })
   })
 
-  it("has the USARTs, SPIs, I²Cs and timers of its memory map", () => {
+  it("has the USARTs, SPIs, I²Cs and timers of its memory map (RM0410 pp. 79–80)", () => {
     const numbers = (name: string, ...n: number[]) => n.map((i) => `${name}${i}`)
     const six = ["USART1", "USART2", "USART3", "UART4", "UART5", "USART6"]
     const small = { usart: numbers("USART", 1, 2, 6), i2c: numbers("I2C", 1, 2, 3), tim: numbers("TIM", 1, 2, 3, 4, 5, 9, 10, 11) }
@@ -106,6 +106,7 @@ describe("STM32 identity and memory", () => {
       { chips: F401, spi: numbers("SPI", 1, 2, 3, 4), ...small }, // RM0368 Table 1
       { chips: [STM32F411CE], spi: numbers("SPI", 1, 2, 3, 4, 5), ...small }, // RM0383 Table 1
       { chips: [STM32F746IG], i2c: numbers("I2C", 1, 2, 3, 4) }, // RM0385 Table 1
+      { chips: [STM32F767ZI], usart: [...six, "UART7", "UART8"], spi: numbers("SPI", 1, 2, 3, 4, 5, 6), i2c: numbers("I2C", 1, 2, 3, 4), tim: numbers("TIM", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14) },
     ], ({ mcu }, { chips: _, ...want }, name) => {
       const have = { usart: mcu.usart.map((x) => x.name), spi: mcu.spi.map((x) => x.name), i2c: mcu.i2c.map((x) => x.name), tim: mcu.tim.map((x) => x.spec.name) }
       expect.soft(have, name).toMatchObject(want)

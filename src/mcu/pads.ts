@@ -3,6 +3,8 @@
  * importing the SoC model, which would also make the bundler place every module the debugger
  * shares with the core (the decoder, the DWARF reader) in the page's own chunk.
  */
+import type { AfMap } from "./chip"
+
 export const PORT_NAMES = "ABCDEFGHIJK"
 
 export type PadRef = { port: number; pin: number }
@@ -26,4 +28,28 @@ export function padName(p: PadRef, family?: string) {
   if (p.port === ANALOG_PORT) return `ADC${p.pin}`
   if (family === "esp8266") return `GPIO${p.port * 16 + p.pin}`
   return `P${PORT_NAMES[p.port]}${p.pin}`
+}
+
+export type AfPadTable = Record<string, string | string[]>
+
+export function bondedF767ZI(pad: string) {
+  return /^P(?:[A-G]\d+|H[01])(?:$|\/)/.test(pad)
+}
+
+export function parseAfPads(spec: string | string[] | undefined, map?: AfMap) {
+  const out: { tag: string; port: number; pin: number; af: number }[] = []
+  if (!spec) return out
+  for (const row of Array.isArray(spec) ? spec : [spec]) {
+    const at = row.lastIndexOf("@")
+    const af = Number(row.slice(at + 1))
+    for (const group of row.slice(0, at).split(";")) {
+      const [tag, ...pads] = group.trim().split(/\s+/)
+      for (const entry of pads) {
+        const [pad, override] = entry.split("@")
+        if (map === "f76x" && !bondedF767ZI(pad)) continue
+        out.push({ tag, ...parsePad(pad)!, af: override ? Number(override) : af })
+      }
+    }
+  }
+  return out
 }

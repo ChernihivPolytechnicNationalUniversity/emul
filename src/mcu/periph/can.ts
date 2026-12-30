@@ -12,6 +12,8 @@
  * Frames are not transmitted, received or filtered yet: a transmit request is reported as
  * unmodelled and its mailbox stays pending.
  */
+import type { AfMap } from "../chip"
+import { bondedF767ZI } from "../pads"
 import { RegBlock, type RegDef } from "./regblock"
 
 export type CanSpec = { name: string; base: number; rccBit: number; filters: number; irqs: { tx: number; rx0: number; rx1: number; sce: number } }
@@ -22,10 +24,16 @@ export const CAN_SPECS: CanSpec[] = [
   { name: "CAN3", base: 0x40003400, rccBit: 13, filters: 14, irqs: { tx: 104, rx0: 105, rx1: 106, sce: 107 } },
 ]
 
-export const CAN_PADS: Record<string, { rx: string[]; tx: string[]; af: number }> = {
+const CAN_PADS: Record<string, { rx: string[]; tx: string[]; af: number }> = {
   CAN1: { rx: ["PA11", "PB8", "PD0", "PI9"], tx: ["PA12", "PB9", "PD1", "PH13"], af: 9 },
   CAN2: { rx: ["PB5", "PB12"], tx: ["PB6", "PB13"], af: 9 },
   CAN3: { rx: ["PA8", "PB3"], tx: ["PA15", "PB4"], af: 11 },
+}
+
+export function canPads(name: string, map: AfMap) {
+  const pads = CAN_PADS[name]
+  if (map !== "f76x") return pads
+  return { af: pads.af, rx: pads.rx.filter(bondedF767ZI), tx: pads.tx.filter(bondedF767ZI) }
 }
 
 const MCR_INRQ = 1 << 0

@@ -92,7 +92,7 @@ export type PadClasses = {
   releaseFromHighDrainsAtSpeed: Record<string, number>
 }
 
-export type AfMap = "l4" | "f40x" | "f401" | "f411" | "f42x" | "f74x"
+export type AfMap = "l4" | "f40x" | "f401" | "f411" | "f42x" | "f74x" | "f76x"
 
 /**
  * The blocks a die has out of the full F42x/F7 set: GPIO ports by letter, timer/USART/SPI
@@ -342,6 +342,7 @@ const ADC_NOISE_ON_THE_BENCH_2026_10_06 = {
 }
 
 const DS10916_I2C_ANALOG_FILTER_SECONDS = [50e-9, 150e-9] as const
+const DS11532_I2C_ANALOG_FILTER_SECONDS = [50e-9, 70e-9] as const
 const DS10198_I2C_ANALOG_FILTER_SECONDS = [50e-9, 260e-9] as const
 
 const DAC_BUFFER_ON_THE_BENCH_2026_10_06 = { gain: 1.0165, offsetCodes: -29.6, floorVolts: 0.0262, headroomVolts: 0.0243 }
@@ -804,9 +805,10 @@ export const STM32F767ZI: ChipProfile = {
   usart: "v2",
   spi: "v2",
   i2c: "v2",
+  i2cAnalogFilterSeconds: DS11532_I2C_ANALOG_FILTER_SECONDS,
   pwr: "v2",
   tim: "v2",
-  af: "f74x",
+  af: "f76x",
   rtcBackupRegisters: 32,
   backupSram: BACKUP_SRAM_4KB,
   lptim: { ...STM32F746IG.lptim!, pads: STM32F746IG.lptim!.pads.filter(({ pad }) => pad !== "PH2") },

@@ -24,6 +24,7 @@
  * and at its next bit boundary; see `Clocked`.
  */
 import type { AfMap } from "../chip"
+import { parseAfPads, type AfPadTable } from "../pads"
 import type { Clocked } from "./clocked"
 import { RegBlock, type RegDef } from "./regblock"
 import type { UsartLine } from "@/sim/core-host"
@@ -622,18 +623,16 @@ const L4_PADS: Record<string, string> = {
   LPUART1: "TX PB11 PC1; RX PB10 PC0 @8",
 }
 
+const DS11532_REV9_PADS: AfPadTable = {
+  ...PADS,
+  USART1: [PADS.USART1, "TX PB14; RX PB15 @4"],
+  UART4: [PADS.UART4, "TX PA12@6 PD1; RX PA11@6 PD0 @8"],
+  UART5: [PADS.UART5, "TX PB6@1 PB9@7 PB13; RX PB5@1 PB8@7 PB12 @8"],
+  UART7: [PADS.UART7, "TX PA15 PB4; RX PA8 PB3 @12"],
+}
+
+const BY_MAP: Record<AfMap, AfPadTable> = { l4: L4_PADS, f40x: PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: PADS, f74x: PADS, f76x: DS11532_REV9_PADS }
+
 export function usartPads(name: string, map?: AfMap): UsartPad[] {
-  const spec = map === "l4" ? L4_PADS[name] : map === "f411" ? DS10314_REV8_PADS[name] : map === "f401" ? DS10086_REV5_PADS[name] : PADS[name]
-  if (!spec) return []
-  const [body, afText] = spec.split("@")
-  const af = Number(afText)
-  const out: UsartPad[] = []
-  for (const group of body.split(";")) {
-    const [tag, ...pads] = group.trim().split(/\s+/)
-    for (const p of pads) {
-      const pm = /^P([A-K])(\d+)$/.exec(p)!
-      out.push({ port: "ABCDEFGHIJK".indexOf(pm[1]), pin: Number(pm[2]), af, dir: tag === "TX" ? "tx" : "rx" })
-    }
-  }
-  return out
+  return parseAfPads((map ? BY_MAP[map] : PADS)[name], map).map(({ tag, ...pad }) => ({ ...pad, dir: tag === "TX" ? "tx" : "rx" }))
 }
