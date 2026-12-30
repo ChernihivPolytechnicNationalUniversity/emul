@@ -5,10 +5,11 @@ import { isOptLevel, type SourceFile } from "emul-shared/source"
 import { isNetlist } from "emul-shared/hdl"
 import { normalizeDrafts, normalizeFiles } from "@/project/files"
 import { normalizeDebug } from "@/debug/saved"
+import { parseBuildRecord } from "@/debug/sources"
 import { GRID, objectPins, snap, type FlipAxis, type Point, type Rect, type Turn } from "./geometry"
 import { freeSpot, placementCheck, wireCheck, type PlacementScene } from "./placement"
 import { settingOf } from "./part-settings"
-import { getDef } from "./registry"
+import { getDef, getMeta } from "./registry"
 import { migrated, SCHEMATIC_VERSION, SEGMENTS_VERSION, upgradedFrom, type SavedSchematic, type Upgrade } from "./migrate"
 import {
   emptySchematic,
@@ -41,9 +42,19 @@ import { documentPins, editedObjects } from "./pin-index"
 import { bodyRefusal } from "./body-crossing"
 import { pasteCoverRefusal, type EditRefusal } from "./covered-posts"
 
+function propsForChip(props: Record<string, string>, chip: string | undefined) {
+  const builtFor = parseBuildRecord(props.firmwareBuild)?.chip
+  if (!chip || !builtFor || builtFor === chip) return props
+  return Object.fromEntries(Object.entries(props).filter(([key]) => !key.startsWith("firmware")))
+}
+
 /** A board as a file brings it: its project, build options and debugger settings re-checked. */
 function checked(saved: PlacedObject): PlacedObject {
-  const o = migrated(saved)
+  let o = migrated(saved)
+  if (o.props?.firmwareBuild) {
+    const props = propsForChip(o.props, getMeta(o.def)?.chip)
+    if (props !== o.props) o = { ...o, props }
+  }
   if (!o.project && !o.drafts && !o.build && !o.debug) return o
   const { project, drafts, build, debug, ...rest } = o
   const kept = normalizeDrafts(drafts)
@@ -390,10 +401,11 @@ export function useSchematic(grid: number) {
 
   /** Merge props into an object (ref, value, …). */
   const setProps = React.useCallback((id: string, patch: Record<string, string>) => {
-    setDoc((d) => ({
-      ...d,
-      objects: d.objects.map((o) => (o.id === id ? { ...o, props: { ...o.props, ...patch } } : o)),
-    }))
+    const chip = parseBuildRecord(patch.firmwareBuild)?.chip
+    setDoc((d) => {
+      if (chip && !d.objects.some((o) => o.id === id && getMeta(o.def)?.chip === chip)) return d
+      return { ...d, objects: d.objects.map((o) => (o.id === id ? { ...o, props: { ...o.props, ...patch } } : o)) }
+    })
   }, [setDoc])
 
   const attachImage = React.useCallback((id: string, from: string, to: string) => {
@@ -683,12 +695,6 @@ export function useSchematic(grid: number) {
   }
 }
 
-/**
- * The props a part keeps when it becomes `to`: its designator, its firmware if `to` runs one, a
- * choice `to` offers too, a model card if `to` takes one of its kind, and a value typed into a
- * setting both variants start alike (a gain, not a part number). The rest falls back to `to`'s
- * defaults.
- */
 export function keptProps(props: Record<string, string> | undefined, from: ComponentDef | undefined, to: ComponentDef): Record<string, string> | undefined {
   if (!props) return props
   const kept: Record<string, string> = {}
@@ -703,5 +709,5 @@ export function keptProps(props: Record<string, string> | undefined, from: Compo
           : from?.defaults?.[key] === to.defaults?.[key])
     if (key === "ref" || (to.chip !== undefined && key.startsWith("firmware")) || same) kept[key] = value
   }
-  return kept
+  return propsForChip(kept, to.chip)
 }

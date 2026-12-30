@@ -116,8 +116,8 @@ export async function programExample(exampleId: string, boards: readonly Example
       continue
     }
     try {
+      const record: BuildRecord = { chip: getDef(b.board.def)?.chip, opt: b.options.opt ?? "", files: entry.files }
       const image = await persistently(load, undefined, [1_000, 3_000])
-      const record: BuildRecord = { opt: b.options.opt ?? "", files: entry.files }
       b.board.props = { ...b.board.props, firmware: "firmware.elf", firmwareData: image, firmwareBuild: JSON.stringify(record), firmwareDebug: `example:${exampleId}/${b.ref}` }
     } catch {
       all = false

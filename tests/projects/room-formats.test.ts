@@ -215,10 +215,13 @@ describe("a room shared by several tabs", () => {
   })
 
   it("a board's firmware travels with the address of its debug information, apart from its other settings", () => {
-    const firmware = { firmware: "f.elf", firmwareData: "AA==", firmwareBuild: "", firmwareDebug: "job:J" }
+    const firmware = { firmware: "f.elf", firmwareData: "AA==", firmwareBuild: JSON.stringify({ chip: "stm32f429zi", opt: "-O0", files: {} }), firmwareDebug: "job:J" }
     const cells = split({ objects: [{ id: "b", def: "nucleo-f429zi", x: 0, y: 0, props: { ref: "U1", ...firmware } }], wires: [], parts: {} })
     expect(JSON.parse(cells.get("o.firmware:b")!)).toEqual({ props: firmware })
     expect(JSON.parse(cells.get("o.props.ref:b")!)).toEqual({ props: { ref: "U1" } })
+    expect(drawnRoom(cells).objects[0].props).toMatchObject(firmware)
+    cells.set("o.def:b", JSON.stringify({ def: "nucleo-f767zi" }))
+    expect(drawnRoom(cells).objects[0].props).toEqual({ ref: "U1" })
   })
 
   it("a room keeps firmware, project, debugger settings, part state and the order of wires", () => {
