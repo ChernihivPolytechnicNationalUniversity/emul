@@ -13,6 +13,7 @@ type Nucleo144 = {
   id: string
   name: string
   chip: ChipProfile
+  vinFeedsTarget: boolean
   card: Pick<BoardCard, "mhz" | "memory">
   qspi: QspiRows
   contacts?: Record<string, Partial<Pick<BoardPin, "label" | "signal" | "fn" | "note">>>
@@ -205,12 +206,14 @@ const OTG_VBUS = "$otgvbus"
 const STMPS2151 = { ron: 0.09, ilimit: 0.8, enOn: 2.0, enOff: 0.8 }
 const T2_BETA = 200
 
-function circuit(chip: ChipProfile, pins: BoardPin[]): ModelElement[] {
+function circuit(chip: ChipProfile, pins: BoardPin[], vinFeedsTarget: boolean): ModelElement[] {
   const byMcu = new Map<string, string[]>()
   for (const p of pins) if (p.mcu && p.mcu !== "NRST" && !p.hostSerial) byMcu.set(p.mcu, [...(byMcu.get(p.mcu) ?? []), p.id])
 
   const gndPins = pins.filter((p) => p.kind === "gnd").map((p) => p.id)
   const GND = gndPins[0]
+  const vin5v = vinFeedsTarget ? "$5v" : "$vin5v"
+  const stLinkSupply = { kind: "REG", out: "$stlk", gnd: GND, value: 3.3, dropout: 0.3, imax: 0.1 } as const
   const nodeOf = (mcu: string) => byMcu.get(mcu)![0]
 
   const led = (source: string, part: string, color: keyof typeof LED_COLORS, label: string, value: number): ModelElement[] => [
@@ -224,7 +227,7 @@ function circuit(chip: ChipProfile, pins: BoardPin[]): ModelElement[] {
     { kind: "V", plus: "$usb", minus: GND, value: 5 },
     { kind: "SW", a: "$usb", b: "$usbsw", part: "USB", closed: "on" },
     { kind: "REG", in: "$usbsw", out: "$5v", gnd: GND, value: 5, dropout: 0, imax: 0.5 },
-    { kind: "REG", in: "CN8-15", out: "$5v", gnd: GND, value: 5, dropout: 1.1, imax: 0.8 },
+    { kind: "REG", in: "CN8-15", out: vin5v, gnd: GND, value: 5, dropout: 1.1, imax: 0.8 },
     { kind: "R", a: "$5v", b: V5, value: 0.02 },
     { kind: "REG", in: "$5v", out: "$u6out", gnd: GND, value: 3.3, dropout: 0.2, imax: 0.65 },
     { kind: "SW", a: "$u6out", b: "$3v3", part: "SB3", closed: "on", ron: 0 },
@@ -239,7 +242,8 @@ function circuit(chip: ChipProfile, pins: BoardPin[]): ModelElement[] {
     { kind: "SW", a: "$PA1", b: "CN9-13", part: "SB11", closed: "on" },
     { kind: "SW", a: nodeOf("PF5"), b: nodeOf("PD12"), part: "SB14", closed: "on" },
     { kind: "SW", a: nodeOf("PF3"), b: nodeOf("PD11"), part: "SB15", closed: "on" },
-    { kind: "REG", in: "$usbsw", out: "$stlk", gnd: GND, value: 3.3, dropout: 0.3, imax: 0.1 },
+    { ...stLinkSupply, in: "$usbsw", label: "D5 to U3" },
+    { ...stLinkSupply, in: vin5v, label: "D4 to U3" },
     { kind: "GPIO", node: "$stlinktx", vddNode: "$stlk", drive: { ohms: 40 } },
     { kind: "R", a: "$stlinktx", b: "VCP-RX", value: 1 },
     { kind: "R", a: "$stlk", b: "VCP-TX", value: 40e3 },
@@ -275,7 +279,7 @@ function circuit(chip: ChipProfile, pins: BoardPin[]): ModelElement[] {
   ]
 }
 
-export function nucleo144({ id, name, chip, card, qspi, contacts, records }: Nucleo144): ComponentDef {
+export function nucleo144({ id, name, chip, card, qspi, contacts, records, vinFeedsTarget }: Nucleo144): ComponentDef {
   const pins = boardPins(qspi).map(pin => ({ ...pin, ...contacts?.[pin.id] }))
   const mcu = chip.id.toUpperCase()
   const core = chip.core.name
@@ -302,7 +306,7 @@ export function nucleo144({ id, name, chip, card, qspi, contacts, records }: Nuc
     ],
     pins,
     parts,
-    model: circuit(chip, pins),
+    model: circuit(chip, pins, vinFeedsTarget),
     hideIdle: true,
     pinsAreSockets: true,
     chip: chip.id,

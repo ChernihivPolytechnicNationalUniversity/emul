@@ -9,6 +9,7 @@ export const nucleoF429zi = nucleo144({
   id: "nucleo-f429zi",
   name: "Nucleo-F429ZI",
   chip: STM32F429ZI,
+  vinFeedsTarget: true,
   card: { mhz: 180, memory: "2 MB / 256 KB" },
   qspi: {
     D26: ["I/O"],

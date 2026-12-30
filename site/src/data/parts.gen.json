@@ -5182,7 +5182,7 @@
      "label": "VIN",
      "kind": "power",
      "signal": "VIN",
-     "fn": "Power in",
+     "fn": "ST-LINK power only",
      "connector": "CN8",
      "connectorPin": 15
     },

@@ -53,7 +53,7 @@ doc.objects.push(ls)
 connect(doc, wire(ls, "OUT", u, "CN7-10"))
 const setLevel = (obj: PlacedObject, on: boolean) => (doc.parts[partKey(obj.id, "S")] = { on })
 
-describe("nucleo-f429zi without firmware", () => {
+describe("Nucleo-144 without firmware", () => {
   it("has its rails up with D13 driven high", () => {
     setLevel(ls, true)
     const snap = settle()
@@ -130,9 +130,16 @@ describe("nucleo-f429zi without firmware", () => {
     disconnect(doc, w)
   })
 
-  // Unplug USB → rails collapse; a 9 V alkaline on VIN brings them back through the regulators;
-  // a short on +5V folds the USB port back to 500 mA instead of burning.
-  it("follows its power tree", () => {
+  it("follows each board's power tree (UM1974 pp. 23–24, MB1137 pp. 1, 3, 6)", () => {
+    const b = builder(GRID)
+    const f767 = b.place("nucleo-f767zi", 0, 0)
+    b.wire(b.place("supply", -15, 5, { voltage: "10 V" }), "V", f767, "CN8-15")
+    b.doc.parts[partKey(f767.id, "USB")] = { on: false }
+    const { volts } = atRest(b.doc)
+    expect.soft(volts(f767, "CN8-9"), "JP3 on U5V isolates VIN from +5 V").toBeNear(0, 1e-3)
+    expect.soft(volts(f767, "CN8-7"), "U6 has no input").toBeNear(0, 1e-3)
+    expect.soft(volts(f767, "VCP-TX"), "D4 still powers the ST-LINK pull-up").toBeNear(3.3, 0.03)
+
     setLevel(ls, false)
     doc.parts[partKey(u.id, "USB")] = { on: false }
     let snap = settle()
