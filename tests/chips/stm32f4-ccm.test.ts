@@ -39,11 +39,19 @@ function dmaCopy(chip: ChipProfile, from: number, to: number) {
 }
 
 describe("STM32F4 CCM and the CPU", () => {
-  it("copies SRAM and DTCM by DMA2 but fails on CCM or ITCM in either direction (RM0410 pp. 74–75, 81)", () => {
+  it("distinguishes DMA2 completion, software stop and CCM/ITCM errors (RM0410 pp. 74–75, 81, 265, 270, 317, RM0090 pp. 322, 376, 380)", () => {
     for (const [chip, cpuOnly, target] of [
       ...CHIPS.map((chip) => [chip, CCM, SRAM_TARGET] as const),
       [STM32F767ZI, 0, 0x2007fffc],
     ] as const) {
+      const { set, write, read, clear, pending } = bareStm32(chip)
+      set(RCC_AHB1ENR, DMA2EN)
+      write(S0PAR, SRAM_SCRATCH)
+      write(S0M0AR, target)
+      write(S0NDTR, 7)
+      write(S0CR, MEMORY_TO_MEMORY_WORDS | (1 << 4) | EN)
+      clear(S0CR, EN)
+      expect.soft([read(S0CR) & EN, read(S0NDTR), read(LISR), pending(56)], `${chip.name}: interrupted copy`).toEqual([0, 7, TCIF0, true])
       expect.soft(dmaCopy(chip, SRAM_SCRATCH, target), `${chip.name}: RAM to RAM`).toEqual({ flags: TCIF0, left: 0, enabled: false, destination: 0x12345678 })
       for (const [from, to] of [[cpuOnly, target], [SRAM_SCRATCH, cpuOnly + 0x100]])
         expect.soft(dmaCopy(chip, from, to), `${chip.name}: 0x${from.toString(16)} to 0x${to.toString(16)}`).toEqual({ flags: TEIF0, left: 1, enabled: false, destination: 0xcafef00d })

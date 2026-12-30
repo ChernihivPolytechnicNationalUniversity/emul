@@ -150,7 +150,11 @@ export class Dma extends RegBlock implements Clocked {
       if (next & ((3 << 21) | (3 << 23)) && !(old & ((3 << 21) | (3 << 23)))) this.onUnsupported(`${this.name} bursts`)
     }
     if (next & CR_EN && !(old & CR_EN)) return this.start(s, next)
-    if (!(next & CR_EN)) s.requests = 0
+    if (old & CR_EN && !(next & CR_EN)) {
+      s.requests = 0
+      this.regs[d.offset >>> 2] = next
+      this.flag(s, F_TCIF, CR_TCIE)
+    }
     return
   }
 
