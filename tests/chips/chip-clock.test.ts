@@ -149,11 +149,11 @@ describe("clock sources", () => {
     })
   })
 
-  it.each(["nucleo-f429zi", "nucleo-f767zi"])("%s uses 8 MHz bypass and starts X2 in 2 s (UM1974 pp. 26–27, DS11532 pp. 137–138, RM0410 pp. 164–165)", (id) => {
-    const { doc, place } = builder(GRID)
+  it.each(["nucleo-f429zi", "nucleo-f767zi"])("%s takes 8 MHz from powered ST-LINK and starts X2 in 2 s (UM1974 pp. 23–24, 26–27, MB1137 pp. 1–3, 6, DS11532 pp. 137–138, RM0410 pp. 164–165)", (id) => {
+    const { doc, place, wire } = builder(GRID)
     const hseBypass = registerScript([[0x40023800, (1 << 18) | (1 << 16) | 1]])
     const u = place(id, 0, 0, { firmware: "bypass.elf", firmwareData: hseBypass.toString("base64") })
-    const { core, run } = start(doc, u.id)
+    const { core, run, loop } = start(doc, u.id)
     run(0.02)
     expect.soft(core.clockStatus().hse, "ST-LINK MCO on PH0").toMatchObject({ hz: 8e6, kind: "clock" })
     expect.soft(core.rcc.hseHz(), "HSE ready in bypass mode").toBe(8e6)
@@ -169,5 +169,19 @@ describe("clock sources", () => {
     expect.soft(clock.lse, "LSE source").toMatchObject({ hz: 32768, kind: "crystal" })
     expect.soft(clock.problems, "no clock problem once it runs").toEqual([])
     expect.soft(core.rcc.rtcHz(), "RTC clocked from LSE").toBe(32768)
+    loop.dispose()
+
+    doc.parts[partKey(u.id, "USB")] = { on: false }
+    doc.parts[partKey(u.id, "SB3")] = { on: false }
+    wire(place("supply", -15, 5, { voltage: "3.3 V" }), "V", u, "CN8-7")
+    const external = start(doc, u.id)
+    external.run(0.02)
+    expect.soft(external.status().powered, "external 3.3 V powers U8").toBe(true)
+    expect.soft(external.core.rcc.hseHz(), "U2 has no supply").toBe(0)
+    wire(place("supply", -15, 15, { voltage: "10 V" }), "V", u, "CN8-15")
+    external.loop.setDoc(doc)
+    external.run(0.02)
+    expect.soft(external.core.rcc.hseHz(), "VIN powers U2 through D4").toBe(8e6)
+    external.loop.dispose()
   })
 })

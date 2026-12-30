@@ -314,7 +314,7 @@ export function nucleo144({ id, name, chip, card, qspi, contacts, records, vinFe
     mcuReset: NRST,
     mcuVref: AVDD,
     mcuVdda: AVDD,
-    mcuClocks: { hse: { hz: 8e6, kind: "clock", startup: 0 }, lse: { hz: 32768, kind: "crystal", startup: 2 } },
+    mcuClocks: { hse: { hz: 8e6, kind: "clock", startup: 0 }, hsePower: "$stlk", lse: { hz: 32768, kind: "crystal", startup: 2 } },
     info: {
       "Virtual COM port": "USART3 on PD8/PD9",
       "USB OTG FS": "CN13, PA11/PA12, VBUS PA9",

@@ -658,7 +658,7 @@ export type ComponentDef = {
    * Clock sources a board carries for its MCU (null: the pins are free). A bare chip omits this
    * and gets its HSE/LSE from crystals or oscillators wired to its OSC pins on the field.
    */
-  mcuClocks?: { hse: ClockSource | null; lse: ClockSource | null }
+  mcuClocks?: { hse: ClockSource | null; hsePower?: NodeRef; lse: ClockSource | null }
   /**
    * Memory a board hangs on the MCU's external bus (an SDRAM on the FMC): mapped into the
    * core's address space, reachable once the firmware has set the controller up.

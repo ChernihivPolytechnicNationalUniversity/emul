@@ -1443,7 +1443,9 @@ export class SimLoop {
         // OSC1/OSC2 (RA7/RA6) and T1OSI/T1OSO (RB7/RB6) on a PIC.
         const family = inst.mcu.chip.family
         const [hseIn, hseOut] = family === "avr" ? ["PB6", "PB7"] : family === "pic" ? ["RA7", "RA6"] : ["PH0", "PH1"]
-        inst.hse = def.mcuClocks ? { source: def.mcuClocks.hse } : family === "esp8266" ? { source: null } : this.oscillatorFeed(inst.object, def, hseIn, hseOut)
+        inst.hse = def.mcuClocks
+          ? { source: def.mcuClocks.hse, vccNet: def.mcuClocks.hsePower ? netOf(def.mcuClocks.hsePower) ?? GROUND : undefined }
+          : family === "esp8266" ? { source: null } : this.oscillatorFeed(inst.object, def, hseIn, hseOut)
         inst.lse = def.mcuClocks
           ? { source: def.mcuClocks.lse }
           : family === "avr" || family === "esp8266"
