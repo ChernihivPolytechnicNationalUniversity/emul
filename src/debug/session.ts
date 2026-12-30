@@ -485,6 +485,10 @@ export class DebugController {
     }
   }
 
+  peripheralWindows(id: string) {
+    return this.boards.get(id)?.chipProfile?.windows
+  }
+
   /** The peripheral blocks the board's emulated MCU models, with their registers (the peripherals view without a device map). */
   async modelledBlocks(id: string): Promise<BlockInfo[]> {
     const reply = await this.bridge.inspect(id, { blocks: true })

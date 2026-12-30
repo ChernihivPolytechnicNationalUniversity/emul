@@ -4,7 +4,7 @@
  * PC-relative load reads, literal pools shown as data (the ELF's `$d` mapping symbols say
  * where they are), and the source line each group of instructions came from.
  */
-import { blockName } from "@/mcu/blocks"
+import { blockName, windowAt, type BlockWindow } from "@/mcu/blocks"
 import { avrDisasm, avrTwoWord } from "@/mcu/avr/disasm"
 import { decode } from "@/mcu/decode"
 import { decode as xtensaDecode, format as xtensaText } from "@/mcu/esp8266/decode"
@@ -19,6 +19,7 @@ export type DisasmLine =
   | { kind: "unreadable"; addr: number }
 
 export type DisasmContext = {
+  windows?: BlockWindow[]
   read: (addr: number, size: number) => Uint8Array | null
   symbols: Symbol[]
   mapping: MappingSymbol[]
@@ -51,11 +52,12 @@ function nextMapping(mapping: MappingSymbol[], addr: number): number {
 }
 
 /** A `<symbol+offset>` for an address that a symbol covers (or a peripheral block's name), or "". */
-export function symbolize(symbols: Symbol[], addr: number): string {
+export function symbolize(symbols: Symbol[], addr: number, windows?: BlockWindow[]): string {
   const s = symbolAt(symbols, addr)
   const covered = s && s.symbol.type !== "other" && !(s.symbol.size && s.offset >= s.symbol.size)
-  if (addr >= 0x40000000 && addr < 0x60000000 && !(covered && s.symbol.size)) {
-    const block = blockName(addr)
+  const mapped = windowAt(addr >>> 0, windows)
+  if ((mapped || (addr >= 0x40000000 && addr < 0x60000000)) && !(covered && s.symbol.size)) {
+    const block = mapped?.[1] ?? blockName(addr)
     return block.startsWith("0x") ? "" : `<${block}>`
   }
   if (!covered) return ""
@@ -103,7 +105,7 @@ export function disassemble(ctx: DisasmContext, start: number, end: number): Dis
       }
       let v = 0
       for (let i = size - 1; i >= 0; i--) v = v * 256 + b[i]
-      out.push({ kind: "data", addr, size, bytes: [...b].map((x) => x.toString(16).padStart(2, "0")).join(" "), text: `${size === 4 ? ".word" : size === 2 ? ".short" : ".byte"} ${hex(v, size * 2)}`, comment: size === 4 ? symbolize(ctx.symbols, v & ~1) : "" })
+      out.push({ kind: "data", addr, size, bytes: [...b].map((x) => x.toString(16).padStart(2, "0")).join(" "), text: `${size === 4 ? ".word" : size === 2 ? ".short" : ".byte"} ${hex(v, size * 2)}`, comment: size === 4 ? symbolize(ctx.symbols, v & ~1, ctx.windows) : "" })
       addr += size
       continue
     }
@@ -166,7 +168,7 @@ export function disassemble(ctx: DisasmContext, start: number, end: number): Dis
     const br = /^(?:b|bl|blx|cbz|cbnz|b[a-z]{2})(?:\.w|\.n)?$/.test(mnemonic) ? /(0x[0-9a-f]+)\s*$/.exec(operands) : null
     if (br) {
       target = parseInt(br[1], 16)
-      comment = symbolize(ctx.symbols, target)
+      comment = symbolize(ctx.symbols, target, ctx.windows)
     }
     // A load from the literal pool: the value it reads.
     const lit = /\[pc, #(-?\d+)\]/.exec(operands)
@@ -177,7 +179,7 @@ export function disassemble(ctx: DisasmContext, start: number, end: number): Dis
       if (b) {
         let v = 0
         for (let i = size - 1; i >= 0; i--) v = v * 256 + b[i]
-        const sym = size === 4 ? symbolize(ctx.symbols, v & ~1) : ""
+        const sym = size === 4 ? symbolize(ctx.symbols, v & ~1, ctx.windows) : ""
         comment = `= ${hex(v, size * 2)}${sym ? ` ${sym}` : ""}`
       }
     }
