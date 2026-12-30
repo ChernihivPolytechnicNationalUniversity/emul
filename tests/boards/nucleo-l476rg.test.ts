@@ -53,10 +53,13 @@ function running(doc: Schematic, board: PlacedObject) {
 
 type Bench = { props?: Record<string, string>; states?: States; firmware?: Buffer; ms?: number }
 
-function drawBench<T>(states: States, wiring: (c: Circuit, board: Board) => T) {
+const GROUND_PIN: BoardPin = "CN7-19"
+const groundSymbol = (c: Circuit, board: Board) => c.wire(board.pin(GROUND_PIN), c.ground(-8, 60))
+
+function drawBench<T>(states: States, wiring: (c: Circuit, board: Board) => T, ground: (c: Circuit, board: Board) => void = groundSymbol) {
   return bench("nucleo-l476rg bench", (c) => {
     const board = c.part("nucleo-l476rg", { ref: "U1", at: [0, 0], states })
-    c.wire(board.pin("CN7-19"), c.ground(-8, 60))
+    ground(c, board)
     return { board, wired: wiring(c, board) }
   }, GRID)
 }
@@ -95,12 +98,12 @@ function drawProbes() {
   return drawBench({}, (c, board) => {
     const ground = c.ground(60, 90)
     wirable.forEach((id, i) => {
-      const probe = c.part("resistor", { ref: `R${i + 1}`, at: [60 + 6 * (i % 10), 4 * Math.floor(i / 10)], props: { value: "1M" } })
+      const probe = c.part("resistor", { ref: `R${i + 1}`, at: [60 + 6 * (i % 10), 4 * Math.floor(i / 10)], props: { value: id === GROUND_PIN ? "1" : "1M" } })
       c.wire(board.pin(id), probe.pin("1"))
       c.wire(probe.pin("2"), ground)
     })
     return {}
-  })
+  }, () => {})
 }
 
 let probes: ReturnType<typeof drawProbes> | undefined
