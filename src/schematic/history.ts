@@ -8,7 +8,7 @@ export type SinceThen = { and: (later: SinceThen) => SinceThen; in: (doc: Schema
 export type FollowedDoc = { doc: Schematic; origin: object | null; since?: SinceThen; startsOver?: boolean }
 
 export type Slice = "all" | "bench" | "network" | "buses" | "library" | "parts" | "project" | "build" | "debug"
-export type Edit = { slice: Slice; key?: string; merge?: string; at?: number }
+export type Edit = { slice: Slice; key?: string; merge?: string; at?: number; move?: object }
 
 type Change = { readonly before: Schematic; readonly after: Schematic }
 
@@ -93,16 +93,20 @@ export function edited(h: History, present: Schematic, edit: Edit = BENCH): Hist
 
 export const unrecorded = (h: History, present: Schematic): History => (present === h.present ? h : { ...h, present })
 
+const isSameMove = (a: Step, b: Step | undefined) => !!a.move && a.move === b?.move
+
 export function undone(h: History): History {
   const step = h.past.at(-1)
   if (!step) return h
-  return { ...h, past: lastLater(h.past.slice(0, -1), step.since), present: restored(step, h.present), future: [{ ...step, doc: h.present, since: undefined, merge: undefined }, ...h.future], edits: h.edits + 1 }
+  const back = { ...h, past: lastLater(h.past.slice(0, -1), step.since), present: restored(step, h.present), future: [{ ...step, doc: h.present, since: undefined, merge: undefined }, ...h.future], edits: h.edits + 1 }
+  return isSameMove(step, back.past.at(-1)) ? undone(back) : back
 }
 
 export function redone(h: History): History {
   const step = h.future.at(0)
   if (!step) return h
-  return { ...h, past: [...h.past, { ...step, doc: h.present, since: undefined, merge: undefined }], present: restored(step, h.present), future: firstLater(h.future.slice(1), step.since), edits: h.edits + 1 }
+  const forward = { ...h, past: [...h.past, { ...step, doc: h.present, since: undefined, merge: undefined }], present: restored(step, h.present), future: firstLater(h.future.slice(1), step.since), edits: h.edits + 1 }
+  return isSameMove(step, forward.future.at(0)) ? redone(forward) : forward
 }
 
 export function followed(h: History, take: (now: FollowedDoc) => FollowedDoc): History {
@@ -149,7 +153,7 @@ export function moduleEdit(before: HdlModule | undefined, after: HdlModule, at: 
   return { slice: "library", merge: typed && `${after.id}/${typed}`, at }
 }
 
-export function partEdit(key: string, patch: PartState, at: number): Edit | null {
+export function partEdit(key: string, patch: PartState, at: number, move?: object): Edit | null {
   if ("pressed" in patch) return null
-  return { slice: "parts", key, merge: "on" in patch ? undefined : Object.keys(patch).join(), at }
+  return { slice: "parts", key, merge: "on" in patch ? undefined : Object.keys(patch).join(), at, move }
 }

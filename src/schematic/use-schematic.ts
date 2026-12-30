@@ -600,7 +600,7 @@ export function useSchematic(grid: number) {
   }, [doc, wiring, selectedWires, commitFrom])
 
   const setPart = React.useCallback(
-    (object: string, part: string, patch: PartState) => {
+    (object: string, part: string, patch: PartState, move?: object) => {
       const key = partKey(object, part)
       const at = Date.now()
       setHistory((h) => {
@@ -610,7 +610,7 @@ export function useSchematic(grid: number) {
         const setting = settingOf(getDef(placed.def), part, patch)
         if (setting) return unrecorded(h, { ...d, objects: d.objects.map((o) => (o.id === object ? { ...o, props: { ...o.props, ...setting } } : o)) })
         const next = { ...d, parts: { ...d.parts, [key]: { ...d.parts[key], ...patch } } }
-        const edit = partEdit(key, patch, at)
+        const edit = partEdit(key, patch, at, move)
         return edit ? edited(h, next, edit) : unrecorded(h, next)
       })
     },

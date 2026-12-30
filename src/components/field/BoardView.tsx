@@ -43,7 +43,7 @@ export function BoardView({ def, fields = false, focus = true, lamps: feed, term
   const lamps = React.useMemo(() => feed ?? (running ? lampsOf(sim, object.id) : undefined), [feed, running, sim, object.id])
   const placed = usePartStates(parts, object.id)
   const states = React.useMemo(() => withSettings(def, object.props, placed), [def, object.props, placed])
-  const change = React.useCallback((id: string, state: PartState) => onPartChange?.(object.id, id, state), [onPartChange, object.id])
+  const change = React.useCallback((id: string, state: PartState, move?: object) => onPartChange?.(object.id, id, state, move), [onPartChange, object.id])
   const allow = React.useCallback((patches: readonly Patch[]) => mayTurn?.(object.id, patches) ?? true, [mayTurn, object.id])
   const { rotation, mirror } = orientationOf(object)
   const offset = faceOffset(layout, mirror)
