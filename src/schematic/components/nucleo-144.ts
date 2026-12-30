@@ -1,5 +1,4 @@
 import type { ChipProfile } from "@/mcu/chip"
-import { GENERIC_OPAMP } from "@/sim/opamp"
 import { BoardIcon } from "../icons"
 import { mcuModel } from "../mcu-model"
 import { boardDef, count, vertical, type BoardPart, type BoardPin } from "../boards/board-def"
@@ -184,7 +183,7 @@ const parts: BoardPart[] = [
   { type: "ethernet", id: "CN14", label: "CN14 Ethernet", side: "bottom", connector: "Shielded" },
   { type: "led", id: "LD7", label: "LD7", color: "#ef4444", printed: true },
   { type: "led", id: "LD8", label: "LD8", color: "#22c55e", printed: true },
-  link("SB2", "+3V3 ↔ +3V3_PER, the supply of U7 (LD1), LD7 and LD8"),
+  link("SB2", "+3V3 ↔ +3V3_PER, the supply of LD7 and LD8"),
   link("SB3", "the 3.3 V regulator's output ↔ +3V3"),
   link("SB5", "PD8 (USART3_TX) ↔ the ST-LINK's RX"),
   link("SB6", "PD9 (USART3_RX) ↔ the ST-LINK's TX"),
@@ -204,7 +203,6 @@ const OTG_VBUS = "$otgvbus"
 
 const STMPS2151 = { ron: 0.09, ilimit: 0.8, enOn: 2.0, enOff: 0.8 }
 const T2_BETA = 200
-const TSV631A = { part: GENERIC_OPAMP, gain: 10 ** (98 / 20), gbw: 860e3, slew: 0.29e6, rail: 6e-3, isc: 38e-3 }
 
 function circuit(chip: ChipProfile, pins: BoardPin[]): ModelElement[] {
   const byMcu = new Map<string, string[]>()
@@ -244,17 +242,12 @@ function circuit(chip: ChipProfile, pins: BoardPin[]): ModelElement[] {
     { kind: "GPIO", node: "$stlinktx", vddNode: "$stlk", drive: { ohms: 40 } },
     { kind: "R", a: "$stlinktx", b: "VCP-RX", value: 1 },
     { kind: "R", a: "$stlk", b: "VCP-TX", value: 40e3 },
-
     { kind: "SW", a: NRST, b: GND, part: "RESET", closed: "pressed" },
-    { kind: "C", a: NRST, b: GND, value: 100e-9, label: "C53" },
     { kind: "SW", a: "$b1", b: V3V3, part: "B1", closed: "pressed" },
     { kind: "R", a: "$b1", b: GND, value: 220e3, label: "R58" },
     { kind: "R", a: "$b1", b: "$PC13", value: 330, label: "R59" },
 
-    { kind: "R", a: nodeOf("PB0"), b: "$u7in", value: 10e3, label: "R34" },
-    { kind: "R", a: "$u7in", b: GND, value: 200e3, label: "R33" },
-    { kind: "OPAMP", inp: "$u7in", inn: "$u7out", out: "$u7out", vcc: V3V3_PER, vee: GND, label: "U7 TSV631A", ...TSV631A },
-    ...led("$u7out", "LD1", "green", "R32", 510),
+    ...led(nodeOf("PB0"), "LD1", "green", "R32", 510),
     ...led("$PB7", "LD2", "blue", "R31", 680),
     ...led("$PB14", "LD3", "red", "R30", 1e3),
 

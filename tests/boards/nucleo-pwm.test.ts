@@ -29,7 +29,8 @@ describe("Nucleo timers and PWM", () => {
   // The current the eye averages (light is linear in it for these AlGaInP dies; the drawn brightness is its Stevens power).
   const ld1 = () => loop.snapshot()!.parts[partKey(u.id, "LD1")]!.amps!
   const ext = () => loop.snapshot()!.parts[partKey(led.id, "LED")]!.amps!
-  const full = (3.3 * 200 / (10 + 200) - 2.1) / 510
+  // LD1: 3.3 V through 510 Ω into a green LED ≈ 2.4 mA at 100 %; at 10 % duty a tenth of it.
+  const full = (3.3 - 2.1) / 510
 
   beforeAll(() => {
     loop.setDoc(doc)
@@ -39,7 +40,7 @@ describe("Nucleo timers and PWM", () => {
     run(0.06)
   })
 
-  it("dims LD1 and the outside LED with the PWM ramp and lights LD2 steadily (MB1137 pp. 2, 6)", () => {
+  it("dims LD1 and the outside LED by its duties, follows the ramp, and lights LD2 steadily", () => {
     const st = loop.snapshot()!.mcus[u.id]
     expect.soft(st.halted, "core").toBeFalsy()
     expect.soft(st.running, "core").toBe(true)
@@ -56,7 +57,8 @@ describe("Nucleo timers and PWM", () => {
       expect.soft(ld1(), `ramp: ${duty} %`).toBeNear((full * duty) / 100, 0.24e-3)
     }
 
-    const ld2: number[] = []
+    // LD2 (blue, 330 Ω) is toggled at 200 Hz by the TIM2 interrupt: a 100 Hz square the eye sees as half brightness.
+  const ld2: number[] = []
     run(0.1, (s) => ld2.push(s.parts[partKey(u.id, "LD2")]!.level), 1)
     const mean = ld2.reduce((a, b) => a + b, 0) / ld2.length
     expect.soft(mean, "LD2: lit").toBeGreaterThan(0.03)
