@@ -122,7 +122,8 @@ const VDDA_RESOLUTION = 1e-4
 const INTERNAL_PULL_OHMS = 40e3
 const FLOATING_NODE_LEAK_OHMS = 1e10
 export { padName, parsePad, type PadRef } from "./pads"
-export type ResetCause = "por" | "system" | "iwdg" | "wwdg" | "standby"
+const SYSTEM_RESET_FLAGS = { por: 0, system: 1 << 28, iwdg: 1 << 29, wwdg: 1 << 30, "low-power": 1 << 31 }
+export type ResetCause = keyof typeof SYSTEM_RESET_FLAGS | "standby"
 export type PowerMode = "run" | "sleep" | "stop" | "standby"
 export type ClockStatus = {
   source: ClockTree["source"]
@@ -1153,7 +1154,7 @@ export class Stm32 {
     const standby = this.pwr.standby()
     // The nRST_STOP / nRST_STDBY option bytes turn the mode into a reset.
     if (standby ? this.flash.resetOnStandby() : this.flash.resetOnStop()) {
-      this.requestReset("system")
+      this.requestReset("low-power")
       return
     }
     for (const c of [...this.lowPowerTimers, this.rtc]) this.sync(c)
@@ -1482,12 +1483,8 @@ export class Stm32 {
       this.syscfg.set("MEMRMP", Number(this.flash.selectAdd1(this.boot0)))
     }
     if (!backupSramKept) this.bkpsram?.loseContents()
-    // CSR reset flags: PIN for every reset; POR/BOR only for power-on; the watchdogs and SFTRST by cause.
     if (cause === "standby") this.pwr.flagStandbyExit(this.standbyWakePin)
-    else {
-      const flag = vddCameUp ? (1 << 27) | (1 << 25) : cause === "por" ? 0 : cause === "iwdg" ? 1 << 29 : cause === "wwdg" ? 1 << 30 : 1 << 28
-      this.rcc.flagReset((1 << 26) | flag)
-    }
+    else this.rcc.flagReset((1 << 26) | SYSTEM_RESET_FLAGS[cause])
     this.synced.clear()
     this.frozen.clear()
     this.lowPower = null

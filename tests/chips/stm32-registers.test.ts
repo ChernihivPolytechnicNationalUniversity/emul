@@ -221,7 +221,7 @@ describe("STM32 flash interface", () => {
 })
 
 describe("STM32 power, clock and system registers", () => {
-  it("checks RCC reset flags, PWR defaults and the RTC gate (RM0410 pp. 142–145, 151, 188–208, 1166)", () => {
+  it("checks RCC reset flags, PWR defaults and the RTC gate (RM0410 pp. 114, 142–145, 151, 188–208, 1166)", () => {
     each<{ chips: ChipProfile[]; resets: [addr: number, value: number][] }>([
       { chips: F40X, resets: [[RCC + 0x50, 0x7e6791ff], [RCC + 0x60, 0x36fec9ff], [RCC + 0x64, 0x00075f33], [RCC + 0x84, 0x20003000], [PWR, 0x4000]] }, // RM0090 §7.3, §5.4.1
       { chips: [STM32F429ZI], resets: [[RCC + 0x50, 0x7eef97ff]] }, // RM0090 §6.3.15
@@ -252,6 +252,19 @@ describe("STM32 power, clock and system registers", () => {
     expect.soft(read(backup), "RTCAPBEN off").toBe(0)
     set(RCC + 0x40, 1 << 10)
     expect.soft(read(backup), "BKP31R retained while the APB interface was gated").toBe(123)
+    for (const [option, mode] of [[6, "Stop"], [7, "Standby"]] as const) {
+      const chip = bareStm32(STM32F767ZI)
+      chip.write(FLASH + 8, 0x08192a3b)
+      chip.write(FLASH + 8, 0x4c5d6e7f)
+      chip.write(FLASH + 20, (chip.read(FLASH + 20) & ~((1 << option) | 1)) | 2)
+      chip.reset("system")
+      chip.write(csr, 1 << 24)
+      chip.set(RCC + 0x40, 1 << 28)
+      chip.write(PWR, mode === "Stop" ? 0 : 2)
+      chip.write(0xe000ed10, 4)
+      chip.run(0.001)
+      expect.soft(chip.read(csr), `reset on ${mode} entry`).toBe(0x84000000)
+    }
   })
 
   it("checks F767 clock switching, APB limits, voltage scale and flash latency (RM0410 pp. 91, 123–125, 143, 165–166, 172–174, 315, DS11532 pp. 109–110, 139, 141)", () => {
