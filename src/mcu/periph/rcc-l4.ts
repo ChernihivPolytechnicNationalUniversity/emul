@@ -124,13 +124,8 @@ export class L4Rcc extends Rcc {
     if (this.resetKind !== undefined && this.resetKind !== "power") {
       this.regs[CR] |= cr & CR_HSEBYP
       if (this.resetKind === "standby") this.regs[CSR] = keepBits(this.regs[CSR], csr, CSR_MSISRANGE)
-      else this.regs[CSR] = keepBits(this.regs[CSR], csr, CSR_RESET_FLAGS)
     }
     this.wasReady = this.readyInterruptBits()
-  }
-
-  flagReset(flags: number) {
-    if (this.resetKind === "system") this.regs[CSR] |= flags
   }
 
   // An enable register and its reset register are always 0x20 bytes apart.

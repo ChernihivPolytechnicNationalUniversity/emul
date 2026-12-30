@@ -190,7 +190,9 @@ export class Rcc extends RegBlock {
 
   reset() {
     const bdcr = this.regs ? this.regs[this.bdcrIndex] : 0
+    const csr = this.resetKind === "system" ? this.get("CSR") : 0
     super.reset()
+    if (this.resetKind === "system") this.set("CSR", keepBits(this.get("CSR"), csr, 0xff000000))
     if (!this.powerOn) this.regs[this.bdcrIndex] = bdcr
     // Core time restarts at zero: an LSE that was oscillating keeps going through a system
     // reset; HSE is switched off by every reset and starts over when firmware enables it.
@@ -319,7 +321,7 @@ export class Rcc extends RegBlock {
     return [this.hseProblem(), this.lseProblem()].filter((problem) => problem !== null)
   }
   flagReset(flags: number) {
-    this.set("CSR", (this.get("CSR") & 0x00ffffff) | flags)
+    if (this.resetKind === "system") this.set("CSR", this.get("CSR") | flags)
   }
   /** Why HSE is not ready while firmware has it on: for the inspector. Null when it is fine. */
   hseProblem(): string | null {

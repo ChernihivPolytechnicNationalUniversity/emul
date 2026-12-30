@@ -221,7 +221,7 @@ describe("STM32 flash interface", () => {
 })
 
 describe("STM32 power, clock and system registers", () => {
-  it("resets RCC and PWR with the correct RTC bus clock (RM0410 pp. 142–145, 188–205, 1166)", () => {
+  it("checks RCC reset flags, PWR defaults and the RTC gate (RM0410 pp. 142–145, 151, 188–208, 1166)", () => {
     each<{ chips: ChipProfile[]; resets: [addr: number, value: number][] }>([
       { chips: F40X, resets: [[RCC + 0x50, 0x7e6791ff], [RCC + 0x60, 0x36fec9ff], [RCC + 0x64, 0x00075f33], [RCC + 0x84, 0x20003000], [PWR, 0x4000]] }, // RM0090 §7.3, §5.4.1
       { chips: [STM32F429ZI], resets: [[RCC + 0x50, 0x7eef97ff]] }, // RM0090 §6.3.15
@@ -230,7 +230,17 @@ describe("STM32 power, clock and system registers", () => {
     ], ({ read }, { resets }, name) => {
       expect.soft(hex(resets.map(([addr]) => read(addr))), name).toEqual(hex(resets.map(([, value]) => value)))
     })
-    const { read, write, set, clear } = bareStm32(STM32F767ZI)
+    const { read, write, set, clear, reset } = bareStm32(STM32F767ZI)
+    const csr = RCC + 0x74
+    reset("system")
+    expect.soft(read(csr), "POR then software reset").toBe(0x1e000000)
+    reset("iwdg")
+    expect.soft(read(csr), "IWDG keeps both earlier causes").toBe(0x3e000000)
+    write(csr, 1 << 24)
+    reset("wwdg")
+    expect.soft(read(csr), "WWDG after RMVF").toBe(0x44000000)
+    reset("por")
+    expect.soft(read(csr), "power reset clears history").toBe(0x0e000000)
     expect.soft(read(RCC + 0x54) & ~0x30, "AHB2 without CRYP and HASH").toBe(0xc3)
     expect.soft(read(RCC + 0x64) & ~(1 << 25), "APB2 without reserved bit 25").toBe(0x04f77fb3)
     set(RCC + 0x40, 1 << 28)
