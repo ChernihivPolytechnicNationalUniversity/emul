@@ -236,6 +236,7 @@ export const EXAMPLE_BOARDS: Record<string, string> = {
   "nucleo-servo": "nucleo-f429zi",
   "nucleo-lcd-i2c": "nucleo-f429zi",
   "nucleo-oled": "nucleo-f429zi",
+  "nucleo-f767zi-blink": "nucleo-f767zi",
   "nucleo-l476rg-blink": "nucleo-l476rg",
   "discovery-running-light": "stm32f4-discovery",
   "discovery-tilt": "stm32f4-discovery",

@@ -3,15 +3,18 @@
  * SimLoop the worker uses. The firmware drives PA5 (D13) into the external LED and PB0/PB7 into
  * the on-board ones; the USER button goes back in through EXTI.
  */
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { beforeAll, describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { nucleoBlink } from "@/schematic/examples"
+import { nucleoF767Blink } from "@/schematic/examples/discovery"
 import { partKey, pinKey } from "@/schematic/types"
 import { SimLoop, type Snapshot } from "@/sim/loop"
 import { coreOn } from "../lib/core-on"
 import { EYE_SETTLED } from "../lib/eye"
-import { exampleBase64 } from "../lib/firmware"
+import { exampleBase64, FIRMWARE } from "../lib/firmware"
 import { registerScript } from "../lib/register-script"
 import { started } from "../lib/run-bench"
 
@@ -38,6 +41,29 @@ describe("nucleo-f767zi", () => {
     loop.setParts({ ...doc.parts, [partKey(u.id, "B1")]: { pressed: true } })
     run(EYE_SETTLED)
     expect.soft(bus.read32(0x40020810) & (1 << 13), "PC13 pressed").toBe(1 << 13)
+    loop.dispose()
+  })
+
+  it("the gallery cycles LD1–LD3 faster with B1 and prints each on the VCP (UM1974 pp. 25, 27, DS11532 p. 1)", () => {
+    const doc = nucleoF767Blink.build(GRID)
+    const board = doc.objects.find((o) => o.def === "nucleo-f767zi")!
+    const image = readFileSync(join(FIRMWARE, "prebuilt", "nucleo-f767zi-blink.U1.elf"))
+    board.props = { ...board.props, firmwareData: image.toString("base64") }
+    const { loop, run } = started(doc)
+    const port = `${board.id}:VCP-RX`
+    loop.setPortFormat(port, 115200, "8N1")
+    loop.setPortLines(port, { open: true, dtr: false, rts: false })
+    const lit = (snap: Snapshot) => ["LD1", "LD2", "LD3"].filter((id) => snap.parts[partKey(board.id, id)]?.on)
+
+    const slow = run(0.49)
+    expect.soft(slow.mcus[board.id]?.sysclk, "SYSCLK").toBe(216e6)
+    expect.soft(lit(slow), "before the first 500 ms step").toEqual(["LD1"])
+    expect.soft(lit(run(0.1)), "after the first step").toEqual(["LD2"])
+    loop.setParts({ ...doc.parts, [partKey(board.id, "B1")]: { pressed: true } })
+    expect.soft(lit(run(0.1)), "first fast step").toEqual(["LD3"])
+    const wrapped = run(0.1)
+    expect.soft(lit(wrapped), "second fast step").toEqual(["LD1"])
+    expect.soft(wrapped.ports[port]?.text, "VCP").toBe("LD1\r\nLD2\r\nLD3\r\nLD1\r\n")
     loop.dispose()
   })
 })

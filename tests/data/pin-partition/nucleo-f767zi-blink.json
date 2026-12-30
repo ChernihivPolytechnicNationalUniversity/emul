@@ -1,0 +1,7 @@
+{
+  "source": "example nucleo-f767zi-blink",
+  "objects": [
+    "U1 (nucleo-f767zi)"
+  ],
+  "nets": []
+}

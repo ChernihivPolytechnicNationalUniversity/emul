@@ -20,7 +20,7 @@ import { nanoDs18b20 } from "./examples/nano-ds18b20"
 import { esp8266Examples, espRadar } from "./examples/esp8266"
 import { nodemcuWebLamp } from "./examples/nodemcu-web-lamp"
 import { opampExamples } from "./examples/opamp"
-import { blackpillBlink, blackpillTinyusb, blackpillF401ccBlink, blackpillF401ceBlink, discoveryAudio, discoveryRunningLight, discoveryTilt, e407Blink, e407Display, h405Blink, netduinoBlink, nucleoL476Blink } from "./examples/discovery"
+import { blackpillBlink, blackpillTinyusb, blackpillF401ccBlink, blackpillF401ceBlink, discoveryAudio, discoveryRunningLight, discoveryTilt, e407Blink, e407Display, h405Blink, netduinoBlink, nucleoF767Blink, nucleoL476Blink } from "./examples/discovery"
 import { lab1Project, lab1RunningLightProject, lcdProject, nucleoApp } from "./projects"
 
 export type { Example } from "./example"
@@ -585,7 +585,7 @@ export const nucleoAdc = example({
   },
 })
 
-export const examples: Example[] = [nucleoBlink, nucleoSquare, nucleoPwm, nucleoSerial, nucleoSpi, nucleoI2c, nucleoShiftRegister, nucleoWs2812, nucleoAdc, nucleoSevenSeg, nucleoKeypad, nucleoEncoder, nucleoServo, nucleoLcdI2c, nucleoOled, nucleoL476Blink, discoveryRunningLight, discoveryTilt, discoveryAudio, h405Blink, e407Blink, e407Display, netduinoBlink, blackpillBlink, blackpillTinyusb, blackpillF401ccBlink, blackpillF401ceBlink, nanoDimmer, nanoDs18b20, nodemcuWebLamp, ...esp8266Examples, lab1Board, lab1RunningLight, lcdDemo, touchDemo, cubeDemo, lab1Stand, powerSupply, batteryLife, chargeBoost, chargeBoostChips, ne555Flasher, ...opampExamples, metronome, ...buzzerExamples, systemExam, transistorLogic, ...ttlLabs, lissajous, bridge]
+export const examples: Example[] = [nucleoBlink, nucleoSquare, nucleoPwm, nucleoSerial, nucleoSpi, nucleoI2c, nucleoShiftRegister, nucleoWs2812, nucleoAdc, nucleoSevenSeg, nucleoKeypad, nucleoEncoder, nucleoServo, nucleoLcdI2c, nucleoOled, nucleoF767Blink, nucleoL476Blink, discoveryRunningLight, discoveryTilt, discoveryAudio, h405Blink, e407Blink, e407Display, netduinoBlink, blackpillBlink, blackpillTinyusb, blackpillF401ccBlink, blackpillF401ceBlink, nanoDimmer, nanoDs18b20, nodemcuWebLamp, ...esp8266Examples, lab1Board, lab1RunningLight, lcdDemo, touchDemo, cubeDemo, lab1Stand, powerSupply, batteryLife, chargeBoost, chargeBoostChips, ne555Flasher, ...opampExamples, metronome, ...buzzerExamples, systemExam, transistorLogic, ...ttlLabs, lissajous, bridge]
 
 /** The example a first visit opens, programmed and running; the Examples menu starts with it. */
 export const showcase = espRadar
