@@ -1114,7 +1114,7 @@ export class Dac extends RegBlock {
       if (only !== undefined && only !== ch) continue
       if (this.triggerOf(ch) !== source) continue
       this.show(ch, this.waveCode(ch))
-      if (this.regs[0] & (1 << (ch * 16 + 12))) this.onDmaRequest(ch)
+      if (source !== "SWTRIG" && this.field(ch) & (1 << 12)) this.onDmaRequest(ch)
     }
   }
 }

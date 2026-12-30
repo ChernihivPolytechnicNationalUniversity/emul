@@ -75,15 +75,24 @@ describe("STM32 DAC", () => {
     expect(seen.findIndex((x, i) => i > 0 && x !== next(seen[i - 1])), "the first step off the polynomial").toBe(-1)
   })
 
-  it("adds LFSR bits 3:0 to DHR with MAMP = 3, and saturates at 4095 instead of wrapping", () => {
-    const chip = bareStm32(STM32F746IG)
+  it("adds noise with saturation on SWTRIG without consuming a DMA sample (RM0410 pp. 252, 490)", () => {
+    const chip = bareStm32(STM32F767ZI)
+    const stream = 0x40026088
+    chip.set(0x40023830, 1 << 21)
+    chip.set(RCC_APB1ENR, 1 << 29)
+    chip.write(stream + 4, 1)
+    chip.write(stream + 8, DAC.DHR12R1)
+    chip.write(stream + 12, 0x20020000)
+    chip.write(stream, (7 << 25) | (2 << 13) | (2 << 11) | (1 << 6) | 1)
     chip.write(DAC.DHR12R1, 2000)
-    chip.write(DAC.CR, NOISE_WAVE(3))
+    chip.write(DAC.CR, NOISE_WAVE(3) | (1 << 12))
     const low: number[] = []
     for (let i = 0; i < 64; i++) {
       chip.write(DAC.SWTRIGR, 1)
       low.push(chip.read(DAC.DOR1))
     }
+    chip.run(10e-6)
+    expect.soft(chip.read(stream + 4), "SWTRIG leaves NDTR alone").toBe(1)
     expect(Math.min(...low)).toBeGreaterThanOrEqual(2000)
     expect(Math.max(...low)).toBeLessThanOrEqual(2015)
     expect(new Set(low).size, "uses the masked range").toBeGreaterThan(8)
