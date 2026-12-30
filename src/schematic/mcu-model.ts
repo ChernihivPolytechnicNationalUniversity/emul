@@ -23,7 +23,7 @@ export function mcuModel(chip: ChipProfile, at: { vdd: NodeRef; gnd: NodeRef; pa
     // otherwise); over-voltage destroys the part.
     { kind: "R", a: at.vdd, b: at.gnd, value: e.vdd / (e.supply ? resetRunAmps(e.supply) : e.idd.run[0] + e.idd.run[1] * (chip.resetMHz ?? 16)), live: "$idd", supply: true, limits: { voltage: e.vddMax, reverse: e.pads?.reverseVolts, fail: "short" } },
   ]
-  if (at.vbat && e.supply) out.push({ kind: "R", a: at.vbat, b: at.gnd, value: BACKUP_DOMAIN_IDLE_OHMS, live: "$vbat", hidden: true, limits: e.pads?.reverseVolts ? { voltage: e.vddMax, reverse: e.pads.reverseVolts, fail: "short" } : undefined })
+  if (at.vbat && e.supply) out.push({ kind: "R", a: at.vbat, b: at.gnd, value: e.pads?.reverseVolts ? RATED_BACKUP_DOMAIN_IDLE_OHMS : BACKUP_DOMAIN_IDLE_OHMS, live: "$vbat", hidden: true, limits: e.pads?.reverseVolts ? { voltage: e.vddMax, reverse: e.pads.reverseVolts, fail: "short" } : undefined })
   if (at.vcap && e.coreRegulator) out.push({ kind: "REG", in: at.vdd, out: at.vcap, gnd: at.gnd, value: e.coreRegulator.volts, imax: e.coreRegulator.inrushAmps, live: e.coreRegulator.byScale ? "$vcap" : undefined, label: "Core regulator (VCAP)" })
   // NRST idles high on the internal pull-up; a button or the supervisor pulls it low.
   if (at.nrst) out.push({ kind: "R", a: at.nrst, b: at.vdd, value: e.nrstPullUp, limits: e.nrstVoltageMax ? undefined : pin })
@@ -43,6 +43,7 @@ export function mcuModel(chip: ChipProfile, at: { vdd: NodeRef; gnd: NodeRef; pa
 const USB_TRANSCEIVER_PADS: ReadonlySet<NodeRef> = new Set(["PA11", "PA12", "PB14", "PB15"])
 const SDMMC2_PADS: ReadonlySet<NodeRef> = new Set(["PD6", "PD7", "PG9", "PG10", "PG11", "PG12"])
 const BACKUP_DOMAIN_IDLE_OHMS = 1e12
+const RATED_BACKUP_DOMAIN_IDLE_OHMS = 1e8
 const BACKUP_DOMAIN_SUPPLY = "$backup-domain"
 const BACKUP_DOMAIN_SWITCH = "$backup-domain-switch"
 

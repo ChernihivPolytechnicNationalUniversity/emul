@@ -3,6 +3,8 @@
  * ground, a header pin driven high and low by a logic-state instrument into an LED, the on-board
  * LEDs and the USER button.
  */
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { GRID } from "@/schematic/geometry"
 import { nucleoF429zi } from "@/schematic/components/nucleo-f429zi"
@@ -11,7 +13,8 @@ import { nucleoBlink } from "@/schematic/examples"
 import { partKey, pinKey, type PlacedObject } from "@/schematic/types"
 import { SimLoop, type Snapshot } from "@/sim/loop"
 import { atRest } from "../lib/dc-run"
-import { ticking } from "../lib/run-bench"
+import { FIRMWARE } from "../lib/firmware"
+import { started, ticking } from "../lib/run-bench"
 import { EYE_SETTLED } from "../lib/eye"
 import { grounded } from "../lib/supply-bench"
 
@@ -141,6 +144,14 @@ describe("Nucleo-144 without firmware", () => {
     expect.soft(volts(f767, "CN8-9"), "JP3 on U5V isolates VIN from +5 V").toBeNear(0, 1e-3)
     expect.soft(volts(f767, "CN8-7"), "U6 has no input").toBeNear(0, 1e-3)
     expect.soft(volts(f767, "VCP-TX"), "D4 still powers the ST-LINK pull-up").toBeNear(3.3, 0.03)
+
+    const lifted = builder(GRID)
+    const cold = lifted.place("nucleo-f767zi", 0, 0, { firmware: "blink.elf", firmwareData: readFileSync(join(FIRMWARE, "prebuilt/nucleo-f767zi-blink.U1.elf")).toString("base64") })
+    const lift = lifted.place("dc-source", -40, 0, { value: "12 V" })
+    lifted.wire(lift, "+", cold, "CN8-11")
+    lifted.wire(lift, "-", lifted.place("ground", -40, 20), "GND")
+    lifted.doc.parts[partKey(cold.id, "USB")] = { on: false }
+    expect.soft(started(lifted.doc).run(0.01).damage, "an unpowered board 12 V above ground is whole").toEqual({})
 
     setLevel(ls, false)
     doc.parts[partKey(u.id, "USB")] = { on: false }

@@ -67,7 +67,7 @@ function ranOn(def: ComponentDef, feed: Feed): string {
   const b = builder(GRID)
   const internalClock: Record<string, string> = def.id.startsWith("atmega") ? { fuseLow: "0x62" } : {}
   const chip = b.place(def.id, 0, 0, { ...internalClock, firmware: image, firmwareData: readFileSync(join(FIRMWARE, image)).toString("base64") })
-  const pins = (kind: string) => def.pins.filter((p) => p.kind === kind && !p.id.startsWith("VCAP")).map((p) => p.id)
+  const pins = (kind: string) => def.pins.filter((p) => p.kind === kind && !/^(VCAP|VBAT)/.test(p.id)).map((p) => p.id)
   const high = [def.mcuReset, def.mcuEnable].filter((pin) => pin !== undefined)
   const low = def.pins.filter((p) => p.id === "IO15").map((p) => p.id)
   fed(b, chip, { plus: [...new Set([...pins("power"), ...high])], minus: [...pins("gnd"), ...low], volts }, feed)

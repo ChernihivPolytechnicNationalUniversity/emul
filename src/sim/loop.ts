@@ -3371,7 +3371,7 @@ export class SimLoop {
     // A board's own chips (not its MCU's pads) answer below, as any digital part does.
     if (inst?.mcu.loaded && (node === "$idd" || node === "$vbat" || node === "$vcap" || inst.pads.has(node) || !this.digitalParts.has(object))) {
       // The supply load follows the power mode: the resistance that draws the mode's current.
-      if (node === "$idd") return () => (inst.mcu.loaded ? inst.mcu.chip.electrical.vdd / inst.idd : null)
+      if (node === "$idd") return () => (inst.mcu.loaded && inst.idd > 0 ? inst.mcu.chip.electrical.vdd / inst.idd : null)
       if (node === "$vbat") return () => inst.vbatOhms
       if (node === "$vcap") return () => inst.coreVoltage ?? null
       const pad = inst.pads.get(node)
