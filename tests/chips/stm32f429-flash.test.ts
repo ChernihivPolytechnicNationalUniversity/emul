@@ -48,7 +48,7 @@ describe("flash and boot on the F429", () => {
     return { mcu, word, logSlot, resets, run, runUntilPhase, runUntilResets }
   }
 
-  it("logs five boots, erases the full log and keeps it across a power cycle", () => {
+  it("logs five boots, erases the full log and keeps it across a power cycle (RM0090 pp. 151, 202)", () => {
     const { mcu, word, logSlot, resets, runUntilPhase, runUntilResets } = chip()
 
     // boot 1: an empty log, programming, a locked store
@@ -72,7 +72,7 @@ describe("flash and boot on the F429", () => {
 
     // boots 3 and 4
     runUntilResets(3, 0.05)
-    expect.soft(resets[2]?.vars.stopReset ?? -1, "boots 3 and 4: boot 3 saw a software reset flag").toBe(1)
+    expect.soft(resets[2]?.vars.stopReset ?? -1, "boot 3 sees SFTRSTF clear after the Stop reset").toBe(0)
     expect.soft(((resets[2]?.vars.obUser ?? 0) >>> 0).toString(16), "boots 3 and 4: boot 3 read nRST_STOP=0 in the user bytes").toBe("a0")
     expect.soft(mcu.flash.resetOnStop(), "boots 3 and 4: nRST_STOP restored").toBe(false)
     runUntilResets(4, 0.05)
