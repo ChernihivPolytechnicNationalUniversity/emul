@@ -1,0 +1,186 @@
+---
+title: "STM32F767ZI"
+description: "Wire the STM32F767ZIT6 in εmul, compare voltages on two Port G outputs and use an internal pull-up to read a button."
+part: stm32f767zi
+verified: 2026-12-30
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f767zi" />
+
+The STM32F767ZIT6 is the chip at the centre of the [Nucleo-F767ZI](part:nucleo-f767zi). Choose the bare chip in εmul to wire its supplies yourself. Even two pins on the same port can draw power from different places.
+
+The LQFP144 package brings out 114 general-purpose input and output pins. Its Cortex-M7 core runs at up to 216 MHz and supports both single- and double-precision floating point. See [DS11532, pp. 17–18](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=17) and [p. 21](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=21).
+
+## Pinout
+
+<Pinout id="stm32f767zi" notes={{
+  "VDD": "Digital supply. One terminal for all ten VDD pins.",
+  "VSS": "Digital ground. One terminal for all nine VSS pins.",
+  "VDDA": "Analog supply. Connect to VDD.",
+  "VSSA": "Analog ground. Connect to VSS.",
+  "VREF+": "Positive reference for the ADC and DAC. Connect to VDDA here.",
+  "VDDUSB": "Supply for PA11, PA12, PB14 and PB15, even in GPIO mode.",
+  "VDDSDMMC": "Supply for PD6, PD7 and PG9 through PG12, even in GPIO mode.",
+  "VBAT": "Backup supply. Connect to VDD when there is no battery.",
+  "PDR_ON": "Tie high for internal power supervision.",
+  "VCAP_1": "Core regulator output. Fit a 2.2 µF capacitor to VSS.",
+  "VCAP_2": "Core regulator output. Fit a separate 2.2 µF capacitor to VSS.",
+  "BOOT0": "Tie low to start from flash with the default boot options.",
+  "NRST": "Pull low to reset. Internal pull-up.",
+  "PA0": "TIM2_CH1 (AF1)",
+  "PA1": "ETH_RMII_REF_CLK (AF11)",
+  "PA2": "USART2_TX (AF7)",
+  "PA3": "USART2_RX (AF7)",
+  "PA4": "DAC output 1.",
+  "PA5": "DAC output 2.",
+  "PA6": "SPI1_MISO (AF5)",
+  "PA7": "SPI1_MOSI (AF5)",
+  "PA8": "TIM1_CH1 (AF1)",
+  "PA9": "USART1_TX (AF7)",
+  "PA10": "USART1_RX (AF7)",
+  "PA11": "OTG_FS_DM (AF10)",
+  "PA12": "OTG_FS_DP (AF10)",
+  "PA13": "SWD data on hardware.",
+  "PA14": "SWD clock on hardware.",
+  "PA15": "SPI1_NSS (AF5)",
+  "PB0": "TIM3_CH3 (AF2)",
+  "PB1": "TIM3_CH4 (AF2)",
+  "PB2": "SPI3_MOSI (AF7)",
+  "PB3": "SPI1_SCK (AF5)",
+  "PB4": "SPI1_MISO (AF5)",
+  "PB5": "SPI1_MOSI (AF5)",
+  "PB6": "I2C1_SCL (AF4)",
+  "PB7": "I2C1_SDA (AF4)",
+  "PB8": "I2C4_SCL (AF1)",
+  "PB9": "I2C4_SDA (AF1)",
+  "PB10": "TIM2_CH3 (AF1)",
+  "PB11": "TIM2_CH4 (AF1)",
+  "PB12": "SPI2_NSS (AF5)",
+  "PB13": "ETH_RMII_TXD1 (AF11)",
+  "PB14": "Drives the red LED in the pull-up example. Powered by VDDUSB.",
+  "PB15": "SPI2_MOSI (AF5)",
+  "PC0": "ADC1_IN10",
+  "PC1": "ETH_MDC (AF11)",
+  "PC2": "SPI2_MISO (AF5)",
+  "PC3": "SPI2_MOSI (AF5)",
+  "PC4": "ETH_RMII_RXD0 (AF11)",
+  "PC5": "ETH_RMII_RXD1 (AF11)",
+  "PC6": "USART6_TX (AF8)",
+  "PC7": "USART6_RX (AF8)",
+  "PC8": "TIM3_CH3 (AF2)",
+  "PC9": "TIM3_CH4 (AF2)",
+  "PC10": "SPI3_SCK (AF6)",
+  "PC11": "SPI3_MISO (AF6)",
+  "PC12": "SPI3_MOSI (AF6)",
+  "PC13": "RTC timestamp input. USER button on the Nucleo-F767ZI.",
+  "PC14": "Low-speed crystal input.",
+  "PC15": "Low-speed crystal output.",
+  "PD0": "UART4_RX (AF8)",
+  "PD1": "UART4_TX (AF8)",
+  "PD2": "TIM3_ETR (AF2)",
+  "PD3": "SPI2_SCK (AF5)",
+  "PD4": "FMC_NOE (AF12)",
+  "PD5": "USART2_TX (AF7)",
+  "PD6": "USART2_RX (AF7)",
+  "PD7": "SPI1_MOSI (AF5)",
+  "PD8": "USART3_TX (AF7)",
+  "PD9": "USART3_RX (AF7)",
+  "PD10": "LCD_B3 (AF14)",
+  "PD11": "FMC_A16 (AF12)",
+  "PD12": "TIM4_CH1 (AF2)",
+  "PD13": "TIM4_CH2 (AF2)",
+  "PD14": "TIM4_CH3 (AF2)",
+  "PD15": "TIM4_CH4 (AF2)",
+  "PE0": "LPTIM1_ETR (AF3)",
+  "PE1": "LPTIM1_IN2 (AF3)",
+  "PE2": "SPI4_SCK (AF5)",
+  "PE3": "FMC_A19 (AF12)",
+  "PE4": "SPI4_NSS (AF5)",
+  "PE5": "SPI4_MISO (AF5)",
+  "PE6": "SPI4_MOSI (AF5)",
+  "PE7": "TIM1_ETR (AF1)",
+  "PE8": "TIM1_CH1N (AF1)",
+  "PE9": "TIM1_CH1 (AF1)",
+  "PE10": "TIM1_CH2N (AF1)",
+  "PE11": "TIM1_CH2 (AF1)",
+  "PE12": "TIM1_CH3N (AF1)",
+  "PE13": "TIM1_CH3 (AF1)",
+  "PE14": "TIM1_CH4 (AF1)",
+  "PE15": "TIM1_BKIN (AF1)",
+  "PF0": "Button input with an internal pull-up in the second example.",
+  "PF1": "I2C2_SCL (AF4)",
+  "PF2": "FMC_A2 (AF12)",
+  "PF3": "ADC3_IN9",
+  "PF4": "ADC3_IN14",
+  "PF5": "ADC3_IN15",
+  "PF6": "ADC3_IN4",
+  "PF7": "ADC3_IN5",
+  "PF8": "ADC3_IN6",
+  "PF9": "ADC3_IN7",
+  "PF10": "ADC3_IN8",
+  "PF11": "SPI5_MOSI (AF5)",
+  "PF12": "FMC_A6 (AF12)",
+  "PF13": "FMC_A7 (AF12)",
+  "PF14": "I2C4_SCL (AF4)",
+  "PF15": "I2C4_SDA (AF4)",
+  "PG0": "FMC_A10 (AF12)",
+  "PG1": "FMC_A11 (AF12)",
+  "PG2": "FMC_A12 (AF12)",
+  "PG3": "FMC_A13 (AF12)",
+  "PG4": "FMC_A14 (AF12)",
+  "PG5": "FMC_A15 (AF12)",
+  "PG6": "LCD_R7 (AF14)",
+  "PG7": "LCD_CLK (AF14)",
+  "PG8": "SPI6_NSS (AF5)",
+  "PG9": "Output powered by VDDSDMMC in the first example.",
+  "PG10": "SPI1_NSS (AF5)",
+  "PG11": "ETH_RMII_TX_EN (AF11)",
+  "PG12": "LPTIM1_IN1 (AF3)",
+  "PG13": "Output powered by VDD in the first example.",
+  "PG14": "USART6_TX (AF8)",
+  "PG15": "FMC_SDNCAS (AF12)",
+  "PH0": "High-speed oscillator input.",
+  "PH1": "High-speed oscillator output.",
+}} />
+
+## How it works
+
+The name PG9 means bit 9 of Port G. Enable the port clock in `RCC_AHB1ENR`, select output mode in `MODER` and write to `BSRR` to set the pin high or low. For an input, read `IDR`. See [RM0410, pp. 185–186](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=185) and [pp. 231–234](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=231).
+
+A peripheral can take control of a pin. For example, to send data from USART3 on PD8, select alternate function mode and choose AF7. The pin table shows selected functions on the physical chip. See [DS11532, Fig. 13, p. 57](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=57) for the package and [Tables 11 and 13, pp. 66–102](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=66) for the full list.
+
+The chip has 2 MiB of flash for programs. Its 512 KiB of system RAM includes 128 KiB of tightly coupled data memory (DTCM), 368 KiB of SRAM1 and 16 KiB of SRAM2. The extra 16 KiB of instruction memory (ITCM) is accessible only to the CPU. If a DMA transfer needs a buffer, use system RAM. See [DS11532, p. 22](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=22) and [RM0410, p. 81](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=81).
+
+## In the simulator
+
+For both examples, start with these connections. The symbol groups all VDD pins together and all VSS pins together. The separate supplies still need wires.
+
+- Connect a [3.3 V supply](part:supply) to VDD, VDDA, VREF+, VBAT, PDR_ON and VDDUSB. Connect VDDSDMMC to the same supply unless the example specifies a separate one.
+- Connect VSS, VSSA and BOOT0 to [ground](part:ground). With the default boot options, BOOT0 low selects flash. NRST has an internal pull-up.
+- Connect a 2.2 µF [capacitor](part:capacitor) from each VCAP pin to VSS. These pins carry the output of the core regulator. Keep them off the 3.3 V rail.
+
+See [DS11532, Fig. 25, p. 106](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=106) and [Table 19, p. 112](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=112) for the supplies, and [RM0410, p. 82](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=82) for boot selection. εmul assumes PDR_ON is high and omits external supervision and supply sequencing. [RM0410, pp. 119–120](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=119) lists the pins powered by each independent supply.
+
+Both programs keep the internal 16 MHz reset clock. At 3.3 V, the Nucleo-F767ZI blink program uses overdrive and seven flash wait states to run at 216 MHz. The clock inspector checks this setting against [RM0410, Table 7, p. 91](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=91). Firmware can read the cache sizes. εmul does not model the instruction and data caches, so you cannot use it to check whether the CPU and DMA see the same data after a cached write.
+
+The flash option `nDBANK` selects one bank of 12 sectors or two banks of 12 sectors each ([RM0410, Tables 3–4, pp. 88–89](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=88)). Changing it in εmul leaves the stored bytes in place and raises a warning. Supply currents and pin thresholds are estimates from the datasheet. The model has no measurements from an F767 board.
+
+The inspector reports accesses to unsupported peripherals, including Quad-SPI, SDMMC, SAI, SPDIFRX, DFSDM1, JPEG, DCMI, USB OTG HS, CEC, MDIOS and RNG. Selecting a pin function alone gives no warning. The external memory controller (FMC) can access memory in the model without generating signals on its pins. CAN supports register setup but does not exchange or filter frames. The ROM bootloader does not run.
+
+## Examples
+
+<Example id="stm32f767zi-rails" title="Two high outputs, two different voltages">
+In εmul, give VDDSDMMC its own **1.8 V** supply ([DS11532, p. 28](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=28)). Leave VDD at **3.3 V**. Connect a [voltmeter](part:voltmeter) from PG9 to VSS and another from PG13 to VSS, positive leads on the outputs. Run the program. Both outputs go high, but PG9 reads about 1.8 V and PG13 about 3.3 V.
+
+The program sets both bits with one write. PG9 draws power from VDDSDMMC even when the card interface is idle. PG13 draws power from VDD. Stop the simulation, disconnect the separate supply and wire VDDSDMMC to VDD. Run again. The readings should now agree. See [RM0410, §4.1.3, p. 120](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=120).
+</Example>
+
+<Example id="stm32f767zi-pullup" title="Light an LED when the input goes low">
+Use the common 3.3 V supply again. Connect a [pushbutton](part:pushbutton) between PF0 and VSS. Wire PB14 through a 1 kΩ [resistor](part:resistor) to the anode of a red [LED](part:led). Connect its cathode to VSS. This follows the LD3 circuit on sheet 2 of the MB1137 schematic.
+
+With the button released, the pull-up selected in `PUPDR` holds PF0 high. Press the button to pull PF0 low. The program then drives PB14 high and the LED lights. If the light stays dark, check the wire to VDDUSB. It supplies PB14 even though the program never starts USB.
+</Example>

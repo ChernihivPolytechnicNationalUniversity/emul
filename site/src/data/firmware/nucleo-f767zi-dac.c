@@ -1,0 +1,15 @@
+#include "stm32f7xx.h"
+
+int main(void)
+{
+    RCC->AHB1ENR |= RCC_AHB1ENR_GPIOAEN | RCC_AHB1ENR_GPIOCEN;
+    RCC->APB1ENR |= RCC_APB1ENR_DACEN;
+    (void)RCC->APB1ENR;
+    GPIOC->MODER &= ~GPIO_MODER_MODER13;
+    GPIOA->MODER |= GPIO_MODER_MODER4;
+    DAC->CR = DAC_CR_EN1;
+
+    for (;;) {
+        DAC->DHR12R1 = (GPIOC->IDR & GPIO_IDR_ID13) ? DAC_DHR12R1_DACC1DHR : 0;
+    }
+}
