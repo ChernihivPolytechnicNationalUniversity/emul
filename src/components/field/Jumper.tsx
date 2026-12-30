@@ -83,8 +83,8 @@ export function Jumper({ pattern, value: fitted, tier, name = "", pitch = 2.54, 
           if (!on && selected && (contacts?.[a]?.id === selected || contacts?.[b]?.id === selected)) onSelect?.()
           onChange(toggleJumper(pattern, fitted, position))
         }
-        const column = postLabels?.[b - 1] ? undefined : postLabels?.[a - 1]
-        const action = column ?? "Posts " + a + "–" + b
+        const column = !postLabels?.[b - 1] && postLabels?.[a - 1]
+        const action = column || "Posts " + a + "–" + b
         return <g key={a + "-" + b} transform={`translate(${p.x / pitch} ${p.y / pitch}) rotate(${posts[b - 1].x === p.x ? 90 : 0})`}>
           <rect role="button" tabIndex={0} aria-pressed={on} aria-label={[action, name || label?.text].filter(Boolean).join(", ")}
             x={start - .5} y={-.5} width={length} height={1} rx={.09} fill="transparent"
@@ -100,7 +100,7 @@ export function Jumper({ pattern, value: fitted, tier, name = "", pitch = 2.54, 
               event.stopPropagation()
               if (!event.repeat) toggle()
             }}>
-            <title>{on ? "Remove cap" : "Fit cap on " + (column ?? "posts " + a + "–" + b)}</title>
+            <title>{on ? "Remove cap" : "Fit cap on " + (column || "posts " + a + "–" + b)}</title>
           </rect>
           <path data-cap-outline="" d={shell} transform="translate(.5 0)" fill="none" stroke="var(--foreground)"
             strokeWidth={1.5} vectorEffect="non-scaling-stroke" pointerEvents="none"
