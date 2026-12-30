@@ -21,7 +21,7 @@ export class BusFault extends Error {
   }
 }
 
-const onTheCpuDataBusOnly = (mem: Memory) => `${mem.name} is on the CPU's data bus only`
+const cpuOnlyReason = (mem: Memory) => mem.cpuDataOnly ? `${mem.name} is on the CPU's data bus only` : `${mem.name} is accessible only to the CPU`
 
 export interface MemoryPort {
   slow: boolean
@@ -108,6 +108,7 @@ export class Memory {
   readonly kind: MemoryRegion["kind"]
   readonly external: MemoryRegion["external"]
   readonly cpuDataOnly: boolean
+  readonly cpuOnly: boolean
   /**
    * An external memory answers only once its controller has set it up (FMC SDRAM init
    * sequence): before that reads are whatever floats on the bus and writes are lost.
@@ -159,6 +160,7 @@ export class Memory {
     this.kind = r.kind
     this.external = r.external
     this.cpuDataOnly = r.cpuDataOnly === true
+    this.cpuOnly = this.cpuDataOnly || r.cpuOnly === true
     this.enabled = !r.external
   }
   /** Byte offset of `addr` in this block through any of its aliases, or -1. */
@@ -425,17 +427,17 @@ export class Bus {
     return null
   }
 
-  onTheCpuDataBusOnly(addr: number): string | null {
+  cpuOnlyReason(addr: number): string | null {
     const mem = this.memoryAt(addr)
-    return mem?.cpuDataOnly ? onTheCpuDataBusOnly(mem) : null
+    return mem?.cpuOnly ? cpuOnlyReason(mem) : null
   }
 
-  cpuDataOnlyWithin(from: number, to: number): boolean {
-    if (to - from >= 0xffffffff) return this.memories.some((m) => m.cpuDataOnly)
+  cpuOnlyWithin(from: number, to: number): boolean {
+    if (to - from >= 0xffffffff) return this.memories.some((m) => m.cpuOnly)
     const start = from >>> 0
     const end = to >>> 0
     for (const mem of this.memories) {
-      if (!mem.cpuDataOnly) continue
+      if (!mem.cpuOnly) continue
       for (const base of mem.bases) {
         const last = base + mem.bytes.length - 1
         if (start <= end ? start <= last && end >= base : end >= base || start <= last) return true
@@ -451,7 +453,7 @@ export class Bus {
    */
   frameBytes(addr: number, length: number): { bytes: Uint8Array; offset: number } | null {
     const mem = this.memoryAt(addr)
-    if (!mem || !mem.enabled || mem.cpuDataOnly) return null
+    if (!mem || !mem.enabled || mem.cpuOnly) return null
     const off = mem.offsetOf(addr)
     if (off + length > mem.bytes.length) return null
     mem.shown = true
@@ -466,7 +468,7 @@ export class Bus {
    */
   span(addr: number, length: number, write: boolean): { bytes: Uint8Array; offset: number } | null {
     const mem = this.locate(addr >>> 0)
-    if (!mem || !mem.plain || mem.cpuDataOnly) return null
+    if (!mem || !mem.plain || mem.cpuOnly) return null
     const off = locOff
     if (off + length > mem.bytes.length) return null
     if (write && mem.watch) {
@@ -602,7 +604,7 @@ export class Bus {
   fetch16(addr: number): number {
     const mem = this.locate(addr >>> 0)
     if (!mem) throw new BusFault(addr, false, 2)
-    if (mem.cpuDataOnly) throw new BusFault(addr, false, 2, onTheCpuDataBusOnly(mem))
+    if (mem.cpuDataOnly) throw new BusFault(addr, false, 2, cpuOnlyReason(mem))
     const off = locOff
     if (off + 2 > mem.bytes.length) throw new BusFault(addr, false, 2)
     return mem.view.getUint16(off, true)
@@ -620,7 +622,7 @@ export class Bus {
 
   private refuseMaster(addr: number, write: boolean, size: 1 | 2 | 4) {
     const mem = this.locate(addr >>> 0)
-    if (mem?.cpuDataOnly) throw new BusFault(addr, write, size, onTheCpuDataBusOnly(mem))
+    if (mem?.cpuOnly) throw new BusFault(addr, write, size, cpuOnlyReason(mem))
   }
 
   /** Copy a blob into memory (used by the loader); silently clips to the region. */
@@ -628,7 +630,9 @@ export class Bus {
     const mem = this.memoryAt(addr)
     if (!mem) throw new Error(`cannot load ${data.length} bytes at 0x${addr.toString(16)}: no memory there`)
     const off = mem.offsetOf(addr)
-    mem.bytes.set(data.subarray(0, Math.max(0, Math.min(data.length, mem.bytes.length - off))), off)
+    const capacity = mem.bytes.length - off
+    mem.bytes.set(data.subarray(0, capacity), off)
+    if (data.length > capacity && mem.kind === "ram" && this.memoryAt(addr + capacity)?.kind === "ram") this.load(addr + capacity, data.subarray(capacity))
     if (mem.isFlash) this.flashDirty = true
   }
 

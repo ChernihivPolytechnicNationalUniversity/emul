@@ -1083,6 +1083,7 @@ export class Stm32 {
     }
     const otp = this.bus.bytesAt(factory.otp.base)!
     otp.bytes.fill(0xff, otp.offset, otp.offset + factory.otp.size)
+    if (factory.otp.lockBytes) this.bus.memoryAt(factory.otp.base + factory.otp.size)!.bytes.fill(0xff, 0, factory.otp.lockBytes)
     this.installUid(factory.uid.words)
     for (const half of [factory.flashSizeKb, factory.vrefintCal, factory.tsCal1, factory.tsCal2, factory.packageData]) if (half) viewAt(half.at).setUint16(0, half.value, true)
   }
@@ -1366,6 +1367,7 @@ export class Stm32 {
     const vddCameUp = cause === "por" && !opts.supplyKept
     this.rcc.resetKind = cause === "standby" ? "standby" : vddCameUp ? "power" : "system"
     this.pwr.powerOn = vddCameUp
+    this.dbgmcu.retain = !!this.chip.core.retainDebug && !vddCameUp
     this.pwr.backupDomainReset = cause === "por" && !opts.backup
     if (cause === "por") {
       this.resets = 0

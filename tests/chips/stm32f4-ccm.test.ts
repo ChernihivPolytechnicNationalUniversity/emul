@@ -1,6 +1,6 @@
 /** The F4's core-coupled memory hangs on the CPU's data bus alone (RM0090 §2.1, §2.3.1): no fetch, no DMA, no display. */
 import { describe, expect, it } from "vitest"
-import { STM32F405RG, STM32F407VG, STM32F429ZI, type ChipProfile } from "@/mcu/chip"
+import { STM32F405RG, STM32F407VG, STM32F429ZI, STM32F767ZI, type ChipProfile } from "@/mcu/chip"
 import { Bus } from "@/mcu/bus"
 import { Dma2d } from "@/mcu/periph/dma2d"
 import { bareStm32 } from "../lib/bare-stm32"
@@ -39,10 +39,13 @@ function dmaCopy(chip: ChipProfile, from: number, to: number) {
 }
 
 describe("STM32F4 CCM and the CPU", () => {
-  it("copies SRAM by DMA, and ends a transfer from or into the CCM with an error and nothing moved", () => {
-    for (const chip of CHIPS) {
-      expect.soft(dmaCopy(chip, SRAM_SCRATCH, SRAM_TARGET), `${chip.name}: SRAM to SRAM`).toEqual({ flags: TCIF0, left: 0, enabled: false, destination: 0x12345678 })
-      for (const [from, to] of [[CCM, SRAM_TARGET], [SRAM_SCRATCH, CCM + 0x100]])
+  it("copies SRAM and DTCM by DMA2 but fails on CCM or ITCM in either direction (RM0410 pp. 74–75, 81)", () => {
+    for (const [chip, cpuOnly, target] of [
+      ...CHIPS.map((chip) => [chip, CCM, SRAM_TARGET] as const),
+      [STM32F767ZI, 0, 0x2007fffc],
+    ] as const) {
+      expect.soft(dmaCopy(chip, SRAM_SCRATCH, target), `${chip.name}: RAM to RAM`).toEqual({ flags: TCIF0, left: 0, enabled: false, destination: 0x12345678 })
+      for (const [from, to] of [[cpuOnly, target], [SRAM_SCRATCH, cpuOnly + 0x100]])
         expect.soft(dmaCopy(chip, from, to), `${chip.name}: 0x${from.toString(16)} to 0x${to.toString(16)}`).toEqual({ flags: TEIF0, left: 1, enabled: false, destination: 0xcafef00d })
     }
   })

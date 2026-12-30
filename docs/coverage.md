@@ -36,11 +36,20 @@ panel says which blocks the program touched that are missing**, so it is never a
 - DMA, ADC, USART2, TIM2/TIM3, I2C1, SPI1 (`tests/chips/stm32l476-registers.test.ts`, `tests/chips/stm32l476-peripherals.test.ts`): reset values and, TIM apart, implemented bits; a DMA channel locked out by TEIF; ADC alignment, signed offset, oversampling with rounding, watchdogs on the left-aligned value, overrun with either OVRMOD; USART frame time on PCLK1 and HSI16, PWM timing with the ×2 timer clock, SPI frame time and the FRXTH threshold. **Not modelled:** the injected context queue and JDISCEN, automatic injection, triggered oversampling, differential inputs, DAC channels into ADC2/ADC3, interleaved and alternate-trigger dual modes, USART wake-up from Stop (each reported when switched on), the trigger polarity (EXTEN = 10 and 11 act as 01), ADC calibration and start-up time (both immediate), a memory-to-memory DMA channel sharing the bus with others; TIM registers read their reserved bits back as written.
 - **Not checked against RM0351 yet**, so nothing beyond the shared F4/F7 tests vouches for them on the L476: PWR and its low-power modes, FLASH, IWDG, WWDG, LPTIM1/2, DAC, bxCAN, CRC, DBGMCU, SysTick calibration, supply currents, wake-up times and pad ratings. Known to differ: PWR Shutdown is Standby, Stop 1 and Stop 2 are one mode, PVD and PVM never trip, SRAM is cleared by every reset; FLASH sets EOP without EOPIE and never OPERR, does not lock on a wrong key, has no option programming; SysTick CALIB reads the F4's value; the supply currents are estimates.
 
+**STM32F767ZI** (RM0410 Rev 5, DS11532 Rev 9, PM0253 Rev 6)
+
+| Block | Coverage and evidence |
+|---|---|
+| Cortex-M7 and identification | r1p0, FPv5-D16 single and double precision, 110 NVIC positions with 79 and 98 reserved, 512-byte VTOR alignment, SysTick calibration 18750, 16 KiB I-cache and D-cache IDs. Firmware reads DEV_ID 0x451 and REV_ID 0x1001. No physical caches, coherence, trace or debug freeze effects. See `tests/chips/stm32-registers.test.ts`. |
+| Memory and factory bytes | 2 MiB flash on AXIM and ITCM, 16 KiB CPU-only ITCM RAM, 128 KiB DTCM accessible to DMA, 368 KiB SRAM1, 16 KiB SRAM2 and 4 KiB backup SRAM. F_SIZE 2048 and package code 2. The UID is synthetic and calibration codes come from DS11532 pp. 170–171 typical values. OTP and locks read erased. OTP programming and ROM loader execution are absent. See `tests/chips/stm32-registers.test.ts` and `stm32f4-ccm.test.ts`. |
+| Interim profile | The pad map is f74x. Supply currents and input thresholds use the F746 profile pending the F767 electrical model. No F767 bench measurements. |
+
 | Part | Package component | Board |
 |---|---|---|
 | STM32F429ZIT6 (Cortex-M4F, 2 MB / 256 KB) | `STM32F429ZI` LQFP144 | Nucleo-144 (NUCLEO-F429ZI) |
 | STM32L476RGT6 (Cortex-M4F, 1 MB / 96 KB SRAM1 + 32 KB SRAM2) | LQFP64 on board only | Nucleo-64 (NUCLEO-L476RG, MB1136); [six Rust labs](../firmware/nucleo-l476rg/) |
 | STM32F746IGT6 (Cortex-M7, 1 MB / 320 KB) | `STM32F746IG` LQFP176 | Open746I-C (Waveshare, with the Core746I module) |
+| STM32F767ZIT6 (Cortex-M7, 2 MB / 512 KB) | LQFP144, emulator profile only | — |
 | STM32F407VGT6 (Cortex-M4F, 1 MB / 128 KB + 64 KB CCM) | `STM32F407VG` LQFP100 (DS8626 Table 7) | STM32F4-Discovery (MB997, `stm32f4-discovery`) |
 | STM32F407ZGT6 (the same die) | `STM32F407ZG` LQFP144 (DS8626 Table 7) | Olimex STM32-E407 Rev. F |
 | STM32F405RGT6 (Cortex-M4F, 1 MB / 128 KB + 64 KB CCM) | `STM32F405RG` LQFP64 (DS8626 Table 7) | Olimex STM32-H405 Rev. C, Netduino Plus 2 Rev A |

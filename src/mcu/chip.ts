@@ -22,6 +22,7 @@ export type MemoryRegion = {
    */
   external?: "sdram1" | "sdram2"
   cpuDataOnly?: true
+  cpuOnly?: true
 }
 
 export type CoreProfile = {
@@ -32,7 +33,11 @@ export type CoreProfile = {
   /** MVFR0..2: which FP extension the core reports. */
   mvfr: [number, number, number]
   /** Cortex-M7 has L1 caches (CLIDR/CCSIDR/cache-maintenance registers); M4 has none. */
-  cache: boolean
+  cache: false | { data: number; instruction: number; selectMask: number }
+  systickCalib: number
+  vtorMask: number
+  reservedIrqs?: number[]
+  retainDebug?: true
   /** ARMv7-M bit-banding of SRAM and the peripheral window: present on M3/M4, dropped on M7. */
   bitBand: boolean
 }
@@ -114,7 +119,7 @@ export type LptimProfile = {
 }
 
 export type FactoryBytes = {
-  otp: { base: number; size: number }
+  otp: { base: number; size: number; lockBytes?: number }
   uid: { at: number; words: [number, number, number] }
   flashSizeKb: { at: number; value: number }
   vrefintCal: { at: number; value: number }
@@ -212,6 +217,8 @@ export const CORTEX_M4F: CoreProfile = {
   cpuid: 0x410fc241, // r0p1
   mvfr: [0x10110021, 0x11000011, 0], // FPv4-SP-D16
   cache: false,
+  systickCalib: 0x11250,
+  vtorMask: 0xffffff80,
   bitBand: true,
 }
 
@@ -229,8 +236,23 @@ export const CORTEX_M7: CoreProfile = {
   irqCount: 98,
   cpuid: 0x410fc271, // r1p1, as fitted in STM32F74x/75x
   mvfr: [0x10110221, 0x12000011, 0x00000040], // FPv5-D16: single and double precision
-  cache: true,
+  cache: { data: 0xf003e019, instruction: 0xf007e009, selectMask: 0xf },
+  systickCalib: 0x11250,
+  vtorMask: 0xffffff80,
   bitBand: false,
+}
+
+const CORTEX_M7_F76X: CoreProfile = {
+  name: "Cortex-M7",
+  irqCount: 110,
+  reservedIrqs: [79, 98],
+  cpuid: 0x411fc270,
+  mvfr: [0x10110221, 0x12000011, 0x40],
+  cache: { data: 0xf00fe019, instruction: 0xf01fe009, selectMask: 1 },
+  systickCalib: 18750,
+  vtorMask: 0xfffffe00,
+  bitBand: false,
+  retainDebug: true,
 }
 
 const DATASHEET_ADC_INTERNAL = { vrefint: 1.21, v25: 0.76, avgSlope: 2.5e-3 }
@@ -268,19 +290,25 @@ const SYNTHETIC_UID_F401: [number, number, number] = [0x00290041, 0x3236510e, 0x
 
 const TWELVE_BIT_CODES = 4095
 
-function rm0090FactoryBytes(flashSizeKb: number, uid: [number, number, number]): FactoryBytes {
+function typicalCalibration(at: number) {
   const typical = DATASHEET_ADC_INTERNAL
   const calibrationVdda = 3.3
   const code = (volts: number) => Math.round((volts / calibrationVdda) * TWELVE_BIT_CODES)
   const sensorAt = (celsius: number) => code(typical.v25 + (celsius - 25) * typical.avgSlope)
   return {
+    vrefintCal: { at, value: code(typical.vrefint) },
+    tsCal1: { at: at + 2, value: sensorAt(30), celsius: 30 },
+    tsCal2: { at: at + 4, value: sensorAt(110), celsius: 110 },
+    calibrationVdda,
+  }
+}
+
+function rm0090FactoryBytes(flashSizeKb: number, uid: [number, number, number]): FactoryBytes {
+  return {
     otp: { base: 0x1fff7800, size: 0x210 },
     uid: { at: 0x1fff7a10, words: uid },
     flashSizeKb: { at: 0x1fff7a22, value: flashSizeKb },
-    vrefintCal: { at: 0x1fff7a2a, value: code(typical.vrefint) },
-    tsCal1: { at: 0x1fff7a2c, value: sensorAt(30), celsius: 30 },
-    tsCal2: { at: 0x1fff7a2e, value: sensorAt(110), celsius: 110 },
-    calibrationVdda,
+    ...typicalCalibration(0x1fff7a2a),
   }
 }
 
@@ -705,6 +733,71 @@ export const STM32F746IG: ChipProfile = {
   },
 }
 
+const SYNTHETIC_UID_F767: [number, number, number] = [0, 0x36374601, 0x54495a37]
+
+export const STM32F767ZI: ChipProfile = {
+  id: "stm32f767zi",
+  name: "STM32F767ZIT6",
+  line: "f7",
+  core: CORTEX_M7_F76X,
+  idcode: 0x10010451,
+  memory: [
+    { name: "FLASH", base: 0x08000000, size: 2048 * 1024, kind: "flash", aliases: [0x00200000] },
+    { name: "DTCM", base: 0x20000000, size: 128 * 1024, kind: "ram" },
+    { name: "SRAM1", base: 0x20020000, size: 368 * 1024, kind: "ram" },
+    { name: "SRAM2", base: 0x2007c000, size: 16 * 1024, kind: "ram" },
+    { name: "ITCM", base: 0, size: 16 * 1024, kind: "ram", cpuOnly: true },
+    { name: "SYSTEM", base: 0x1ff00000, size: 0xedc0, kind: "rom", aliases: [0x00100000] },
+    { name: "OTP", base: 0x1ff0f000, size: 0x400, kind: "rom", aliases: [0x0010f000] },
+    { name: "OTP locks", base: 0x1ff0f400, size: 16, kind: "rom", aliases: [0x0010f400] },
+    { name: "FACTORY", base: 0x1ff0f420, size: 0x3c2, kind: "rom" },
+    { name: "OPT", base: 0x1fff0000, size: 32, kind: "rom" },
+  ],
+  bootVector: 0x00200000,
+  boot: "options",
+  flash: {
+    map: "v2",
+    sectors: [32, 32, 32, 32, 128, 256, 256, 256, 256, 256, 256, 256].map((k) => k * 1024),
+    banks: 1,
+    system: { base: 0x00100000, size: 0xedc0 },
+    optionBytes: 0x1fff0000,
+    latencyBits: 4,
+  },
+  factory: {
+    otp: { base: 0x1ff0f000, size: 0x400, lockBytes: 16 },
+    uid: { at: 0x1ff0f420, words: SYNTHETIC_UID_F767 },
+    flashSizeKb: { at: 0x1ff0f442, value: 2048 },
+    ...typicalCalibration(0x1ff0f44a),
+    packageData: { at: 0x1ff0f7e0, value: 0x0200 },
+  },
+  ethernet: true,
+  i2cCount: 4,
+  usart: "v2",
+  spi: "v2",
+  i2c: "v2",
+  pwr: "v2",
+  tim: "v2",
+  af: "f74x",
+  rtcBackupRegisters: 32,
+  backupSram: BACKUP_SRAM_4KB,
+  lptim: { ...STM32F746IG.lptim!, pads: STM32F746IG.lptim!.pads.filter(({ pad }) => pad !== "PH2") },
+  adc: RM0385_ADC_TRIGGERS,
+  dac: {},
+  electrical: {
+    vdd: 3.3,
+    vddMax: 4,
+    pinVoltageMax: 5.5,
+    pinCurrentMax: 0.025,
+    pinCapacitance: 5e-12,
+    idd: STM32F746IG.electrical.idd,
+    wakeup: { stop: 14e-6, stopLp: 21.4e-6, stopUd: 107.4e-6, standby: 308e-6 },
+    nrstPullUp: 40e3,
+    inputThresholdsOfVdd: STM32F746IG.electrical.inputThresholdsOfVdd,
+    adcInternal: DATASHEET_ADC_INTERNAL,
+    pvd: DS10916_TABLE_23_PVD_TYPICAL,
+  },
+}
+
 /** STM32L476RG (DS10198, RM0351). Only expose blocks with a working L4 register map. */
 export const STM32L476RG: ChipProfile = {
   line: "l4",
@@ -783,7 +876,7 @@ export const STM32L476RG: ChipProfile = {
   },
 }
 
-export const CHIPS: ChipProfile[] = [STM32F429ZI, STM32F746IG, STM32F407VG, STM32F407ZG, STM32F405RG, STM32F411CE, STM32F401CC, STM32F401CE, STM32L476RG]
+export const CHIPS: ChipProfile[] = [STM32F429ZI, STM32F746IG, STM32F767ZI, STM32F407VG, STM32F407ZG, STM32F405RG, STM32F411CE, STM32F401CC, STM32F401CE, STM32L476RG]
 
 const ALL_TIMERS = ["TIM1", "TIM2", "TIM3", "TIM4", "TIM5", "TIM6", "TIM7", "TIM8", "TIM9", "TIM10", "TIM11", "TIM12", "TIM13", "TIM14"]
 const ALL_USARTS = ["USART1", "USART2", "USART3", "UART4", "UART5", "USART6", "UART7", "UART8"]

@@ -3,7 +3,8 @@
  * RM0383 Rev 4 (F411), RM0385 Rev 9 (F746). The L476 has its own tables in stm32l476-registers.test.ts.
  */
 import { describe, expect, it } from "vitest"
-import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F407ZG, STM32F411CE, STM32F429ZI, STM32F746IG, type ChipProfile } from "@/mcu/chip"
+import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F407ZG, STM32F411CE, STM32F429ZI, STM32F746IG, STM32F767ZI, type ChipProfile } from "@/mcu/chip"
+import { LocalCore, makeCore } from "@/sim/core-host"
 import { F401_DMA1_REQUESTS, F401_DMA2_REQUESTS, F411_DMA1_REQUESTS, F411_DMA2_REQUESTS } from "@/mcu/periph/dma"
 import { bareStm32, type BareStm32 } from "../lib/bare-stm32"
 
@@ -38,13 +39,34 @@ describe("STM32 identity and memory", () => {
     })
   })
 
-  it("has the NVIC lines of its vector table and none after the last", () => {
+  it("boots the F767 and reads its device and core IDs (RM0410 pp. 314, 1898, 1925–26, PM0253 pp. 30, 194, 220)", () => {
+    const core = makeCore("stm32f767zi", undefined, null)
+    if (!(core instanceof LocalCore)) throw new Error("expected a local STM32")
+    const loadIdAddressThenRead = 0x68004801
+    const waitForInterrupt = 0xe7fdbf30
+    core.load(new Uint32Array([0x20080000, 0x08000009, loadIdAddressThenRead, waitForInterrupt, IDCODE]).buffer, "identify.bin")
+    core.runUntil(1e-5)
+    const { cpu, bus } = core.mcu
+    expect.soft(cpu.r[0] & 0xfff, "DEV_ID in R0").toBe(0x451)
+    expect.soft(cpu.r[0] >>> 16, "REV_ID in R0").toBe(0x1001)
+    expect.soft(bus.read16(0x1ff0f442), "flash KiB").toBe(2048)
+    expect.soft(bus.read16(0x1ff0f7e0) & 0x700, "LQFP144").toBe(0x200)
+    expect.soft(bus.read32(0xe000ed00), "M7 r1p0").toBe(0x411fc270)
+    expect.soft(bus.read32(0xe000e01c), "SysTick calibration").toBe(18750)
+    for (const [select, id] of [[0, 0xf00fe019], [1, 0xf01fe009]]) {
+      bus.write32(0xe000ed84, select)
+      expect.soft(bus.read32(0xe000ed80), select ? "I-cache" : "D-cache").toBe(id)
+    }
+  })
+
+  it("has the NVIC lines of its vector table and none after the last (RM0410 p. 319)", () => {
     each([
       { chips: F40X, last: 81 }, // FPU, RM0090 Table 62
       { chips: [STM32F429ZI], last: 90 }, // DMA2D, RM0090 §12.1.2
       { chips: F401, last: 84 }, // SPI4, RM0368 Table 38
       { chips: [STM32F411CE], last: 85 }, // SPI5, RM0383 Table 37
       { chips: [STM32F746IG], last: 97 }, // SPDIFRX, RM0385 Table 44
+      { chips: [STM32F767ZI], last: 109 },
     ], (chip, { last }, name) => {
       for (const irq of [last, last + 1]) {
         chip.write(STIR, irq)
@@ -54,20 +76,23 @@ describe("STM32 identity and memory", () => {
     })
   })
 
-  it("has its own SRAM, CCM and flash sectors", () => {
+  it("has its own SRAM, CCM and flash sectors (RM0410 pp. 81, 88)", () => {
     const flash = (big: number) => [16, 16, 16, 16, 64, ...Array<number>(big).fill(128)]
     each([
       { chips: F40X, ram: [[0x20000000, 128], [0x10000000, 64]], sectors: flash(7) }, // §2.3.1, Tables 3, 5
       { chips: [STM32F401CC], ram: [[0x20000000, 64]], sectors: flash(1) }, // RM0368 Tables 3, 5
       { chips: [STM32F401CE], ram: [[0x20000000, 96]], sectors: flash(3) }, // RM0368 Tables 4, 5
       { chips: [STM32F411CE], ram: [[0x20000000, 128]], sectors: flash(3) }, // RM0383 §2.3.1, Table 4
+      { chips: [STM32F767ZI], ram: [[0x20000000, 128], [0x20020000, 368], [0x2007c000, 16], [0, 16]], sectors: [32, 32, 32, 32, 128, 256, 256, 256, 256, 256, 256, 256] },
     ], ({ read, write }, { ram, sectors }, name, { memory, flash }) => {
       expect.soft(memory.filter((m) => m.kind === "ram").map((m) => [m.base, m.size / KB]), name).toEqual(ram)
       expect.soft([flash.banks, flash.sectors.map((s) => s / KB)], name).toEqual([1, sectors])
       expect.soft(memory.find((m) => m.kind === "flash")!.size / KB, name).toBe(sectors.reduce((a, b) => a + b))
-      const last = ram[0][0] + ram[0][1] * KB - 4
-      write(last, 0x12345678)
-      expect.soft(read(last), `${name}: the last word of SRAM`).toBe(0x12345678)
+      for (const [base, size] of ram) {
+        const last = base + size * KB - 4
+        write(last, 0x12345678)
+        expect.soft(read(last), `${name}: last word at 0x${last.toString(16)}`).toBe(0x12345678)
+      }
     })
   })
 

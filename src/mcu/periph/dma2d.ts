@@ -171,7 +171,7 @@ export class Dma2d extends RegBlock {
 
   private portFor(spans: readonly Span[]): Port {
     const bus = this.bus!
-    const reachesCpuOnly = spans.some(({ start, rows, rowBytes, stride }) => rows > 0 && rowBytes > 0 && bus.cpuDataOnlyWithin(start, start + (rows - 1) * stride + rowBytes - 1))
+    const reachesCpuOnly = spans.some(({ start, rows, rowBytes, stride }) => rows > 0 && rowBytes > 0 && bus.cpuOnlyWithin(start, start + (rows - 1) * stride + rowBytes - 1))
     return reachesCpuOnly ? this.asMaster : bus
   }
 

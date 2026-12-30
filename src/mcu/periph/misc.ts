@@ -309,6 +309,12 @@ export class Dwt extends WordPeripheral {
 // --- DBGMCU ---------------------------------------------------------------------------------
 
 export class Dbgmcu extends RegBlock {
+  retain = false
+
+  reset() {
+    if (!this.retain) super.reset()
+  }
+
   /** `idcode`: device id (bits 11:0) and revision (31:16) of the part, e.g. 0x20016419 for an F429 rev 3. */
   constructor(idcode: number) {
     super("DBGMCU", 0xe0042000, 0x1000, [

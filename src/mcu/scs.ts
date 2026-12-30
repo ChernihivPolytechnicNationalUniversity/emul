@@ -183,7 +183,7 @@ export class Scs extends WordPeripheral {
   }
 
   setPending(exc: number, on: boolean) {
-    if (exc <= 0 || exc >= this.enabled.length) return
+    if (exc <= 0 || exc >= this.enabled.length || this.core.reservedIrqs?.includes(exc - EXC.IRQ0)) return
     const cur = this.pending[exc]
     if (on && !cur) {
       this.pending[exc] = 1
@@ -342,8 +342,8 @@ export class Scs extends WordPeripheral {
       case 0x018:
         this.sync(this.cpu.cycles)
         return this.systCvr
-      case 0x01c: // CALIB: 10 ms at 18 MHz (STCLK = HCLK/8 at 144 MHz), NOREF = 0
-        return 0x00011250 & 0x00ffffff
+      case 0x01c:
+        return this.core.systickCalib
       case 0xd00: // CPUID
         return this.core.cpuid
       case 0xd04: {
@@ -426,8 +426,8 @@ export class Scs extends WordPeripheral {
         return this.core.cache ? 0x09000003 : 0
       case 0xd7c: // CTR
         return this.core.cache ? 0x8303c003 : 0
-      case 0xd80: // CCSIDR for the cache CSSELR selects: 4 KB 4-way D, 4 KB 2-way I, 32-byte lines
-        return !this.core.cache ? 0 : this.csselr & 1 ? 0xf007e009 : 0xf003e019
+      case 0xd80:
+        return !this.core.cache ? 0 : this.csselr & 1 ? this.core.cache.instruction : this.core.cache.data
       case 0xd84:
         return this.csselr
       case 0xd88:
@@ -511,7 +511,7 @@ export class Scs extends WordPeripheral {
         if (value & (1 << 25)) this.setPending(EXC.SYSTICK, false)
         return
       case 0xd08:
-        this.vtor = value & 0xffffff80
+        this.vtor = value & this.core.vtorMask
         return
       case 0xd0c:
         if ((value >>> 16) !== 0x05fa) return // VECTKEY
@@ -558,7 +558,7 @@ export class Scs extends WordPeripheral {
         this.hfsr = (this.hfsr & ~value) >>> 0
         return
       case 0xd84:
-        this.csselr = value & 0xf
+        this.csselr = value & (this.core.cache ? this.core.cache.selectMask : 0xf)
         return
       case 0xd88:
         this.cpacr = value & 0x00f00000
@@ -620,13 +620,13 @@ export class Scs extends WordPeripheral {
     if (off >= 0x280 && off < 0x2a0) return this.writeIrqBits(off - 0x280, value, (e) => this.setPending(e, false))
     if (off >= 0x400 && off < 0x400 + this.core.irqCount) {
       const base = EXC.IRQ0 + (off - 0x400)
-      for (let i = 0; i < 4; i++) if (base + i < this.enabled.length) this.priority[base + i] = ((value >>> (i * 8)) & 0xff) & PRIO_MASK
+      for (let i = 0; i < 4; i++) if (base + i < this.enabled.length && !this.core.reservedIrqs?.includes(base + i - EXC.IRQ0)) this.priority[base + i] = ((value >>> (i * 8)) & 0xff) & PRIO_MASK
     }
   }
 
   private writeIrqBits(byteOff: number, value: number, fn: (exc: number) => void) {
     const first = EXC.IRQ0 + (byteOff >>> 2) * 32
-    for (let i = 0; i < 32; i++) if (value & (1 << i) && first + i < this.enabled.length) fn(first + i)
+    for (let i = 0; i < 32; i++) if (value & (1 << i) && first + i < this.enabled.length && !this.core.reservedIrqs?.includes(first + i - EXC.IRQ0)) fn(first + i)
   }
 
   /** Human-readable state for the debugger. */
