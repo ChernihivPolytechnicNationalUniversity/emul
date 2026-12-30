@@ -20,10 +20,10 @@ export const template = (target: Target): SourceFile[] =>
         { path: "Core/Inc/main.h", content: L4_MAIN_H },
         { path: "Core/Src/main.c", content: L4_MAIN_C },
       ]
-    : target === "stm32f746ig"
+    : target === "stm32f746ig" || target === "stm32f767zi"
     ? [
         { path: "Core/Inc/main.h", content: F7_MAIN_H },
-        { path: "Core/Src/main.c", content: F7_MAIN_C },
+        { path: "Core/Src/main.c", content: target === "stm32f767zi" ? F767_MAIN_C : F7_MAIN_C },
       ]
     : target === "stm32f407vg"
     ? [
@@ -230,6 +230,77 @@ const F7_MAIN_H = `#ifndef MAIN_H
 #include "stm32f7xx_hal.h"
 
 #endif /* MAIN_H */
+`
+
+const F767_MAIN_C = `#include "main.h"
+
+static void SystemClock_Config(void)
+{
+  __HAL_RCC_PWR_CLK_ENABLE();
+  __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
+
+  RCC_OscInitTypeDef osc = {
+    .OscillatorType = RCC_OSCILLATORTYPE_HSE,
+    .HSEState = RCC_HSE_BYPASS,
+    .PLL = {
+      .PLLState = RCC_PLL_ON, .PLLSource = RCC_PLLSOURCE_HSE,
+      .PLLM = 4, .PLLN = 216, .PLLP = RCC_PLLP_DIV2, .PLLQ = 9, .PLLR = 2
+    }
+  };
+  RCC_ClkInitTypeDef clocks = {
+    .ClockType = RCC_CLOCKTYPE_SYSCLK | RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2,
+    .SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK,
+    .AHBCLKDivider = RCC_SYSCLK_DIV1,
+    .APB1CLKDivider = RCC_HCLK_DIV4,
+    .APB2CLKDivider = RCC_HCLK_DIV2
+  };
+  if (HAL_RCC_OscConfig(&osc) != HAL_OK || HAL_PWREx_EnableOverDrive() != HAL_OK ||
+      HAL_RCC_ClockConfig(&clocks, FLASH_LATENCY_7) != HAL_OK)
+    while (1) {}
+}
+
+int main(void)
+{
+  HAL_Init();
+  SystemClock_Config();
+  __HAL_RCC_GPIOB_CLK_ENABLE();
+  __HAL_RCC_GPIOC_CLK_ENABLE();
+  __HAL_RCC_GPIOD_CLK_ENABLE();
+  __HAL_RCC_USART3_CLK_ENABLE();
+
+  GPIO_InitTypeDef leds = {.Pin = GPIO_PIN_0 | GPIO_PIN_7 | GPIO_PIN_14, .Mode = GPIO_MODE_OUTPUT_PP};
+  GPIO_InitTypeDef button = {.Pin = GPIO_PIN_13, .Mode = GPIO_MODE_INPUT};
+  GPIO_InitTypeDef tx = {.Pin = GPIO_PIN_8, .Mode = GPIO_MODE_AF_PP, .Alternate = GPIO_AF7_USART3};
+  HAL_GPIO_Init(GPIOB, &leds);
+  HAL_GPIO_Init(GPIOC, &button);
+  HAL_GPIO_Init(GPIOD, &tx);
+
+  UART_HandleTypeDef vcp = {
+    .Instance = USART3,
+    .Init = {
+      .BaudRate = 115200, .WordLength = UART_WORDLENGTH_8B,
+      .StopBits = UART_STOPBITS_1, .Parity = UART_PARITY_NONE, .Mode = UART_MODE_TX
+    }
+  };
+  if (HAL_UART_Init(&vcp) != HAL_OK)
+    while (1) {}
+
+  const uint16_t pins[] = {GPIO_PIN_0, GPIO_PIN_7, GPIO_PIN_14};
+  uint8_t line[] = "LD1\\r\\n";
+  while (1)
+  {
+    for (unsigned i = 0; i < sizeof pins / sizeof pins[0]; i++)
+    {
+      HAL_GPIO_WritePin(GPIOB, pins[i], GPIO_PIN_SET);
+      line[2] = '1' + i;
+      HAL_UART_Transmit(&vcp, line, sizeof line - 1, HAL_MAX_DELAY);
+      uint32_t start = HAL_GetTick();
+      while (HAL_GetTick() - start < (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_13) == GPIO_PIN_SET ? 100U : 500U))
+        __WFI();
+      HAL_GPIO_WritePin(GPIOB, pins[i], GPIO_PIN_RESET);
+    }
+  }
+}
 `
 
 const F7_MAIN_C = `/*

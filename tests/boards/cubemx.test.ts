@@ -17,10 +17,15 @@ describe("a CubeMX project opened in the editor", () => {
       paths = project.files.map((f) => f.path)
     })
 
-    it("is named and placed by its .ioc", () => {
-      expect(project.name).toBe("Lab1")
-      expect(project.mcu).toBe("STM32F746IGTx")
-      expect(project.target).toBe("stm32f746ig")
+    it.each([
+      ["STM32F746IGTx", "stm32f746ig", "open746i-c"],
+      ["STM32F767ZITx", "stm32f767zi", "nucleo-f767zi"],
+    ] as const)("is named and placed by its .ioc for %s", async (mcu, target, board) => {
+      const imported = await readCubeProject(cubeIdeFolder("Lab1", mcu))
+      expect.soft(imported.name, "project").toBe("Lab1")
+      expect.soft(imported.mcu, "part").toBe(mcu)
+      expect.soft(imported.target, "build target").toBe(target)
+      expect.soft((await cubeBench({ ...imported, target }, GRID)).board.def, "board").toBe(board)
     })
 
     it("keeps the sources, the startup file and the flash linker script, relative to the .ioc", () => {
@@ -105,11 +110,11 @@ describe("a CubeMX project opened in the editor", () => {
   })
 
   it("refuses a chip that is not emulated, naming the ones that are", async () => {
-    const project = await readCubeProject(cubeIdeFolder("STM32F767ZI_ADC", "STM32F767ZITx"))
+    const project = await readCubeProject(cubeIdeFolder("STM32F765ZI_ADC", "STM32F765ZITx"))
     expect(project.target).toBeNull()
     expect(unsupportedChip(project)).toEqual({
-      title: "STM32F767ZITx not supported",
-      description: "Supported: STM32F429ZIT6 (Nucleo-F429ZI), STM32F746IGT6 (Open746I-C), STM32F407VGT6 (STM32F4 Discovery), STM32F407ZGT6 (Olimex STM32-E407), STM32F405RGT6 (Olimex STM32-H405), STM32F411CEU6 (WeAct Black Pill F411), STM32F401CCU6 (WeAct Black Pill F401CC), STM32F401CEU6 (WeAct Black Pill F401CE), STM32L476RGT6 (Nucleo-L476RG).",
+      title: "STM32F765ZITx not supported",
+      description: "Supported: STM32F429ZIT6 (Nucleo-F429ZI), STM32F746IGT6 (Open746I-C), STM32F767ZIT6 (Nucleo-F767ZI), STM32F407VGT6 (STM32F4 Discovery), STM32F407ZGT6 (Olimex STM32-E407), STM32F405RGT6 (Olimex STM32-H405), STM32F411CEU6 (WeAct Black Pill F411), STM32F401CCU6 (WeAct Black Pill F401CC), STM32F401CEU6 (WeAct Black Pill F401CE), STM32L476RGT6 (Nucleo-L476RG).",
     })
   })
 

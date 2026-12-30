@@ -22,6 +22,7 @@ const site: StSite = (() => {
     "f7/hal/Inc/stm32f7xx_hal.h",
     "f7/hal/Inc/Legacy/stm32_hal_legacy.h",
     "f7/cmsis/Include/stm32f746xx.h",
+    "f7/cmsis/Include/stm32f767xx.h",
     "f4/hal/Src/stm32f4xx_hal.c",
     "f4/hal/Inc/stm32f4xx_hal.h",
     "f4/cmsis/Include/stm32f429xx.h",
@@ -158,18 +159,22 @@ describe("cubeide: a board's code exported as an STM32CubeIDE project", () => {
     expect(text(exported, "STM32CubeIDE/STM32F746IGTX_FLASH.ld")).toBe("MEMORY { FLASH : ORIGIN = 0x08008000 }")
   })
 
-  it("exports the Nucleo-L476RG template for a Cortex-M4 with its FPU at 80 MHz (DS10198 Rev 11 p. 1)", async () => {
-    const exported = await exportOf(template("stm32l476rg"), { target: "stm32l476rg" })
+  it.each([
+    ["stm32l476rg", "STM32L476RGTx", "STM32L476xx", "fpv4-sp-d16", 80, "DS10198 Rev 11 p. 1"],
+    ["stm32f767zi", "STM32F767ZITx", "STM32F767xx", "fpv5-d16", 216, "DS11532 p. 1, PM0253 p. 30"],
+  ] as const)("exports %s for %s with %s and %s at %i MHz (%s)", async (target, mcu, device, fpu, mhz, source) => {
+    const exported = await exportOf(template(target), { target })
     const cproject = text(exported, ".cproject")
-    expect(cproject).toContain('value="STM32L476RGTx"')
-    expect(listed(cproject, "c.compiler.option.definedsymbols")).toContain("STM32L476xx")
-    expect(cproject).toContain("fpu.value.fpv4-sp-d16")
-    expect(/\.cpuclock"[^>]*value="(\d+)"/.exec(cproject)?.[1]).toBe("80")
-    expect(paths(exported)).toEqual(expect.arrayContaining([
-      "Drivers/STM32L4xx_HAL_Driver/Inc/stm32l4xx_hal.h",
-      "Drivers/CMSIS/Device/ST/STM32L4xx/Include/stm32l476xx.h",
-      "Core/Startup/startup_stm32l476rgtx.s",
-      "STM32L476RGTX_FLASH.ld",
+    const family = `${device.slice(0, 7)}xx`
+    expect.soft(cproject, "MCU").toContain(`value="${mcu}"`)
+    expect.soft(listed(cproject, "c.compiler.option.definedsymbols"), "device define").toContain(device)
+    expect.soft(cproject, `FPU (${source})`).toContain(`fpu.value.${fpu}`)
+    expect.soft(/\.cpuclock"[^>]*value="(\d+)"/.exec(cproject)?.[1], "CPU clock").toBe(String(mhz))
+    expect.soft(paths(exported), "project files").toEqual(expect.arrayContaining([
+      `Drivers/${family}_HAL_Driver/Inc/${family.toLowerCase()}_hal.h`,
+      `Drivers/CMSIS/Device/ST/${family}/Include/${device.toLowerCase()}.h`,
+      `Core/Startup/startup_${mcu.toLowerCase()}.s`,
+      `${mcu.toUpperCase()}_FLASH.ld`,
     ]))
   })
 

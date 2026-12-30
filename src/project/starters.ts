@@ -9,9 +9,11 @@ type Program = Pick<Starter, "name" | "about" | "files">
 type Pin = `${"A" | "B" | "C" | "D"}${number}`
 type Stm32Facts = { part?: string; board: string; led: Pin; button?: { pin: Pin; pressed: "high" | "low"; pullUp?: boolean }; clock?: { hse: number; bypass?: boolean; sysclk: number }; serial?: { usart: number; tx: Pin; rx: Pin } }
 
+const NUCLEO_144 = { led: "B0", button: { pin: "C13", pressed: "high" }, serial: { usart: 3, tx: "D8", rx: "D9" } } as const
 const BLACK_PILL = { led: "C13", button: { pin: "A0", pressed: "low", pullUp: true } } as const
 const STM32: Record<Stm32Target, Stm32Facts> = {
-  stm32f429zi: { part: "nucleo-f429zi", board: "Nucleo-F429ZI", led: "B0", button: { pin: "C13", pressed: "high" }, clock: { hse: 8, bypass: true, sysclk: 180 }, serial: { usart: 3, tx: "D8", rx: "D9" } },
+  stm32f429zi: { part: "nucleo-f429zi", board: "Nucleo-F429ZI", ...NUCLEO_144, clock: { hse: 8, bypass: true, sysclk: 180 } },
+  stm32f767zi: { part: "nucleo-f767zi", board: "Nucleo-F767ZI", ...NUCLEO_144 },
   stm32l476rg: { part: "nucleo-l476rg", board: "Nucleo-L476RG", led: "A5", button: { pin: "C13", pressed: "low" }, serial: { usart: 2, tx: "A2", rx: "A3" } },
   stm32f746ig: { part: "open746i-c", board: "Open746I-C", led: "B6" },
   stm32f407vg: { part: "stm32f4-discovery", board: "STM32F4-Discovery", led: "D12", button: { pin: "A0", pressed: "high" }, clock: { hse: 8, sysclk: 168 } },
@@ -32,6 +34,7 @@ function factsOf(target: Stm32Target, part: string | undefined): Stm32Facts {
 
 const TEMPLATE_BLINKS: Partial<Record<Target, string>> = {
   stm32f429zi: "Three LEDs: the loop, SysTick and the button each switch one.",
+  stm32f767zi: "The virtual COM port prints each LED name as it lights. Hold B1 to speed up.",
   stm32f407vg: "One of four LEDs is lit at a time, the button turns them around.",
   stm32f746ig: "Two LEDs, switched by the loop and by SysTick.",
 }
@@ -109,26 +112,28 @@ ${button ? `        let pressed = button.is_${button.pressed}();\n        delay.
 
 function rustSerial(target: Stm32Target, facts: Stm32Facts): string {
   const { usart, tx, rx } = facts.serial!
-  const l4 = familyOf(target) === "l4"
+  const family = familyOf(target)
   const board = rustBoard(target, facts, { ports: [tx[0]!], delay: false })
   const alternate = (pin: Pin) => `${gpio(pin)}.into_alternate(${L4_MODES(pin)}.otyper, &mut gpio${pin[0]!.toLowerCase()}.${Number(pin.slice(1)) < 8 ? "afrl" : "afrh"})`
-  const port = l4
+  const port = family === "l4"
     ? `    let tx = ${alternate(tx)};
     let rx = ${alternate(rx)};
-    let serial = Serial::usart${usart}(dp.USART${usart}, (tx, rx), 115_200.bps(), clocks, &mut rcc.apb1r1);
-    let (mut tx, mut rx) = serial.split();`
+    let serial = Serial::usart${usart}(dp.USART${usart}, (tx, rx), 115_200.bps(), clocks, &mut rcc.apb1r1);`
+    : family === "f7"
+    ? `    let pins = (${gpio(tx)}.into_alternate(), ${gpio(rx)}.into_alternate());
+    let serial = Serial::new(dp.USART${usart}, pins, &clocks, Default::default());`
     : `    let pins = (${gpio(tx)}, ${gpio(rx)});
-    let serial = dp.USART${usart}.serial::<u8>(pins, 115_200.bps(), &mut rcc).unwrap();
-    let (mut tx, mut rx) = serial.split();`
+    let serial = dp.USART${usart}.serial::<u8>(pins, 115_200.bps(), &mut rcc).unwrap();`
   return `// ${facts.board}: whatever arrives over USB comes back in capitals, 115200 baud.
 ${HEAD}
 use core::fmt::Write;
-${board.imports.replace("prelude::*", l4 ? "prelude::*, serial::Serial" : "prelude::*")}
+${board.imports.replace("prelude::*", family === "f4" ? "prelude::*" : "prelude::*, serial::Serial")}
 #[entry]
 fn main() -> ! {
 ${board.setup}
 
 ${port}
+    let (mut tx, mut rx) = serial.split();
     write!(tx, "Type something\\r\\n").ok();
 
     loop {
