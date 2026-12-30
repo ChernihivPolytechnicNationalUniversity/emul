@@ -242,7 +242,7 @@ describe("STM32 power, clock and system registers", () => {
     expect.soft(read(backup), "BKP31R retained while the APB interface was gated").toBe(123)
   })
 
-  it("checks F767 voltage scale and flash latency at 216 MHz (RM0410 pp. 91, 123–125, 143, DS11532 pp. 109–110, 139, 141)", () => {
+  it("checks F767 voltage scale, flash latency and PA5 SCK at 216 MHz (RM0410 pp. 91, 123–125, 143, DS11532 pp. 109–110, 139, 141, 175–176)", () => {
     for (const [vos, warnings] of [
       [1, [expect.stringContaining("144 MHz")]],
       [2, [expect.stringContaining("180 MHz")]],
@@ -267,6 +267,14 @@ describe("STM32 power, clock and system registers", () => {
       expect.soft(mcu.clockStatus().problems.join(), "six WS ends at 210 MHz").toContain("7 wait states")
       write(FLASH, 7)
       expect.soft(mcu.clockStatus().problems, `VOS ${vos}`).toEqual(warnings)
+      set(RCC + 0x30, 1)
+      set(RCC + 0x44, 1 << 12)
+      write(0x40020020, 5 << 20)
+      set(0x40020000, 2 << 10)
+      write(0x40013000, 0x344)
+      expect.soft(mcu.clockStatus().problems, "54 MHz on PA5").toContainEqual(expect.stringMatching(/SPI1.*PA5.*40 MHz/))
+      write(0x40013000, 0x34c)
+      expect.soft(mcu.clockStatus().problems, "27 MHz on PA5").toEqual(warnings)
       set(RCC, 1 << 16)
       write(RCC + 8, 1)
       write(RCC, read(RCC) & ~((1 << 24) | 1))

@@ -224,6 +224,10 @@ export class Spi extends RegBlock implements Clocked {
   get spiOn() {
     return !this.i2sMode() && this.enabled()
   }
+  get fullDuplexMasterHz() {
+    if (!this.spiOn || !this.master() || this.cr1() & (CR1_BIDIMODE | CR1_RXONLY)) return 0
+    return this.hclkHz / (2 * this.halfCycles())
+  }
   get softNss() {
     return (this.cr1() & CR1_SSM) !== 0
   }

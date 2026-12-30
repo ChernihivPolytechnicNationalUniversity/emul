@@ -69,6 +69,7 @@ export type ChipElectrical = {
   bor?: { falling: number[]; rising: number[] }
   /** Wake-up latency, s: leaving Stop on the main regulator, the low-power regulator, under-drive; leaving Standby. */
   wakeup: { sleepCycles?: number; stop: number; stopLp: number; stopUd?: number; stopLpUd?: number; stopFlashDown?: number; stopLpFlashDown?: number; standby: number; standbyFalling?: number }
+  spi1Pa5MaxHz?: number
   clockStartup?: { hsi: number; lsi: number; pll: [throughHz: number, lockSeconds: number][] }
   /** Internal pull-up on NRST, Ω. */
   nrstPullUp: number
@@ -736,6 +737,7 @@ export const STM32F746IG: ChipProfile = {
     pinVoltageMax: 5.5,
     pinCurrentMax: 0.025,
     pinCapacitance: 5e-12,
+    spi1Pa5MaxHz: 40e6,
     idd: { run: [5e-3, 0.5e-3], sleep: [4e-3, 0.2e-3], stop: 1.5e-3, stopLp: 0.5e-3, stopUd: 0.14e-3, standby: 3.5e-6 },
     wakeup: { stop: 12e-6, stopLp: 20e-6, stopUd: 110e-6, standby: 300e-6 },
     nrstPullUp: 40e3,
@@ -840,6 +842,7 @@ export const STM32F767ZI: ChipProfile = {
     pinCurrentMax: 0.025,
     pinCapacitance: 5e-12,
     idd: { run: [0, 0.880048e-3], sleep: [0, 0.583615e-3], stop: 550e-6, stopLp: 420e-6, standby: 3.5e-6 },
+    spi1Pa5MaxHz: 40e6,
     supply: DS11532_SUPPLY,
     coreRegulator: { volts: 1.14, inrushAmps: 0.16, byScale: [1.32, 1.26, 1.14] },
     bor: { falling: [2.83, 2.50, 2.19, 1.68], rising: [2.92, 2.59, 2.29, 1.72] },

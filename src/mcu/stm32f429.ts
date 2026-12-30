@@ -1218,6 +1218,8 @@ export class Stm32 {
   clockStatus(): ClockStatus {
     const c = this.clocks
     const problems = this.rcc.clockProblems()
+    const maxSck = this.chip.electrical.spi1Pa5MaxHz
+    if (maxSck && this.padHasAf(0, 5, 5) && this.spi[0].fullDuplexMasterHz > maxSck) problems.push(`SPI1 SCK on PA5 exceeds ${maxSck / 1e6} MHz in full duplex`)
     const limits = this.chip.scaleLimitsMHz
     if (limits) {
       const scale = this.pwr.voltageScale()
