@@ -65,6 +65,8 @@ export class Scs extends WordPeripheral {
   readonly mpuRasr = new Uint32Array(MPU_REGIONS)
   /** CSSELR: which cache CCSIDR describes (Cortex-M7 only). */
   csselr = 0
+  private itcmcr = 0
+  private dtcmcr = 0
 
   /** Per-exception state; index = exception number. */
   readonly enabled: Uint8Array
@@ -112,6 +114,7 @@ export class Scs extends WordPeripheral {
     this.mpuRbar.fill(0)
     this.mpuRasr.fill(0)
     this.csselr = 0
+    this.itcmcr = this.dtcmcr = 0
     this.fpccr = 0xc0000000
     this.demcr = 0
     this.enabled.fill(0)
@@ -460,6 +463,10 @@ export class Scs extends WordPeripheral {
         return this.core.mvfr[1]
       case 0xf48:
         return this.core.mvfr[2]
+      case 0xf90:
+        return ((this.core.tcmSizeCode?.instruction ?? 0) << 3) | this.itcmcr
+      case 0xf94:
+        return ((this.core.tcmSizeCode?.data ?? 0) << 3) | this.dtcmcr
       case 0xdf0: // DHCSR: no debugger attached
         return 0
       case 0xdfc:
@@ -597,6 +604,12 @@ export class Scs extends WordPeripheral {
       case 0xf70:
       case 0xf74:
       case 0xf78:
+        return
+      case 0xf90:
+        if (this.core.tcmSizeCode) this.itcmcr = value & 7
+        return
+      case 0xf94:
+        if (this.core.tcmSizeCode) this.dtcmcr = value & 7
         return
       case 0xf34:
         this.fpccr = value >>> 0

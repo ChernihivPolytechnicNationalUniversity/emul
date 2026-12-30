@@ -105,8 +105,6 @@ const MSISRANGE_MAX = 7
 
 
 export class L4Rcc extends Rcc {
-  onGate: (bank: number, changed: number, asserted: number) => void = () => {}
-  raiseIrq: (irq: number) => void = () => {}
   private wasReady = 0
 
   constructor(lptim?: LptimProfile) {
@@ -125,18 +123,8 @@ export class L4Rcc extends Rcc {
     if (this.resetKind !== undefined && this.resetKind !== "power") {
       this.regs[CR] |= cr & CR_HSEBYP
       if (this.resetKind === "standby") this.regs[CSR] = keepBits(this.regs[CSR], csr, CSR_MSISRANGE)
-      else this.regs[CSR] = keepBits(this.regs[CSR], csr, CSR_RESET_FLAGS)
     }
     this.wasReady = this.readyInterruptBits()
-  }
-
-  flagReset(flags: number) {
-    if (this.resetKind === "system") this.regs[CSR] |= flags
-  }
-
-  // An enable register and its reset register are always 0x20 bytes apart.
-  gate(bank: number, bit: number) {
-    return (this.regs[bank >>> 2] & ~this.regs[(bank - 0x20) >>> 2] & (1 << bit)) !== 0
   }
 
   apbClockOn(apb: 1 | 2, bit: number) {

@@ -521,6 +521,7 @@ export function statusOf(mcu: Stm32, host: CoreStatus["host"]): CoreStatus {
     buses: mcu.busLines(),
     resets: mcu.resets,
     lastReset: mcu.lastReset,
+    labels: mcu.lastReset === "low-power" ? { reset: "low-power management" } : undefined,
     backupKept: mcu.backupKept,
     power: mcu.powerStatus(),
     clock: mcu.clockStatus(),

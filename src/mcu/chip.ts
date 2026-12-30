@@ -35,6 +35,7 @@ export type CoreProfile = {
   mvfr: [number, number, number]
   /** Cortex-M7 has L1 caches (CLIDR/CCSIDR/cache-maintenance registers); M4 has none. */
   cache: false | { data: number; instruction: number; selectMask: number }
+  tcmSizeCode?: { instruction: number; data: number }
   systickCalib: number
   vtorMask: number
   reservedIrqs?: number[]
@@ -200,8 +201,12 @@ export type ChipProfile = {
   /** RCC reset values that differ between parts (RM0090 §6.3 vs §7.3); absent → the RCC table default. */
   rccResets?: Partial<Record<"APB1ENR" | "AHB1LPENR" | "AHB2LPENR" | "AHB3LPENR" | "APB1LPENR" | "APB2LPENR" | "PLLI2SCFGR", number>>
   rccMasks?: Record<string, number>
+  bypassOutputGpio?: true
+  gateGpioUsart?: true
   rtcApbBit?: number
+  backupRegulatorEiwup?: true
   iwdgWindow?: true
+  apbLimitsMHz: { normal: [number, number]; overdrive?: [number, number] }
   scaleLimitsMHz?: [normal: number, overdrive: number][]
   /** I²C instances: I2C1–3 on F4 (RM0090 Table 1), I2C1–4 on F7 (RM0385 Table 1). */
   i2cCount: 0 | 3 | 4
@@ -264,6 +269,7 @@ export const CORTEX_M7: CoreProfile = {
   cpuid: 0x410fc271, // r1p1, as fitted in STM32F74x/75x
   mvfr: [0x10110221, 0x12000011, 0x00000040], // FPv5-D16: single and double precision
   cache: { data: 0xf003e019, instruction: 0xf007e009, selectMask: 0xf },
+  tcmSizeCode: { instruction: 5, data: 7 },
   systickCalib: 0x11250,
   vtorMask: 0xffffff80,
   bitBand: false,
@@ -276,6 +282,7 @@ const CORTEX_M7_F76X: CoreProfile = {
   cpuid: 0x411fc270,
   mvfr: [0x10110221, 0x12000011, 0x40],
   cache: { data: 0xf00fe019, instruction: 0xf01fe009, selectMask: 1 },
+  tcmSizeCode: { instruction: 5, data: 8 },
   systickCalib: 18750,
   vtorMask: 0xfffffe00,
   bitBand: false,
@@ -369,6 +376,7 @@ const DS10198_TABLE_82_DAC_BUFFER = { gain: 1, offsetCodes: 0, floorVolts: 0.2, 
 export const STM32F429ZI: ChipProfile = {
   ethernet: true,
   line: "f42x",
+  apbLimitsMHz: { normal: [42, 84], overdrive: [45, 90] },
   id: "stm32f429zi",
   name: "STM32F429ZIT6",
   core: CORTEX_M4F,
@@ -448,6 +456,7 @@ const DS8626_ELECTRICAL: ChipElectrical = {
  */
 const F40X_DIE = {
   line: "f40x",
+  apbLimitsMHz: { normal: [42, 84] },
   core: CORTEX_M4F_F40X,
   memory: [
     { name: "FLASH", base: 0x08000000, size: 1024 * 1024, kind: "flash", aliases: [0x00000000] },
@@ -550,6 +559,7 @@ const f401Electrical = (run: [number, number], sleep: [number, number]): ChipEle
  */
 export const STM32F411CE: ChipProfile = {
   line: "f411",
+  apbLimitsMHz: { normal: [50, 100] },
   id: "stm32f411ce",
   name: "STM32F411CEU6",
   core: CORTEX_M4F_F411,
@@ -618,6 +628,7 @@ const F401_BLOCKS: ChipBlocks = {
  */
 const F401_DIE = {
   line: "f401",
+  apbLimitsMHz: { normal: [42, 84] },
   core: CORTEX_M4F_F401,
   bootVector: 0x08000000,
   boot: "pins",
@@ -679,6 +690,8 @@ export const STM32F401CE: ChipProfile = {
 export const STM32F746IG: ChipProfile = {
   ethernet: true,
   line: "f7",
+  bypassOutputGpio: true,
+  apbLimitsMHz: { normal: [45, 90], overdrive: [54, 108] },
   id: "stm32f746ig",
   name: "STM32F746IGT6",
   core: CORTEX_M7,
@@ -768,6 +781,8 @@ export const STM32F767ZI: ChipProfile = {
   id: "stm32f767zi",
   name: "STM32F767ZIT6",
   line: "f7",
+  bypassOutputGpio: true,
+  apbLimitsMHz: { normal: [45, 90], overdrive: [54, 108] },
   core: CORTEX_M7_F76X,
   idcode: 0x10010451,
   memory: [
@@ -813,7 +828,9 @@ export const STM32F767ZI: ChipProfile = {
     APB2LPENR: 0x06f77fb3,
   },
   rccMasks: { CR: 0x150d00f9, PLLCFGR: 0x7f437fff, DCKCFGR2: 0x3fffffff },
+  gateGpioUsart: true,
   rtcApbBit: 10,
+  backupRegulatorEiwup: true,
   iwdgWindow: true,
   scaleLimitsMHz: [[180, 216], [168, 180], [144, 144]],
   windows: RM0410_WINDOWS,
@@ -878,6 +895,8 @@ export const STM32F767ZI: ChipProfile = {
 /** STM32L476RG (DS10198, RM0351). Only expose blocks with a working L4 register map. */
 export const STM32L476RG: ChipProfile = {
   line: "l4",
+  bypassOutputGpio: true,
+  apbLimitsMHz: { normal: [80, 80] },
   id: "stm32l476rg",
   name: "STM32L476RGT6",
   core: { ...CORTEX_M4F, irqCount: 82 },

@@ -179,8 +179,17 @@ export class Wwdg extends RegBlock implements Clocked {
   }
 
   setClock(pclk1Hz: number, hclkHz: number) {
+    this.sync()
+    const previous = this.tickCycles()
     this.pclk1Hz = pclk1Hz
     this.hclkHz = hclkHz
+    if (this.due !== Infinity) this.due *= this.tickCycles() / previous
+  }
+
+  clockEnabled(enabled: boolean) {
+    this.sync()
+    if (enabled && this.due === Infinity) this.due = this.tickCycles()
+    this.setActive(enabled)
   }
 
   reset() {
@@ -193,8 +202,14 @@ export class Wwdg extends RegBlock implements Clocked {
   private running() {
     return (this.regs[0] & 0x80) !== 0
   }
-  private tickCycles() {
-    return ((4096 << ((this.regs[1] >>> 7) & 3)) * this.hclkHz) / this.pclk1Hz
+  private tickCycles(cfr = this.regs[1]) {
+    return ((4096 << ((cfr >>> 7) & 3)) * this.hclkHz) / this.pclk1Hz
+  }
+
+  protected onRead(d: RegDef, current: number) {
+    if (d.name !== "CR") return current
+    this.sync()
+    return this.regs[0]
   }
 
   write(offset: number, value: number, size: 1 | 2 | 4): void {
@@ -209,15 +224,18 @@ export class Wwdg extends RegBlock implements Clocked {
         // WDGA sticks once set. A refresh above the window is a reset.
         const v = (next | (old & 0x80)) >>> 0
         if (v & 0x80) {
-          if (old & 0x80 && (old & 0x7f) > (this.regs[1] & 0x7f)) {
+          if (!(v & 0x40) || (old & 0x80 && (old & 0x7f) > (this.regs[1] & 0x7f))) {
             this.onReset()
             return old
           }
-          if (!(old & 0x80)) this.due = this.tickCycles()
+          if (this.due === Infinity) this.due = this.tickCycles()
           this.setActive(true)
         }
         return v
       }
+      case "CFR":
+        this.due *= this.tickCycles(next) / this.tickCycles(old)
+        return
       case "SR":
         // EWIF is write-zero-to-clear.
         return (old & written) >>> 0
@@ -231,8 +249,15 @@ export class Wwdg extends RegBlock implements Clocked {
   }
 
   tick(cycles: number) {
-    if (!this.running()) return
     this.due -= cycles
+    if (!this.running()) {
+      if (this.due > 0) return
+      const period = this.tickCycles()
+      const ticks = 1 + Math.floor(-this.due / period)
+      this.regs[0] = (this.regs[0] - ticks) & 0x7f
+      this.due += ticks * period
+      return
+    }
     while (this.due <= 0) {
       const t = ((this.regs[0] & 0x7f) - 1) & 0x7f
       this.regs[0] = (this.regs[0] & ~0x7f) | t

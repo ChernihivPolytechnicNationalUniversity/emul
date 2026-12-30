@@ -50,7 +50,7 @@ const REGS: RegDef[] = [
   { name: "CR", offset: 0x00, reset: 0x00000083, rw: 0x150dff01 },
   { name: "PLLCFGR", offset: 0x04, reset: 0x24003010, rw: 0x0f437fff },
   { name: "CFGR", offset: 0x08, reset: 0, rw: 0xffffffff & ~0xc },
-  { name: "CIR", offset: 0x0c, reset: 0 },
+  { name: "CIR", offset: 0x0c, rw: 0x7f00 },
   { name: "AHB1RSTR", offset: 0x10 },
   { name: "AHB2RSTR", offset: 0x14 },
   { name: "AHB3RSTR", offset: 0x18 },
@@ -91,7 +91,9 @@ export class Rcc extends RegBlock {
   /** Fired when the clock tree may have changed (the SoC ends its run slice to re-time). */
   onChange: (() => void) | null = null
 
+  raiseIrq: (irq: number) => void = () => {}
   readonly lptim: LptimProfile | undefined
+  onGate: (bank: number, changed: number, asserted: number) => void = () => {}
   onLptimReset: () => void = () => {}
   readonly apbGated: Record<1 | 2, number> = { 1: 0, 2: 0 }
   onApbChange: (apb: 1 | 2, changed: number, asserted: number) => void = () => {}
@@ -119,6 +121,7 @@ export class Rcc extends RegBlock {
       .filter((d) => pllsai || timpreOnly || d.name !== "DCKCFGR")
       .map((d) => (d.name === "DCKCFGR" && timpreOnly ? { ...d, rw: 1 << 24 } : d))
       .map((d) => (d.name === "PLLI2SCFGR" && timpreOnly ? { ...d, rw: plli2sm ? 0x70007fff : 0x70007fc0 } : d))
+      .map((d) => (d.name === "CIR" && !pllsai ? { ...d, rw: 0x3f00 } : d))
       .map((d) => (d.name === "CR" && !pllsai ? { ...d, rw: d.rw! & ~CR_PLLSAION } : d))
       .map((d) => (resets[d.name] === undefined ? d : { ...d, reset: resets[d.name] }))
     if (lptim) regs.push({ name: "DCKCFGR2", offset: lptim.clockSelectOffset, rw: 0x1fffffff })
@@ -132,12 +135,18 @@ export class Rcc extends RegBlock {
     this.ck48msel = ck48msel
   }
 
+  outOfReset(bank: number, bit: number) {
+    return !(this.regs[(bank - 0x20) >>> 2] & (1 << bit))
+  }
+
+  gate(bank: number, bit: number) {
+    return (this.regs[bank >>> 2] & (1 << bit)) !== 0 && this.outOfReset(bank, bit)
+  }
+
   apbClockOn(apb: 1 | 2, bit: number): boolean {
     const mask = 1 << bit
     if (this.sleeping?.() && !(this.regs[(apb === 1 ? 0x60 : 0x64) >>> 2] & mask)) return false
-    const enable = this.regs[(apb === 1 ? 0x40 : 0x44) >>> 2]
-    const reset = this.regs[(apb === 1 ? 0x20 : 0x24) >>> 2]
-    return (enable & mask) !== 0 && (reset & mask) === 0
+    return this.gate(apb === 1 ? 0x40 : 0x44, bit)
   }
 
   private writeApb(d: RegDef, next: number, old: number) {
@@ -148,6 +157,7 @@ export class Rcc extends RegBlock {
     if (changed & lptimBit) this.bump()
     this.regs[d.offset >>> 2] = next >>> 0
     if (asserted & lptimBit) this.onLptimReset()
+    this.onGate(apb === 1 ? 0x40 : 0x44, changed, asserted)
     const gated = this.apbGated[apb]
     if (changed & gated) this.onApbChange(apb, changed & gated, asserted & gated)
     return next >>> 0
@@ -191,7 +201,9 @@ export class Rcc extends RegBlock {
 
   reset() {
     const bdcr = this.regs ? this.regs[this.bdcrIndex] : 0
+    const csr = this.resetKind === "system" ? this.get("CSR") : 0
     super.reset()
+    if (this.resetKind === "system") this.set("CSR", keepBits(this.get("CSR"), csr, 0xff000000))
     if (!this.powerOn) this.regs[this.bdcrIndex] = bdcr
     // Core time restarts at zero: an LSE that was oscillating keeps going through a system
     // reset; HSE is switched off by every reset and starts over when firmware enables it.
@@ -220,6 +232,21 @@ export class Rcc extends RegBlock {
   lseHz(): number {
     return this.refreshLse() & BDCR_LSERDY ? this.lse!.hz : 0
   }
+  private flagReady(flags: number) {
+    const cir = 0x0c >>> 2
+    if (this.def(0x0c)?.name !== "CIR") return
+    const enabled = flags & (this.regs[cir] >>> 8)
+    if (!enabled) return
+    this.regs[cir] |= enabled
+    this.raiseIrq(5)
+  }
+
+  private flagCrReady(rising: number) {
+    let flags = rising & CR_HSIRDY ? 1 << 2 : 0
+    for (const [i, enable] of PLL_ENABLES.entries()) if (rising & (enable << 1)) flags |= 1 << (4 + i)
+    if (flags) this.flagReady(flags)
+  }
+
   /** Bring HSERDY up to date with the source and the start-up delay; returns CR. */
   protected refreshHse(): number {
     const cr = this.regs[0]
@@ -228,6 +255,7 @@ export class Rcc extends RegBlock {
     const v = ready ? cr | CR_HSERDY : cr & ~CR_HSERDY
     if (v !== cr) {
       this.regs[0] = v >>> 0
+      if (ready) this.flagReady(1 << 3)
       this.bump()
     }
     return this.regs[0]
@@ -240,17 +268,18 @@ export class Rcc extends RegBlock {
     const v = ready ? bdcr | BDCR_LSERDY : bdcr & ~BDCR_LSERDY
     if (v !== bdcr) {
       this.regs[i] = v >>> 0
+      if (ready) this.flagReady(1 << 1)
       this.bump()
     }
     return this.regs[i]
   }
   settle() {
     const startup = this.startup
+    let cr = this.refreshHse()
+    this.refreshLse()
     if (!startup) return
     const now = this.now()
     const csr = 0x74 >>> 2
-    let cr = this.refreshHse()
-    this.refreshLse()
     const oldCsr = this.regs[csr]
     if (now >= this.lsiReadyAt) {
       this.regs[csr] |= 2
@@ -282,6 +311,8 @@ export class Rcc extends RegBlock {
     const ready = cr & [CR_HSIRDY, CR_HSERDY, CR_PLLRDY, 0][sw]
     const cfgr = ready ? ((this.regs[2] & ~12) | (sw << 2)) >>> 0 : this.regs[2]
     if (cr !== this.regs[0] || oldCsr !== this.regs[csr] || cfgr !== this.regs[2]) {
+      this.flagCrReady(cr & ~this.regs[0])
+      if (this.regs[csr] & ~oldCsr & 2) this.flagReady(1)
       this.regs[0] = cr
       this.regs[2] = cfgr
       this.bump()
@@ -301,7 +332,7 @@ export class Rcc extends RegBlock {
     return [this.hseProblem(), this.lseProblem()].filter((problem) => problem !== null)
   }
   flagReset(flags: number) {
-    this.set("CSR", (this.get("CSR") & 0x00ffffff) | flags)
+    if (this.resetKind === "system") this.set("CSR", this.get("CSR") | flags)
   }
   /** Why HSE is not ready while firmware has it on: for the inspector. Null when it is fine. */
   hseProblem(): string | null {
@@ -376,10 +407,13 @@ export class Rcc extends RegBlock {
     return value
   }
 
-  protected onWrite(d: RegDef, next: number, old: number, _written: number): number | void {
+  protected onWrite(d: RegDef, next: number, old: number, written: number): number | void {
     switch (d.name) {
       case "CR": {
-        let v = next & ~CR_HSERDY
+        const sws = (this.regs[2] >>> 2) & 3
+        const oscillator = sws === 1 || (sws === 2 && this.pllSource() === "HSE") ? CR_HSEON : CR_HSION
+        const protectedBits = oscillator | (sws === 2 ? CR_PLLON : 0) | (old & CR_HSEON ? CR_HSEBYP : 0)
+        let v = keepBits(next, old, protectedBits) & ~CR_HSERDY
         if (v & CR_HSEON && !(old & CR_HSEON)) this.hseOnAt = this.now()
         if (v & CR_HSEON) v |= old & CR_HSERDY
         if (this.startup) {
@@ -397,11 +431,14 @@ export class Rcc extends RegBlock {
         }
         // HSICAL reads back as a plausible calibration value.
         if (d.rw! & 0xff00) v = (v & ~0xff00) | 0x1000
-        if (v !== old) this.bump()
         this.regs[0] = v >>> 0
+        if (v !== old) this.bump()
         if (this.startup) this.settle()
+        else this.flagCrReady(v & ~old)
         return this.refreshHse()
       }
+      case "CIR":
+        return next & ~((written >>> 16) & 0xff)
       case "CFGR": {
         // SWS mirrors SW when the selected source is ready.
         const sw = next & 3
@@ -427,6 +464,10 @@ export class Rcc extends RegBlock {
       case "DCKCFGR":
         if (next !== old) this.bump()
         return
+      case "AHB1RSTR":
+        this.regs[d.offset >>> 2] = next
+        this.onGate(0x30, next ^ old, next & ~old)
+        return
       case "APB1ENR":
       case "APB2ENR":
       case "APB1RSTR":
@@ -441,6 +482,7 @@ export class Rcc extends RegBlock {
           } else if (!(v & 1)) this.lsiReadyAt = Infinity
           else if (!(old & 1)) this.lsiReadyAt = this.now() + this.startup.lsi
           else v |= old & 2
+          if (v & ~old & 2) this.flagReady(1)
           if (v & (1 << 24)) v &= 0x00ffffff
           if ((v & 1) !== (old & 1)) this.bump()
           return v >>> 0
@@ -457,8 +499,8 @@ export class Rcc extends RegBlock {
           v = BDCR_BDRST
           if (!(old & BDCR_BDRST)) this.onBackupDomainReset()
         }
-        if (v !== old) this.bump()
         this.regs[this.bdcrIndex] = v >>> 0
+        if (v !== old) this.bump()
         return this.refreshLse()
       }
     }
