@@ -126,6 +126,7 @@ export class Rcc extends RegBlock {
   readonly ck48msel: boolean
 
   sleeping?: () => boolean
+  watchdogNeedsLsi: () => boolean = () => false
 
   constructor(lptim?: LptimProfile, resets: Partial<Record<string, number>> = {}, pllsai = true, timpreOnly = false, plli2sm = false, ck48msel = false, layout?: { base?: number; regs?: RegDef[]; masks?: Record<string, number> }) {
     const regs = REGS.filter((d) => pllsai || d.name !== "PLLSAICFGR")
@@ -379,6 +380,7 @@ export class Rcc extends RegBlock {
         // LSIRDY follows LSION; RMVF clears the reset flags.
         {
           let v = next & ~2
+          if (this.watchdogNeedsLsi()) v |= 1
           if (v & 1) v |= 2
           if (v & (1 << 24)) v &= 0x00ffffff
           if ((v & 1) !== (old & 1)) this.bump()

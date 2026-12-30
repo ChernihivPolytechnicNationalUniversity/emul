@@ -178,7 +178,7 @@ export class Stm32 {
   private ethPads: { [K in keyof RmiiPads]: PadRef } | null = null
   private ethEvents: EthEvent[] = []
   private ethLights = ""
-  readonly iwdg = new Iwdg()
+  readonly iwdg: Iwdg
   readonly wwdg = new Wwdg()
   /** The USB OTG FS core in device mode, and the PC at the other end of its cable. */
   readonly otg: OtgFs
@@ -193,10 +193,6 @@ export class Stm32 {
   lastReset: Exclude<ResetCause, "por"> | null = null
   /** The last power-on kept the backup domain: VBAT held it through the cut. */
   backupKept = false
-  /**
-   * Deep sleep in progress (SLEEPDEEP + WFI/WFE): Stop, or Standby with PDDS. The 1.2 V
-   * domain's clocks are frozen; only the LSI/LSE-clocked RTC and IWDG keep running.
-   */
   lowPower: "stop" | "standby" | null = null
   private lptimInterruptHeldInStop = false
   /** Clocked peripherals taken off the schedule for the deep sleep, put back on wake-up. */
@@ -624,6 +620,11 @@ export class Stm32 {
       this.gpio[pad.port].version++
     }
     if (blocks.dac) bus.attach(this.dac)
+    this.iwdg = new Iwdg(chip.iwdgWindow)
+    if (chip.iwdgWindow) {
+      this.rcc.watchdogNeedsLsi = () => this.iwdg.running
+      this.iwdg.onStart = () => this.rcc.writeWord(0x74, this.rcc.get("CSR") | 1)
+    }
     for (const w of [this.iwdg, this.wwdg]) {
       w.sync = () => this.sync(w)
       w.reschedule = () => this.schedule()
@@ -1123,11 +1124,6 @@ export class Stm32 {
 
   // --- low-power modes (RM0090 §5.3) -----------------------------------------------------
 
-  /**
-   * WFI/WFE with SLEEPDEEP: Stop, or Standby when PWR selects it. Everything clocked from the
-   * 1.2 V domain freezes (timers, serial blocks, SysTick, WWDG); the RTC and IWDG run on. HSE
-   * and the PLLs go off, so the wake-up runs on HSI. In Standby the I/Os float as well.
-   */
   private enterDeepSleep() {
     const standby = this.pwr.standby()
     // The nRST_STOP / nRST_STDBY option bytes turn the mode into a reset.
@@ -1140,7 +1136,7 @@ export class Stm32 {
     this.refreshLptimClock()
     for (const c of [...this.synced.keys()]) {
       this.sync(c)
-      if (c === this.rtc || c === this.iwdg || c === this.oscillators || (c instanceof Lptim && !standby)) continue
+      if (c === this.rtc || (c === this.iwdg && this.flash.iwdgRunsInSleep(standby)) || c === this.oscillators || (c instanceof Lptim && !standby)) continue
       this.frozen.add(c)
       this.synced.delete(c)
     }
@@ -1462,6 +1458,7 @@ export class Stm32 {
       if (this.chip.flash.bankSelect && this.bus.memoryAt(vector)?.name === "SYSTEM") this.unmodelled.feature("system bootloader and dual-bank image selection")
       else if (vector === this.chip.flash.system.base) this.unmodelled.feature("system bootloader (BOOT0 high)")
       if (this.flash.iwdgHardware()) this.iwdg.hardwareStart()
+      if (this.flash.wwdgHardware()) this.wwdg.writeWord(0, 0xff)
     } else this.cpu.halted = new CpuHalt("fault", "no firmware loaded", 0)
     this.cpu.dbg?.onReset()
     // The PC on the USB cable lives on through the reset: back on the schedule from the core's new cycle 0.

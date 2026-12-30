@@ -236,7 +236,11 @@ describe("STM32 power, clock and system registers", () => {
   })
 
   it("checks F767 voltage scale and flash latency at 216 MHz (RM0410 pp. 91, 123–125, 143, DS11532 p. 109)", () => {
-    for (const [vos, limit] of [[1, 144], [2, 180], [3, 216]]) {
+    for (const [vos, warnings] of [
+      [1, [expect.stringContaining("144 MHz")]],
+      [2, [expect.stringContaining("180 MHz")]],
+      [3, []],
+    ] as const) {
       const { read, write, set, mcu } = bareStm32(STM32F767ZI)
       set(RCC + 0x40, 1 << 28)
       write(PWR, vos << 14)
@@ -251,7 +255,30 @@ describe("STM32 power, clock and system registers", () => {
       expect.soft((read(PWR) >>> 14) & 3, "PLL locks VOS").toBe(vos)
       expect.soft(mcu.clockStatus().problems.join(), "six WS ends at 210 MHz").toContain("7 wait states")
       write(FLASH, 7)
-      expect.soft(mcu.clockStatus().problems, `VOS ${vos}`).toEqual(limit === 216 ? [] : [expect.stringContaining(`${limit} MHz`)])
+      expect.soft(mcu.clockStatus().problems, `VOS ${vos}`).toEqual(warnings)
+    }
+  })
+
+  it("resets the F767 on an early IWDG refresh (RM0410 pp. 208, 1110–1116, DS11532 p. 140)", () => {
+    const key = 0x40003000
+    const window = key + 0x10
+    for (const [elapsed, reset] of [[0.0002, true], [0.0015, false]] as const) {
+      const { write, read, run, clear } = bareStm32(STM32F767ZI)
+      write(window, 8)
+      expect.soft(read(window), "window locked and disabled at reset").toBe(0xfff)
+      write(key, 0xcccc)
+      clear(RCC + 0x74, 1)
+      expect.soft(read(RCC + 0x74) & 3, "watchdog keeps LSI running").toBe(3)
+      write(key, 0x5555)
+      write(key + 8, 16)
+      run(0.0002)
+      write(window, 8)
+      expect.soft(read(key + 12) & 4, "WVU during the window update").toBe(4)
+      run(elapsed)
+      expect.soft([read(window), read(key + 12)], "window in effect").toEqual([8, 0])
+      write(key, 0xaaaa)
+      run(0.001)
+      expect.soft(!!(read(RCC + 0x74) & (1 << 29)), `IWDGRSTF after ${elapsed} s`).toBe(reset)
     }
   })
 

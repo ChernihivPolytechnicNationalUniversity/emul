@@ -72,6 +72,7 @@ export class FlashIf extends RegBlock {
   /** The programmed option bytes, kept across resets. */
   private optcr: number
   private optcr1: number
+  private watchdogOptions = 0
   private readonly optcrReset: number
   private readonly optcr1Reset: number
 
@@ -144,6 +145,7 @@ export class FlashIf extends RegBlock {
   reset() {
     super.reset()
     if (this.optcr === undefined) return
+    this.watchdogOptions = this.optcr
     this.keyStage = this.optKeyStage = 0
     this.remaining = this.busyBanks = 0
     this.firstWord = null
@@ -224,6 +226,12 @@ export class FlashIf extends RegBlock {
   /** WDG_SW (F4) / IWDG_SW (F7) clear: the independent watchdog runs from reset. */
   iwdgHardware() {
     return (this.optcr & (1 << 5)) === 0
+  }
+  wwdgHardware() {
+    return !!this.geometry.bankSelect && !(this.watchdogOptions & (1 << 4))
+  }
+  iwdgRunsInSleep(standby: boolean) {
+    return !this.geometry.bankSelect || !!(this.watchdogOptions & (1 << (standby ? 30 : 31)))
   }
   /** nRST_STOP / nRST_STDBY clear: entering the mode resets the chip instead. */
   resetOnStop() {
