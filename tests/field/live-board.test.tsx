@@ -5,35 +5,40 @@ import { boardSources, moduleSources } from "@/schematic/boards/model"
 import type { PartState } from "@/schematic/types"
 import { showBoard, unmountAll } from "./board"
 
-const sizes = [["silhouette", 2.4], ["simple", 4.8], ["full", 5]] as const
-type Tier = (typeof sizes)[number][0]
+const sizes = {
+  SmdLed: [["silhouette", 2.4], ["simple", 8], ["full", 16]],
+  AddressableLed: [["silhouette", 2.4], ["simple", 4.8], ["full", 5]],
+} as const
+type Lamp = keyof typeof sizes
+type Tier = (typeof sizes)[Lamp][number][0]
 const computed = (node: Element) => getComputedStyle(node)
 const opacity = (node: Element) => Number(computed(node).opacity)
 
-function lightOf(lamp: Element, tier: Tier) {
+function lightOf(lamp: Element, tier: Tier, kind: Lamp) {
   const emitter = lamp.matches("[data-tier]") ? lamp : lamp.querySelector("[data-tier]")!
   expect(emitter.getAttribute("data-tier")).toBe(tier)
-  const circle = emitter.querySelector(".led-halo")!
-  expect.soft(computed(circle).pointerEvents).toBe("none")
-  const halo = opacity(circle)
+  const circle = emitter.querySelector(".led-halo")
+  const haloed = kind === "AddressableLed" || tier === "full"
+  expect.soft(circle && computed(circle).pointerEvents, `${kind} ${tier}: the halo ignores the pointer`).toBe(haloed ? "none" : null)
+  const halo = circle ? opacity(circle) : 0
   if (tier === "full") return { core: opacity(emitter.querySelector(".led-core")!), halo }
   const reduced = [emitter, ...emitter.querySelectorAll("*")].find((node) => node.getAttribute("fill") === "var(--led-reduced)")!
   return { fill: computed(reduced).fill, halo }
 }
 
 /** What a lamp that looked like `dark` looks like at `level`. */
-const lit = (dark: ReturnType<typeof lightOf>, level: number) => ({
-  halo: expect.closeTo(0.1 * glowOf(level) + 0.16 * level, 3),
+const lit = (dark: ReturnType<typeof lightOf>, level: number, haloed = true) => ({
+  halo: !haloed ? 0 : expect.closeTo(0.1 * glowOf(level) + 0.16 * level, 3),
   ...(dark.fill !== undefined ? { fill: expect.not.stringContaining(dark.fill) } : { core: expect.closeTo(0.84 * level, 3) }),
 })
 
 const withLeds = [...boardSources, ...moduleSources].filter((source) => boardLayoutOf(source)!.parts.some((part) => part.kind === "SmdLed"))
 
 /** Every size a lamp is drawn at, in both themes. */
-function everyLook(id: string, look: (board: ReturnType<typeof showBoard>, tier: Tier, where: string) => void) {
+function everyLook(id: string, kind: Lamp, look: (board: ReturnType<typeof showBoard>, tier: Tier, where: string) => void) {
   for (const theme of ["light", "dark"]) {
     document.documentElement.classList.toggle("dark", theme === "dark")
-    for (const [tier, cellPx] of sizes) {
+    for (const [tier, cellPx] of sizes[kind]) {
       const board = showBoard(id, cellPx)
       look(board, tier, `${theme} theme, ${tier}`)
       board.unmount()
@@ -62,14 +67,14 @@ describe("a running board", () => {
   it.each(withLeds.map((source) => [source.id, source] as const))("%s lights every simulated LED and puts it out again, at every size and in both themes", (id, source) => {
     const ids = boardLayoutOf(source)!.parts.flatMap((part) => (part.kind === "SmdLed" ? [part.bind] : []))
     const all = (level: number) => Object.fromEntries(ids.map((led) => [led, level]))
-    everyLook(id, (board, tier, where) => {
-      const lights = () => ids.map((led) => lightOf(board.host.querySelector(`[data-lamp="${led}"]`)!, tier))
+    everyLook(id, "SmdLed", (board, tier, where) => {
+      const lights = () => ids.map((led) => lightOf(board.host.querySelector(`[data-lamp="${led}"]`)!, tier, "SmdLed"))
       board.report({ levels: all(0) })
       const dark = lights()
       expect(dark.map(({ halo }) => halo), `${where}: unlit`).toEqual(ids.map(() => 0))
       for (const level of [0.5, 1]) {
         board.report({ levels: all(level) })
-        expect.soft(lights(), `${where}: level ${level}`).toEqual(dark.map((light) => lit(light, level)))
+        expect.soft(lights(), `${where}: level ${level}`).toEqual(dark.map((light) => lit(light, level, tier === "full")))
       }
       board.report({ levels: all(0) })
       expect(lights(), `${where}: out again`).toEqual(dark)
@@ -77,9 +82,9 @@ describe("a running board", () => {
   })
 
   it("shows the colour the chip of an addressable LED latched, and puts it out again", () => {
-    everyLook("led-ring-12", (board, tier, where) => {
+    everyLook("led-ring-12", "AddressableLed", (board, tier, where) => {
       const pixels = (rgb: number) => board.report({ digital: { colors: Array.from({ length: 12 }, () => rgb) } })
-      const lights = () => [...board.host.querySelectorAll("[data-addressable-led]")].map((led) => lightOf(led, tier))
+      const lights = () => [...board.host.querySelectorAll("[data-addressable-led]")].map((led) => lightOf(led, tier, "AddressableLed"))
       pixels(0)
       const dark = lights()
       expect(dark.map(({ halo }) => halo), `${where}: unlit`).toEqual(Array(12).fill(0))

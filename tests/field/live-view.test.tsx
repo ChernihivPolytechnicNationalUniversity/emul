@@ -15,10 +15,10 @@ const cells = Array.from({ length: 90 }, (_, i) => 2 * 1.04 ** i)
 describe("a board as the view zooms", () => {
   afterEach(unmountAll)
 
-  it.each([["arduino-uno", "[data-led=L]"], ["led-ring-12", "[data-addressable-led]"]])("%s paints the halo between detail changes and restores its original size", (id, selector) => {
+  it.each([["led-ring-12", "[data-addressable-led]"]])("%s paints the halo between detail changes and restores its original size", (id, selector) => {
     const live = new LiveView({ x: 0, y: 0, scale: 1 })
     const board = showBoard(id, GRID, { live })
-    board.report({ levels: { L: 1 }, digital: { colors: [0xff0000] } })
+    board.report({ digital: { colors: [0xff0000] } })
     const at = (cellPx: number, tier: string) => {
       flushSync(() => live.show({ x: 0, y: 0, scale: cellPx / GRID }, SIZE, true))
       const led = board.host.querySelector(selector)!
@@ -45,19 +45,19 @@ describe("a board as the view zooms", () => {
 
   it("leaves a stopped halo alone during zoom and sizes it when the lamp feed starts", () => {
     const live = new LiveView({ x: 0, y: 0, scale: 1 })
-    const board = showBoard("arduino-uno", GRID, { live })
-    const halo = () => board.host.querySelector<SVGCircleElement>("[data-led=L] .led-halo")!
+    const board = showBoard("led-ring-12", GRID, { live })
+    const halo = () => board.host.querySelector<SVGCircleElement>("[data-addressable-led] .led-halo")!
     const initial = halo().r.baseVal.value
     flushSync(() => live.show({ x: 0, y: 0, scale: .3 }, SIZE, true))
     expect(halo().r.baseVal.value).toBe(initial)
-    board.report({ levels: { L: 1 } })
+    board.report({ digital: { colors: [0xff0000] } })
     expect(halo().r.baseVal.value).toBeGreaterThan(initial)
     expect(Number(getComputedStyle(halo()).opacity)).toBeCloseTo(.26)
   })
 
-  it.each([["stm32f4-discovery", "LD3", "LD5"], ["led-stick-8", "D2", "D1"]])("%s keeps the glow clear of its dark neighbour at 10%%", (id, lit, dark) => {
+  it.each([["led-stick-8", "D2", "D1"]])("%s keeps the glow clear of its dark neighbour at 10%%", (id, lit, dark) => {
     const board = showBoard(id, GRID / 10)
-    board.report({ levels: { LD3: 1 }, digital: { colors: [0, 0xff0000] } })
+    board.report({ digital: { colors: [0, 0xff0000] } })
     const halo = (ref: string) => board.host.querySelector<SVGCircleElement>(`[data-ref="${ref}"] .led-halo`)!
     const a = halo(lit), b = halo(dark)
     expect(Number(getComputedStyle(a).opacity)).toBeCloseTo(.26)

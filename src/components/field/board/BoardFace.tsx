@@ -369,10 +369,10 @@ export const BoardFace = memo(function BoardFace({ layout: board, source: defini
   const device = (p: Placement) => {
     const opacity = plan?.get(p.ref)?.opacity ?? 1
     const led = p.kind === "SmdLed"
-    const indicator = led || p.kind === "AddressableLed"
-    const live = indicator || p.kind === "DisplayPanel" || p.kind === "EthernetConnector"
+    const addressable = p.kind === "AddressableLed"
+    const live = led || addressable || p.kind === "DisplayPanel" || p.kind === "EthernetConnector"
     const { tier: natural,...marks } = drawn.get(p.ref)!
-    const tier = indicator && !full ? indicatorTier(cell) : focusedTier(natural,caps?.get(p.ref))
+    const tier = addressable && !full ? indicatorTier(cell) : focusedTier(natural,caps?.get(p.ref))
     const reading = readControl(p,source,states)
     return <g key={p.ref} data-ref={p.ref} data-part={p.kind} opacity={opacity} transform={`translate(${p.x} ${p.y})`}>
       {p.kind === "PinHeader" ?
