@@ -57,6 +57,7 @@ const DCKCFGR2_UNMODELLED: { name: string; shift: number; bits: number; sources:
   ...["I2C1", "I2C2", "I2C3", "I2C4"].map((name, i) => ({ name: `${name}SEL`, shift: 16 + 2 * i, bits: 3, sources: ["APB1 clock", "SYSCLK", "HSI", "a reserved value"] })),
   { name: "CECSEL", shift: 26, bits: 1, sources: ["LSE", "HSI / 488"] },
   { name: "SDMMC1SEL", shift: 28, bits: 1, sources: ["PLL48CLK", "SYSCLK"] },
+  { name: "SDMMC2SEL", shift: 29, bits: 1, sources: ["PLL48CLK", "SYSCLK"] },
 ]
 
 const REGS: RegDef[] = [
@@ -124,14 +125,19 @@ export class Rcc extends RegBlock {
    */
   readonly ck48msel: boolean
 
-  constructor(lptim?: LptimProfile, resets: Partial<Record<string, number>> = {}, pllsai = true, timpreOnly = false, plli2sm = false, ck48msel = false, layout?: { base: number; regs: RegDef[] }) {
+  sleeping?: () => boolean
+
+  constructor(lptim?: LptimProfile, resets: Partial<Record<string, number>> = {}, pllsai = true, timpreOnly = false, plli2sm = false, ck48msel = false, layout?: { base?: number; regs?: RegDef[]; masks?: Record<string, number> }) {
     const regs = REGS.filter((d) => pllsai || d.name !== "PLLSAICFGR")
       .filter((d) => pllsai || timpreOnly || d.name !== "DCKCFGR")
       .map((d) => (d.name === "DCKCFGR" && timpreOnly ? { ...d, rw: 1 << 24 } : d))
       .map((d) => (d.name === "PLLI2SCFGR" && timpreOnly ? { ...d, rw: plli2sm ? 0x70007fff : 0x70007fc0 } : d))
       .map((d) => (d.name === "CR" && !pllsai ? { ...d, rw: d.rw! & ~CR_PLLSAION } : d))
       .map((d) => (resets[d.name] === undefined ? d : { ...d, reset: resets[d.name] }))
-    super("RCC", layout?.base ?? RCC_BASE, 0x400, layout?.regs ?? (lptim ? [...regs, { name: "DCKCFGR2", offset: lptim.clockSelectOffset, rw: 0x1fffffff }] : regs))
+    if (lptim) regs.push({ name: "DCKCFGR2", offset: lptim.clockSelectOffset, rw: 0x1fffffff })
+    const masks = layout?.masks
+    const mapped = masks ? regs.map((d) => ({ ...d, rw: masks[d.name] ?? d.rw })) : regs
+    super("RCC", layout?.base ?? RCC_BASE, 0x400, layout?.regs ?? mapped)
     this.lptim = lptim
     this.pllsai = pllsai
     this.timpreOnly = timpreOnly
@@ -141,6 +147,7 @@ export class Rcc extends RegBlock {
 
   apbClockOn(apb: 1 | 2, bit: number): boolean {
     const mask = 1 << bit
+    if (this.sleeping?.() && !(this.regs[(apb === 1 ? 0x60 : 0x64) >>> 2] & mask)) return false
     const enable = this.regs[(apb === 1 ? 0x40 : 0x44) >>> 2]
     const reset = this.regs[(apb === 1 ? 0x20 : 0x24) >>> 2]
     return (enable & mask) !== 0 && (reset & mask) === 0
@@ -333,7 +340,7 @@ export class Rcc extends RegBlock {
         if (v & CR_PLLI2SON) v |= CR_PLLI2SRDY
         if (v & CR_PLLSAION) v |= CR_PLLSAIRDY
         // HSICAL reads back as a plausible calibration value.
-        v = (v & ~0xff00) | 0x1000
+        if (d.rw! & 0xff00) v = (v & ~0xff00) | 0x1000
         if (v !== old) this.bump()
         this.regs[0] = v >>> 0
         return this.refreshHse()

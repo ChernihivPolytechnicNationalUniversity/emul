@@ -37,6 +37,7 @@ export class Pwr extends RegBlock {
   private pvdStoppedByStandby = false
   onPvdOutput: (vddBelow: boolean) => void = () => {}
   pvdLocked?: () => boolean
+  pllState?: () => "off" | "on" | "system"
   onUnsupported: (what: string) => void = () => {}
 
   /** Over-/under-drive (ODEN, ODSWEN, UDEN, MRUDS, LPUDS, ADCDC1): F42x and F7 only (RM0090 §5.1.4 vs §5.1.3). */
@@ -139,6 +140,21 @@ export class Pwr extends RegBlock {
     this.onPvdOutput(below)
   }
 
+  voltageScale() {
+    const selected = (this.regs[0] >>> 14) & 3
+    return this.pllState?.() === "off" || !selected ? 3 : 4 - selected
+  }
+
+  overdriveActive() {
+    return this.vdd >= 2.1 && (this.regs[1] & (3 << 16)) === (3 << 16)
+  }
+
+  enterStop() {
+    if (!this.pllState) return
+    this.regs[0] &= ~(3 << 16)
+    this.regs[1] &= ~(3 << 16)
+  }
+
   protected onWrite(d: RegDef, next: number, old: number, written: number): number | void {
     if (this.map === "l4") {
       if (d.name === "SCR") this.regs[4] &= ~(written & 0x11f)
@@ -149,6 +165,12 @@ export class Pwr extends RegBlock {
       case "CR":
       case "CR1": {
         if (this.pvdLocked?.()) next = (next & ~0xf0) | (old & 0xf0)
+        if (this.pllState) {
+          const pll = this.pllState()
+          if (pll !== "off") next = (next & ~0xc000) | (old & 0xc000)
+          if (pll === "system") next = (next & ~(3 << 16)) | (old & (3 << 16))
+          if (this.vdd < 2.1 || !(next & (1 << 16)) || !(old & (1 << 16))) next &= ~(1 << 17)
+        }
         // The regulator flags in CSR follow CR at once: VOSRDY, ODRDY (from ODEN), ODSWRDY (from ODSWEN).
         let csr = this.regs[1] & ~((1 << 14) | (1 << 16) | (1 << 17))
         csr |= 1 << 14
@@ -181,7 +203,7 @@ export class Pwr extends RegBlock {
     }
   }
   protected onRead(d: RegDef, current: number): number {
-    if (d.name === "CSR" || d.name === "CSR1") return current | (1 << 14)
+    if (d.name === "CSR" || d.name === "CSR1") return this.pllState?.() === "off" ? current & ~(1 << 14) : current | (1 << 14)
     return current
   }
 

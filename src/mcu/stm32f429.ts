@@ -290,7 +290,7 @@ export class Stm32 {
     const blocks = blocksOf(chip)
     this.syscfg = l4 ? new L4Syscfg() : chip.flash.bankSelect ? new F76xSyscfg() : new Syscfg(chip.line)
     this.fmc = new Fmc(blocks.fmc === "sdram")
-    this.rcc = l4 ? new L4Rcc(chip.lptim) : new Rcc(chip.lptim, chip.rccResets, !f40x, chip.line === "f411" || chip.line === "f401", chip.line === "f411", chip.line === "f7")
+    this.rcc = l4 ? new L4Rcc(chip.lptim) : new Rcc(chip.lptim, chip.rccResets, !f40x, chip.line === "f411" || chip.line === "f401", chip.line === "f411", chip.line === "f7", { masks: chip.rccMasks })
     this.rtc = new Rtc(chip.rtcBackupRegisters, l4 ? "l4" : chip.line === "f7" ? "f7" : "f4")
     this.lptim = chip.lptim ? new Lptim(chip.lptim) : null
     this.lowPowerTimers = this.lptim ? [this.lptim] : []
@@ -300,6 +300,10 @@ export class Stm32 {
     this.cpu = new Cpu(this.bus, chip.core)
     this.dbgmcu = new Dbgmcu(chip.idcode)
     this.pwr = new Pwr(chip.pwr, chip.electrical.pvd ?? null, chip.electrical.vdd, !f40x, chip.line === "f411" ? "f411" : chip.line === "f401" ? "f401" : null)
+    if (chip.scaleLimitsMHz) {
+      this.pwr.pllState = () => this.rcc.clocks().source === "PLL" ? "system" : this.rcc.regs[0] & (1 << 24) ? "on" : "off"
+      this.rcc.sleeping = () => this.cpu.sleeping && !this.cpu.deep
+    }
     const bus = this.bus
     const flashRegion = chip.memory.find((m) => m.kind === "flash")!
     this.flash = new FlashIf(chip.flash.map, chip.flash, flashRegion.base, chip.line === "f40x" ? "f40x" : chip.line === "f411" || chip.line === "f401" ? "f411" : "full")
@@ -666,6 +670,8 @@ export class Stm32 {
     this.rtc.clockHz = () => this.rcc.rtcHz()
     this.rtc.backupDomainWritable = () => this.pwr.backupDomainWritable()
     this.rtc.shadowRegistersClocked = () => this.lowPower === null
+    const rtcApb = chip.rtcApbBit
+    if (rtcApb !== undefined) this.rtc.busEnabled = () => this.rcc.apbClockOn(1, rtcApb)
     bus.attach(this.rtc)
     if (this.rcc instanceof L4Rcc) {
       this.connectL4Clocks(this.rcc)
@@ -1144,6 +1150,7 @@ export class Stm32 {
       for (const g of this.gpio) g.powerDown()
     }
     this.rcc.enterStop()
+    this.pwr.enterStop()
     this.schedule()
   }
 
@@ -1190,6 +1197,12 @@ export class Stm32 {
   clockStatus(): ClockStatus {
     const c = this.clocks
     const problems = this.rcc.clockProblems()
+    const limits = this.chip.scaleLimitsMHz
+    if (limits) {
+      const scale = this.pwr.voltageScale()
+      const maximum = limits[scale - 1][this.pwr.overdriveActive() ? 1 : 0]
+      if (c.hclk > maximum * 1e6) problems.push(`PWR voltage scale ${scale} limits HCLK to ${maximum} MHz`)
+    }
     const rate = this.chip.flash.waitStates?.find(([min]) => this.vdda >= min)
     if (rate && this.bus.memoryAt(this.cpu.pc)?.isFlash) {
       const minimum = Math.ceil(c.hclk / (rate[1] * 1e6)) - 1

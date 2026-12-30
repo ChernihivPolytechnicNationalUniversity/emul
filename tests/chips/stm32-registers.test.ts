@@ -212,14 +212,47 @@ describe("STM32 flash interface", () => {
 })
 
 describe("STM32 power, clock and system registers", () => {
-  it("resets RCC's LPENR and PLLI2SCFGR and PWR_CR to the manual's values", () => {
+  it("resets RCC and PWR with the correct RTC bus clock (RM0410 pp. 142–145, 188–205, 1166)", () => {
     each<{ chips: ChipProfile[]; resets: [addr: number, value: number][] }>([
       { chips: F40X, resets: [[RCC + 0x50, 0x7e6791ff], [RCC + 0x60, 0x36fec9ff], [RCC + 0x64, 0x00075f33], [RCC + 0x84, 0x20003000], [PWR, 0x4000]] }, // RM0090 §7.3, §5.4.1
       { chips: [STM32F429ZI], resets: [[RCC + 0x50, 0x7eef97ff]] }, // RM0090 §6.3.15
+      { chips: [STM32F767ZI], resets: [[RCC + 0x40, 0x400], [RCC + 0x50, 0x7ef7b7ff], [RCC + 0x58, 3], [RCC + 0x60, 0xffffefff], [PWR, 0xc000]] },
       { chips: [...F401, STM32F411CE], resets: [[RCC + 0x50, 0x0061900f], [RCC + 0x60, 0x10e2c80f], [RCC + 0x64, 0x00077930], [RCC + 0x84, 0x24003000], [PWR, 0x8000]] }, // RM0383 §6.3.13–20, §5.4.1
     ], ({ read }, { resets }, name) => {
       expect.soft(hex(resets.map(([addr]) => read(addr))), name).toEqual(hex(resets.map(([, value]) => value)))
     })
+    const { read, write, set, clear } = bareStm32(STM32F767ZI)
+    expect.soft(read(RCC + 0x54) & ~0x30, "AHB2 without CRYP and HASH").toBe(0xc3)
+    expect.soft(read(RCC + 0x64) & ~(1 << 25), "APB2 without reserved bit 25").toBe(0x04f77fb3)
+    set(RCC + 0x40, 1 << 28)
+    set(PWR, 1 << 8)
+    const backup = 0x400028cc
+    write(backup, 123)
+    clear(RCC + 0x40, 1 << 10)
+    write(backup, 456)
+    expect.soft(read(backup), "RTCAPBEN off").toBe(0)
+    set(RCC + 0x40, 1 << 10)
+    expect.soft(read(backup), "BKP31R retained while the APB interface was gated").toBe(123)
+  })
+
+  it("checks F767 voltage scale and flash latency at 216 MHz (RM0410 pp. 91, 123–125, 143, DS11532 p. 109)", () => {
+    for (const [vos, limit] of [[1, 144], [2, 180], [3, 216]]) {
+      const { read, write, set, mcu } = bareStm32(STM32F767ZI)
+      set(RCC + 0x40, 1 << 28)
+      write(PWR, vos << 14)
+      write(RCC + 4, (9 << 24) | (216 << 6) | 8)
+      set(RCC, 1 << 24)
+      set(PWR, 1 << 16)
+      set(PWR, 1 << 17)
+      write(FLASH, 6)
+      write(RCC + 8, (4 << 13) | (5 << 10) | 2)
+      expect.soft(mcu.clocks.hclk, "PLL SYSCLK").toBe(216e6)
+      set(PWR, 3 << 14)
+      expect.soft((read(PWR) >>> 14) & 3, "PLL locks VOS").toBe(vos)
+      expect.soft(mcu.clockStatus().problems.join(), "six WS ends at 210 MHz").toContain("7 wait states")
+      write(FLASH, 7)
+      expect.soft(mcu.clockStatus().problems, `VOS ${vos}`).toEqual(limit === 216 ? [] : [expect.stringContaining(`${limit} MHz`)])
+    }
   })
 
   it("has no over-drive in PWR below the F42x, and FMSSR and FISSR on the F411 alone (§5.4.1)", () => {
@@ -270,7 +303,7 @@ describe("STM32 power, clock and system registers", () => {
     })
   })
 
-  it("keeps MEM_MODE[1:0] in SYSCFG_MEMRMP, and in PMC only what the line has", () => {
+  it("keeps the writable SYSCFG bits and latches the F767 PVD lock (RM0410 pp. 144, 241–246)", () => {
     each([
       { chips: F40X, pmc: 1 << 23 }, // MII_RMII_SEL, RM0090 §9.2.2
       { chips: [STM32F411CE], pmc: 1 << 16 }, // ADC1DC2, RM0383 §7.2.2
@@ -281,6 +314,17 @@ describe("STM32 power, clock and system registers", () => {
       write(SYSCFG + 4, 0xffffffff)
       expect.soft(read(SYSCFG + 4), `${name}: PMC`).toBe(pmc)
     })
+    const { set, write, read, reset } = bareStm32(STM32F767ZI)
+    set(RCC + 0x44, 1 << 14)
+    set(RCC + 0x40, 1 << 28)
+    write(PWR, 0xb0)
+    write(SYSCFG + 0x1c, 5)
+    write(SYSCFG + 0x1c, 0)
+    write(PWR, 0)
+    expect.soft([read(SYSCFG + 0x1c), read(PWR) & 0xf0], "sticky CLL and PVDL protect PVDE and PLS").toEqual([5, 0xb0])
+    reset("system")
+    set(RCC + 0x44, 1 << 14)
+    expect.soft(read(SYSCFG + 0x1c), "system reset releases the lock").toBe(0)
   })
 
   it("has I2C_FLTR on the F411 (RM0383 §18.6.10) and not on the F40x (RM0090 §27.6.10)", () => {

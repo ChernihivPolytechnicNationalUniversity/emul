@@ -236,7 +236,7 @@ export class Rtc extends RegBlock implements Clocked {
   read(offset: number, size: 1 | 2 | 4): number {
     this.sync()
     const value = super.read(offset, size)
-    this.holdHigherCalendarRegisters(offset & ~3)
+    if (!this.busEnabled || this.busEnabled()) this.holdHigherCalendarRegisters(offset & ~3)
     return value
   }
   peek(offset: number, size: 1 | 2 | 4): number {

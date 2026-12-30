@@ -186,7 +186,10 @@ export type ChipProfile = {
     latencyBits: 3 | 4
   }
   /** RCC reset values that differ between parts (RM0090 §6.3 vs §7.3); absent → the RCC table default. */
-  rccResets?: Partial<Record<"AHB1LPENR" | "APB1LPENR" | "APB2LPENR" | "PLLI2SCFGR", number>>
+  rccResets?: Partial<Record<"APB1ENR" | "AHB1LPENR" | "AHB2LPENR" | "AHB3LPENR" | "APB1LPENR" | "APB2LPENR" | "PLLI2SCFGR", number>>
+  rccMasks?: Record<string, number>
+  rtcApbBit?: number
+  scaleLimitsMHz?: [normal: number, overdrive: number][]
   /** I²C instances: I2C1–3 on F4 (RM0090 Table 1), I2C1–4 on F7 (RM0385 Table 1). */
   i2cCount: 0 | 3 | 4
   dma?: "rm0410"
@@ -780,6 +783,17 @@ export const STM32F767ZI: ChipProfile = {
     packageData: { at: 0x1ff0f7e0, value: 0x0200 },
   },
   dma: "rm0410",
+  rccResets: {
+    APB1ENR: 0x400,
+    AHB1LPENR: 0x7ef7b7ff,
+    AHB2LPENR: 0xf3,
+    AHB3LPENR: 3,
+    APB1LPENR: 0xffffefff,
+    APB2LPENR: 0x06f77fb3,
+  },
+  rccMasks: { CR: 0x150d00f9, PLLCFGR: 0x7f437fff, DCKCFGR2: 0x3fffffff },
+  rtcApbBit: 10,
+  scaleLimitsMHz: [[180, 216], [168, 180], [144, 144]],
   windows: RM0410_WINDOWS,
   canCount: 3,
   exti: { lines: 25, irqs: { 19: 62, 20: 76, 24: 109 } },
