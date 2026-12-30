@@ -3235,9 +3235,10 @@ export class SimLoop {
           return pad.port === 0 && ESP_BOOT_PINS.includes(pad.pin) && v > falling * supply && v < rising * supply ? [`GPIO${pad.pin} at ${v.toFixed(2)} V`] : []
         })
       }
-      for (const { pad, node, digital, key } of inst.inputs) {
+      for (const { pad, node, digital, key, gpio } of inst.inputs) {
         const v = node === GROUND ? 0 : engine.v[node]
-        const { high, low } = own ? own.call(inst.mcu, pad, supply) : { high: rising * supply, low: falling * supply }
+        const rail = gpio.vddNet === undefined ? supply : gpio.vddNet === GROUND ? 0 : engine.v[gpio.vddNet]
+        const { high, low } = own ? own.call(inst.mcu, pad, rail) : { high: rising * rail, low: falling * rail }
         // The ADC samples the pad's net as the last solve left it (a step old at most).
         inst.mcu.setAnalog(pad, v)
         const padKey = pad.port * 16 + pad.pin

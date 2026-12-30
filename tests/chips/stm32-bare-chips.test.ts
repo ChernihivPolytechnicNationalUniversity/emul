@@ -138,6 +138,7 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
   const image = patchWords(readFileSync(join(FIRMWARE, "examples", "open746-ports.elf")), { g_pfnVectors: STACK_INSIDE_128K })
   const bench = parseElf(new Uint8Array(image).buffer).symbols.find((s) => s.name === "bench")!.value
   const DRIVE = 1
+  const LISTEN_PULLED_UP = 3
   const MEASURE = 4
   const ANALOG = bench + 34
   const powered = async (id: string, rails: Record<string, string>, more?: (b: ReturnType<typeof builder>, chip: PlacedObject, gnd: PlacedObject) => void) => {
@@ -212,10 +213,10 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
   })
 
   it.each([
-    { id: "stm32f746ig", rail: "VDDUSB", pads: ["PA11", "PA12", "PB14", "PB15"], adjacent: ["PA10", "PB13"], source: "DS10916 p. 104" },
-    { id: "stm32f767zi", rail: "VDDUSB", pads: ["PA11", "PA12", "PB14", "PB15"], adjacent: ["PA10", "PB13"], loaded: "PA10", source: "DS11532 pp. 106, 109, 159" },
-    { id: "stm32f767zi", rail: "VDDSDMMC", pads: ["PD6", "PD7", "PG9", "PG10", "PG11", "PG12"], adjacent: ["PD5", "PG13"], source: "DS11532 pp. 106, 108, RM0410 p. 120" },
-  ])("drive $id pads from $rail and their neighbours from VDD ($source)", async ({ id, rail, pads, adjacent, loaded }) => {
+    { id: "stm32f746ig", rail: "VDDUSB", pads: ["PA11", "PA12", "PB14", "PB15"], adjacent: ["PA10", "PB13"], source: "DS10916 pp. 104, 144–145" },
+    { id: "stm32f767zi", rail: "VDDUSB", pads: ["PA11", "PA12", "PB14", "PB15"], adjacent: ["PA10", "PB13"], loaded: "PA10", source: "DS11532 pp. 106, 109, 156–159" },
+    { id: "stm32f767zi", rail: "VDDSDMMC", pads: ["PD6", "PD7", "PG9", "PG10", "PG11", "PG12"], adjacent: ["PD5", "PG13"], source: "DS11532 pp. 106, 108, 156–157, RM0410 p. 120" },
+  ])("drive and read $id pads on $rail and their neighbours on VDD ($source)", async ({ id, rail, pads, adjacent, loaded }) => {
     for (const [voltage, high] of [["3.3 V", 3.3], ["1.8 V", 1.8], [null, 0]] as const) {
       const { dd, order, word } = await powered(id, { VDD: "3.3 V", VDDA: "3.3 V", ...(voltage ? { [rail]: voltage } : {}) }, (b, chip, gnd) => {
         ;[...pads, ...adjacent].forEach((pin, i) => {
@@ -231,6 +232,11 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
         expect.soft(await word(bench + 12, 4), `${rail} ${high} V, ${pin}: ordered`).toBe(pad)
         expect.soft(await word(bench + 4, 4), `${rail} ${high} V, ${pin}: applied`).toBe(await word(bench, 4))
         expect.soft(snap.pinVoltage[pinKey(dd.id, pin)], `${rail} ${high} V, ${pin} driven high`).toBeNear(volts, 0.02)
+      }
+      await order(LISTEN_PULLED_UP)
+      for (const pin of pads) {
+        const levels = await word(bench + 16 + 2 * (pin.charCodeAt(1) - 65), 2)
+        expect.soft((levels >> Number(pin.slice(2))) & 1, `${rail} ${high} V, ${pin} released to pull-up`).toBe(Number(high > 0))
       }
     }
   })
