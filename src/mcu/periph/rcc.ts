@@ -99,6 +99,7 @@ export class Rcc extends RegBlock {
 
   raiseIrq: (irq: number) => void = () => {}
   readonly lptim: LptimProfile | undefined
+  onGate: (bank: number, changed: number, asserted: number) => void = () => {}
   onLptimReset: () => void = () => {}
   readonly apbGated: Record<1 | 2, number> = { 1: 0, 2: 0 }
   onApbChange: (apb: 1 | 2, changed: number, asserted: number) => void = () => {}
@@ -140,6 +141,10 @@ export class Rcc extends RegBlock {
     this.ck48msel = ck48msel
   }
 
+  outOfReset(bank: number, bit: number) {
+    return !(this.regs[(bank - 0x20) >>> 2] & (1 << bit))
+  }
+
   apbClockOn(apb: 1 | 2, bit: number): boolean {
     const mask = 1 << bit
     if (this.sleeping?.() && !(this.regs[(apb === 1 ? 0x60 : 0x64) >>> 2] & mask)) return false
@@ -156,6 +161,7 @@ export class Rcc extends RegBlock {
     if (changed & lptimBit) this.bump()
     this.regs[d.offset >>> 2] = next >>> 0
     if (asserted & lptimBit) this.onLptimReset()
+    this.onGate(apb === 1 ? 0x40 : 0x44, changed, asserted)
     const gated = this.apbGated[apb]
     if (changed & gated) this.onApbChange(apb, changed & gated, asserted & gated)
     return next >>> 0
@@ -452,6 +458,10 @@ export class Rcc extends RegBlock {
       case "PLLSAICFGR":
       case "DCKCFGR":
         if (next !== old) this.bump()
+        return
+      case "AHB1RSTR":
+        this.regs[d.offset >>> 2] = next
+        this.onGate(0x30, next ^ old, next & ~old)
         return
       case "APB1ENR":
       case "APB2ENR":

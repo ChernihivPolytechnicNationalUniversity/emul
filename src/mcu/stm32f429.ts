@@ -107,6 +107,7 @@ class Unmodelled implements Peripheral {
 const AMBIENT_CELSIUS = 25
 const PVD_EXTI_LINE = 16
 const LPTIM_EXTI_LINE = 23
+const F4_F7_USART_BITS: Record<string, number> = { USART1: 4, USART2: 17, USART3: 18, UART4: 19, UART5: 20, USART6: 5, UART7: 30, UART8: 31 }
 const F4_RTC_EXTI = { alarm: 17, tamper: 21, wakeup: 22 }
 const L4_RTC_EXTI = { alarm: 18, tamper: 19, wakeup: 20 }
 const L4_SRAM2_BASE = 0x10000000
@@ -452,7 +453,7 @@ export class Stm32 {
       for (const { ref, speed } of drainSpeeds) if (ref.port === i) drainSpeed[ref.pin] = speed
       const g = new Gpio(i, drainSpeed, l4)
       const rcc = this.rcc
-      if (rcc instanceof L4Rcc) g.clocked = () => rcc.gate(0x4c, i)
+      g.clocked = rcc instanceof L4Rcc ? () => rcc.gate(0x4c, i) : () => rcc.outOfReset(0x30, i)
       g.onPad = (port, pin, level) => {
         if (this.lowPower !== "standby") return
         const wkup = this.pwr.wakeupPin(port, pin, level)
@@ -701,10 +702,8 @@ export class Stm32 {
     if (rtcApb !== undefined) this.rtc.busEnabled = () => this.rcc.apbClockOn(1, rtcApb)
     bus.attach(this.rtc)
     this.rcc.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
-    if (this.rcc instanceof L4Rcc) {
-      this.rcc.watchdogNeedsLsi = () => this.iwdg.running
-      this.connectL4Gates(this.rcc)
-    }
+    if (this.rcc instanceof L4Rcc) this.rcc.watchdogNeedsLsi = () => this.iwdg.running
+    this.connectGates(this.rcc)
     this.connectOscillators(this.rcc)
     this.cpu.onEvent = () => {
       for (const c of this.synced.keys()) this.sync(c)
@@ -1051,13 +1050,10 @@ export class Stm32 {
     }
   }
 
-  /** RM0351 RCC enable/reset pairs. APB timers already track their gates via onApbChange. */
-  private connectL4Gates(rcc: L4Rcc) {
-    // Keep the internal state of a paused shifter. The AHB/APB reset bits,
-    // unlike the enable bits, discard a transfer in progress.
+  private connectGates(rcc: Rcc) {
     const gates: { bank: number; mask: number; update: (reset: boolean) => void }[] = []
     const add = (block: RegBlock, bank: number, bit: number) => {
-      const enabled = () => rcc.gate(bank, bit)
+      const enabled = rcc instanceof L4Rcc ? () => rcc.gate(bank, bit) : () => rcc.outOfReset(bank, bit)
       block.busEnabled = enabled
       const shifter = block instanceof Usart || block instanceof Spi || block instanceof I2c ? block : null
       let active = false
@@ -1073,6 +1069,31 @@ export class Stm32 {
         }
       } })
     }
+    const adc = this.adcBlock
+    const gpioBank = rcc instanceof L4Rcc ? 0x4c : 0x30
+    rcc.onGate = (bank, changed, asserted) => {
+      for (const g of gates) if (g.bank === bank && (changed & g.mask)) g.update(!!(asserted & g.mask))
+      if (bank === gpioBank && asserted) for (const g of this.gpio) if (asserted & (1 << g.index)) {
+        g.reset()
+        this.watchGpio(g.index)
+      }
+      if (!(adc instanceof L4AdcBlock)) return
+      if (bank === 0x4c) {
+        if (asserted & (1 << 13)) adc.reset()
+        if (changed & (1 << 13)) for (const a of adc.adcs) a.refresh()
+      }
+      if (bank === 0x48) this.dma.forEach((d, i) => {
+        if (asserted & (1 << i)) d.reset()
+        if ((changed & (1 << i)) && d instanceof L4Dma) d.refresh()
+      })
+      if (bank === 0x58 && (asserted & (1 << 31))) this.lptim?.reset()
+      if (bank === 0x5c && (asserted & (1 << 5))) this.lowPowerTimers[1]?.reset()
+      if (bank === 0x58 && (asserted & (1 << 25))) this.can[0].reset()
+    }
+    if (!(rcc instanceof L4Rcc)) {
+      for (const u of this.usart) add(u, u.spec.apb === 1 ? 0x40 : 0x44, F4_F7_USART_BITS[u.name])
+      return
+    }
     const serial: Record<string, [number, number]> = {
       USART1: [0x60, 14], USART2: [0x58, 17], USART3: [0x58, 18],
       UART4: [0x58, 19], UART5: [0x58, 20], LPUART1: [0x5c, 0],
@@ -1085,27 +1106,11 @@ export class Stm32 {
     add(this.crc, 0x48, 12)
     add(this.syscfg, 0x60, 0)
     add(this.pwr, 0x58, 28)
-    const adc = this.adcBlock
     if (!(adc instanceof L4AdcBlock)) return
     adc.clocked = () => rcc.gate(0x4c, 13)
     this.dma.forEach((d, i) => {
       if (d instanceof L4Dma) d.clocked = () => rcc.gate(0x48, i)
     })
-    rcc.onGate = (bank, changed, asserted) => {
-      for (const g of gates) if (g.bank === bank && (changed & g.mask)) g.update(!!(asserted & g.mask))
-      if (bank === 0x4c) {
-        for (const g of this.gpio) if (asserted & (1 << g.index)) g.reset()
-        if (asserted & (1 << 13)) adc.reset()
-        if (changed & (1 << 13)) for (const a of adc.adcs) a.refresh()
-      }
-      if (bank === 0x48) this.dma.forEach((d, i) => {
-        if (asserted & (1 << i)) d.reset()
-        if ((changed & (1 << i)) && d instanceof L4Dma) d.refresh()
-      })
-      if (bank === 0x58 && (asserted & (1 << 31))) this.lptim?.reset()
-      if (bank === 0x5c && (asserted & (1 << 5))) this.lowPowerTimers[1]?.reset()
-      if (bank === 0x58 && (asserted & (1 << 25))) this.can[0].reset()
-    }
   }
 
   private installUid(words: readonly number[]) {
