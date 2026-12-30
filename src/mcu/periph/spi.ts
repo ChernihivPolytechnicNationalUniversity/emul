@@ -437,7 +437,7 @@ export class Spi extends RegBlock implements Clocked {
   private pump() {
     if (!this.enabled()) return
     if (this.master()) {
-      if (this.frame) return
+      if (this.frame || this.due !== Infinity) return
       const rxonly = (this.cr1() & CR1_RXONLY) !== 0
       if (!this.txFifo.length && !rxonly) return
       const tx = this.txFifo.length ? this.txFifo.shift()! : 0
@@ -460,7 +460,8 @@ export class Spi extends RegBlock implements Clocked {
 
   /** Master: one SCK edge. */
   private masterEdge() {
-    const f = this.frame!
+    const f = this.frame
+    if (!f) return this.nextMasterFrame()
     f.edge++
     const leading = (f.edge & 1) === 1
     const sample = this.cpha() ? !leading : leading
@@ -472,16 +473,24 @@ export class Spi extends RegBlock implements Clocked {
       const k = this.cpha() ? (f.edge - 1) >> 1 : f.edge >> 1
       if (k < f.bits) this.drive("MOSI", this.bitOf(f.tx, k, f.bits))
     }
-    if (f.edge === 2 * f.bits) {
-      this.frame = null
-      this.receive(f.rx)
-      this.pump()
-      if (!this.frame) {
-        this.due = Infinity
-        this.drive("NSS", this.nssOut())
-        this.setActive(false)
-      }
+    if (f.edge < 2 * f.bits) {
+      this.due += this.halfCycles()
+      return
     }
+    this.frame = null
+    this.receive(f.rx)
+    if (this.nssOut()) {
+      this.drive("NSS", true)
+      this.due += 2 * this.halfCycles()
+    } else this.nextMasterFrame()
+  }
+
+  private nextMasterFrame() {
+    const remaining = this.due
+    this.due = Infinity
+    this.pump()
+    if (this.frame) this.due += remaining
+    else this.setActive(false)
   }
 
   /** Slave: the master's SCK moved. */
@@ -533,7 +542,7 @@ export class Spi extends RegBlock implements Clocked {
     const cr1 = this.cr1()
     if (!(cr1 & CR1_SPE) || !(cr1 & CR1_MSTR) || cr1 & CR1_SSM || !(this.cr2() & CR2_SSOE)) return null
     // NSS output: low while enabled, or pulsed high between words with NSSP (v2).
-    return this.flavour === "v2" && this.cr2() & CR2_NSSP ? this.frame === null : false
+    return this.flavour === "v2" && !this.cpha() && (this.cr2() & (CR2_NSSP | CR2_FRF)) === CR2_NSSP && this.frame === null
   }
 
   private drive(line: SpiLine, level: boolean | null) {
@@ -868,7 +877,7 @@ export class Spi extends RegBlock implements Clocked {
       this.lag = 0
       return
     }
-    if (!this.frame || !this.master()) return
+    if (this.due === Infinity || !this.master()) return
     this.due -= cycles
     if (this.due > 0) return
     // One edge at a time: an instruction may outlast half a bit, and what is on the bus answers each
@@ -876,12 +885,11 @@ export class Spi extends RegBlock implements Clocked {
     this.lag = -this.due / this.hclkHz
     this.masterEdge()
     this.lag = 0
-    if (this.frame) this.due += this.halfCycles()
   }
 
   cyclesUntilEvent(): number {
     if (this.i2s) return Math.max(1, Math.ceil(this.due))
-    return this.frame && this.master() ? Math.max(1, Math.ceil(this.due)) : Infinity
+    return this.master() ? Math.max(1, Math.ceil(this.due)) : Infinity
   }
 }
 
