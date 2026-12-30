@@ -35,6 +35,7 @@ export type CoreProfile = {
   mvfr: [number, number, number]
   /** Cortex-M7 has L1 caches (CLIDR/CCSIDR/cache-maintenance registers); M4 has none. */
   cache: false | { data: number; instruction: number; selectMask: number }
+  tcmSizeCode?: { instruction: number; data: number }
   systickCalib: number
   vtorMask: number
   reservedIrqs?: number[]
@@ -258,6 +259,7 @@ export const CORTEX_M7: CoreProfile = {
   cpuid: 0x410fc271, // r1p1, as fitted in STM32F74x/75x
   mvfr: [0x10110221, 0x12000011, 0x00000040], // FPv5-D16: single and double precision
   cache: { data: 0xf003e019, instruction: 0xf007e009, selectMask: 0xf },
+  tcmSizeCode: { instruction: 5, data: 7 },
   systickCalib: 0x11250,
   vtorMask: 0xffffff80,
   bitBand: false,
@@ -270,6 +272,7 @@ const CORTEX_M7_F76X: CoreProfile = {
   cpuid: 0x411fc270,
   mvfr: [0x10110221, 0x12000011, 0x40],
   cache: { data: 0xf00fe019, instruction: 0xf01fe009, selectMask: 1 },
+  tcmSizeCode: { instruction: 5, data: 8 },
   systickCalib: 18750,
   vtorMask: 0xfffffe00,
   bitBand: false,

@@ -39,7 +39,7 @@ describe("STM32 identity and memory", () => {
     })
   })
 
-  it("boots the F767 and reads its device and core IDs (RM0410 pp. 314, 1898, 1925–26, PM0253 pp. 30, 194, 220)", () => {
+  it("boots the F767 and reads core IDs and TCM sizes (RM0410 pp. 81, 314, 1898, 1925–26, PM0253 pp. 30, 194, 220, 245–247)", () => {
     const core = makeCore("stm32f767zi", undefined, null)
     if (!(core instanceof LocalCore)) throw new Error("expected a local STM32")
     const loadIdAddressThenRead = 0x68004801
@@ -53,6 +53,14 @@ describe("STM32 identity and memory", () => {
     expect.soft(bus.read16(0x1ff0f7e0) & 0x700, "LQFP144").toBe(0x200)
     expect.soft(bus.read32(0xe000ed00), "M7 r1p0").toBe(0x411fc270)
     expect.soft(bus.read32(0xe000e01c), "SysTick calibration").toBe(18750)
+    for (const [address, size] of [[0xe000ef90, 5], [0xe000ef94, 8]]) {
+      const tcm = address === 0xe000ef90 ? "ITCM" : "DTCM"
+      expect.soft(bus.read32(address) >>> 3, tcm).toBe(size)
+      bus.write32(address, 1)
+      expect.soft(bus.read32(address), `${tcm} enabled`).toBe((size << 3) | 1)
+      bus.write32(address, 0)
+      expect.soft(bus.read32(address), `${tcm} disabled`).toBe(size << 3)
+    }
     for (const [select, id] of [[0, 0xf00fe019], [1, 0xf01fe009]]) {
       bus.write32(0xe000ed84, select)
       expect.soft(bus.read32(0xe000ed80), select ? "I-cache" : "D-cache").toBe(id)
