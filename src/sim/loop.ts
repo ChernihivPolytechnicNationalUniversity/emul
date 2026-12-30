@@ -3248,7 +3248,7 @@ export class SimLoop {
   private refreshSource(inst: McuInstance, engine: Engine, pad: PadRef, node: number) {
     const key = pad.port * 16 + pad.pin
     const stamp = inst.sourceStamps.get(key)
-    const count = engine.factorizationCount
+    const count = engine.padChanges
     if (stamp && stamp.engine === engine && (stamp.count === count || engine.time - stamp.time < SOURCE_REFRESH)) return
     const source = node === GROUND ? { ohms: 0, farads: 0 } : engine.sourceAt(node)
     inst.mcu.setAnalogSource(pad, source?.ohms ?? NaN, source?.farads ?? NaN)
@@ -4247,7 +4247,7 @@ export class SimLoop {
       if (had) {
         // A dead part cannot break further; one still working can lose another element.
         if (had.fatal || had.element === f.damage.element || had.also?.some((d) => d.element === f.damage.element)) continue
-        had.also = [...(had.also ?? []), { element: f.damage.element, fail: f.damage.fail, reason: f.damage.reason }]
+        had.also = [...(had.also ?? []), { element: f.damage.element, padDiode: f.damage.padDiode, fail: f.damage.fail, reason: f.damage.reason }]
         if (f.damage.fatal) {
           had.fatal = true
           this.burnOut(f.object, f.damage.reason)

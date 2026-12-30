@@ -815,7 +815,8 @@ export type PartState = { on?: boolean; position?: number; pressed?: boolean; x?
 
 /** A component destroyed by the simulation. Lives in the simulation, not the document. */
 /** One broken model element: what it became and why. */
-export type DamageEntry = { reason: string; /** What the broken element became. */ fail: "open" | "short"; /** Model element index. */ element: number }
+export type PadDiode = "to ground" | "to supply"
+export type DamageEntry = { reason: string; padDiode?: PadDiode; /** What the broken element became. */ fail: "open" | "short"; /** Model element index. */ element: number }
 /**
  * What is broken on a component: the first failure, whether it killed the whole part
  * (`fatal`), and any further elements that broke on their own afterwards.

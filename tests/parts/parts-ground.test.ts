@@ -25,6 +25,28 @@ function leak(def: ComponentDef): number {
   return pinVoltage[pinKey(sense.id, "1")] - pinVoltage[pinKey(sense.id, "2")]
 }
 
+function burntWithout(lead: "GND" | "VCC", def: ComponentDef): string[] {
+  const { doc, place } = builder(GRID)
+  const part = place(def.id, 0, 0)
+  for (const cable of def.parts.filter((p) => p.type === "usb")) doc.parts[partKey(part.id, cable.id)] = { on: false }
+  const source = place("dc-source", -60, 0, { value: "3.3 V" })
+  const plus = [pinKey(source.id, "+")]
+  const minus = [pinKey(source.id, "-"), pinKey(place("ground", -60, 30).id, "GND")]
+  const nets = [plus, minus]
+  const [wired, supply, bias] = lead === "GND" ? ["power", plus, minus] as const : ["gnd", minus, plus] as const
+  const contacts = def.pins.filter((pin) => pin.kind === wired)
+  for (const pin of def.category === "boards" ? contacts.slice(0, 1) : contacts) supply.push(pinKey(part.id, pin.id))
+  for (const pin of def.pins) {
+    if (pin.kind === "power" || pin.kind === "gnd") continue
+    const resistor = place("resistor", 0, 60, { value: "10k" })
+    bias.push(pinKey(resistor.id, "1"))
+    nets.push([pinKey(resistor.id, "2"), pinKey(part.id, pin.id)])
+  }
+  const ready = { ...doc, nets, wired: nets.flat(), flow: { runs: [], pins: {} } }
+  const { damage } = started(ready).run(0.001)
+  return damage[part.id] ? [`${def.id} without ${lead}: ${damage[part.id].reason}`] : []
+}
+
 const PROGRAMS: [chip: string, image: string, volts: number][] = [
   ["atmega328p", "examples/avr-adc.elf", 5],
   ["esp-", "prebuilt/esp-relay.U1.elf", 3.3],
@@ -59,6 +81,12 @@ describe("parts", () => {
     expect(parts.length).toBeGreaterThan(100)
     const leaks = parts.map((def) => ({ id: def.id, volts: leak(def) })).filter(({ volts }) => !(Math.abs(volts) < 0.001))
     expect(leaks.map(({ id, volts }) => `${id}: ${volts.toFixed(3)} mA`)).toEqual([])
+  }, 60_000)
+
+  it("with a supply lead open survive the 0.33 mA a signal feeds them through 10 kΩ", () => {
+    const parts = allDefs().filter((def) => !def.retired && !def.virtual && ["power", "gnd"].every((kind) => def.pins.some((p) => p.kind === kind)))
+    expect(parts.length).toBeGreaterThan(100)
+    expect(parts.flatMap((def) => [...burntWithout("GND", def), ...burntWithout("VCC", def)])).toEqual([])
   }, 60_000)
 
   it("with a processor run only with both ends of a source wired", () => {

@@ -11,8 +11,9 @@ import { GRID } from "@/schematic/geometry"
 import { Engine } from "@/sim/engine"
 import { buildNetlist, type GpioState } from "@/sim/netlist"
 import { DT } from "@/sim/speeds"
+import { pinKey } from "@/schematic/types"
 
-function bench() {
+function bench(feed?: { volts: number }) {
   const { doc, place, wire } = builder(GRID)
   const s = place("supply", 0, 0, { voltage: "5 V", imax: "3 A" })
   const g = place("ground", 0, 20)
@@ -27,6 +28,13 @@ function bench() {
   for (const [o, p] of [[u, "VCC"], [u, "AVCC"], [bulk, "1"], [r, "1"], [up, "1"]] as const) wire(d, "2", o, p)
   wire(r, "2", led, "1")
   for (const [o, p] of [[led, "2"], [bulk, "2"], [u, "GND"], [load, "2"], [s, "GND"]] as const) wire(o, p, g, "GND")
+  if (feed) {
+    const source = place("dc-source", 42, 0, { value: `${feed.volts} V` })
+    const series = place("resistor", 36, 0, { value: "10 kΩ" })
+    wire(source, "-", g, "GND")
+    wire(source, "+", series, "1")
+    wire(series, "2", u, "PB0")
+  }
   wire(u, "PB0", up, "2")
   wire(u, "PB1", load, "1")
   return { doc, u, up, load }
@@ -41,7 +49,9 @@ const pastOnePercent = (some: ReturnType<Engine["readings"]>, all: typeof some) 
  * factorizations of each.
  */
 function race(b: ReturnType<typeof bench>, pins: (step: number, node: string) => GpioState, steps: number) {
-  const fast = new Engine(buildNetlist(b.doc))
+  const net = buildNetlist(b.doc)
+  const pad = net.pinNet.get(pinKey(b.u.id, "PB0"))!
+  const fast = new Engine(net)
   const full = new Engine(buildNetlist(b.doc))
   full.leafPath = false
   expect(steps).toBeGreaterThan(POWERED_UP)
@@ -50,14 +60,18 @@ function race(b: ReturnType<typeof bench>, pins: (step: number, node: string) =>
   const parts = () => ({})
   let volts = 0
   let amps = 0
+  let ohms = 0
   for (; step < steps; step++) {
     fast.step(DT, parts, read)
     full.step(DT, parts, read)
     expect(fast.failures).toEqual([])
     for (let i = 0; i < full.v.length; i++) volts = Math.max(volts, Math.abs(fast.v[i] - full.v[i]))
-    if (step >= POWERED_UP) amps = Math.max(amps, ...pastOnePercent(fast.readings(), full.readings()))
+    if (step >= POWERED_UP) {
+      amps = Math.max(amps, ...pastOnePercent(fast.readings(), full.readings()))
+      ohms = Math.max(ohms, Math.abs(fast.sourceAt(pad)!.ohms / full.sourceAt(pad)!.ohms - 1))
+    }
   }
-  return { volts, amps, fast: fast.factorizationCount, full: full.factorizationCount }
+  return { volts, amps, ohms, fast: fast.factorizationCount, full: full.factorizationCount }
 }
 
 /** 20 ms of power-up first (a firmware's init delays), then the traffic. */
@@ -70,6 +84,18 @@ describe("a pad toggling into a listen-only load", () => {
     expect(r.volts, "worst node voltage difference (V)").toBeLessThan(1.5e-3)
     expect(r.amps, "worst current difference past 1 % (A)").toBeLessThan(40e-6)
     expect(r.fast, "factorizations").toBeLessThan(r.full / 5)
+  })
+
+  it.each([-3, 7])("let go into %i V, where a protection diode takes over: still reads as the full solve", (volts) => {
+    const r = race(bench({ volts }), (step, node) => (node === "PB0" ? toggle(step, 8, "low", null) : null), 1300)
+    expect(r.volts, "worst node voltage difference (V)").toBeLessThan(1.5e-3)
+    expect(r.amps, "worst current difference past 1 % (A)").toBeLessThan(40e-6)
+  })
+
+  it("let go into 2 V through 10 kΩ: an ADC on the pin sees the resistance the full solve has", () => {
+    const r = race(bench({ volts: 2 }), (step, node) => (node === "PB0" ? toggle(step, 8, "low", null) : null), 1300)
+    expect(r.ohms, "worst relative difference").toBeLessThan(0.01)
+    expect(r.fast, "factorizations").toBeLessThan(r.full)
   })
 
   it("beside a 5 mA load that moves the rail by over a millivolt: still reads as the full solve", () => {

@@ -1,7 +1,62 @@
 import { describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
+import { pinKey } from "@/schematic/types"
 import { reading, start } from "../lib/field-bench"
+
+type Supplied = [part: string, pin: string, vcc: string, gnd: string]
+
+function padFedFrom(volts: number, ohms: number, [id, pin, vcc, gnd]: Supplied) {
+  const { doc, place, wire } = builder(GRID)
+  const part = place(id, 0, 0)
+  const supply = place("dc-source", -60, 0, { value: "5 V", imax: "20 A" })
+  const drive = place("dc-source", 60, 0, { value: `${volts} V`, imax: "20 A" })
+  const series = place("resistor", 40, 0, { value: `${ohms} Ω`, power: "100" })
+  const ground = place("ground", -60, 30)
+  wire(supply, "+", part, vcc)
+  wire(part, gnd, ground, "GND")
+  wire(supply, "-", ground, "GND")
+  wire(drive, "-", ground, "GND")
+  wire(drive, "+", series, "1")
+  wire(series, "2", part, pin)
+  const { damage, pinVoltage } = start(doc).run(0.1)
+  const [pad, rail] = [pin, vcc].map((of) => pinVoltage[pinKey(part.id, of)])
+  return { burnt: damage[part.id]?.reason, volts: pad, overSupply: pad - rail }
+}
+
+describe("a pad's protection diodes", () => {
+  const JUNCTION = 0.7
+
+  it.each<[...Supplied, amps: number]>([
+    ["atmega328p", "PB0", "VCC", "GND", 0.04], // DS40002061B p. 308: DC current per I/O pin
+    ["atmega328p", "PC0", "AVCC", "GND", 0.04],
+    ["pic16f628a", "RB0", "VDD", "VSS", 0.02], // DS40044G p. 135: input clamp current
+    ["lcd-1602-i2c", "SDA", "VCC", "GND", 0.02], // SCPS068K p. 4: input clamp current
+    ["lcd-1602", "E", "VDD", "VSS", 0.1], // JESD78 latch-up test: the HD44780U sheet gives no current
+  ])("%s %s: hold it a junction past either rail up to the rated current and burn above it", (...row) => {
+    const [part, pin, vcc, gnd, rated] = row
+    const through = (amps: number, volts: number) => padFedFrom(volts, (Math.abs(volts) - (volts > 0 ? 5 : 0) - JUNCTION) / amps, [part, pin, vcc, gnd])
+    const [above, below] = [through(0.75 * rated, 12), through(0.75 * rated, -7)]
+    expect.soft(above.burnt, "above the supply").toBeUndefined()
+    expect.soft(above.volts, "above the supply").toBeNear(5 + JUNCTION, 0.1)
+    expect.soft(below.burnt, "below ground").toBeUndefined()
+    expect.soft(below.volts, "below ground").toBeNear(-JUNCTION, 0.1)
+    const [burntAbove, burntBelow] = [through(1.25 * rated, 12), through(1.25 * rated, -7)]
+    expect.soft(burntAbove.burnt, "above the supply, past the rating").toMatch(/^current/)
+    expect.soft(burntAbove.overSupply, "shorted to the supply").toBeNear(0, 0.01)
+    expect.soft(burntBelow.burnt, "below ground, past the rating").toMatch(/^current/)
+    expect.soft(burntBelow.volts, "shorted to ground").toBeNear(0, 0.01)
+  })
+
+  it.each<Supplied>([
+    ["atmega328p", "PC6", "VCC", "GND"],
+    ["pic16f628a", "RA4", "VDD", "VSS"],
+    ["pic16f628a", "RA5", "VDD", "VSS"],
+  ])("%s %s takes a programmer's 12 V: it has a diode to ground alone", (...pad) => {
+    expect.soft(padFedFrom(12, 1000, pad).volts, "nothing to the supply").toBeGreaterThan(11)
+    expect.soft(padFedFrom(-7, 1000, pad).volts, "held at ground").toBeNear(-JUNCTION, 0.1)
+  })
+})
 
 describe("diode ratings", () => {
   it("fails short past its current and keeps conducting", () => {

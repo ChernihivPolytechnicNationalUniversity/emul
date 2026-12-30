@@ -238,6 +238,7 @@ const SETTLED_TAIL = 1e-5
  */
 const LEAF_DV = 1e-3
 const LEAF_TAU_SHARE = 0.05
+const BLOCKING_DIODE_VOLTS = 0.2
 /** `leafWas` of a pad that has not changed this step. */
 const LEAF_UNMARKED = 255
 const SETTLED_DRIFT = 1e-3
@@ -1012,6 +1013,7 @@ export class Engine {
     this.leafMarked = new Uint8Array(n)
     this.leafWas = new Uint8Array(net.elements.length).fill(LEAF_UNMARKED)
     this.leafOldCurrent = new Float64Array(net.elements.length)
+    this.leafShift = new Float64Array(n)
     this.leafNext = new Float64Array(n)
     this.leafBefore = new Float64Array(n)
     this.leafWasVolts = new Float64Array(net.elements.length)
@@ -2856,7 +2858,7 @@ export class Engine {
     // With `leaves`, all that moved since the circuit settled is its leaves' load: the leaves are
     // exact whatever they read, and what the rails still have to move by is held to `LEAF_DV`.
     for (let i = 0; i < n; i++) {
-      if (leaves && this.fastLeaf(i, dt)) continue
+      if (leaves && this.restingLeaf(i, dt)) continue
       const dv = Math.abs(this.v[i] - this.prevV[i])
       if (dv > (leaves ? LEAF_DV : tail ? SETTLED_TAIL : SETTLED_DV)) return false
       if (dv > SETTLED_DV) still = false
@@ -2868,7 +2870,7 @@ export class Engine {
       if (el.kind === "C" && Math.abs(this.capI[i]) > el.value * SETTLED_DRIFT) {
         // A fast leaf's capacitor is where its pads put it; another still settling from a leaf's
         // load step has what it has left to move by the resistance it sees.
-        if (leaves && ((el.a !== GROUND && this.fastLeaf(el.a, dt)) || (el.b !== GROUND && this.fastLeaf(el.b, dt)))) continue
+        if (leaves && ((el.a !== GROUND && this.restingLeaf(el.a, dt)) || (el.b !== GROUND && this.restingLeaf(el.b, dt)))) continue
         still = false
         if (tail) continue
         if (!leaves) return false
@@ -2903,7 +2905,7 @@ export class Engine {
       for (let i = 0; i < elements.length; i++) {
         const el = elements[i]
         if (el.kind !== "C" || Math.abs(this.capI[i]) <= this.storage[i] * SETTLED_DRIFT) continue
-        if (leaves && ((el.a !== GROUND && this.fastLeaf(el.a, dt)) || (el.b !== GROUND && this.fastLeaf(el.b, dt)))) continue
+        if (leaves && ((el.a !== GROUND && this.restingLeaf(el.a, dt)) || (el.b !== GROUND && this.restingLeaf(el.b, dt)))) continue
         if (el.a !== GROUND) rhs[el.a] -= this.capI[i]
         if (el.b !== GROUND) rhs[el.b] += this.capI[i]
       }
@@ -3228,9 +3230,8 @@ export class Engine {
   private linkNode = GROUND
   private linkV = 0
 
-  /** A leaf whose RC settles within the step with its pads as they are: its voltage follows them at once. */
-  private fastLeaf(node: number, dt: number) {
-    return this.leafElements[node] !== null && !Number.isNaN(this.leafSolve(node, dt))
+  private restingLeaf(node: number, dt: number) {
+    return this.leafElements[node] !== null && Math.abs(this.leafSolve(node, dt) - this.v[node]) <= SETTLED_TAIL
   }
 
   /** The leaf's voltage with its pads as they are and its other ends where the circuit has them; NaN if its RC is slow for the step. */
@@ -3240,10 +3241,15 @@ export class Engine {
     let g = GMIN
     let j = 0
     let farads = 0
+    let floor = -Infinity
+    let ceiling = Infinity
     for (const i of this.leafElements[node]!) {
       const el = elements[i]
       if (el.kind === "C") farads += el.value
-      else if (el.kind === "R") {
+      else if (el.kind === "D") {
+        if (el.anode === node) ceiling = Math.min(ceiling, this.vol(el.cathode, v) + BLOCKING_DIODE_VOLTS)
+        else floor = Math.max(floor, this.vol(el.anode, v) - BLOCKING_DIODE_VOLTS)
+      } else if (el.kind === "R") {
         const gi = 1 / this.ohms[i]
         g += gi
         j += gi * this.vol(el.a === node ? el.b : el.a, v)
@@ -3253,7 +3259,9 @@ export class Engine {
         j += this.linkG * (this.linkV + this.vol(this.linkNode, v))
       }
     }
-    return farads / g > LEAF_TAU_SHARE * dt ? NaN : j / g
+    const settled = j / g
+    const diodeConducts = Math.min(settled, v[node]) < floor || Math.max(settled, v[node]) > ceiling
+    return diodeConducts || farads / g > LEAF_TAU_SHARE * dt ? NaN : settled
   }
 
   /** Add `sign` × the current the leaf at `vl` draws from each of its rails (pads as they were with `before`) into `leafDelta`. */
@@ -3350,6 +3358,7 @@ export class Engine {
           const cur = vd / this.ohms[i]
           this.record(el, i, 0, cur, vd, vd * cur)
         } else if (el.kind === "C") this.record(el, i, 0, 0, this.vol(el.a, v) - this.vol(el.b, v), 0)
+        else if (el.kind === "D") this.record(el, i, 0, 0, this.vol(el.anode, v) - this.vol(el.cathode, v), 0)
         else if (el.kind === "GPIO") {
           const vn = this.vol(el.node, v)
           const rated = vn - this.vol(el.gndNet, v)
@@ -3381,15 +3390,19 @@ export class Engine {
           }
         } else if (el.kind === "GPIO") {
           const was = this.leafWas[i] !== LEAF_UNMARKED ? this.leafWas[i] : this.gpioState[i]
+          this.leafShift[node] += this.padConductance(i, el, this.gpioState[i]) - this.padConductance(i, el, was)
           this.padTerms(i, el, was, -old[i])
           this.padTerms(i, el, this.gpioState[i], this.rCurrent[i])
         }
         if (this.rRatio[i] !== 0 && !this.loadedElements.includes(i)) this.loadedElements.push(i)
       }
+    this.leafCommits++
     return true
   }
   private readonly leafBefore: Float64Array
   private readonly leafOldCurrent: Float64Array
+  private readonly leafShift: Float64Array
+  private leafCommits = 0
 
   /** A pad's current `cur` in state `st` into the terminal currents, as `updateState` adds it. */
   private padTerms(i: number, el: Pad, st: number, cur: number) {
@@ -3399,6 +3412,11 @@ export class Engine {
     tc[this.termOf[base]] += cur
     const back = this.padReturnSlot(i, el, st)
     if (back >= 0) tc[back] -= cur
+  }
+
+  private padConductance(i: number, el: Pad, state: number): number {
+    this.padLink(i, el, state, this.gpioVolts[i])
+    return this.linkG
   }
 
   private padReturnSlot(i: number, el: Pad, st: number): number {
@@ -6296,7 +6314,7 @@ export class Engine {
     this.failures.push({
       object: el.object,
       ref: el.ref,
-      damage: { element: el.element, fail: how, fatal: el.limits?.fatal ?? true, reason },
+      damage: { element: el.element, padDiode: el.kind === "D" ? el.padDiode : undefined, fail: how, fatal: el.limits?.fatal ?? true, reason },
     })
   }
 
@@ -6502,6 +6520,7 @@ export class Engine {
   private factorize(): boolean {
     this.luValid = this.lu.factorize(this.A)
     this.factorizations++
+    this.leafShift.fill(0)
     return this.luValid
   }
 
@@ -6513,6 +6532,10 @@ export class Engine {
 
   get factorizationCount(): number {
     return this.factorizations
+  }
+
+  get padChanges(): number {
+    return this.factorizations + this.leafCommits
   }
 
   get orderingCount(): number {
@@ -6585,7 +6608,7 @@ export class Engine {
       farads += this.storage[i]
       companion += this.precision ? this.capG[i] + this.strayG[i] : el.value / ((el.euler ? 1 : this.theta) * this.luDt)
     }
-    const conductance = 1 / out[node] - companion
+    const conductance = 1 / out[node] - companion + this.leafShift[node]
     return { ohms: conductance > 0 ? 1 / conductance : Infinity, farads }
   }
 
@@ -6662,6 +6685,7 @@ function findLeaves(net: Netlist): (Int32Array | null)[] {
   })
   const fits = (node: number, i: number) => {
     const el = net.elements[i]
+    if (el.kind === "D" && el.padDiode) return el.anode !== el.cathode && node === (el.padDiode === "to supply" ? el.anode : el.cathode)
     return ((el.kind === "R" && !el.live) || el.kind === "C") ? el.a !== el.b : el.kind === "GPIO" && el.node === node && el.vddNet !== node && el.gndNet !== node
   }
   // A pad on it is what makes a leaf: a node of resistors and capacitors alone may be slow (a capacitor behind its ESR).

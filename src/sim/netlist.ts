@@ -1,6 +1,6 @@
 import { circuitIn, type Circuit } from "@/schematic/circuit"
 import { getDef } from "@/schematic/registry"
-import { pinKey, type ComponentDef, type Damage, type Element, type Limits, type NodeRef, type PlacedObject, type ProtChip, type Schematic, type SwitchContact, type Value } from "@/schematic/types"
+import { pinKey, type ComponentDef, type Damage, type Element, type Limits, type NodeRef, type PadDiode, type PlacedObject, type ProtChip, type Schematic, type SwitchContact, type Value } from "@/schematic/types"
 import { chemistryById, defaultResistance, type Chemistry } from "./battery"
 import type { BjtAt, DiodeAt, MosAt } from "./devices"
 import { JUNCTION_VT as VT, saturationCurrent } from "./junction"
@@ -70,7 +70,7 @@ export type Resolved =
   /** `index` is the extra unknown (secondary current) like a source's. */
   | (Base & { kind: "XFMR"; p1: number; p2: number; s1: number; s2: number; ratio: number; index: number; keys: [string, string, string, string] })
   /** `model`, here and for the transistors: SPICE's, for the graph's analyses, at their temperature; the figures beside it are the live bench's. */
-  | (Base & { kind: "D"; anode: number; anodePin?: number; cathode: number; is: number; n: number; zener?: number; part?: string; keys: [string, string]; vf?: number; model?: DiodeAt })
+  | (Base & { kind: "D"; padDiode?: PadDiode; anode: number; anodePin?: number; cathode: number; is: number; n: number; zener?: number; part?: string; keys: [string, string]; vf?: number; model?: DiodeAt })
   /** With `rc`, `c` is an internal node behind the collector resistance and `cPin` the pin's net; readings report pin to pin. */
   | (Base & { kind: "Q"; polarity: 1 | -1; b: number; c: number; e: number; beta: number; bPin?: number; cPin: number; ePin?: number; keys: [string, string, string]; model?: BjtAt })
   | (Base & { kind: "M"; polarity: 1 | -1; g: number; d: number; s: number; vth: number; k: number; lambda: number; gPin?: number; dPin?: number; sPin?: number; keys: [string, string, string]; model?: MosAt })
@@ -242,8 +242,10 @@ function resolveLimits(l: Limits | undefined, props: Record<string, string>): Re
   return out
 }
 
+const groundNodeOf = (def: ComponentDef): NodeRef | undefined => def.model?.find((el) => el.kind === "GND")?.node ?? def.pins.find((p) => p.kind === "gnd")?.id
+
 /** The two nodes a shorted element bridges: a fried junction, welded contacts, a punched-through dielectric. */
-function shortPair(el: Element): [NodeRef, NodeRef] | null {
+function shortPair(el: Element, def: ComponentDef, padDiode: PadDiode | undefined): [NodeRef, NodeRef] | null {
   switch (el.kind) {
     case "R":
     case "C":
@@ -273,8 +275,10 @@ function shortPair(el: Element): [NodeRef, NodeRef] | null {
       return [el.vcc, el.vee]
     // A pad's blown protection diode ties it to the rail it clamped to; without a rail node
     // there is nothing to short to and the driver is simply gone.
-    case "GPIO":
-      return el.vddNode ? [el.node, el.vddNode] : null
+    case "GPIO": {
+      const rail = padDiode === "to ground" ? (el.gndNode ?? groundNodeOf(def)) : padDiode === "to supply" ? el.clamp?.rail : el.vddNode
+      return rail ? [el.node, rail] : null
+    }
     default:
       return null
   }
@@ -286,13 +290,13 @@ function shortPair(el: Element): [NodeRef, NodeRef] | null {
  * element — a die that let the smoke out — becomes a short across the rails. Non-fatal
  * damage leaves the rest of the part working.
  */
-function damaged(el: Element, index: number, dmg: Damage | undefined): Element | null {
+function damaged(def: ComponentDef, el: Element, index: number, dmg: Damage | undefined): Element | null {
   if (!dmg) return el
   if (el.kind === "SHORT" || el.kind === "GND") return el
   const hit = dmg.element === index ? dmg : dmg.also?.find((d) => d.element === index)
   if (hit) {
     if (hit.fail === "open") return null
-    const pair = shortPair(el)
+    const pair = shortPair(el, def, hit.padDiode)
     return pair ? { kind: "R", a: pair[0], b: pair[1], value: 0.01 } : null
   }
   if (!dmg.fatal) return el
@@ -400,7 +404,7 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
     const ties = groundTiesOf(def)
     const shorts = new UnionFind()
     def.model.forEach((raw, index) => {
-      const el = damaged(raw, index, damage[obj.id])
+      const el = damaged(def, raw, index, damage[obj.id])
       if (!el) return
       if (el.kind === "SHORT") {
         for (let i = 1; i < el.nodes.length; i++) {
@@ -420,8 +424,8 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
       }
     })
     for (const group of shorts.classes().values()) if (group.length > 1) partShorts.push(group)
-    const ground = def.pins.find((p) => p.kind === "gnd")
-    if (ground && !ownGround.has(obj.id) && def.model.some((el) => el.kind === "GPIO" && !el.gndNode)) ownGround.set(obj.id, node(obj, ground.id))
+    const ground = groundNodeOf(def)
+    if (ground && !ownGround.has(obj.id) && def.model.some((el) => el.kind === "GPIO" && !el.gndNode)) ownGround.set(obj.id, node(obj, ground))
   }
   const conductorOf = new Map<string, string>()
   for (const [root, keys] of conductors.classes()) for (const key of keys) conductorOf.set(key, root)
@@ -779,8 +783,8 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
         const injection = el.clamp ? resolveValue(el.clamp.injection, props) : NaN
         if (el.clamp && Number.isFinite(injection) && injection > 0) {
           const clampDiode = { ...base, kind: "D" as const, is: saturationCurrent(ESD_DIODE_VF, ESD_DIODE_N), n: ESD_DIODE_N, hidden: true, limits: dieDead ? undefined : { current: injection, tau: DEFAULT_TAU, fail: "short" as const, fatal: true } }
-          elements.push({ ...clampDiode, id: `${base.id}$clamp-vss`, anode: ground, cathode: netOf(obj, el.node), keys: [groundKey, pin] })
-          if (el.clamp.rail) elements.push({ ...clampDiode, id: `${base.id}$clamp-vdd`, anode: netOf(obj, el.node), cathode: netOf(obj, el.clamp.rail), keys: [pin, node(obj, el.clamp.rail)] })
+          elements.push({ ...clampDiode, padDiode: "to ground", id: `${base.id}$clamp-vss`, anode: ground, cathode: netOf(obj, el.node), keys: [groundKey, pin] })
+          if (el.clamp.rail) elements.push({ ...clampDiode, padDiode: "to supply", id: `${base.id}$clamp-vdd`, anode: netOf(obj, el.node), cathode: netOf(obj, el.clamp.rail), keys: [pin, node(obj, el.clamp.rail)] })
         }
         break
       }

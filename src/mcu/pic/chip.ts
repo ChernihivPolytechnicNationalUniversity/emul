@@ -29,6 +29,7 @@ export type PicElectrical = {
   ra4Max: number
   /** Output current per pin, either way, A; all of PORTA and PORTB together, A; VSS out / VDD in, A (§17.0). */
   pinCurrentMax: number
+  inputClampCurrentMax: number
   portsCurrentMax: number
   vssCurrentMax: number
   vddCurrentMax: number
@@ -245,6 +246,7 @@ const ELECTRICAL_A: PicElectrical = {
   mclrMax: 14,
   ra4Max: 14,
   pinCurrentMax: 25e-3,
+  inputClampCurrentMax: 20e-3,
   portsCurrentMax: 200e-3,
   vssCurrentMax: 300e-3,
   vddCurrentMax: 250e-3,
