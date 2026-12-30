@@ -520,7 +520,7 @@ export class Stm32 {
       bus.attach(d)
     }
     for (const spec of (l4 ? L4_TIM_SPECS : TIM_SPECS).filter((t) => blocks.tim.includes(t.name))) {
-      const t = new Tim(spec, chip.tim, spec.kind === "advanced" ? systemBreak : undefined)
+      const t = new Tim(spec, chip.tim, spec.kind === "advanced" ? systemBreak : undefined, chip.missConsecutiveCompare)
       const pads = timPads(spec.name, chip.af)
       const lines = [...pads.filter((p) => !p.complementary).map((p) => ({ ...p, line: p.channel })), ...timAuxPads(spec.name, chip.af).map((p) => ({ ...p, line: TIM_LINE[p.line] }))]
       t.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)

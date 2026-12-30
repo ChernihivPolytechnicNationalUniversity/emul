@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { STM32F746IG } from "@/mcu/chip"
+import { STM32F746IG, STM32F767ZI } from "@/mcu/chip"
 import { Tim, TIM_SPECS, type TimVersion } from "@/mcu/periph/tim"
 import { parsePad } from "@/mcu/pads"
 import { bareStm32 } from "../lib/bare-stm32"
@@ -119,7 +119,7 @@ describe("STM32F746 timer counter against RM0385 (TIMx_CR1, TIMx_EGR, TIMx_RCR, 
     }
   })
 
-  it("on EGR.CC1G with channel 1 an output sets CC1IF and its interrupt and leaves OC1REF alone", () => {
+  it("toggles on hardware matches except consecutive F767 matches at a turn (ES0334 pp. 3, 14–15)", () => {
     const m = timer("TIM3")
     m.write("ARR", 999)
     m.write("CCR1", 500)
@@ -133,6 +133,25 @@ describe("STM32F746 timer counter against RM0385 (TIMx_CR1, TIMx_EGR, TIMx_RCR, 
     m.write("CR1", CR1.CEN)
     m.ticks(1500)
     expect(m.ref, "toggled by the matches at 500 and 1500 only").toEqual([true, false])
+
+    for (const [mode, first, next, ticks] of [[0, 4, 0, 5], [3, 3, 4, 4], [3, 1, 0, 8]]) {
+      const { mcu, set } = bareStm32(STM32F767ZI)
+      set(RCC_APB1ENR, TIM2EN)
+      const tim = mcu.tim.find((t) => t.name === "TIM2")!
+      const edges: boolean[] = []
+      tim.listen("OC", (level) => edges.push(level))
+      tim.writeWord(OFFSET.ARR, 4)
+      tim.writeWord(OFFSET.CCMR1, OC_TOGGLE | 8)
+      tim.writeWord(OFFSET.CCR1, first)
+      tim.writeWord(OFFSET.EGR, UG)
+      tim.writeWord(OFFSET.CR1, CR1.CEN | CR1.center(mode))
+      tim.tick(ticks - 1)
+      tim.writeWord(OFFSET.SR, 0)
+      tim.writeWord(OFFSET.CCR1, next)
+      tim.tick(1)
+      expect.soft(edges, `CCR1 ${first} → ${next}`).toEqual(mode && first === 1 ? [true, false] : [true])
+      expect.soft(tim.readWord(OFFSET.SR) & CC1IF, "only center mode loses CC1IF").toBe(mode ? 0 : CC1IF)
+    }
   })
 
   it("captures a late edge at the counter's value at the edge's own time, across a turn", () => {

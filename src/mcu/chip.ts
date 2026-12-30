@@ -222,6 +222,7 @@ export type ChipProfile = {
   /** PWR register map: "v1" (F4: CR/CSR, one WKUP pin) or "v2" (F7: CR1/CSR1 plus CR2/CSR2 for six WKUP pins). */
   pwr: "v1" | "v2" | "l4"
   tim: "v1" | "v2"
+  missConsecutiveCompare?: true
   af: AfMap
   rtcBackupRegisters: number
   /** Backup SRAM (RM0090 §5.1.2); null on parts without one (F411: RM0383 Table 1). */
@@ -829,6 +830,7 @@ export const STM32F767ZI: ChipProfile = {
   pwr: "v2",
   tim: "v2",
   af: "f76x",
+  missConsecutiveCompare: true,
   rtcBackupRegisters: 32,
   backupSram: BACKUP_SRAM_4KB,
   lptim: { ...STM32F746IG.lptim!, delayMatches: true, pads: STM32F746IG.lptim!.pads.filter(({ pad }) => pad !== "PH2") },

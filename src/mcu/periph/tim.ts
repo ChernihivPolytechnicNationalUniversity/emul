@@ -191,6 +191,9 @@ export class Tim extends RegBlock {
   private readonly reported = new Set<string>()
   private ktime = 0
   private nowK = 0
+  private readonly missConsecutiveCompare: boolean
+  private lastMatches = 0
+  private lastMatchCount = -1
   private lastEventK = -Infinity
   private readonly anchors: CounterAnchor[] = Array.from({ length: COUNTER_ANCHORS }, () => ({ k: 0, cnt: 0, down: false, div: 1, phase: 0, moving: false }))
   private anchorStart = 0
@@ -221,9 +224,10 @@ export class Tim extends RegBlock {
     this.hclkHz = hclkHz
   }
 
-  constructor(spec: TimSpec, version: TimVersion = "v1", systemBreak?: () => boolean) {
+  constructor(spec: TimSpec, version: TimVersion = "v1", systemBreak?: () => boolean, missConsecutiveCompare = false) {
     super(spec.name, spec.base, 0x400, registersOf(spec, version, !!systemBreak))
     this.systemBreak = systemBreak
+    this.missConsecutiveCompare = missConsecutiveCompare
     this.spec = spec
     this.version = version
     this.channels = spec.kind === "basic" ? 0 : spec.kind === "gp2" ? 2 : spec.kind === "gp1" ? 1 : 4
@@ -270,6 +274,7 @@ export class Tim extends RegBlock {
     this.lockLevel = 0
     this.reported.clear()
     this.acc = 0
+    this.lastMatches = 0
     this.lastEventK = -Infinity
     this.eventLag = 0
     this.running = false
@@ -363,6 +368,7 @@ export class Tim extends RegBlock {
         this.writeEgr(written)
         return 0
       case REG.CNT:
+        this.lastMatches = 0
         this.cnt = (written & this.mask) >>> 0
         this.lastEventK = this.ktime
         this.anchor()
@@ -790,6 +796,9 @@ export class Tim extends RegBlock {
     const arr = this.arrShadow
     const down = (cr1 & CR1_DIR) !== 0
     const center = (cr1 & CR1_CMS) !== 0
+    const consecutive = this.missConsecutiveCompare && d === 1 && this.lastMatchCount === this.cnt
+    const atTurn = center ? this.rcrCnt === 0 && this.cnt === (down ? 1 : arr - 1) : !down && this.cnt === arr
+    const missed = consecutive && atTurn ? this.lastMatches : 0
     this.lastEventK = this.ktime
     if (center) {
       if (down) {
@@ -820,11 +829,15 @@ export class Tim extends RegBlock {
         this.overflow()
       }
     }
+    this.lastMatches = 0
+    this.lastMatchCount = this.cnt
     const flagged = this.compareFlagsWhileCounting(this.countingDown())
     for (let ch = 0; ch < this.compares; ch++) {
       if (this.isInput(ch) || this.cnt !== this.ccrShadow[ch]) continue
-      if (flagged) this.ccEvent(ch, false)
-      else this.compareRef(ch)
+      this.lastMatches |= 1 << ch
+      const skip = missed & (1 << ch)
+      if (flagged && !(center && skip)) this.ccEvent(ch, false)
+      if (!skip || this.ocMode(ch) !== OC.toggle) this.compareRef(ch)
     }
     this.anchor()
     this.refreshOutputs()
@@ -873,6 +886,7 @@ export class Tim extends RegBlock {
       }
     }
     if (software) {
+      this.lastMatches = 0
       this.cnt = cr1 & CR1_DIR && (cr1 & CR1_CMS) === 0 ? this.arrShadow : 0
       this.pscCnt = 0
       this.lastEventK = this.ktime
@@ -895,7 +909,6 @@ export class Tim extends RegBlock {
   private ccEvent(ch: number, software: boolean) {
     if (ch >= 4) {
       this.regs[REG.SR] |= SR_CC5IF << (ch - 4)
-      this.compareRef(ch)
       return
     }
     const bit = 2 << ch
@@ -903,11 +916,7 @@ export class Tim extends RegBlock {
     if (input && this.regs[REG.SR] & bit) this.regs[REG.SR] |= bit << 8
     this.flag(bit, bit, this.irqOf("cc"))
     if (ch === 0) this.masterPulse(MASTER.comparePulse)
-    if (input) {
-      if (software) this.regs[REG.CCR1 + ch] = this.cnt >>> 0
-      return
-    }
-    if (!software) this.compareRef(ch)
+    if (input && software) this.regs[REG.CCR1 + ch] = this.cnt >>> 0
   }
 
   private compareRef(ch: number) {
