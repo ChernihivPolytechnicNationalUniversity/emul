@@ -194,6 +194,7 @@ export type ChipProfile = {
   /** I²C instances: I2C1–3 on F4 (RM0090 Table 1), I2C1–4 on F7 (RM0385 Table 1). */
   i2cCount: 0 | 3 | 4
   dma?: "rm0410"
+  dma2dTransforms?: true
   windows?: BlockWindow[]
   canCount?: number
   exti?: { lines: number; irqs: Record<number, number> }
@@ -786,6 +787,7 @@ export const STM32F767ZI: ChipProfile = {
     packageData: { at: 0x1ff0f7e0, value: 0x0200 },
   },
   dma: "rm0410",
+  dma2dTransforms: true,
   rccResets: {
     APB1ENR: 0x400,
     AHB1LPENR: 0x7ef7b7ff,

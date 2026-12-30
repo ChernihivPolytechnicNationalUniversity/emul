@@ -172,7 +172,7 @@ export class Stm32 {
   readonly bkpsram: BackupSram | null
   readonly fmc: Fmc
   readonly ltdc = new Ltdc()
-  readonly dma2d = new Dma2d()
+  readonly dma2d: Dma2d
   /** The Ethernet MAC, on the chips that have one, and what is on its wire. */
   readonly eth = new Eth()
   private ethPads: { [K in keyof RmiiPads]: PadRef } | null = null
@@ -294,6 +294,7 @@ export class Stm32 {
     this.vdda = chip.electrical.vdd
     this.bus = new Bus([...chip.memory, ...external], chip.core.bitBand)
     this.cpu = new Cpu(this.bus, chip.core)
+    this.dma2d = new Dma2d(chip.dma2dTransforms)
     this.dbgmcu = new Dbgmcu(chip.idcode)
     this.pwr = new Pwr(chip.pwr, chip.electrical.pvd ?? null, chip.electrical.vdd, !f40x, chip.line === "f411" ? "f411" : chip.line === "f401" ? "f401" : null)
     if (chip.scaleLimitsMHz) {
