@@ -1218,10 +1218,15 @@ export class Stm32 {
   clockStatus(): ClockStatus {
     const c = this.clocks
     const problems = this.rcc.clockProblems()
+    const overdrive = this.pwr.overdriveActive()
+    const apb = this.chip.apbLimitsMHz
+    const [max1, max2] = overdrive && apb.overdrive ? apb.overdrive : apb.normal
+    if (c.pclk1 > max1 * 1e6) problems.push(`PCLK1 exceeds ${max1} MHz`)
+    if (c.pclk2 > max2 * 1e6) problems.push(`PCLK2 exceeds ${max2} MHz`)
     const limits = this.chip.scaleLimitsMHz
     if (limits) {
       const scale = this.pwr.voltageScale()
-      const maximum = limits[scale - 1][this.pwr.overdriveActive() ? 1 : 0]
+      const maximum = limits[scale - 1][overdrive ? 1 : 0]
       if (c.hclk > maximum * 1e6) problems.push(`PWR voltage scale ${scale} limits HCLK to ${maximum} MHz`)
     }
     const rate = this.chip.flash.waitStates?.find(([min]) => this.vdda >= min)

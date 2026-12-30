@@ -199,6 +199,7 @@ export type ChipProfile = {
   rccMasks?: Record<string, number>
   rtcApbBit?: number
   iwdgWindow?: true
+  apbLimitsMHz: { normal: [number, number]; overdrive?: [number, number] }
   scaleLimitsMHz?: [normal: number, overdrive: number][]
   /** I²C instances: I2C1–3 on F4 (RM0090 Table 1), I2C1–4 on F7 (RM0385 Table 1). */
   i2cCount: 0 | 3 | 4
@@ -366,6 +367,7 @@ const DS10198_TABLE_82_DAC_BUFFER = { gain: 1, offsetCodes: 0, floorVolts: 0.2, 
 export const STM32F429ZI: ChipProfile = {
   ethernet: true,
   line: "f42x",
+  apbLimitsMHz: { normal: [42, 84], overdrive: [45, 90] },
   id: "stm32f429zi",
   name: "STM32F429ZIT6",
   core: CORTEX_M4F,
@@ -445,6 +447,7 @@ const DS8626_ELECTRICAL: ChipElectrical = {
  */
 const F40X_DIE = {
   line: "f40x",
+  apbLimitsMHz: { normal: [42, 84] },
   core: CORTEX_M4F_F40X,
   memory: [
     { name: "FLASH", base: 0x08000000, size: 1024 * 1024, kind: "flash", aliases: [0x00000000] },
@@ -547,6 +550,7 @@ const f401Electrical = (run: [number, number], sleep: [number, number]): ChipEle
  */
 export const STM32F411CE: ChipProfile = {
   line: "f411",
+  apbLimitsMHz: { normal: [50, 100] },
   id: "stm32f411ce",
   name: "STM32F411CEU6",
   core: CORTEX_M4F_F411,
@@ -615,6 +619,7 @@ const F401_BLOCKS: ChipBlocks = {
  */
 const F401_DIE = {
   line: "f401",
+  apbLimitsMHz: { normal: [42, 84] },
   core: CORTEX_M4F_F401,
   bootVector: 0x08000000,
   boot: "pins",
@@ -676,6 +681,7 @@ export const STM32F401CE: ChipProfile = {
 export const STM32F746IG: ChipProfile = {
   ethernet: true,
   line: "f7",
+  apbLimitsMHz: { normal: [45, 90], overdrive: [54, 108] },
   id: "stm32f746ig",
   name: "STM32F746IGT6",
   core: CORTEX_M7,
@@ -764,6 +770,7 @@ export const STM32F767ZI: ChipProfile = {
   id: "stm32f767zi",
   name: "STM32F767ZIT6",
   line: "f7",
+  apbLimitsMHz: { normal: [45, 90], overdrive: [54, 108] },
   core: CORTEX_M7_F76X,
   idcode: 0x10010451,
   memory: [
@@ -870,6 +877,7 @@ export const STM32F767ZI: ChipProfile = {
 /** STM32L476RG (DS10198, RM0351). Only expose blocks with a working L4 register map. */
 export const STM32L476RG: ChipProfile = {
   line: "l4",
+  apbLimitsMHz: { normal: [80, 80] },
   id: "stm32l476rg",
   name: "STM32L476RGT6",
   core: { ...CORTEX_M4F, irqCount: 82 },

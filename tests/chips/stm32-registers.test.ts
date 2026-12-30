@@ -244,7 +244,7 @@ describe("STM32 power, clock and system registers", () => {
     expect.soft(read(backup), "BKP31R retained while the APB interface was gated").toBe(123)
   })
 
-  it("checks F767 clock switching, voltage scale and flash latency (RM0410 pp. 91, 123–125, 143, 165–166, DS11532 pp. 109–110, 139, 141)", () => {
+  it("checks F767 clock switching, APB limits, voltage scale and flash latency (RM0410 pp. 91, 123–125, 143, 165–166, DS11532 pp. 109–110, 139, 141)", () => {
     for (const [vos, warnings] of [
       [1, [expect.stringContaining("144 MHz")]],
       [2, [expect.stringContaining("180 MHz")]],
@@ -259,8 +259,14 @@ describe("STM32 power, clock and system registers", () => {
       expect.soft(read(RCC) & (1 << 25), "432 MHz VCO still locking").toBe(0)
       mcu.run(2e-6)
       expect.soft(read(RCC) & (1 << 25), "PLL ready at the 300 µs bound").toBe(1 << 25)
+      write(RCC + 8, 2)
+      const apbWarnings = () => mcu.clockStatus().problems.filter((message) => message.includes("PCLK"))
+      expect.soft(apbWarnings(), "without overdrive").toEqual([expect.stringMatching(/PCLK1.*45 MHz/), expect.stringMatching(/PCLK2.*90 MHz/)])
+      write(RCC + 8, 0)
       set(PWR, 1 << 16)
       set(PWR, 1 << 17)
+      write(RCC + 8, 2)
+      expect.soft(apbWarnings(), "with overdrive").toEqual([expect.stringMatching(/PCLK1.*54 MHz/), expect.stringMatching(/PCLK2.*108 MHz/)])
       write(FLASH, 6)
       write(RCC + 8, (4 << 13) | (5 << 10) | 2)
       expect.soft(mcu.clocks.hclk, "PLL SYSCLK").toBe(216e6)
