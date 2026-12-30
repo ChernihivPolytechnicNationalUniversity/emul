@@ -13,6 +13,7 @@ export type TimSpec = {
   apb: 1 | 2
   rccBit: number
   breakOutput?: boolean
+  noCr2?: true
   irq: number | { brk: number; up: number; trg: number; cc: number }
 }
 
@@ -113,7 +114,7 @@ function registersOf(spec: TimSpec, version: TimVersion, routedBreaks: boolean):
   const extended = version === "v2" && spec.kind === "advanced"
   const defs: RegDef[] = [
     { name: "CR1", offset: 0x00, rw: version === "v2" ? 0xbff : 0x3ff },
-    { name: "CR2", offset: 0x04 },
+    ...(spec.noCr2 ? [] : [{ name: "CR2", offset: 0x04 }]),
     { name: "SMCR", offset: 0x08 },
     { name: "DIER", offset: 0x0c, rw: 0x7fff },
     { name: "SR", offset: 0x10, rw: 0 },
@@ -1461,7 +1462,7 @@ export const TIM_SPECS: TimSpec[] = [
   { name: "TIM9", base: 0x40014000, kind: "gp2", apb: 2, rccBit: 16, irq: 24 },
   { name: "TIM10", base: 0x40014400, kind: "gp1", apb: 2, rccBit: 17, irq: 25 },
   { name: "TIM11", base: 0x40014800, kind: "gp1", apb: 2, rccBit: 18, irq: 26 },
-  { name: "TIM12", base: 0x40001800, kind: "gp2", apb: 1, rccBit: 6, irq: 43 },
+  { name: "TIM12", base: 0x40001800, kind: "gp2", noCr2: true, apb: 1, rccBit: 6, irq: 43 },
   { name: "TIM13", base: 0x40001c00, kind: "gp1", apb: 1, rccBit: 7, irq: 44 },
   { name: "TIM14", base: 0x40002000, kind: "gp1", apb: 1, rccBit: 8, irq: 45 },
 ]

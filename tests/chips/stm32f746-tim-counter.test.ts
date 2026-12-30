@@ -144,8 +144,9 @@ describe("STM32F746 timer counter against RM0385 (TIMx_CR1, TIMx_EGR, TIMx_RCR, 
     expect(top.read("CCR1"), "4 ticks back it was 99 on the way up").toBe(99)
   })
 
-  it("captures a late edge with the period and prescaler in force at the edge", () => {
-    const m = timer("TIM3")
+  it("captures only TI1 on TIM12 with the period in force at the edge (RM0410 p. 1062, ES0334 p. 15)", () => {
+    const m = timer("TIM12")
+    m.write("CR2", 1 << 7)
     m.write("ARR", 99)
     m.write("CCMR1", CC1S_TI1)
     m.write("CCER", 1)
@@ -155,6 +156,8 @@ describe("STM32F746 timer counter against RM0385 (TIMx_CR1, TIMx_EGR, TIMx_RCR, 
     m.write("PSC", 1)
     m.t.tick(20)
     expect(m.read("CNT"), "ARR 9, PSC 1 from the update at k = 100").toBe(7)
+    m.t.input(1, true, 18 * TICK)
+    expect.soft(m.read("SR") & CC1IF, "TI2 cannot feed TIM12 CH1 through XOR").toBe(0)
     m.t.input(0, true, 17 * TICK)
     expect(m.read("CCR1")).toBe(98)
   })
