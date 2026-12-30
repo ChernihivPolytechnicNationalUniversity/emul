@@ -426,7 +426,15 @@ describe("STM32 power, clock and system registers", () => {
     }
   })
 
-  it("resets the F767 on an early IWDG refresh (RM0410 pp. 208, 1110–1116, DS11532 p. 140)", () => {
+  it("resets the F767 on early IWDG refresh or WDGA with T6 clear (RM0410 pp. 190, 207–208, 1110–1116, 1119–1122, DS11532 p. 140)", () => {
+    const wwdg = 0x40002c00
+    const chip = bareStm32(STM32F767ZI, { busy: true })
+    chip.set(RCC + 0x40, 1 << 11)
+    chip.run(0.001)
+    expect.soft(chip.read(wwdg), "three 4096-cycle ticks with WDGA clear").toBe(0x7c)
+    chip.write(wwdg, 0x80)
+    chip.run(1e-6)
+    expect.soft(chip.read(RCC + 0x74) & (1 << 30), "WWDGRSTF before another tick").toBe(1 << 30)
     const key = 0x40003000
     const window = key + 0x10
     for (const [elapsed, reset] of [[0.0002, true], [0.0015, false]] as const) {

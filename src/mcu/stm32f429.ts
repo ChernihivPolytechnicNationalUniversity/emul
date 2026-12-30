@@ -1079,9 +1079,11 @@ export class Stm32 {
     }
     const adc = this.adcBlock
     const gpioBank = rcc instanceof L4Rcc ? 0x4c : 0x30
+    const wwdgBank = rcc instanceof L4Rcc ? 0x58 : 0x40
     for (const g of this.gpio) g.clocked = gate(gpioBank, g.index)
     rcc.onGate = (bank, changed, asserted) => {
       for (const g of gates) if (g.bank === bank && (changed & g.mask)) g.update(!!(asserted & g.mask))
+      if (bank === wwdgBank && (changed & (1 << 11))) this.wwdg.clockEnabled(rcc.gate(bank, 11))
       if (bank === gpioBank && asserted) for (const g of this.gpio) if (asserted & (1 << g.index)) {
         g.reset()
         this.watchGpio(g.index)
