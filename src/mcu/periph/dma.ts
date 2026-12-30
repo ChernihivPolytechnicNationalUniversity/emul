@@ -64,6 +64,7 @@ export class Dma extends RegBlock implements Clocked {
   /** Bus access for the transfers. */
   readBus: (addr: number, size: 1 | 2 | 4) => number = () => 0
   writeBus: (addr: number, value: number, size: 1 | 2 | 4) => void = () => {}
+  acknowledge?: (source: string) => void
   /** Whether a level-type source is asserting its request right now (null: a pulse source or unknown). */
   levelOf: (source: string) => boolean | null = () => null
   private active = false
@@ -248,6 +249,7 @@ export class Dma extends RegBlock implements Clocked {
       // An address nothing answers: transfer error, stream disabled.
       return this.transferError(s, b)
     }
+    if (dir !== 2) this.acknowledge?.(s.source)
     if (cr & CR_PINC) s.par += psize
     if (cr & CR_MINC) s.m0ar += msize
     s.ndtr--

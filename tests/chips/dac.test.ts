@@ -113,7 +113,7 @@ describe("STM32 DAC", () => {
     expect(chip.read(DAC.DOR1)).toBe(LFSR_PRELOAD)
   })
 
-  it("steps a triangle of MAMP = 2 up 7 and down 7 on TIM6 TRGO", () => {
+  it("steps the triangle on TIM6 and reports DAC underrun (RM0410 pp. 252, 317, 490, 505, ES0334 p. 10)", () => {
     const chip = bareStm32(STM32F746IG)
     chip.write(DAC.DHR12R1, 100)
     chip.write(DAC.CR, TRIANGLE_WAVE(2, 0))
@@ -133,6 +133,32 @@ describe("STM32 DAC", () => {
     expect(dor.slice(0, 14)).toEqual([101, 102, 103, 104, 105, 106, 107, 106, 105, 104, 103, 102, 101, 100])
     expect(dor.slice(14, 28), "and again").toEqual(dor.slice(0, 14))
     expect(dor, "one step per TRGO: the UG that loads PSC (MMS = 000 puts UG on TRGO), then 28 updates in 2.8 ms — 10 kHz / 14 = 714 Hz").toHaveLength(1 + 28)
+
+    const { write, set, read, pending, run } = bareStm32(STM32F767ZI)
+    const sr = DAC.CR + 0x34
+    const stream = 0x40026088
+    set(0x40023830, 1 << 21)
+    set(RCC_APB1ENR, TIM6EN | (1 << 29))
+    write(DAC.CR, 0x3005)
+    write(TIM6 + 4, 2 << 4)
+    const update = () => {
+      write(TIM6 + 0x14, 1)
+      run(10e-6)
+    }
+    update()
+    expect.soft(read(sr), "first request pending").toBe(0)
+    update()
+    expect.soft([read(sr), pending(54)], "DMAUDR1 and TIM6_DAC").toEqual([1 << 13, true])
+    write(0x20020000, 0x678)
+    write(stream + 4, 1)
+    write(stream + 8, DAC.DHR12R1)
+    write(stream + 12, 0x20020000)
+    write(stream, (7 << 25) | (2 << 13) | (2 << 11) | (1 << 6) | 1)
+    run(10e-6)
+    expect.soft(read(DAC.DHR12R1), "pending request serviced despite DMAUDR1").toBe(0x678)
+    write(sr, 1 << 13)
+    update()
+    expect.soft([read(sr), read(DAC.DOR1)], "acknowledged, W1C, next sample").toEqual([0, 0x678])
   })
 })
 

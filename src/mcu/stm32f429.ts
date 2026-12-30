@@ -634,6 +634,13 @@ export class Stm32 {
     if (blocks.adcs) bus.attach(this.adcBlock)
     this.dac.vref = chip.electrical.vdd
     this.dac.onUnsupported = (what) => this.unmodelled.feature(what)
+    this.dac.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
+    const dma1 = this.dma[0]
+    if (chip.dac.continueOnUnderrun && dma1 instanceof Dma) {
+      dma1.acknowledge = (source) => {
+        if (source === "DAC1" || source === "DAC2") this.dac.acknowledgeDma(source === "DAC1" ? 0 : 1)
+      }
+    }
     this.dac.onDmaRequest = (ch) => this.dmaRequest(`DAC${ch + 1}`)
     this.dac.onOutput = (ch, volts) => {
       const pad = parsePad(DAC_PADS[ch])!
@@ -1762,6 +1769,7 @@ export class Stm32 {
 
   /** Current level of a level-type request line; null for pulse sources (timers) and the unmodelled. */
   private dmaLevel(source: string): boolean | null {
+    if (source === "DAC1" || source === "DAC2") return this.dac.dmaLevel(source === "DAC1" ? 0 : 1)
     const m = /^((?:USART|UART|LPUART)\d)_(TX|RX)$/.exec(source)
     if (m) {
       const u = this.usart.find((x) => x.spec.name === m[1])

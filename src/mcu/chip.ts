@@ -151,6 +151,7 @@ export type AdcProfile = {
 }
 
 export type DacProfile = {
+  continueOnUnderrun?: true
   buffered?: { gain: number; offsetCodes: number; floorVolts: number; headroomVolts: number; fromVdda?: true }
 }
 
@@ -836,7 +837,7 @@ export const STM32F767ZI: ChipProfile = {
     abortSoftwareOnSequenceChange: true,
     clockLimits: { minHz: 0.6e6, lowHz: 18e6, highHz: 36e6, lowThroughVolts: 2.4 },
   },
-  dac: { buffered: { gain: 1, offsetCodes: 0, floorVolts: 0.2, headroomVolts: 0.2, fromVdda: true } },
+  dac: { continueOnUnderrun: true, buffered: { gain: 1, offsetCodes: 0, floorVolts: 0.2, headroomVolts: 0.2, fromVdda: true } },
   electrical: {
     vdd: 3.3,
     vddMax: 4,

@@ -916,7 +916,7 @@ const DAC_REGS: RegDef[] = [
   { name: "DHR8RD", offset: 0x28, rw: 0xffff },
   { name: "DOR1", offset: 0x2c, rw: 0 },
   { name: "DOR2", offset: 0x30, rw: 0 },
-  { name: "SR", offset: 0x34, rw: 0 },
+  { name: "SR", offset: 0x34, rw: 0, w1c: 0x20002000 },
 ]
 export const DAC_TRIGGERS = ["TIM6_TRGO", "TIM8_TRGO", "TIM7_TRGO", "TIM5_TRGO", "TIM2_TRGO", "TIM4_TRGO", "EXTI9", "SWTRIG"]
 export const DAC_PADS = ["PA4", "PA5"]
@@ -932,6 +932,8 @@ export function lfsrNext(lfsr: number): number {
 }
 
 export class Dac extends RegBlock {
+  private dmaPending = [false, false]
+  raiseIrq: (irq: number) => void = () => {}
   private dhr = [0, 0]
   private dor = [0, 0]
   private lfsr = [DAC_LFSR_PRELOAD, DAC_LFSR_PRELOAD]
@@ -955,6 +957,7 @@ export class Dac extends RegBlock {
   reset() {
     super.reset()
     if (this.dor === undefined) return
+    this.dmaPending.fill(false)
     this.dhr = [0, 0]
     this.dor = [0, 0]
     this.resetWave(0)
@@ -1109,12 +1112,30 @@ export class Dac extends RegBlock {
     return Math.min(DAC_FULL, this.dhr[ch] + this.triangle[ch])
   }
 
+  dmaLevel(ch: number) {
+    return this.profile.continueOnUnderrun ? this.dmaPending[ch] : null
+  }
+
+  acknowledgeDma(ch: number) {
+    this.dmaPending[ch] = false
+  }
+
+  private requestDma(ch: number) {
+    if (this.dmaPending[ch]) {
+      this.regs[0x34 >>> 2] |= 1 << (ch * 16 + 13)
+      if (this.field(ch) & (1 << 13)) this.raiseIrq(54)
+      return
+    }
+    if (this.profile.continueOnUnderrun) this.dmaPending[ch] = true
+    this.onDmaRequest(ch)
+  }
+
   trigger(source: string, only?: number) {
     for (let ch = 0; ch < 2; ch++) {
       if (only !== undefined && only !== ch) continue
       if (this.triggerOf(ch) !== source) continue
       this.show(ch, this.waveCode(ch))
-      if (source !== "SWTRIG" && this.field(ch) & (1 << 12)) this.onDmaRequest(ch)
+      if (source !== "SWTRIG" && this.field(ch) & (1 << 12)) this.requestDma(ch)
     }
   }
 }
