@@ -2,6 +2,7 @@ import { CpuIcon } from "lucide-react"
 import { module, port } from "../code/circuit"
 import { example } from "../example"
 import { nucleoApp } from "../projects"
+import { groundedNucleo } from "./blocks"
 
 const digitDriver = module({
   name: "digit",
@@ -35,7 +36,7 @@ export const nucleoSevenSeg = example({
   icon: CpuIcon,
   projects: [{ ref: "U1", load: nucleoApp("sevenseg") }],
   circuit(c) {
-    const u = c.part("nucleo-f429zi", { at: [0, 0] })
+    const u = groundedNucleo(c)
 
     const ds = c.part("seven-segment-4-cc", { at: [52, 39], props: { value: "CC56-12EWA" } })
     const segments = [["a", "D6"], ["b", "D5"], ["c", "D4"], ["d", "D3"], ["e", "D2"], ["f", "D1"], ["g", "D0"], ["DP", "D42"]] as const

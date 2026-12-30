@@ -2,6 +2,7 @@ import { CpuIcon } from "lucide-react"
 import { i2c } from "../code/circuit"
 import { example } from "../example"
 import { nucleoApp } from "../projects"
+import { groundedNucleo } from "./blocks"
 
 /**
  * A 0.96" SSD1306 OLED (128 × 64) on I²C: firmware/hal/Src/oled.c on I2C1 (PB8 SCL / D15,
@@ -18,7 +19,7 @@ export const nucleoOled = example({
   icon: CpuIcon,
   projects: [{ ref: "U1", load: nucleoApp("oled") }],
   circuit(c) {
-    const u = c.part("nucleo-f429zi", { at: [0, 0] })
+    const u = groundedNucleo(c)
     const oled = c.part("oled-ssd1306-i2c", { at: [39, 1] })
     c.join(i2c(u.pin("D15"), u.pin("D14")), i2c(oled.pin("SCL"), oled.pin("SDA")), {
       scl: [{ x: 52 }, { y: -1 }, { x: 45 }],

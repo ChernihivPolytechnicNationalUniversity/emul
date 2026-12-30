@@ -147,14 +147,9 @@ export function avrFields(chip: AvrProfile, f: AvrProfile["factoryFuses"] = chip
   ]
 }
 
-/**
- * The electrical side of an AVR: the supply as a load the loop sets from the core's state,
- * and a CMOS driver per pad. A pad's pull-up is RPU (RESET's is RRST); exceeding a pin's 40 mA
- * or VCC + 0.5 V, or VCC 6 V, burns the part.
- */
 export function avrMcuModel(chip: AvrProfile, at: { vcc: string; avcc: string; gnd: string; pads: { node: string; avcc: boolean; reset: boolean }[] }): Element[] {
   const e = chip.electrical
-  const pin = { current: e.pinCurrentMax, aboveSupply: e.pinAboveVcc, fail: "short" } as const
+  const pin = { current: e.pinCurrentMax, fail: "short" } as const
   return [
     { kind: "R", a: at.vcc, b: at.gnd, value: e.vdd / (e.idd.activePerMHz * 1), live: "$idd", supply: true, limits: { voltage: e.vddMax, fail: "short" } },
     ...at.pads.map(
@@ -165,7 +160,8 @@ export function avrMcuModel(chip: AvrProfile, at: { vcc: string; avcc: string; g
         drive: { ohms: e.outputOhms },
         capacitance: e.pinCapacitance,
         pull: p.reset ? e.resetPullUp : e.pullUp,
-        limits: p.reset ? { ...pin, aboveSupply: undefined, voltage: e.resetVoltageMax } : pin,
+        clamp: { injection: e.pinCurrentMax, rail: p.reset ? undefined : p.avcc ? at.avcc : at.vcc },
+        limits: p.reset ? { ...pin, voltage: e.resetVoltageMax } : pin,
       }),
     ),
   ]

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { spawnNodeCore } from "../../scripts/lib/core-threads"
 import type { HdlNetlist } from "emul-shared/hdl"
 import { builder } from "@/schematic/builder"
-import { GRID } from "@/schematic/geometry"
+import { GRID, pinPoint } from "@/schematic/geometry"
 import { setLibrary } from "@/schematic/registry"
 import { partKey, pinKey, type HdlModule, type Schematic } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
@@ -11,6 +11,7 @@ import { buffer, example, exampleBase64 } from "../lib/firmware"
 import ripple from "../data/hdl/ripple.json"
 import counter from "../data/hdl/counter.json"
 import counter2 from "../data/hdl/counter2.json"
+import { grounded } from "../lib/supply-bench"
 
 function stepper(loop: SimLoop) {
   let clock = 0
@@ -30,6 +31,7 @@ describe.each([
   const { doc, place, wire } = builder(GRID)
   doc.library = [m]
   const u = place("nucleo-f429zi", 0, 0)
+  grounded({ place, wire }, u)
   u.props = { ...u.props, firmware: "nucleo-pwm.elf", firmwareData: exampleBase64("nucleo-pwm.elf") }
   const d = place(m.id, 60, 10)
   const vcc = place("supply", 62, 4, { value: "+3.3V", voltage: "3.3 V" })
@@ -118,8 +120,14 @@ describe("two instances of one component, rebuilt narrower while running", () =>
   })
 
   it("keeps running when the component is rebuilt with fewer pins than its wires reach", () => {
-    const narrow: Schematic = { ...doc, library: [{ ...m, netlist: counter2 as unknown as HdlNetlist, built: "w2" }] }
-    setLibrary(narrow.library)
+    const library = [{ ...m, netlist: counter2 as unknown as HdlNetlist, built: "w2" }]
+    const { wires } = doc
+    setLibrary(library)
+    const reach = units.map((x, k) => {
+      const at = pinPoint(x, "GND", GRID)!
+      return { id: `ground-${k}`, a: at, b: { x: at.x, y: at.y + 2 * GRID } }
+    })
+    const narrow: Schematic = { ...doc, wires: [...wires, ...reach], library }
     expect(() => loop.setDoc(narrow)).not.toThrow()
     run(0.05)
     const a = q(0, [0, 1])

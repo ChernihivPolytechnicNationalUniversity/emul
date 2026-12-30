@@ -2,6 +2,7 @@
   "source": "example nucleo-oled",
   "objects": [
     "DS1 (oled-ssd1306-i2c)",
+    "ground@-5,38 (ground)",
     "ground@35,1 (ground)",
     "U1 (nucleo-f429zi)"
   ],
@@ -9,6 +10,7 @@
     ["DS1.GND","ground@35,1.GND"],
     ["DS1.SCL","U1.CN7-2"],
     ["DS1.SDA","U1.CN7-4"],
-    ["DS1.VCC","U1.CN8-7"]
+    ["DS1.VCC","U1.CN8-7"],
+    ["ground@-5,38.GND","U1.CN9-23"]
   ]
 }

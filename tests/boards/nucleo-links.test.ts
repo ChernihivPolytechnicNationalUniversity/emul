@@ -6,12 +6,14 @@ import { GRID } from "@/schematic/grid"
 import { partKey, pinKey, type PartState } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
 import { EYE_SETTLED } from "../lib/eye"
+import { grounded } from "../lib/supply-bench"
 
 const headerPin = (mcu: string) => nucleoF429zi.pins.find((pin) => pin.mcu === mcu)!.id
 
 function bench(states: Record<string, PartState> = {}, drivenHigh?: string) {
   const { place, wire, doc } = builder(GRID)
   const board = place("nucleo-f429zi", 0, 0)
+  grounded({ place, wire }, board)
   const parts = Object.fromEntries(Object.entries(states).map(([id, state]) => [partKey(board.id, id), state]))
   if (drivenHigh) {
     const level = place("logic-state", 100, 0)

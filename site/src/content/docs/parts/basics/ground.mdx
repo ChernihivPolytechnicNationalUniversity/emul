@@ -29,17 +29,18 @@ Because ground is one node, a schematic can draw it as many small symbols instea
 
 The ground symbol has one pin and no settings. In the model it is a single element that ties its pin to the sheet's ground node. When εmul builds the netlist, every such element, from every ground symbol on the sheet, is merged into one node. The join is ideal: no resistance, no current limit, and no damage can break it. The solver uses that node as its 0 V reference and computes every other voltage relative to it.
 
-Some parts carry the same tie inside. The [power rail](part:supply) is a source whose minus side is ground, so a rail only drives a load whose other end reaches a ground symbol. The [logic state](part:logic-state) takes its low level from that node too. Boards such as the Arduino Uno, and the USB bridges, tie their GND pins to it, so those pins are ground even before you wire a symbol to them.
+Some parts carry the same tie inside. The [power rail](part:supply) is a source whose minus side is ground, so a rail only drives a load whose other end reaches a ground symbol. The [logic state](part:logic-state) takes its low level from that node too. Everything else keeps its ground to itself. A board, a bare chip or a USB bridge joins this node only through a wire from its GND pin. A board fed from a rail without that wire does not start, and *Problems* says that it has no ground. On its own USB cable a board runs without the wire, because the cable brings both 5 V and ground. It still needs the wire before it can exchange signals with the rest of the sheet.
 
 Which node is 0 V depends on what the sheet has:
 
 | Sheet | 0 V reference |
 | --- | --- |
 | Ground wired into the circuit | The ground node |
-| No ground wired in | Minus of the first source |
+| No ground, a board or chip | GND of the first one |
+| No ground, sources only | Minus of the first source |
 | Part with no path to ground | Floats on 10 GΩ leaks |
 
-- **No ground at all.** A circuit made of a [DC source](part:dc-source) or a [battery](part:battery) runs without a ground symbol; εmul then measures from the minus pin of the first source on the sheet.
+- **No ground at all.** A circuit made of a [DC source](part:dc-source) or a [battery](part:battery) runs without a ground symbol; εmul then measures from the minus pin of the first source on the sheet, or from the GND of the first board or chip if there is one.
 - **Floating parts.** Every node has a leak of $10^{-10}\ \text{S}$, that is $10\ \text{G}\Omega$, to ground, so the solver can always find a solution. A loop with no path to ground still works, and the voltages across its parts are right, but its voltages to ground are set only by these leaks and mean nothing.
 - **Unwired nets.** A net that no conducting part touches is not solved and reads 0 V.
 - **Unwired symbol.** A ground symbol whose pin meets no wire is listed in εmul's problems as not connected.

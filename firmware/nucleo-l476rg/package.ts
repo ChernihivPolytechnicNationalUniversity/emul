@@ -21,6 +21,10 @@ function terminalOnStLink(c: Circuit, board: Board) {
   c.join(uart(board.pin("VCP-TX"), board.pin("VCP-RX")), uart(terminal.pin("TX"), terminal.pin("RX")), { tx: [{ y: -9 }], rx: [{ y: -7 }] })
 }
 
+function groundOnCn7(c: Circuit, board: Board) {
+  c.wire(board.pin("CN7-19"), c.ground(-5, 23), [{ x: -4 }])
+}
+
 function potOnA0(c: Circuit, board: Board) {
   const pot = c.part("potentiometer", { ref: "RV1", at: [-9, 25], rotation: 90, props: { value: "10 kΩ", pos: "0.3", power: "0.25" } })
   c.wire(board.pin("CN7-16"), pot.pin("1"), [{ x: -7 }])
@@ -61,7 +65,7 @@ const labs = {
   blink: [],
   button: [],
   d6: [ledOnD6],
-  analog: [ledOnD6, potOnA0, voltmeterOnA2, terminalOnStLink],
+  analog: [ledOnD6, groundOnCn7, potOnA0, voltmeterOnA2, terminalOnStLink],
   serial: [terminalOnStLink],
   buses: [eepromOnI2c1, mosiToMiso, terminalOnStLink],
 }

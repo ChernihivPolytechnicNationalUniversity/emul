@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { Engine } from "@/sim/engine"
+import { GROUND } from "@/sim/netlist"
 import type { Netlist } from "@/sim/netlist"
 
 const PAD_OHMS = 25
@@ -10,11 +11,12 @@ const padIntoLiveLoad: Netlist = {
   sources: 0,
   elements: [
     { id: "u:load", object: "u", element: 0, ref: "U1", kind: "R", a: 0, b: -1, value: 1, live: "$idd", keys: ["u:P", "u:GND"] },
-    { id: "u:pad", object: "u", element: 1, ref: "U1", kind: "GPIO", node: 0, nodeKey: "P", vdd: VDD, vddNet: undefined, gndNet: undefined, ohms: PAD_OHMS, ohmsAt: 0, pull: 40000, keys: ["u:P"] },
+    { id: "u:pad", object: "u", element: 1, ref: "U1", kind: "GPIO", node: 0, nodeKey: "P", vdd: VDD, vddNet: undefined, gndNet: GROUND, ohms: PAD_OHMS, ohmsAt: 0, pull: 40000, keys: ["u:P"] },
   ],
   pinNet: new Map([["u:P", 0], ["u:GND", -1]]),
   nodeNet: new Map(),
   groundTies: new Map([["u:GND", "reference"]]),
+  groundOf: new Map([["u", GROUND]]),
   contacts: new Map(),
   conductorOf: new Map(),
   partShorts: [],

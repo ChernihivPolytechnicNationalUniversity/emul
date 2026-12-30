@@ -1,6 +1,6 @@
 import { circuitIn, type Circuit } from "@/schematic/circuit"
 import { getDef } from "@/schematic/registry"
-import { pinKey, type ComponentDef, type Damage, type Element, type Limits, type NodeRef, type PlacedObject, type ProtChip, type Schematic, type SwitchContact, type Value } from "@/schematic/types"
+import { pinKey, type ComponentDef, type Damage, type Element, type Limits, type NodeRef, type PadDiode, type PlacedObject, type ProtChip, type Schematic, type SwitchContact, type Value } from "@/schematic/types"
 import { chemistryById, defaultResistance, type Chemistry } from "./battery"
 import type { BjtAt, DiodeAt, MosAt } from "./devices"
 import { JUNCTION_VT as VT, saturationCurrent } from "./junction"
@@ -70,14 +70,14 @@ export type Resolved =
   /** `index` is the extra unknown (secondary current) like a source's. */
   | (Base & { kind: "XFMR"; p1: number; p2: number; s1: number; s2: number; ratio: number; index: number; keys: [string, string, string, string] })
   /** `model`, here and for the transistors: SPICE's, for the graph's analyses, at their temperature; the figures beside it are the live bench's. */
-  | (Base & { kind: "D"; anode: number; anodePin?: number; cathode: number; is: number; n: number; zener?: number; part?: string; keys: [string, string]; vf?: number; model?: DiodeAt })
+  | (Base & { kind: "D"; padDiode?: PadDiode; anode: number; anodePin?: number; cathode: number; is: number; n: number; zener?: number; part?: string; keys: [string, string]; vf?: number; model?: DiodeAt })
   /** With `rc`, `c` is an internal node behind the collector resistance and `cPin` the pin's net; readings report pin to pin. */
   | (Base & { kind: "Q"; polarity: 1 | -1; b: number; c: number; e: number; beta: number; bPin?: number; cPin: number; ePin?: number; keys: [string, string, string]; model?: BjtAt })
   | (Base & { kind: "M"; polarity: 1 | -1; g: number; d: number; s: number; vth: number; k: number; lambda: number; gPin?: number; dPin?: number; sPin?: number; keys: [string, string, string]; model?: MosAt })
   /** `ron` is the contact resistance; `strike` the voltage the open gap arcs over at (Infinity for an ideal switch). */
   | (Base & { kind: "SW"; a: number; b: number; part: string; closed: SwitchContact; ron: number; strike: number; keys: [string, string] })
   /** MCU pad; what it drives is read live from the pin reader on every step. `vddNet` is the rail it switches to, when it has one. */
-  | (Base & { kind: "GPIO"; node: number; nodeKey: string; vdd: number; vddNet: number | undefined; gndNet: number | undefined; ohms: number; ohmsAt: number; pull: number; keys: string[] })
+  | (Base & { kind: "GPIO"; node: number; nodeKey: string; vdd: number; vddNet: number | undefined; gndNet: number; ohms: number; ohmsAt: number; pull: number; keys: string[] })
   /** `index` is the extra unknown (through current, in → out) like a source's. */
   | (Base & { kind: "REG"; in: number; out: number; gnd: number; value: number; dropout: number; rdrop: number; imax: number; en?: number; enOn: number; enOff: number; gq: number; gqOff: number; gDischarge: number; dischargeAbove: number; thermal?: RegThermal; index: number; keys: [string, string, string] })
   | (Base & { kind: "CHG"; in: number; bat: number; gnd: number; progNet: number; chrg: number | undefined; stdby: number | undefined; ce: number | undefined; temp: number | undefined; value: number; index: number; prog: number; keys: string[] })
@@ -125,6 +125,7 @@ export type Netlist = {
   nodeNet: Map<string, number>
   /** Node keys tied to the reference node by GND elements (current sinks for wire flow). */
   groundTies: ReadonlyMap<string, GroundTie>
+  groundOf: ReadonlyMap<string, number>
   /** Pins joined only by touching another pin, on a net no wire reaches, keyed to their group. */
   contacts: ReadonlyMap<string, string>
   conductorOf: ReadonlyMap<string, string>
@@ -241,8 +242,10 @@ function resolveLimits(l: Limits | undefined, props: Record<string, string>): Re
   return out
 }
 
+const groundNodeOf = (def: ComponentDef): NodeRef | undefined => def.model?.find((el) => el.kind === "GND")?.node ?? def.pins.find((p) => p.kind === "gnd")?.id
+
 /** The two nodes a shorted element bridges: a fried junction, welded contacts, a punched-through dielectric. */
-function shortPair(el: Element): [NodeRef, NodeRef] | null {
+function shortPair(el: Element, def: ComponentDef, padDiode: PadDiode | undefined): [NodeRef, NodeRef] | null {
   switch (el.kind) {
     case "R":
     case "C":
@@ -272,8 +275,10 @@ function shortPair(el: Element): [NodeRef, NodeRef] | null {
       return [el.vcc, el.vee]
     // A pad's blown protection diode ties it to the rail it clamped to; without a rail node
     // there is nothing to short to and the driver is simply gone.
-    case "GPIO":
-      return el.vddNode ? [el.node, el.vddNode] : null
+    case "GPIO": {
+      const rail = padDiode === "to ground" ? (el.gndNode ?? groundNodeOf(def)) : padDiode === "to supply" ? el.clamp?.rail : el.vddNode
+      return rail ? [el.node, rail] : null
+    }
     default:
       return null
   }
@@ -285,13 +290,13 @@ function shortPair(el: Element): [NodeRef, NodeRef] | null {
  * element — a die that let the smoke out — becomes a short across the rails. Non-fatal
  * damage leaves the rest of the part working.
  */
-function damaged(el: Element, index: number, dmg: Damage | undefined): Element | null {
+function damaged(def: ComponentDef, el: Element, index: number, dmg: Damage | undefined): Element | null {
   if (!dmg) return el
   if (el.kind === "SHORT" || el.kind === "GND") return el
   const hit = dmg.element === index ? dmg : dmg.also?.find((d) => d.element === index)
   if (hit) {
     if (hit.fail === "open") return null
-    const pair = shortPair(el)
+    const pair = shortPair(el, def, hit.padDiode)
     return pair ? { kind: "R", a: pair[0], b: pair[1], value: 0.01 } : null
   }
   if (!dmg.fatal) return el
@@ -399,7 +404,7 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
     const ties = groundTiesOf(def)
     const shorts = new UnionFind()
     def.model.forEach((raw, index) => {
-      const el = damaged(raw, index, damage[obj.id])
+      const el = damaged(def, raw, index, damage[obj.id])
       if (!el) return
       if (el.kind === "SHORT") {
         for (let i = 1; i < el.nodes.length; i++) {
@@ -408,14 +413,19 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
           shorts.union(node(obj, el.nodes[0]), node(obj, el.nodes[i]))
         }
       } else if (el.kind === "GND") {
-        uf.union(node(obj, el.node), GND_KEY)
-        groundTies.set(node(obj, el.node), ties.get(el.node) ?? "schematic")
+        const tie = ties.get(el.node) ?? "schematic"
+        if (tie === "schematic") {
+          uf.union(node(obj, el.node), GND_KEY)
+          groundTies.set(node(obj, el.node), tie)
+        }
         if (!ownGround.has(obj.id)) ownGround.set(obj.id, node(obj, el.node))
       } else {
         pending.push({ obj, el, index, props })
       }
     })
     for (const group of shorts.classes().values()) if (group.length > 1) partShorts.push(group)
+    const ground = groundNodeOf(def)
+    if (ground && !ownGround.has(obj.id) && def.model.some((el) => el.kind === "GPIO" && !el.gndNode)) ownGround.set(obj.id, node(obj, ground))
   }
   const conductorOf = new Map<string, string>()
   for (const [root, keys] of conductors.classes()) for (const key of keys) conductorOf.set(key, root)
@@ -470,6 +480,7 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
         gpios.push(p)
         if (el.vddNode) touch(obj, el.vddNode)
         if (el.gndNode) touch(obj, el.gndNode)
+        else if (ownGround.has(obj.id)) touched.add(ownGround.get(obj.id)!), active.add(uf.find(ownGround.get(obj.id)!))
         break
       case "REG":
         touch(obj, el.in)
@@ -512,14 +523,52 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
     if (el.clamp?.rail) touch(obj, el.clamp.rail)
   }
 
-  // Reference node: explicit ground, else the first source's minus, else nothing.
+  // Reference node: explicit ground, else the first part's own ground, else the first source's minus, else nothing.
   let groundRoot = uf.find(GND_KEY)
-  if (!active.has(groundRoot) && firstMinus) groundRoot = firstMinus
+  if (!active.has(groundRoot)) groundRoot = [...ownGround.values()].map((key) => uf.find(key)).find((root) => active.has(root)) ?? firstMinus ?? groundRoot
+  // Nothing fixes the voltage between circuits no wire joins, so each stands on a ground of its own at 0 V. Left to the
+  // node leak, the ground of the second would drift by volts and the solver would never come to rest.
+  const circuits = new UnionFind()
+  const circuitOf = (root: string) => circuits.find(`net ${root}`)
+  for (const obj of doc.objects) for (const pin of getDef(obj.def)?.pins ?? []) circuits.union(`part ${obj.id}`, `net ${uf.find(pinKey(obj.id, pin.id))}`)
+  for (const key of [...groundTies.keys(), ...touched]) circuits.union(`part ${key.slice(0, key.indexOf(":"))}`, `net ${uf.find(key)}`)
+  const references = new Map([[circuitOf(groundRoot), groundRoot]])
+  for (const key of ownGround.values()) {
+    const root = uf.find(key)
+    if (active.has(root) && !references.has(circuitOf(root))) references.set(circuitOf(root), root)
+  }
+  const grounds = new Set(references.values())
   const index = new Map<string, number>()
-  for (const root of active) if (root !== groundRoot) index.set(root, index.size)
+  for (const root of active) if (!grounds.has(root)) index.set(root, index.size)
   const netOf = (obj: PlacedObject, ref: string) => {
     const root = uf.find(node(obj, ref))
-    return root === groundRoot ? GROUND : (index.get(root) ?? GROUND)
+    return grounds.has(root) ? GROUND : (index.get(root) ?? GROUND)
+  }
+
+  const groundOf = new Map<string, number>()
+  for (const [id, key] of ownGround) {
+    const root = uf.find(key)
+    groundOf.set(id, grounds.has(root) ? GROUND : (index.get(root) ?? GROUND))
+  }
+  for (const obj of doc.objects) {
+    if (groundOf.has(obj.id)) continue
+    const pins = getDef(obj.def)?.pins.filter((p) => p.kind === "gnd").map((p) => uf.find(pinKey(obj.id, p.id))) ?? []
+    const root = pins.find((r) => active.has(r))
+    if (root !== undefined) groundOf.set(obj.id, grounds.has(root) ? GROUND : index.get(root)!)
+  }
+
+  const groundAt = new Map<string, number>()
+  for (const obj of doc.objects) {
+    const own = groundOf.get(obj.id)
+    if (own === undefined) continue
+    for (const pin of getDef(obj.def)?.pins ?? []) {
+      const root = uf.find(pinKey(obj.id, pin.id))
+      if (!groundAt.has(root)) groundAt.set(root, own)
+    }
+  }
+  const padGround = (obj: PlacedObject, ref: string): number => {
+    if (ownGround.has(obj.id)) return groundOf.get(obj.id)!
+    return getDef(obj.def)?.virtual ? (groundAt.get(uf.find(node(obj, ref))) ?? GROUND) : GROUND
   }
 
   // Nets with a USB-serial bridge's PC end on them: a terminal there is the PC on USB, whose
@@ -715,6 +764,7 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
         const at = el.drive?.at !== undefined ? resolveValue(el.drive.at, props) : NaN
         const pull = el.pull === undefined ? NaN : resolveValue(el.pull, props)
         const dieDead = damage[obj.id]?.fatal === true
+        const ground = el.gndNode ? netOf(obj, el.gndNode) : padGround(obj, el.node)
         if (!dieDead) elements.push({
           ...base,
           kind: "GPIO",
@@ -722,20 +772,19 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
           nodeKey: el.node,
           vdd: el.vdd ?? 3.3,
           vddNet: el.vddNode ? netOf(obj, el.vddNode) : undefined,
-          gndNet: el.gndNode ? netOf(obj, el.gndNode) : undefined,
+          gndNet: ground,
           ohms: Number.isFinite(ohms) && ohms > 0 ? ohms : 0,
           ohmsAt: Number.isFinite(at) && at > 0 ? at : 0,
           pull: Number.isFinite(pull) && pull > 0 ? pull : 0,
           keys,
         })
-        const ground = el.gndNode ? netOf(obj, el.gndNode) : GROUND
         if (el.capacitance && el.capacitance > 0)
           elements.push({ ...base, id: `${base.id}$cio`, kind: "C", a: netOf(obj, el.node), b: ground, value: el.capacitance, euler: true, hidden: true, limits: undefined, keys: [pin, groundKey] })
         const injection = el.clamp ? resolveValue(el.clamp.injection, props) : NaN
         if (el.clamp && Number.isFinite(injection) && injection > 0) {
           const clampDiode = { ...base, kind: "D" as const, is: saturationCurrent(ESD_DIODE_VF, ESD_DIODE_N), n: ESD_DIODE_N, hidden: true, limits: dieDead ? undefined : { current: injection, tau: DEFAULT_TAU, fail: "short" as const, fatal: true } }
-          elements.push({ ...clampDiode, id: `${base.id}$clamp-vss`, anode: ground, cathode: netOf(obj, el.node), keys: [groundKey, pin] })
-          if (el.clamp.rail) elements.push({ ...clampDiode, id: `${base.id}$clamp-vdd`, anode: netOf(obj, el.node), cathode: netOf(obj, el.clamp.rail), keys: [pin, node(obj, el.clamp.rail)] })
+          elements.push({ ...clampDiode, padDiode: "to ground", id: `${base.id}$clamp-vss`, anode: ground, cathode: netOf(obj, el.node), keys: [groundKey, pin] })
+          if (el.clamp.rail) elements.push({ ...clampDiode, padDiode: "to supply", id: `${base.id}$clamp-vdd`, anode: netOf(obj, el.node), cathode: netOf(obj, el.clamp.rail), keys: [pin, node(obj, el.clamp.rail)] })
         }
         break
       }
@@ -862,7 +911,7 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
 
   for (const key of touched) {
     const root = uf.find(key)
-    if (root === groundRoot) nodeNet.set(key, GROUND)
+    if (grounds.has(root)) nodeNet.set(key, GROUND)
     else if (index.has(root)) nodeNet.set(key, index.get(root)!)
   }
 
@@ -874,10 +923,10 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
     if (!def) continue
     for (const pin of def.pins) {
       const root = uf.find(node(obj, pin.id))
-      if (root === groundRoot) pinNet.set(pinKey(obj.id, pin.id), GROUND)
+      if (grounds.has(root)) pinNet.set(pinKey(obj.id, pin.id), GROUND)
       else if (index.has(root)) pinNet.set(pinKey(obj.id, pin.id), index.get(root)!)
     }
   }
 
-  return { nodes, sources, elements, pinNet, nodeNet, groundTies, contacts, conductorOf, partShorts }
+  return { nodes, sources, elements, pinNet, nodeNet, groundTies, groundOf, contacts, conductorOf, partShorts }
 }

@@ -26,6 +26,7 @@ import type { LcdSnapshot } from "@/sim/hd44780"
 import { SimLoop } from "@/sim/loop"
 import type { ServoSnapshot } from "@/sim/servo"
 import { FIRMWARE } from "../lib/firmware"
+import { grounded } from "../lib/supply-bench"
 
 const BUILD = join(FIRMWARE, "arduino", "build")
 function sketch(name: string) {
@@ -46,6 +47,7 @@ type Bench = ReturnType<typeof builder> & { nano: PlacedObject; term: PlacedObje
 function nanoBench(name: string, wire: (b: Bench) => void) {
   const b = builder(GRID)
   const nano = b.place("arduino-nano", 0, 0, { firmware: `${name}.elf`, firmwareData: sketch(name) })
+  grounded(b, nano)
   const term = b.place("serial-terminal", 4, -10, { baud: "9600" })
   b.wire(nano, "VCP-TX", term, "RX")
   b.wire(nano, "VCP-RX", term, "TX")

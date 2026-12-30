@@ -10,6 +10,7 @@ import { pinKey } from "@/schematic/types"
 import { SimLoop, type Snapshot } from "@/sim/loop"
 import { variableOn } from "../lib/core-on"
 import { exampleBase64 } from "../lib/firmware"
+import { started } from "../lib/run-bench"
 
 describe("Nucleo SPI link", () => {
   const doc = nucleoSpi.build(GRID)
@@ -57,5 +58,16 @@ describe("Nucleo SPI link", () => {
   it("idles SCK low and chip select high on the wires", () => {
     expect.soft(snap.pinVoltage[pinKey(u1.id, "CN7-10")], "SCK").toBeLessThan(0.5)
     expect.soft(snap.pinVoltage[pinKey(u2.id, "CN9-16")], "chip select").toBeGreaterThan(3)
+  })
+
+  it("moves nothing while the slave's ground is not wired", () => {
+    const apart = structuredClone(doc)
+    const grounds = new Set(apart.objects.filter((o) => o.def === "ground" && o.x > u1.x).map((o) => o.id))
+    expect(grounds.size).toBe(1)
+    apart.objects = apart.objects.filter((o) => !grounds.has(o.id))
+    const alone = started(apart)
+    alone.run(0.1)
+    expect.soft(variableOn(alone.loop, u1.id, "count"), "sent by the master").toBeNear(9, 1)
+    expect.soft(variableOn(alone.loop, u2.id, "count"), "received by the slave").toBe(0)
   })
 })

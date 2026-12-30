@@ -1,6 +1,7 @@
 {
   "source": "example nucleo-adc",
   "objects": [
+    "ground@-5,38 (ground)",
     "ground@-8,28 (ground)",
     "ground@50,22 (ground)",
     "LED1 (led)",
@@ -9,6 +10,7 @@
     "U1 (nucleo-f429zi)"
   ],
   "nets": [
+    ["ground@-5,38.GND","U1.CN9-23"],
     ["ground@-8,28.GND","RV1.2"],
     ["ground@50,22.GND","LED1.2"],
     ["LED1.1","R1.2"],

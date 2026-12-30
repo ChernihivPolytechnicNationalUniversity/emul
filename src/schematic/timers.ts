@@ -1,4 +1,5 @@
 import { CpuIcon, TimerIcon } from "lucide-react"
+import { groundedNucleo } from "./examples/blocks"
 import { example } from "./example"
 import { nucleoApp } from "./projects"
 
@@ -56,7 +57,7 @@ export const nucleoShiftRegister = example({
   icon: CpuIcon,
   projects: [{ ref: "U1", load: nucleoApp("shift") }],
   circuit(c) {
-    const n = c.part("nucleo-f429zi", { at: [0, 0] })
+    const n = groundedNucleo(c)
     const u = c.part("hc595", { at: [43, 13] })
     const supply = c.node(42, 11)
     const vcc = c.node(47, 11)

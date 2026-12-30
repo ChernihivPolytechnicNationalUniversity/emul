@@ -15,6 +15,7 @@ import { boardsApart } from "../lib/core-on"
 const image = (name: string) => readFileSync(path.resolve(import.meta.dirname, `../../firmware/esp8266/build/${name}.ino.elf`)).toString("base64")
 const LED = "J2-5"
 const GPIO5 = "J2-2"
+const GND = "J2-7"
 
 function bench(sketches: readonly string[], mode: TimingMode, wires: (b: ReturnType<typeof builder>, boards: ReturnType<ReturnType<typeof builder>["place"]>[]) => void = () => {}) {
   const b = builder(GRID)
@@ -63,7 +64,10 @@ describe("esp8266 boards sharing a bench", () => {
   })
 
   it("hear each other at once when a wire joins them: one counts every fall of the other's LED", () => {
-    const { edges, readyAt, text, apart } = bench(["Blink", "Periph"], "adaptive", (b, [blink, periph]) => b.wire(blink, LED, periph, GPIO5))
+    const { edges, readyAt, text, apart } = bench(["Blink", "Periph"], "adaptive", (b, [blink, periph]) => {
+      b.wire(blink, LED, periph, GPIO5)
+      b.wire(blink, GND, periph, GND)
+    })
     expect(apart, "never ahead of each other").toBe(0)
     const falls = edges[0].filter((edge) => edge.endsWith(" 0") && parseFloat(edge) > readyAt && parseFloat(edge) < 1.18).length
     expect(falls, "falls once the other listens").toBeGreaterThan(2)

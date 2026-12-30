@@ -277,6 +277,14 @@ the opposite of what the driver claims (a 2 V chip's high on a 6 V chip's input)
 voltage and warns. Its pins are GPIO elements switching to its internal VCC and GND rails, with a drive resistance
 that scales with its supply, rated against its own ground.
 
+A digital net is one wire seen from one set of joined grounds: `mapInputs` makes a `DigitalNet` for each pair of a
+wire and a return class, and `returnPaths` joins two grounds through whatever conducts between them, except a pad's
+own protection diode. A net all of whose parts stand on the same ground node works on levels alone. One that spans
+several ground nodes (`spansGrounds`, a resistor or an ammeter in a ground lead) has the circuit solved by a second
+`Engine` (`edgeReader`) at each edge of its driver, and every reader compares the voltage with its own ground. While
+the solver holds a pad at another level than its core drives (a duty sample), the reader keeps to the core's level
+(`circuitBehind`).
+
 The 74LS TTL parts (`src/sim/ttl.ts`, `src/schematic/components/ttl.ts`: the 7400, 7404, 7408, 7432 and 7486 gates,
 the 7474 and 7476 flip-flops, the 7490 and 7493 counters, the 7447 decoder) are such parts, built after TI's sheets
 and its "Designing With Logic" (SDYA009C) for what the family shares. An input is the sheets' equivalent circuit in
