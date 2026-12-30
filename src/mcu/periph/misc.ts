@@ -35,6 +35,7 @@ export class Pwr extends RegBlock {
   rtcWakeBlocked = false
   readonly map: ChipProfile["pwr"]
   private readonly pvdLevels: PvdLevels | null
+  private readonly backupRegulatorEiwup: boolean
   private vdd: number
   private vddBelowPvd = false
   private pvdStoppedByStandby = false
@@ -49,7 +50,7 @@ export class Pwr extends RegBlock {
   /** F411 / F401 (RM0383 Rev 4, RM0368 Rev 6 §5.4.1): their own CR layout, see the CR definition. */
   readonly f411: boolean
 
-  constructor(map: ChipProfile["pwr"] = "v1", pvdLevels: PvdLevels | null = null, vdd = 3.3, overdrive = true, small: "f411" | "f401" | null = null, private readonly backupRegulatorEiwup = false) {
+  constructor(map: ChipProfile["pwr"] = "v1", pvdLevels: PvdLevels | null = null, vdd = 3.3, overdrive = true, small: "f411" | "f401" | null = null, backupRegulatorEiwup = false) {
     const f411 = small !== null
     super(
       "PWR",
@@ -89,6 +90,7 @@ export class Pwr extends RegBlock {
     this.overdrive = overdrive
     this.f411 = f411
     this.pvdLevels = pvdLevels
+    this.backupRegulatorEiwup = backupRegulatorEiwup
     this.vdd = vdd
   }
 
