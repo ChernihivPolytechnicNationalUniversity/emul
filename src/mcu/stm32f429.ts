@@ -2127,7 +2127,7 @@ export class Stm32 {
     // RM0351 §8.5. GPIOx_ASCR connects the pad to the analog input multiplexer.
     if (this.chip.line === "l4" && !(this.gpio[pad.port].regs[0x2c / 4] & (1 << pad.pin))) return null
     const dacChannel = DAC_PADS.indexOf(`P${"ABCDEFGHIJK"[pad.port]}${pad.pin}`)
-    const throughDacBuffer = dacChannel >= 0 && this.dacOut.has(pad.port * 16 + pad.pin) && this.gpio[pad.port].mode(pad.pin) === 3 && this.dac.buffered(dacChannel)
+    const throughDacBuffer = dacChannel >= 0 && this.dacDrive(pad) !== undefined && this.dac.buffered(dacChannel)
     const volts = this.padVolts(pad)
     if (volts === null) return { ...this.loneNetSource(pad), throughDacBuffer }
     const source = this.analogSource(pad)
@@ -2217,11 +2217,14 @@ export class Stm32 {
     this.dac.setVref(volts)
   }
 
+  private dacDrive(p: PadRef) {
+    const volts = this.dacOut.get(p.port * 16 + p.pin)
+    if (volts !== undefined && this.chip.line === "l4" && this.gpio[p.port].mode(p.pin) !== 3) return undefined
+    return volts
+  }
+
   padDrive(p: PadRef): PadDrive {
-    // A DAC output overrides the pad while its channel is on (the pin is in analog mode then).
-    const dac = this.dacOut.get(p.port * 16 + p.pin)
-    if (dac !== undefined && this.gpio[p.port].mode(p.pin) === 3) return dac
-    return this.gpio[p.port].padDrive(p.pin)
+    return this.dacDrive(p) ?? this.gpio[p.port].padDrive(p.pin)
   }
   setPad(p: PadRef, level: boolean, sampledUnder?: PadDrive) {
     if (!this.hasPad(p)) return

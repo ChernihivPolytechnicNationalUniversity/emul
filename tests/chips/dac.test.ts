@@ -42,7 +42,7 @@ describe("STM32 DAC", () => {
     { profile: STM32F767ZI, low: 0.2, high: 3.1, vdda: 3.3, reference: 3.3, source: "DS11532 p. 171" },
     { profile: STM32F767ZI, low: 0.2, high: 2.5, vdda: 3.3, reference: 2.5, source: "DS11532 p. 171" },
     { profile: STM32F767ZI, low: 0.2, high: 2.8, vdda: 3.0, reference: 2.9, source: "DS11532 p. 171" },
-  ])("drives $profile.name at VREF+ = $reference V without a bench fit ($source)", ({ profile, low, high, reference, vdda }) => {
+  ])("drives PA4 on $profile.name at VREF+ = $reference V ($source, RM0410 p. 486, RM0090 p. 436)", ({ profile, low, high, reference, vdda }) => {
     const chip = bareStm32(profile)
     chip.mcu.setSupply(3.3, vdda)
     chip.mcu.setReference(reference)
@@ -50,7 +50,7 @@ describe("STM32 DAC", () => {
     chip.write(DAC.CR, 1)
     for (const [code, volts] of [[0, low], [2048, reference / 2], [4095, high]]) {
       chip.write(DAC.DHR12R1, code)
-      expect.soft(chip.mcu.dac.volts(0), `DAC1 code ${code}`).toBeNear(volts, 0.001)
+      expect.soft(chip.mcu.padDrive({ port: 0, pin: 4 }), `PA4 at reset MODER, DAC1 code ${code}`).toBeNear(volts, 0.001)
     }
   })
 
