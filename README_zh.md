@@ -5,7 +5,7 @@
 <h3 align="center">真实固件 + 真实电路，直接在浏览器里运行</h3>
 
 <p align="center">
-  STM32 · Arduino · PIC 固件 + 实时电路 · Proteus 的开源替代
+  STM32 · Arduino · ESP8266 · PIC 固件 + 实时电路 · Proteus 的开源替代
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://emul.digituni.org/"><b>在线体验</b></a> ·
   <a href="https://emul.digituni.org/docs/zh-cn/"><b>元件文档</b></a> ·
-  <a href="#参与贡献">参与贡献</a> ·
+  <a href="CONTRIBUTING.md">参与贡献</a> ·
   <a href="README.md">English</a>
 </p>
 
@@ -37,35 +37,39 @@
 
 ---
 
-εmul 在仿真的 Cortex-M / AVR / PIC 内核上运行未经修改的固件（STM32CubeIDE 编译出的 `.elf`、Arduino 程序或 PIC 的 `.hex`），并把它和芯片周围电路的实时非线性模型连在一起。不用安装，不用注册，也不收授权费：它是一个在浏览器标签页里运行的免费开源 Proteus 替代品。
+**你的开发板固件，直接在浏览器标签页里运行。** εmul 是 Proteus 的免费开源替代品：面向 STM32、Arduino、ESP8266 和 PIC 的在线电路仿真器。放上开发板，接好 LED、传感器或显示屏，写一段程序或拖入固件，点 Run。
 
-## 功能
+- **和真实开发板用同一份固件。** 拖入 `.elf`、`.hex` 或 `.bin` 即可。如果固件用到了未建模的外设，εmul 会告诉你是哪一个。
+- **也可以在网站上直接写**：C、C++、Rust 或 Arduino，可以从 Arduino Library Manager 和 crates.io 添加库。编译也在网站上完成，什么都不用装。
+- **元件会像真的一样烧毁。** 电阻烧断，晶体管击穿短路。给 GPIO 加 12 V 试试，不花钱。
+- **板子提供网页，你就在仿真器自带的浏览器里打开它。** 支持 Wi-Fi、以太网和 MQTT。
+- **遇到断点时，整个电路都会停住**，不只是代码。
+- **看得到每根导线上的电流**，还有示波器、逻辑分析仪和曲线图。
+- **用 VHDL 或 Verilog 做自己的芯片**：[综合](docs/architecture.md#hdl-components)后像普通元件一样接入电路。
+- **发一个链接**，一起搭建同一个电路。
 
-- **固件不用改**，直接在仿真的 Cortex-M4/M7、ATmega328P 或 PIC16 上运行：拖入 CubeIDE 的 `.elf`、AVR 的 `.elf` 或 Arduino 程序、PIC 的 `.hex` 即可，无需移植。
-- 芯片周围是**实时电路**，按非线性节点模型求解：定时器、UART、SPI、I²C、DMA、ADC/DAC、Flash、基于 SDRAM 的 LTDC 屏，元件参数都来自真实器件。
-- 一切都**在浏览器标签页本地运行**。不用安装，不用注册，免费。
-- **手机上也能用**：单指拖动平移，双指缩放，长按打开画布菜单；代码和 HDL 编辑器占满全屏，示波器和逻辑分析仪自动适应屏幕宽度。框选、往工作台拖放文件和键盘快捷键只在桌面端可用（Edit → Select all 在所有设备上都能用）。
-- 可以放心地**把输出短路、把电源接反，或者给 GPIO 加 12 V**：结果和在真实桌面上一样，只是不会冒烟。
-- 内置 **Monaco 编辑器和编译服务**，编译方式和 CubeIDE、Arduino IDE 一致，支持 **C、C++、Rust 和 Arduino**。可以从现成程序开始，切换语言不会丢失代码，可以从 Arduino Library Manager 和 crates.io 添加库，也可以上传自己的库，固件可下载为 `.hex`、`.bin` 或 `.elf`。
-- 支持**实时协作**：分享一个 `/r/…` 链接，光标、元件移动和连线都会实时同步。
-- **开源**，Apache-2.0 协议。
+## 开发板
 
-<sub>支持的板子：STM32 F429 (Nucleo-144) · <a href="firmware/nucleo-l476rg/">L476 (Nucleo-64，六个 Rust 实验)</a> · F746 (Open746I-C) · F407 (STM32F4-Discovery, Olimex STM32-E407) · F405 (Olimex STM32-H405, Netduino Plus 2) · F411 / F401 (WeAct Black Pill) · Arduino Nano (ATmega328P) · PIC16F627A/628A/648A · ESP32 开发中。</sub>
+| 系列 | 开发板 |
+|---|---|
+| STM32 | Nucleo-F429ZI、[Nucleo-L476RG](firmware/nucleo-l476rg/)、STM32F4 Discovery、Open746I-C、Olimex STM32-E407 和 STM32-H405、Netduino Plus 2、WeAct Black Pill（F411、F401） |
+| Arduino | Uno R3、Nano |
+| ESP8266 | NodeMCU、NodeMCU V3、D1 mini、WeMos D1 R1 和 R2、ESP-01、ESP-01S、ESP-12E |
+| PIC | PIC16F627、628 和 648A（单独芯片） |
 
-## 快速开始
+## 有多准确？
 
-打开 [emul.digituni.org](https://emul.digituni.org)，选一个示例，点 **Run**。什么都不用装。
+元件和芯片按数据手册和参考手册建模，测试中的数值也取自这些文档。[已建模和未建模的内容](docs/coverage.md)列出了每款芯片的缺失部分。每个元件在[文档](https://emul.digituni.org/docs/zh-cn/)中都有一页，包含引脚图和示例。
 
-也可以在本地运行：
+## 开发
 
 ```sh
-pnpm install && pnpm dev     # http://localhost:5173
-pnpm test                    # 工作台物理、电池、导线、重新烧录
+pnpm install
+pnpm dev     # http://localhost:5173
+pnpm test
 ```
 
-## 参与贡献
-
-两周发布了 15 个版本，PR 合并得很快。可以从 [**good first issue**](https://github.com/ChernihivPolytechnicNationalUniversity/emul/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) 开始。
+参见[项目结构](docs/architecture.md)和[测试编写规范](CONTRIBUTING.md)。
 
 ---
 

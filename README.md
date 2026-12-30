@@ -5,7 +5,7 @@
 <h3 align="center">real firmware + real circuits, in your browser</h3>
 
 <p align="center">
-  STM32 · Arduino · PIC firmware + live circuits · an open alternative to Proteus
+  STM32 · Arduino · ESP8266 · PIC firmware + live circuits · an open alternative to Proteus
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://emul.digituni.org/"><b>Live demo</b></a> ·
   <a href="https://emul.digituni.org/docs/"><b>Parts docs</b></a> ·
-  <a href="#contributing">Contributing</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
   <a href="README_zh.md">简体中文</a>
 </p>
 
@@ -37,41 +37,43 @@
 
 ---
 
-εmul runs unmodified firmware (the exact `.elf` from STM32CubeIDE, an Arduino sketch, or a PIC
-`.hex`) on an emulated Cortex-M / AVR / PIC core, and couples it to a live nonlinear model of the
-circuit around it. No install, no account, no license fee: a free, open-source alternative to
-Proteus that runs in a browser tab.
+**Your board's firmware, running in a browser tab.** εmul is a free, open-source alternative to
+Proteus: an online circuit simulator for STM32, Arduino, ESP8266 and PIC. Place a board, wire up
+LEDs, sensors or a display, write a sketch or drop in your firmware, press Run.
 
-## Features
+- **The same firmware as on the real board.** Drop in your `.elf`, `.hex` or `.bin`. If it touches a peripheral that is not modelled, εmul tells you which.
+- **Or write it on the site** in C, C++, Rust or Arduino, with Arduino Library Manager and crates.io. It compiles there too, nothing to install.
+- **Parts burn like real ones.** A resistor goes open, a transistor fails short. Try 12 V on a GPIO for free.
+- **Your board serves a web page, and you open it** in the simulator's own browser. Wi-Fi, Ethernet and MQTT included.
+- **Hit a breakpoint and the whole circuit freezes**, not only the code.
+- **See the current in every wire**, on an oscilloscope, a logic analyser or a graph.
+- **Make your own chip** in VHDL or Verilog: it is [synthesised](docs/architecture.md#hdl-components) and wired in like any other part.
+- **Send a link** and build one circuit together.
 
-- **Unmodified firmware** runs on an emulated Cortex-M4/M7, ATmega328P or PIC16: drop a CubeIDE `.elf`, an AVR `.elf` or Arduino sketch, or a PIC `.hex`, with no porting.
-- A **live circuit** surrounds the chip, solved as a nonlinear nodal model: timers, UART, SPI, I²C, DMA, ADC/DAC, flash, an SDRAM-backed LTDC panel, real parts with real ratings.
-- Everything runs **client-side in a browser tab**. Nothing to install, no sign-up, free.
-- **Works on a phone**: drag a finger to pan, pinch to zoom, long-press for the field menu; the code and HDL editors take the whole screen, the oscilloscope and logic analyser fit its width. Box selection, dropping files onto the bench and keyboard shortcuts stay desktop-only (Edit → Select all works everywhere).
-- You can **short an output, reverse polarity, or put 12 V on a GPIO** safely; it does what it does on the desk, minus the magic smoke.
-- A built-in **Monaco editor and build service** compile a project the way CubeIDE and the Arduino IDE do, in **C, C++, Rust or an Arduino sketch**. Start from a ready program, switch language without losing your code, add libraries from the Arduino Library Manager and crates.io or upload your own, and download the firmware as `.hex`, `.bin` or `.elf`.
-- Open a bench together with **live collaboration**: share a `/r/…` link and cursors, part moves and wiring sync in real time.
-- **Open source**, Apache-2.0.
+## Boards
 
-<sub>Boards: STM32 F429 (Nucleo-144) · <a href="firmware/nucleo-l476rg/">L476 (Nucleo-64, six Rust labs)</a> · F746 (Open746I-C) · F407 (STM32F4-Discovery, Olimex STM32-E407) · F405 (Olimex STM32-H405, Netduino Plus 2) · F411 / F401 (WeAct Black Pill) · Arduino UNO R3 and Nano (ATmega328P) · PIC16F627A/628A/648A · ESP32 in development.</sub>
+| Family | Boards |
+|---|---|
+| STM32 | Nucleo-F429ZI, [Nucleo-L476RG](firmware/nucleo-l476rg/), STM32F4 Discovery, Open746I-C, Olimex STM32-E407 and STM32-H405, Netduino Plus 2, WeAct Black Pill (F411, F401) |
+| Arduino | Uno R3, Nano |
+| ESP8266 | NodeMCU, NodeMCU V3, D1 mini, WeMos D1 R1 and R2, ESP-01, ESP-01S, ESP-12E |
+| PIC | PIC16F627, 628 and 648A as bare chips |
 
-## Quick start
+## How accurate is it?
 
-Open [emul.digituni.org](https://emul.digituni.org), pick a sample, press **Run**. Nothing to install.
+Parts and chips are modelled from their datasheets and reference manuals, and the tests take their
+numbers from there. [What is modelled and what is not](docs/coverage.md) lists the gaps for every chip.
+Every part has a page in the [docs](https://emul.digituni.org/docs/) with its pinout and examples.
 
-Or run it locally:
+## Development
 
 ```sh
-pnpm install && pnpm dev     # http://localhost:5173
-pnpm test                    # everything but the slow tests: bench physics, batteries, wires, reflash
-pnpm test:affected           # only what your edits can break
-pnpm test:all                # with the slow tests, as the nightly run does
+pnpm install
+pnpm dev     # http://localhost:5173
+pnpm test
 ```
 
-## Contributing
-
-15 releases in two weeks, so PRs land fast. Read [how we write tests](CONTRIBUTING.md), then start with a
-[**good first issue**](https://github.com/ChernihivPolytechnicNationalUniversity/emul/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+See [how the project is built](docs/architecture.md) and [how we write tests](CONTRIBUTING.md).
 
 ---
 
