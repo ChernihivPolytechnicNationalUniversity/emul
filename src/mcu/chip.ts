@@ -199,6 +199,7 @@ export type ChipProfile = {
   exti?: { lines: number; irqs: Record<number, number> }
   /** USART register map: "v1" (F4: SR/DR) or "v2" (F7: ISR/ICR/RDR/TDR). */
   usart: "v1" | "v2"
+  usartWakeFlag?: true
   /** SPI register map: "v1" (F4: DFF, one-word holding registers) or "v2" (F7: DS, FIFOs). */
   spi: "v1" | "v2"
   /** I²C register map: "v1" (F4: CR1 START/STOP, SR1/SR2, CCR) or "v2" (F7: CR2 NBYTES, ISR, TIMINGR). */
@@ -799,6 +800,7 @@ export const STM32F767ZI: ChipProfile = {
   scaleLimitsMHz: [[180, 216], [168, 180], [144, 144]],
   windows: RM0410_WINDOWS,
   canCount: 3,
+  usartWakeFlag: true,
   exti: { lines: 25, irqs: { 19: 62, 20: 76, 24: 109 } },
   ethernet: true,
   i2cCount: 4,

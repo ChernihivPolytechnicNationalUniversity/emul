@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { STM32F429ZI, STM32F746IG, type ChipProfile } from "@/mcu/chip"
+import { STM32F429ZI, STM32F746IG, STM32F767ZI, type ChipProfile } from "@/mcu/chip"
 import { Stm32 } from "@/mcu/stm32f429"
 
 const RCC_APB1ENR = 0x40023840
@@ -8,6 +8,7 @@ const USART3EN = 1 << 18
 type Register = "CR1" | "CR2" | "CR3" | "RQR"
 const OFFSETS: Record<string, Partial<Record<Register, number>>> = {
   [STM32F429ZI.name]: { CR1: 0x0c, CR2: 0x10, CR3: 0x14 },
+  [STM32F767ZI.name]: { CR1: 0x00, CR2: 0x04, CR3: 0x08, RQR: 0x18 },
   [STM32F746IG.name]: { CR1: 0x00, CR2: 0x04, CR3: 0x08, RQR: 0x18 },
 }
 const SHARED_MODES: [Register, number, string][] = [
@@ -63,12 +64,13 @@ function reported(chip: ChipProfile, register: Register, bits: number) {
 }
 
 describe("USART modes the model lacks", () => {
-  const CHIPS = [
+  const CHIPS: { chip: ChipProfile; modes: typeof F7_MODES; modelled: typeof F7_MODELLED }[] = [
     { chip: STM32F429ZI, modes: F4_MODES, modelled: F4_MODELLED },
     { chip: STM32F746IG, modes: F7_MODES, modelled: F7_MODELLED },
+    { chip: STM32F767ZI, modes: [["CR1", 1 << 1, "USART3 wake-up from Stop (UESM)"]], modelled: [["CR3", 0xf00000]] },
   ]
 
-  it("are reported one by one, and the modelled ones are not", () => {
+  it("are reported one by one, and the modelled ones are not (RM0410 pp. 1272–1273, 1279, 1283–1284)", () => {
     for (const { chip, modes, modelled } of CHIPS) {
       for (const [register, bit, what] of modes) expect.soft(reported(chip, register, bit), `${chip.name} ${register}`).toEqual([what])
       for (const [register, bits] of modelled) expect.soft(reported(chip, register, bits), `${chip.name} ${register}, the modelled bits`).toEqual([])
@@ -83,12 +85,19 @@ describe("USART modes the model lacks", () => {
     expect(u.reported()).toEqual(["USART3 MSB first with parity"])
   })
 
-  it("keep the reserved bits of the F746's CR1, CR2 and CR3 at zero", () => {
-    const u = usart3(STM32F746IG)
-    for (const [register, readBack] of [["CR1", 0x1ffffffd], ["CR2", 0xffffff70], ["CR3", 0x000effff]] as const) {
+  it.each([
+    { chip: STM32F746IG, cr1: 0x1ffffffd, cr3: 0x000effff },
+    { chip: STM32F767ZI, cr1: 0x1fffffff, cr3: 0x00feffff },
+  ])("keep reserved control bits at zero on $chip.name (RM0385 pp. 1055–1059, RM0410 pp. 1279–1284)", ({ chip, cr1, cr3 }) => {
+    const u = usart3(chip)
+    for (const [register, readBack] of [["CR1", cr1], ["CR2", 0xffffff70], ["CR3", cr3]] as const) {
       u.write(register, 0xffffffff)
       expect.soft(u.read(register).toString(16), register).toBe(readBack.toString(16))
       u.write(register, 0)
     }
+    u.write("CR3", 3 << 20)
+    u.write("CR1", 1)
+    u.write("CR3", 0)
+    expect.soft(u.read("CR3"), "WUS is writable only with UE clear").toBe(cr3 & (3 << 20))
   })
 })

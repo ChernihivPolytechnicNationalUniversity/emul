@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest"
+import { STM32F746IG, STM32F767ZI } from "@/mcu/chip"
+import { Stm32 } from "@/mcu/stm32f429"
 import { Usart, USART_SPECS } from "@/mcu/periph/usart"
 
 const USART3 = USART_SPECS[2]
@@ -10,13 +12,12 @@ const CR1_V1 = { RE: 1 << 2, TE: 1 << 3, PCE: 1 << 10, UE: 1 << 13 }
 const CR2 = { RXINV: 1 << 16, TXINV: 1 << 17, DATAINV: 1 << 18, MSBFIRST: 1 << 19, ADD: (c: number) => c << 24 }
 const CR3 = { DMAR: 1 << 6, OVRDIS: 1 << 12, DDRE: 1 << 13 }
 const ISR = { FE: 1 << 1, ORE: 1 << 3, RXNE: 1 << 5, CMF: 1 << 17 }
-const ICR = { FECF: 1 << 1, CMCF: 1 << 17 }
+const ICR = { FECF: 1 << 1 }
 const ON = CR1.UE | CR1.RE | CR1.TE
 
 type Options = { cr1?: number; cr2?: number; cr3?: number }
 
-function v2({ cr1 = 0, cr2 = 0, cr3 = 0 }: Options = {}) {
-  const u = new Usart(USART3, "v2")
+function v2({ cr1 = 0, cr2 = 0, cr3 = 0 }: Options = {}, u = new Usart(USART3, "v2")) {
   u.setClock(16e6, 16e6)
   let pin: boolean | null = null
   let pad = true
@@ -139,20 +140,37 @@ describe("STM32F746 USART line options (RM0385 §31.8.2–31.8.3)", () => {
     expect.soft(t.u.dmaLevel("rx"), "request after FECF").toBe(true)
     expect.soft(t.dmaRequests, "the request goes out on FECF").toEqual(["rx"])
   })
+})
 
-  it("flags a received character equal to ADD with CMF and interrupts on it with CMIE", () => {
-    const t = v2({ cr1: CR1.CMIE, cr2: CR2.ADD(0x0a) })
-    t.receive(frame(0x0b, 8))
-    t.idle(true)
-    expect.soft(t.read("ISR") & ISR.CMF, "another character").toBe(0)
-    expect.soft(t.interrupts, "no interrupt for another character").toEqual([])
+describe("USART receive flags", () => {
+  const UESM = 1 << 1
+  const WUF = 1 << 20
+  const WUFIE = 1 << 22
+  const ADDM7 = 1 << 4
+  it.each([
+    { event: "F746 character match", chip: STM32F746IG, cr1: CR1.CMIE, cr2: 0, cr3: 0, word: 0x0a, flag: ISR.CMF, start: 0, second: 0, irq: [39] },
+    { event: "F767 address mark", chip: STM32F767ZI, cr1: UESM, cr2: 0, cr3: WUFIE, word: 0xba, flag: WUF, start: 0, second: WUF, irq: [] },
+    { event: "F767 seven-bit address", chip: STM32F767ZI, cr1: UESM, cr2: ADDM7, cr3: WUFIE, word: 0x8a, flag: WUF, start: 0, second: 0, irq: [] },
+    { event: "F767 start bit", chip: STM32F767ZI, cr1: UESM, cr2: 0, cr3: WUFIE | (2 << 20), word: 0x0b, flag: WUF, start: WUF, second: WUF, irq: [] },
+    { event: "F767 RXNE", chip: STM32F767ZI, cr1: UESM, cr2: 0, cr3: WUFIE | (3 << 20), word: 0x0b, flag: WUF, start: 0, second: WUF, irq: [] },
+  ])("latch and clear on $event (RM0385 §31.8, RM0410 pp. 316, 1253, 1273, 1283–1284, 1291, 1295)", ({ chip, cr1, cr2, cr3, word, flag, start, second, irq }) => {
+    const mcu = new Stm32(chip)
+    mcu.bus.write32(0x40023840, 1 << 18)
+    const t = v2({ cr1, cr2: cr2 | CR2.ADD(0x0a), cr3 }, mcu.usart[2])
+    t.receive([false])
+    expect.soft(t.read("ISR") & (flag | ISR.RXNE), "first bit").toBe(start)
+    t.receive(frame(word, 8).slice(1))
+    expect.soft(t.read("ISR") & flag, "completed frame").toBe(flag)
+    expect.soft([...new Set(t.interrupts)], "only CMIE interrupts in Run").toEqual(irq)
+    t.interrupts.length = 0
     t.read("RDR")
-    t.receive(frame(0x0a, 8))
-    t.idle(true)
-    expect.soft(t.read("ISR") & ISR.CMF, "the match").toBe(ISR.CMF)
-    expect.soft(t.interrupts, "CMIE").toContain(USART3.irq)
-    t.write("ICR", ICR.CMCF)
-    expect.soft(t.read("ISR") & ISR.CMF, "after CMCF").toBe(0)
+    t.write("ICR", flag)
+    expect.soft(t.read("ISR") & flag, "write one to clear").toBe(0)
+    t.receive(frame(0xba, 8))
+    expect.soft(t.read("ISR") & flag, "only four address bits match").toBe(second)
+    expect.soft(t.interrupts, "no character match interrupt").toEqual([])
+    t.write("CR1", ON)
+    expect.soft(t.read("ISR") & flag, "UESM cleared").toBe(0)
   })
 })
 

@@ -538,7 +538,7 @@ export class Stm32 {
       this.schedule()
     }
     for (const spec of (l4 ? L4_USART_SPECS : USART_SPECS).filter((u) => blocks.usart.includes(u.name))) {
-      const u = new Usart(spec, chip.usart)
+      const u = new Usart(spec, chip.usart, chip.usartWakeFlag)
       const pads = usartPads(spec.name, chip.af)
       u.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
       u.onDmaRequest = (line) => this.dmaRequest(`${spec.name}_${line.toUpperCase()}`)

@@ -26,7 +26,7 @@
 import type { AfMap } from "../chip"
 import { parseAfPads, type AfPadTable } from "../pads"
 import type { Clocked } from "./clocked"
-import { RegBlock, type RegDef } from "./regblock"
+import { keepBits, RegBlock, type RegDef } from "./regblock"
 import type { UsartLine } from "@/sim/core-host"
 
 export type UsartFlavour = "v1" | "v2"
@@ -64,11 +64,11 @@ const V2_REGS: RegDef[] = [
 const WAKE_FROM_STOP_BITS: Record<string, number> = { CR1: 0x1fffffff, CR3: 0x00feffff }
 const LPUART_BRR_BITS = 0xfffff
 
-function registersOf(spec: UsartSpec, flavour: UsartFlavour): RegDef[] {
+function registersOf(spec: UsartSpec, flavour: UsartFlavour, wakeFlag: boolean): RegDef[] {
   if (flavour === "v1") return V1_REGS
   return V2_REGS.map((r) => {
     if (spec.name === "LPUART1" && r.name === "BRR") return { ...r, rw: LPUART_BRR_BITS }
-    return spec.wakesFromStop && r.name in WAKE_FROM_STOP_BITS ? { ...r, rw: WAKE_FROM_STOP_BITS[r.name] } : r
+    return (wakeFlag || spec.wakesFromStop) && r.name in WAKE_FROM_STOP_BITS ? { ...r, rw: WAKE_FROM_STOP_BITS[r.name] } : r
   })
 }
 
@@ -81,6 +81,12 @@ const RXNE = 1 << 5
 const TC = 1 << 6
 const TXE = 1 << 7
 const CMF = 1 << 17
+const WUF = 1 << 20
+const CR1_UESM = 1 << 1
+const CR2_ADDM7 = 1 << 4
+const CR3_WUS = 3 << 20
+const WAKE_START = 2 << 20
+const WAKE_RXNE = 3 << 20
 // CR1 bits shared by both maps (UE differs: bit 13 on v1, bit 0 on v2).
 const CR1_RE = 1 << 2
 const CR1_TE = 1 << 3
@@ -128,6 +134,7 @@ const UNMODELLED_MODES: Record<UsartFlavour, UnmodelledModes> = {
 export class Usart extends RegBlock implements Clocked {
   readonly spec: UsartSpec
   readonly flavour: UsartFlavour
+  private readonly wakeFlag: boolean
 
   // Status lives outside the register file: v1 reads it through SR, v2 through ISR.
   private status = TXE | TC
@@ -164,8 +171,9 @@ export class Usart extends RegBlock implements Clocked {
   private active = false
   private txLevel: boolean | null = null
 
-  constructor(spec: UsartSpec, flavour: UsartFlavour) {
-    super(spec.name, spec.base, 0x400, registersOf(spec, flavour))
+  constructor(spec: UsartSpec, flavour: UsartFlavour, wakeFlag = false) {
+    super(spec.name, spec.base, 0x400, registersOf(spec, flavour, wakeFlag))
+    this.wakeFlag = wakeFlag
     this.spec = spec
     this.flavour = flavour
   }
@@ -294,7 +302,7 @@ export class Usart extends RegBlock implements Clocked {
         return 0
       case "ICR": {
         const rxDmaBefore = this.dmaLevel("rx")
-        this.status &= ~(written & (PE | FE | ORE | IDLE | TC | CMF))
+        this.status &= ~(written & (PE | FE | ORE | IDLE | TC | CMF | WUF))
         if (!rxDmaBefore && this.dmaLevel("rx")) this.onDmaRequest("rx")
         return 0
       }
@@ -310,6 +318,10 @@ export class Usart extends RegBlock implements Clocked {
       case "CR2":
       case "CR3":
       case "BRR": {
+        if (this.wakeFlag) {
+          if (d.name === "CR3" && this.enabled()) next = keepBits(next, old, CR3_WUS)
+          if (d.name === "CR1" && !(next & CR1_UESM)) this.status &= ~WUF
+        }
         const msbFirstWithParity = this.msbFirstWithParity()
         this.regs[d.offset >>> 2] = next >>> 0
         this.refresh(d.name === "CR1" ? next & ~old : 0)
@@ -319,7 +331,7 @@ export class Usart extends RegBlock implements Clocked {
           if (next & ~old & CR3_DMAT && this.status & TXE) this.onDmaRequest("tx")
           if (next & ~old & CR3_DMAR && this.dmaLevel("rx")) this.onDmaRequest("rx")
         }
-        return
+        return next
       }
     }
   }
@@ -437,12 +449,23 @@ export class Usart extends RegBlock implements Clocked {
     if (!this.enabled() || !(this.cr1() & CR1_RE)) return
     if (this.rxBit < 0 && !this.rxLine()) {
       // Start bit: sample the data bits at their centres, 1.5 bit times from this edge on.
+      if (this.wakeSource() === WAKE_START) this.status |= WUF
       this.rxBit = 0
       this.rxBits = []
       this.rxDue = this.bitCycles() * 1.5
       this.rxIdleArmed = true
       this.updateActive()
     }
+  }
+
+  private wakeSource() {
+    return this.wakeFlag && this.cr1() & CR1_UESM ? this.cr3() & CR3_WUS : null
+  }
+
+  private addressMatches(word: number, dataBits: number) {
+    const mark = 1 << (dataBits - 1)
+    const mask = this.cr2() & CR2_ADDM7 ? mark - 1 : 0xf
+    return (word & mark) !== 0 && (word & mask) === ((this.cr2() >>> 24) & mask)
   }
 
   private rxLine() {
@@ -500,6 +523,8 @@ export class Usart extends RegBlock implements Clocked {
     this.rxDue = this.rxIdleArmed ? this.bitCycles() * (frame - (0.5 + this.rxFrameBits()) + frame) : Infinity
     this.rxBit = -2
     this.status |= flags
+    const wake = this.wakeSource()
+    if ((wake === WAKE_RXNE && !withheldFromDma && !(this.status & RXNE)) || (wake === 0 && this.addressMatches(word, dataBits))) this.status |= WUF
     if (!withheldFromDma) this.setFlag(RXNE)
     if (flags) this.checkIrq()
     this.updateActive()
