@@ -145,6 +145,7 @@ export type AdcProfile = {
   regularTriggers: (string | null)[]
   injectedTriggers: (string | null)[]
   sampleHold?: { switchOhms: number; farads: number; maxSourceOhms?: number }
+  abortSoftwareOnSequenceChange?: true
   clockLimits?: { minHz: number; lowHz: number; highHz: number; lowThroughVolts: number }
   noise?: { seed: number; alone: NoiseMixture; throughDacBuffer: NoiseMixture }
 }
@@ -832,6 +833,7 @@ export const STM32F767ZI: ChipProfile = {
   adc: {
     ...RM0385_ADC_TRIGGERS,
     sampleHold: { switchOhms: 6e3, farads: 4e-12, maxSourceOhms: 50e3 },
+    abortSoftwareOnSequenceChange: true,
     clockLimits: { minHz: 0.6e6, lowHz: 18e6, highHz: 36e6, lowThroughVolts: 2.4 },
   },
   dac: { buffered: { gain: 1, offsetCodes: 0, floorVolts: 0.2, headroomVolts: 0.2, fromVdda: true } },

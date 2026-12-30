@@ -190,6 +190,7 @@ export class Adc extends RegBlock implements Clocked {
   private readonly profile: AdcProfile
   private regNext = 0
   private regBusy = false
+  private softwareStarted = false
   private regInterrupted = false
   private due = Infinity
   private injPos = -1
@@ -367,10 +368,24 @@ export class Adc extends RegBlock implements Clocked {
           if (old & CR2_ADON) this.stopAll()
           return v
         }
-        if (written & CR2_SWSTART) this.startRegular()
+        if (written & CR2_SWSTART) this.startRegular("software")
         if (written & CR2_JSWSTART) this.startInjected()
         return v
       }
+      case "SQR1":
+      case "SQR2":
+      case "SQR3":
+      case "JSQR":
+        if (this.profile.abortSoftwareOnSequenceChange && this.regBusy && next !== old) {
+          this.regNext = 0
+          this.regBusy = false
+          this.regInterrupted = false
+          this.due = Infinity
+          this.regs[d.offset >>> 2] = next
+          if (!this.softwareStarted) this.beginRegular()
+          else if (this.injPos < 0) this.setActive(false)
+        }
+        return
       case "CR1":
         this.regs[1] = next
         this.checkIrq()
@@ -403,17 +418,18 @@ export class Adc extends RegBlock implements Clocked {
 
   trigger(source: string) {
     if (!(this.cr2() & CR2_ADON)) return
-    if (this.regularTrigger === source) this.startRegular()
+    if (this.regularTrigger === source) this.startRegular("hardware")
     if (this.injectedTrigger === source) this.startInjected()
   }
 
-  private startRegular() {
-    this.beginRegular()
+  private startRegular(source: "software" | "hardware") {
+    this.beginRegular(source)
     if (this.index === 1) this.common.masterStartedRegular(this)
   }
 
-  beginRegular() {
+  beginRegular(source: "software" | "hardware" = "hardware") {
     if (this.regBusy || !(this.cr2() & CR2_ADON) || this.overrunFlagged) return
+    this.softwareStarted = source === "software"
     this.flag(SR_STRT)
     const seq = this.regularSequence()
     if (this.regNext >= seq.length) this.regNext = 0
