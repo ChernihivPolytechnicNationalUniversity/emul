@@ -15,7 +15,7 @@ import { CpuHalt, emulatorError } from "./faults"
 import type { BlockInfo, CoreDebugCommand, CoreRegisters, DebugStop, DebugWrite, InspectReply, InspectRequest, MemoryChunk } from "@/debug/protocol"
 import { RegBlock } from "./periph/regblock"
 import { Lptim } from "./periph/lptim"
-import { Exti, f4ExtiMap, Gpio, GPIO_PORTS, L4_EXTI_MAP, unmodelledF767Pad, type PadDrive } from "./periph/gpio"
+import { Exti, f4ExtiMap, Gpio, GPIO_PORTS, L4_EXTI_MAP, type PadDrive } from "./periph/gpio"
 import { parsePad, type PadRef } from "./pads"
 import { FlashIf } from "./periph/flash"
 import { Dbgmcu, Dwt, F76xSyscfg, Pwr, Syscfg } from "./periph/misc"
@@ -443,10 +443,6 @@ export class Stm32 {
       const g = new Gpio(i, drainSpeed, l4)
       const rcc = this.rcc
       if (rcc instanceof L4Rcc) g.clocked = () => rcc.gate(0x4c, i)
-      if (chip.af === "f76x") g.onAlternate = (pin, af) => {
-        const missing = unmodelledF767Pad(i, pin, af)
-        if (missing) this.unmodelled.feature(missing)
-      }
       g.onPad = (port, pin, level) => {
         if (this.lowPower !== "standby") return
         const wkup = this.pwr.wakeupPin(port, pin, level)

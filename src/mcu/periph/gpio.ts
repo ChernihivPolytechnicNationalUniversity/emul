@@ -7,7 +7,7 @@
  */
 import { RegBlock, type RegDef } from "./regblock"
 import type { Syscfg } from "./misc"
-import { bondedF767ZI, PORT_NAMES } from "../pads"
+import { PORT_NAMES } from "../pads"
 
 export const GPIO_BASE = 0x40020000
 export const GPIO_PORTS = 11 // A..K
@@ -78,116 +78,6 @@ const PIN_FIELDS: Record<string, { bits: number; firstPin: number }> = {
   AFRH: { bits: 4, firstPin: 8 },
 }
 
-const DS11532_UNMODELLED: Record<number, Record<string, string>> = {
-  3: {
-    PB6: "HDMI-CEC",
-    PC0: "DFSDM1_CKIN0", PC1: "DFSDM1_DATAIN0", PC2: "DFSDM1_CKIN1", PC3: "DFSDM1_DATAIN1", PC4: "DFSDM1_CKIN2", PC5: "DFSDM1_DATAIN2",
-    PC10: "DFSDM1_CKIN5", PC11: "DFSDM1_DATAIN5",
-    PD0: "DFSDM1_CKIN6", PD1: "DFSDM1_DATAIN6", PD3: "DFSDM1_CKOUT", PD6: "DFSDM1_CKIN4", PD7: "DFSDM1_DATAIN4", PD8: "DFSDM1_CKIN3",
-    PD9: "DFSDM1_DATAIN3", PD10: "DFSDM1_CKOUT",
-  },
-  4: {
-    PA9: "I2C3_SMBA", PA15: "HDMI-CEC",
-    PB5: "I2C1_SMBA", PB12: "I2C2_SMBA",
-    PD11: "I2C4_SMBA",
-    PF2: "I2C2_SMBA", PF13: "I2C4_SMBA",
-  },
-  5: {
-    PC4: "I2S1_MCK", PC6: "I2S2_MCK", PC9: "I2S_CKIN",
-  },
-  6: {
-    PB0: "DFSDM1_CKOUT", PB1: "DFSDM1_DATIN1", PB2: "SAI1_SD_A", PB6: "DFSDM1_DATIN5", PB7: "DFSDM1_CKIN5", PB8: "DFSDM1_CKIN7",
-    PB9: "DFSDM1_DATIN7", PB10: "DFSDM1_DATIN7", PB11: "DFSDM1_CKIN7", PB12: "DFSDM1_DATIN1", PB13: "DFSDM1_CKIN1", PB14: "DFSDM1_DATIN2",
-    PB15: "DFSDM1_CKIN2",
-    PC0: "DFSDM1_DATIN4", PC1: "SAI1_SD_A", PC2: "DFSDM1_CKOUT", PC7: "I2S3_MCK",
-    PD0: "DFSDM1_DATAIN7", PD1: "DFSDM1_CKIN7", PD3: "DFSDM1_DATAIN0", PD4: "DFSDM1_CKIN0", PD6: "SAI1_SD_A", PD7: "DFSDM1_CKIN1",
-    PE2: "SAI1_MCLK_A", PE3: "SAI1_SD_B", PE4: "SAI1_FS_A", PE5: "SAI1_SCK_A", PE6: "SAI1_SD_A", PE7: "DFSDM1_DATAIN2",
-    PE8: "DFSDM1_CKIN2", PE9: "DFSDM1_CKOUT", PE10: "DFSDM1_DATAIN4", PE11: "DFSDM1_CKIN4", PE12: "DFSDM1_DATAIN5", PE13: "DFSDM1_CKIN5",
-    PF6: "SAI1_SD_B", PF7: "SAI1_MCLK_B", PF8: "SAI1_SCK_B", PF9: "SAI1_FS_B", PF13: "DFSDM1_DATAIN6", PF14: "DFSDM1_CKIN6",
-    PG7: "SAI1_MCLK_A",
-  },
-  7: {
-    PA0: "USART2_CTS", PA1: "USART2_RTS", PA4: "USART2_CK", PA8: "USART1_CK", PA11: "USART1_CTS", PA12: "USART1_RTS",
-    PB12: "USART3_CK", PB13: "USART3_CTS", PB14: "USART3_RTS",
-    PC6: "DFSDM1_CKIN3", PC7: "DFSDM1_DATAIN3", PC8: "UART5_RTS", PC9: "UART5_CTS", PC12: "USART3_CK",
-    PD3: "USART2_CTS", PD4: "USART2_RTS", PD7: "USART2_CK", PD10: "USART3_CK", PD11: "USART3_CTS", PD12: "USART3_RTS",
-    PG8: "SPDIF_RX2", PG9: "SPDIF_RX3", PG11: "SPDIF_RX0", PG12: "SPDIF_RX1",
-  },
-  8: {
-    PA2: "SAI2_SCK_B", PA12: "SAI2_FS_B", PA15: "UART4_RTS",
-    PB0: "UART4_CTS", PB14: "UART4_RTS", PB15: "UART4_CTS",
-    PC0: "SAI2_FS_B", PC4: "SPDIF_RX2", PC5: "SPDIF_RX3", PC8: "USART6_CK",
-    PD7: "SPDIF_RX0", PD8: "SPDIF_RX1", PD14: "UART8_CTS", PD15: "UART8_RTS",
-    PE9: "UART7_RTS", PE10: "UART7_CTS",
-    PF8: "UART7_RTS", PF9: "UART7_CTS",
-    PG7: "USART6_CK", PG8: "USART6_RTS", PG12: "USART6_RTS", PG13: "USART6_CTS", PG15: "USART6_CTS",
-  },
-  9: {
-    PA1: "QUADSPI_BK1_IO3",
-    PB2: "QUADSPI_CLK", PB10: "QUADSPI_BK1_NCS",
-    PC6: "FMC_NWAIT", PC7: "FMC_NE1", PC8: "FMC_NE2/FMC_NCE", PC9: "QUADSPI_BK1_IO0", PC10: "QUADSPI_BK1_IO1", PC11: "QUADSPI_BK2_NCS",
-    PD11: "QUADSPI_BK1_IO0", PD12: "QUADSPI_BK1_IO1", PD13: "QUADSPI_BK1_IO3",
-    PE2: "QUADSPI_BK1_IO2",
-    PF6: "QUADSPI_BK1_IO3", PF7: "QUADSPI_BK1_IO2", PF10: "QUADSPI_CLK",
-    PG9: "QUADSPI_BK2_IO2", PG14: "QUADSPI_BK2_IO3",
-  },
-  10: {
-    PA0: "SAI2_SD_B", PA1: "SAI2_MCK_B", PA3: "OTG_HS_ULPI_D0", PA5: "OTG_HS_ULPI_CK", PA8: "OTG_FS_SOF",
-    PB0: "OTG_HS_ULPI_D1", PB1: "OTG_HS_ULPI_D2", PB2: "DFSDM1_CKIN1", PB3: "SDMMC2_D2", PB4: "SDMMC2_D3", PB5: "OTG_HS_ULPI_D7",
-    PB6: "QUADSPI_BK1_NCS", PB8: "SDMMC2_D4", PB9: "SDMMC2_D5", PB10: "OTG_HS_ULPI_D3", PB11: "OTG_HS_ULPI_D4", PB12: "OTG_HS_ULPI_D5",
-    PB13: "OTG_HS_ULPI_D6", PB14: "SDMMC2_D0", PB15: "SDMMC2_D1",
-    PC0: "OTG_HS_ULPI_STP", PC1: "DFSDM1_CKIN4", PC2: "OTG_HS_ULPI_DIR", PC3: "OTG_HS_ULPI_NXT", PC6: "SDMMC2_D6", PC7: "SDMMC2_D7",
-    PD6: "DFSDM1_DATAIN1", PD11: "SAI2_SD_A", PD12: "SAI2_FS_A", PD13: "SAI2_SCK_A",
-    PE0: "SAI2_MCK_A", PE4: "DFSDM1_DATAIN3", PE5: "DFSDM1_CKIN3", PE6: "SAI2_MCK_B", PE7: "QUADSPI_BK2_IO0", PE8: "QUADSPI_BK2_IO1",
-    PE9: "QUADSPI_BK2_IO2", PE10: "QUADSPI_BK2_IO3", PE11: "SAI2_SD_B", PE12: "SAI2_SCK_B", PE13: "SAI2_FS_B", PE14: "SAI2_MCK_B",
-    PF8: "QUADSPI_BK1_IO0", PF9: "QUADSPI_BK1_IO1", PF11: "SAI2_SD_B",
-    PG9: "SAI2_FS_B", PG10: "SAI2_SD_B", PG11: "SDMMC2_D2",
-  },
-  11: {
-    PA0: "ETH_MII_CRS", PA3: "ETH_MII_COL",
-    PB0: "ETH_MII_RXD2", PB1: "ETH_MII_RXD3", PB5: "ETH_PPS_OUT", PB8: "ETH_MII_TXD3", PB9: "I2C4_SMBA", PB10: "ETH_MII_RX_ER",
-    PC2: "ETH_MII_TXD2", PC3: "ETH_MII_TX_CLK",
-    PD6: "SDMMC2_CK", PD7: "SDMMC2_CMD",
-    PE2: "ETH_MII_TXD3",
-    PG8: "ETH_PPS_OUT", PG9: "SDMMC2_D0", PG10: "SDMMC2_D1", PG12: "SDMMC2_D3",
-  },
-  12: {
-    PA2: "MDIOS_MDIO", PA4: "OTG_HS_SOF", PA6: "MDIOS_MDC", PA7: "FMC_SDNWE", PA10: "MDIOS_MDIO",
-    PB5: "FMC_SDCKE1", PB6: "FMC_SDNE1", PB7: "FMC_NL", PB8: "SDMMC_D4", PB9: "SDMMC_D5", PB12: "OTG_HS_ID",
-    PB14: "OTG_HS_DM", PB15: "OTG_HS_DP",
-    PC0: "FMC_SDNWE", PC1: "MDIOS_MDC", PC2: "FMC_SDNE0", PC3: "FMC_SDCKE0", PC4: "FMC_SDNE0", PC5: "FMC_SDCKE0",
-    PC6: "SDMMC_D6", PC7: "SDMMC_D7", PC8: "SDMMC_D0", PC9: "SDMMC_D1", PC10: "SDMMC_D2", PC11: "SDMMC_D3",
-    PC12: "SDMMC_CK",
-    PD0: "FMC_D2", PD1: "FMC_D3", PD2: "SDMMC_CMD", PD3: "FMC_CLK", PD4: "FMC_NOE", PD5: "FMC_NWE",
-    PD6: "FMC_NWAIT", PD7: "FMC_NE1", PD8: "FMC_D13", PD9: "FMC_D14", PD10: "FMC_D15", PD11: "FMC_A16/FMC_CLE",
-    PD12: "FMC_A17/FMC_ALE", PD13: "FMC_A18", PD14: "FMC_D0", PD15: "FMC_D1",
-    PE0: "FMC_NBL0", PE1: "FMC_NBL1", PE2: "FMC_A23", PE3: "FMC_A19", PE4: "FMC_A20", PE5: "FMC_A21",
-    PE6: "FMC_A22", PE7: "FMC_D4", PE8: "FMC_D5", PE9: "FMC_D6", PE10: "FMC_D7", PE11: "FMC_D8",
-    PE12: "FMC_D9", PE13: "FMC_D10", PE14: "FMC_D11", PE15: "FMC_D12",
-    PF0: "FMC_A0", PF1: "FMC_A1", PF2: "FMC_A2", PF3: "FMC_A3", PF4: "FMC_A4", PF5: "FMC_A5",
-    PF11: "FMC_SDNRAS", PF12: "FMC_A6", PF13: "FMC_A7", PF14: "FMC_A8", PF15: "FMC_A9",
-    PG0: "FMC_A10", PG1: "FMC_A11", PG2: "FMC_A12", PG3: "FMC_A13", PG4: "FMC_A14/FMC_BA0", PG5: "FMC_A15/FMC_BA1",
-    PG6: "FMC_NE3", PG7: "FMC_INT", PG8: "FMC_SDCLK", PG9: "FMC_NE2/FMC_NCE", PG10: "FMC_NE3", PG12: "FMC_NE4",
-    PG13: "FMC_A24", PG14: "FMC_A25", PG15: "FMC_SDNCAS",
-  },
-  13: {
-    PA4: "DCMI_HSYNC", PA6: "DCMI_PIXCLK", PA9: "DCMI_D0", PA10: "DCMI_D1",
-    PB5: "DCMI_D10", PB6: "DCMI_D5", PB7: "DCMI_VSYNC", PB8: "DCMI_D6", PB9: "DCMI_D7",
-    PC6: "DCMI_D0", PC7: "DCMI_D1", PC8: "DCMI_D2", PC9: "DCMI_D3", PC10: "DCMI_D8", PC11: "DCMI_D4",
-    PC12: "DCMI_D9",
-    PD2: "DCMI_D11", PD3: "DCMI_D5", PD6: "DCMI_D10",
-    PE0: "DCMI_D2", PE1: "DCMI_D3", PE4: "DCMI_D4", PE5: "DCMI_D6", PE6: "DCMI_D7",
-    PF10: "DCMI_D11", PF11: "DCMI_D12",
-    PG6: "DCMI_D12", PG7: "DCMI_D13", PG9: "DCMI_VSYNC", PG10: "DCMI_D2", PG11: "DCMI_D3", PG15: "DCMI_D13",
-  },
-}
-
-export function unmodelledF767Pad(port: number, pin: number, af: number) {
-  const pad = `P${PORT_NAMES[port]}${pin}`
-  const signal = af === 15 && bondedF767ZI(pad) ? "EVENTOUT" : DS11532_UNMODELLED[af]?.[pad]
-  return signal && `${pad} AF${af} ${signal}`
-}
-
 export class Gpio extends RegBlock {
   readonly index: number
   /** Sampled pad levels, bit per pin; what IDR returns outside analog mode. */
@@ -212,7 +102,6 @@ export class Gpio extends RegBlock {
   /** Fired on IDR bit changes for EXTI and the debugger. */
   onInput: PinChangeListener | null = null
   onPad: PinChangeListener | null = null
-  onAlternate?: (pin: number, af: number) => void
   /** Fired after a register write that may have changed what the pads drive. */
   onOutput: ((port: number) => void) | null = null
 
@@ -327,14 +216,6 @@ export class Gpio extends RegBlock {
           this.regs[d.offset >>> 2] = next >>> 0
           this.version++
           if (d.name === "MODER") this.showDigitalInputs(next)
-          if (this.onAlternate && (d.name === "MODER" || d.name === "AFRL" || d.name === "AFRH")) {
-            const { bits, firstPin } = PIN_FIELDS[d.name]
-            const mask = (1 << bits) - 1
-            for (let i = 0; i < 32 / bits; i++) {
-              const pin = firstPin + i
-              if (((next ^ old) >>> (bits * i)) & mask && this.mode(pin) === 2) this.onAlternate(pin, this.af(pin))
-            }
-          }
           this.onOutput?.(this.index)
           this.followOwnDrive()
         }

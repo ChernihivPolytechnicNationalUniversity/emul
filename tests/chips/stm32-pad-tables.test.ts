@@ -111,23 +111,13 @@ function inTheEmulator({ chip, rows, bondedOnly }: Package) {
   }
   for (const [line, pads] of Object.entries(LTDC_PADS[chip.af]))
     for (const [pad, af] of pads.map((p) => p.split("/"))) put(`LCD_${{ HS: "HSYNC", VS: "VSYNC" }[line] ?? line}`, pad, Number(af))
-  const reported = mcu.unmodelled.summary().map(({ block }) => block).filter((block) => /^P[A-H]\d+ AF/.test(block))
-  return { signals, reported }
-}
-
-function expectedReports({ chip, rows }: Package) {
-  if (chip !== STM32F767ZI) return []
-  const gaps = /^(DFSDM1_|MDIOS_|SDMMC2?_|QUADSPI_|FMC_|SAI[12]_|SPDIF_|DCMI_|HDMI-CEC|EVENTOUT|OTG_HS_|OTG_FS_SOF|I2S\d?_(MCK|CKIN)|I2C\d_SMBA|US?ART\d_(CK|CTS|RTS)|ETH_(MII|PPS))/
-  return rows.flatMap(({ pin, af }) => Object.entries(af)
-    .filter(([, signal]) => gaps.test(signal) && !signal.includes("RMII"))
-    .map(([column, signal]) => `${pin} ${column} ${signal}`))
+  return signals
 }
 
 describe("STM32 alternate-function pads", () => {
   it.each(PACKAGES)("$chip.name routes the pads and AF numbers in $source", (pack) => {
     const datasheet = inTheDatasheet(pack)
-    const { signals: emulated, reported } = inTheEmulator(pack)
-    expect.soft(sorted(reported), "pins named in the inspector").toEqual(sorted(expectedReports(pack)))
+    const emulated = inTheEmulator(pack)
     const signals = sorted([...datasheet.keys(), ...emulated.keys()])
     const wrong: string[] = []
     const extra = pack.chip === STM32F767ZI ? F767 : [pack.chip === STM32F746IG ? LTDC : I2S]
@@ -168,7 +158,7 @@ describe("STM32F746IG pins against DS10916 Table 10", () => {
   const additional = new Map(pins.flatMap((p) => (p.port_pin ? p.additional_functions.map((f) => [f, p.port_pin!] as const) : [])))
 
   it("bonds every modelled pad out on the LQFP176 but the LTDC's on PI12–PI15, PJ and PK", () => {
-    const emulated = [...inTheEmulator(PACKAGES.find((p) => p.chip === STM32F746IG)!).signals]
+    const emulated = [...inTheEmulator(PACKAGES.find((p) => p.chip === STM32F746IG)!)]
     const missing = emulated.flatMap(([signal, pads]) => pads.map((p) => p.split("@")[0]).filter((pad) => !bonded.has(pad)).map((pad) => `${signal} ${pad}`))
     expect(missing.filter((entry) => !/^LCD_\w+ P(I1[2-5]|J\d+|K\d+)$/.test(entry))).toEqual([])
   })
