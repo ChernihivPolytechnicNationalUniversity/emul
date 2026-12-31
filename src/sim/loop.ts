@@ -578,6 +578,13 @@ class McuInstance {
     return this.mcu.chip.electrical.inputThresholdsOfVdd
   }
 
+  backupPowered(engine: Engine) {
+    if (this.vbatNet === undefined) return false
+    const vbat = this.volts(engine, this.vbatNet)
+    const minimum = "line" in this.mcu.chip ? this.mcu.chip.rtcVbatMin : undefined
+    return minimum === undefined ? vbat > VBAT_MIN : vbat >= minimum
+  }
+
   resetAsserted(nrst: number, vdd: number) {
     const { rising, falling, designOffsets } = this.thresholdsOfVdd
     if (designOffsets) return this.powered ? nrst <= vdd * falling + designOffsets.falling : nrst < vdd * rising + designOffsets.rising
@@ -4348,7 +4355,7 @@ export class SimLoop {
       const enable = inst.enableNet === undefined ? Infinity : inst.volts(engine, inst.enableNet)
       const nrst = Math.min(enable, inst.resetNet === undefined || inst.mcu.resetPin === false ? Infinity : inst.volts(engine, inst.resetNet))
       // The backup domain lives on VBAT: with it up through an outage the RTC keeps counting.
-      const vbatUp = inst.vbatNet !== undefined && inst.volts(engine, inst.vbatNet) > VBAT_MIN
+      const vbatUp = inst.backupPowered(engine)
       // An AVR has its own power-on threshold (VPOT) and brown-out detector, handled in its model.
       const bor = "line" in inst.mcu.chip ? inst.mcu.chip.electrical.bor : undefined
       const threshold = bor && inst.vddDown ? inst.mcu.porRelease ?? inst.mcu.porThreshold : inst.mcu.porThreshold

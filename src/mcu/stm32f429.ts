@@ -181,7 +181,7 @@ export class Stm32 {
   private ethEvents: EthEvent[] = []
   private ethLights = ""
   readonly iwdg: Iwdg
-  readonly wwdg = new Wwdg()
+  readonly wwdg: Wwdg
   /** The USB OTG FS core in device mode, and the PC at the other end of its cable. */
   readonly otg: OtgFs
   readonly usbHost: UsbHost
@@ -227,9 +227,9 @@ export class Stm32 {
   readonly analogLevels = new Map<number, { low: number; high: number }>()
   /** DAC output voltages by pad key while the channel is enabled. */
   private readonly dacOut = new Map<number, number>()
+  private readonly canInputs = new Map<number, { can: BxCan; af: number }>()
   /** USART RX taps by pad. */
   /** Pads a USART samples: its RX pads, and its TX pads, which it reads instead in half-duplex mode (HDSEL). */
-  private readonly canInputs = new Map<number, { can: BxCan; af: number }>()
   private readonly usartInputs = new Map<number, { usart: Usart; af: number; tx: boolean }[]>()
   /** SPI input taps by pad (SCK/MOSI/NSS for a slave, MISO/NSS for a master). */
   private readonly spiInputs = new Map<number, { spi: Spi; af: number; line: SpiLine }[]>()
@@ -293,7 +293,7 @@ export class Stm32 {
     this.syscfg = l4 ? new L4Syscfg() : f446 ? new F446Syscfg() : chip.flash.bankSelect ? new F76xSyscfg() : new Syscfg(chip.line)
     this.fmc = new Fmc(blocks.fmc === "sdram")
     this.rcc = l4 ? new L4Rcc(chip.lptim) : new Rcc(chip.lptim, chip.rccResets, !f40x, chip.line === "f411" || chip.line === "f401", chip.line === "f411", chip.line === "f7", { masks: chip.rccMasks, rm0390: f446 })
-    this.rtc = new Rtc(chip.rtcBackupRegisters, l4 ? "l4" : chip.line === "f7" ? "f7" : "f4")
+    this.rtc = new Rtc(chip.rtcBackupRegisters, l4 ? "l4" : chip.line === "f7" ? "f7" : "f4", f446)
     this.lptim = chip.lptim ? new Lptim(chip.lptim) : null
     this.lowPowerTimers = this.lptim ? [this.lptim] : []
     if (chip.lptim2) this.lowPowerTimers.push(new Lptim(chip.lptim2, "LPTIM2"))
@@ -720,7 +720,8 @@ export class Stm32 {
       this.gpio[pad.port].version++
     }
     if (blocks.dac) bus.attach(this.dac)
-    this.iwdg = new Iwdg(chip.iwdgWindow)
+    this.wwdg = new Wwdg(f446)
+    this.iwdg = new Iwdg(chip.iwdgWindow, f446)
     if (chip.iwdgWindow || f446) {
       this.rcc.watchdogNeedsLsi = () => this.iwdg.running
       this.iwdg.onStart = () => this.rcc.writeWord(0x74, this.rcc.get("CSR") | 1)
@@ -1141,7 +1142,7 @@ export class Stm32 {
   }
 
   private irqAsserted(irq: number) {
-    if (irq === 0) return !!(this.wwdg.regs[1] & (1 << 9) && this.wwdg.regs[2] & 1)
+    if (irq === 0) return !!(this.wwdg.regs[0] & 0x80 && this.wwdg.regs[1] & (1 << 9) && this.wwdg.regs[2] & 1)
     if (irq === 4) return this.flash.irqAsserted()
     if (irq === 5) return !!(this.rcc.regs[3] & (this.rcc.regs[3] >>> 8) & 0x7f)
     if (irq === 18) return this.adc.some((a) => a instanceof Adc && a.irqAsserted())
@@ -1632,6 +1633,7 @@ export class Stm32 {
     const vddCameUp = cause === "por" && !opts.supplyKept
     this.rcc.resetKind = cause === "standby" ? "standby" : vddCameUp ? "power" : "system"
     this.pwr.powerOn = vddCameUp
+    this.iwdg.standbyReset = cause === "standby"
     this.pwr.standbyReset = cause === "standby"
     this.pwr.resetPin = cause === "por"
     this.dbgmcu.retain = !!this.chip.core.retainDebug && !vddCameUp
@@ -1706,6 +1708,7 @@ export class Stm32 {
       this.eth.phy?.reset(0)
       this.synced.set(this.eth, this.cpu.cycles)
     }
+    if (this.iwdg.cyclesUntilEvent() !== Infinity) this.synced.set(this.iwdg, this.cpu.cycles)
     if (this.rtc.running) this.synced.set(this.rtc, this.cpu.cycles)
     // VBUS on PA9 and what the board holds D+ at are read afresh: a worker core is sent a pad's voltage
     // only when it changes, and a board's RTS or DISC pull-up can hold D+ at the same level through the
@@ -1761,7 +1764,7 @@ export class Stm32 {
       for (const can of this.can) can.apbCycles = c.hclk / c.pclk1
       this.dac.apbCycles = c.hclk / c.pclk1
       this.wwdg.setClock(c.pclk1, c.hclk)
-      this.rtc.setClock(c.hclk)
+      this.rtc.setClock(c.hclk, c.pclk1)
       this.rtc.refreshClock()
       this.refreshLptimClock(c.hclk)
       this.ltdc.setClock(c.hclk)
@@ -2400,16 +2403,17 @@ export class Stm32 {
   private vdda: number
   private vrefPlus: number | null = null
   setSupply(volts: number, analog = volts) {
-    if (this.chip.electrical.reference && Math.abs(analog - this.dac.vdda) >= VDDA_RESOLUTION) {
+    if ((this.chip.electrical.reference || this.chip.adc.rm0390) && Math.abs(analog - this.dac.vdda) >= VDDA_RESOLUTION) {
       this.dac.vdda = analog
       for (const a of this.adc) if ("vdda" in a) a.vdda = analog
-      this.dac.setVref(this.dac.vref)
+      if (this.chip.adc.rm0390) this.referTo(analog)
+      else this.dac.setVref(this.dac.vref)
     }
     if (Math.abs(volts - this.vdda) < VDDA_RESOLUTION) return
     this.vdda = volts
     if (this.syscfg instanceof F76xSyscfg || this.syscfg instanceof F446Syscfg) this.syscfg.voltage = volts
     this.pwr.setVdd(volts)
-    if (this.vrefPlus === null) this.referTo(volts)
+    if (this.vrefPlus === null && !this.chip.adc.rm0390) this.referTo(volts)
   }
   setReference(volts: number) {
     if (this.vrefPlus !== null && Math.abs(volts - this.vrefPlus) < VDDA_RESOLUTION) return

@@ -7,7 +7,7 @@ import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F407ZG, STM32F
 import { LocalCore, makeCore } from "@/sim/core-host"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
-import { partKey } from "@/schematic/types"
+import { partKey, pinKey } from "@/schematic/types"
 import { coreOn } from "../lib/core-on"
 import { registerScript } from "../lib/register-script"
 import { started } from "../lib/run-bench"
@@ -582,7 +582,7 @@ describe("STM32 power, clock and system registers", () => {
     }
   })
 
-  it("wakes from Sleep, Stop and Standby (DS10693 pp. 100–101, RM0390 pp. 101–115, 147, 156, 549, 563, DS11532 p. 133, RM0410 pp. 82, 139–149, 1149, ES0334 pp. 2, 6)", () => {
+  it("wakes from Sleep, Stop and Standby (DS10693 pp. 76, 100–101, RM0390 pp. 92–94, 101–115, 147, 156, 549, 563, DS11532 p. 133, RM0410 pp. 82, 139–149, 1149, ES0334 pp. 2, 6)", () => {
     for (const [mode, cr, cycles, profile = STM32F767ZI] of [
       ["Sleep", 0, 6, STM32F446RE],
       ["Sleep", 0x100200, 33.5 * 16, STM32F446RE],
@@ -672,6 +672,29 @@ describe("STM32 power, clock and system registers", () => {
       write(PWR + 12, flag << 8)
       expect.soft(read(PWR + 12), `enable while ${pin} held`).toBe((flag << 8) | (falling ? 0 : flag))
     }
+    for (const [volts, kept] of [[1.64, false], [1.65, true]] as const) {
+      const { doc, place, wire } = builder(GRID)
+      const chip = place("stm32f446re", 0, 0, { firmware: "backup.elf", firmwareData: registerScript([]).toString("base64") })
+      const sw = place("switch", -10, 0)
+      wire(place("supply", -20, 0, { voltage: "3.3 V" }), "V", sw, "1")
+      for (const pin of ["VDD", "VDDA"]) wire(sw, "2", chip, pin)
+      const gnd = place("ground", -10, 20)
+      const battery = place("dc-source", -20, 8, { value: `${volts} V`, rint: "0 Ω" })
+      wire(battery, "+", chip, "VBAT")
+      wire(battery, "-", gnd, "GND")
+      wire(chip, "VSS", gnd, "GND")
+      const key = partKey(sw.id, "SW")
+      doc.parts[key] = { on: true }
+      const { loop, run } = started(doc)
+      run(0.005)
+      loop.setParts({ [key]: { on: false } })
+      const cut = run(0.003)
+      expect.soft(cut.mcus[chip.id].powered, "VDD down").toBe(false)
+      expect.soft(cut.pinVoltage[pinKey(chip.id, "VBAT")], "actual VBAT").toBeNear(volts, 1e-12)
+      loop.setParts({ [key]: { on: true } })
+      expect.soft(run(0.005).mcus[chip.id].backupKept, `VBAT at ${volts} V`).toBe(kept)
+      loop.dispose()
+    }
     for (const [falling, us] of [[false, 308], [true, 307]] as const) {
       const { doc, place, wire } = builder(GRID)
       const image = registerScript([[RCC + 0x40, 1 << 28], [PWR, 2], [PWR + 8, falling ? 1 << 8 : 0], [PWR + 12, 1 << 8], [0xe000ed10, 4]])
@@ -699,7 +722,7 @@ describe("STM32 power, clock and system registers", () => {
     }
   })
 
-  it("resets the F767 on early IWDG refresh or WDGA with T6 clear (RM0410 pp. 190, 207–208, 1110–1116, 1119–1122, DS11532 p. 140)", () => {
+  it("checks IWDG reload and WWDG reset and interrupt conditions (RM0390 pp. 124, 630–641, DS10693 p. 106, RM0410 pp. 190, 207–208, 1110–1116, 1119–1122, DS11532 p. 140)", () => {
     const wwdg = 0x40002c00
     const chip = bareStm32(STM32F767ZI, { busy: true })
     chip.set(RCC + 0x40, 1 << 11)
@@ -709,6 +732,31 @@ describe("STM32 power, clock and system registers", () => {
     chip.run(1e-6)
     expect.soft(chip.read(RCC + 0x74) & (1 << 30), "WWDGRSTF before another tick").toBe(1 << 30)
     const key = 0x40003000
+    const f = bareStm32(STM32F446RE)
+    f.run(2e-3)
+    f.write(key, 0xcccc)
+    f.write(key, 0x5555)
+    f.write(key + 4, 7)
+    f.write(key + 8, 1)
+    f.write(key + 8, 3)
+    expect.soft(f.read(key + 12), "PVU and RVU").toBe(3)
+    f.run(0.0002)
+    f.write(key, 0xaaaa)
+    f.write(key + 4, 0)
+    f.run(0.0002)
+    expect.soft([f.read(key + 4), f.read(key + 8), f.read(key + 12)], "busy RLR and relocked PR").toEqual([7, 1, 0])
+    f.run(0.015)
+    expect.soft(f.mcu.lastReset, "two 8 ms ticks at /256").toBeNull()
+    f.run(0.001)
+    expect.soft(f.mcu.lastReset, "PR=7 also divides by 256").toBe("iwdg")
+    f.set(RCC + 0x40, 1 << 11)
+    f.write(wwdg, 0xc1)
+    f.run(0.00026)
+    expect.soft([f.read(wwdg + 8), f.pending(0)], "EWIF even with EWI disabled").toEqual([1, false])
+    f.write(wwdg + 4, 0x27f)
+    f.write(wwdg + 4, 0x7f)
+    expect.soft([f.read(wwdg + 4), f.pending(0)], "EWI is set-only and sees EWIF").toEqual([0x27f, true])
+
     const window = key + 0x10
     for (const [elapsed, reset] of [[0.0002, true], [0.0015, false]] as const) {
       const { write, read, run, clear } = bareStm32(STM32F767ZI)

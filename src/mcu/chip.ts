@@ -239,6 +239,7 @@ export type ChipProfile = {
   missConsecutiveCompare?: true
   af: AfMap
   rtcBackupRegisters: number
+  rtcVbatMin?: number
   /** Backup SRAM (RM0090 §5.1.2); null on parts without one (F411: RM0383 Table 1). */
   backupSram: { base: number; size: number } | null
   blocks?: ChipBlocks
@@ -1066,6 +1067,7 @@ export const STM32F446RE: ChipProfile = {
   missConsecutiveCompare: true,
   af: "f446",
   rtcBackupRegisters: 20,
+  rtcVbatMin: 1.65,
   backupSram: BACKUP_SRAM_4KB,
   adc: {
     ...RM0090_ADC_TRIGGERS,
