@@ -229,6 +229,7 @@ export class Stm32 {
   private readonly dacOut = new Map<number, number>()
   /** USART RX taps by pad. */
   /** Pads a USART samples: its RX pads, and its TX pads, which it reads instead in half-duplex mode (HDSEL). */
+  private readonly canInputs = new Map<number, { can: BxCan; af: number }>()
   private readonly usartInputs = new Map<number, { usart: Usart; af: number; tx: boolean }[]>()
   /** SPI input taps by pad (SCK/MOSI/NSS for a slave, MISO/NSS for a master). */
   private readonly spiInputs = new Map<number, { spi: Spi; af: number; line: SpiLine }[]>()
@@ -463,9 +464,15 @@ export class Stm32 {
     bus.attach(this.crc)
     if (chip.line !== "f401" && chip.line !== "f411") {
       for (const spec of CAN_SPECS.slice(0, chip.canCount ?? (l4 ? 1 : 2))) {
-        const c = new BxCan(spec)
+        const c = new BxCan(spec, f446)
         const pads = canPads(spec.name, chip.af)
         const rx = pads.rx.map((n) => ({ port: n.charCodeAt(1) - 65, pin: Number(n.slice(2)) })).filter((p) => blocks.gpio.includes(String.fromCharCode(65 + p.port)))
+        if (f446) {
+          for (const p of rx) this.canInputs.set(p.port * 16 + p.pin, { can: c, af: pads.af })
+          c.sync = () => this.sync(c)
+          c.onActive = (on) => this.setActive(c, on)
+          c.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
+        }
         c.rxLevel = () => {
           for (const p of rx) if (this.padHasAf(p.port, p.pin, pads.af)) return this.gpio[p.port].inputLevel(p.pin)
           return null
@@ -520,6 +527,8 @@ export class Stm32 {
             timer.pinEdge(p.signal, level)
           }
         }
+        const can = this.canInputs.get(port * 16 + pin)
+        if (can && this.padHasAf(port, pin, can.af)) can.can.rxChanged(level)
         const taps = this.timInputs.get(port * 16 + pin)
         if (taps && !this.lowPower)
           for (const t of taps)
@@ -606,6 +615,7 @@ export class Stm32 {
     connectTimers(this.tim)
     this.rcc.onApbChange = (apb, changed, asserted) => {
       if (apb === 1 && chip.canCount) for (const c of this.can) if (asserted & (1 << c.spec.rccBit)) c.reset()
+      if (f446 && apb === 1 && changed & (3 << 25)) for (const c of this.can) c.clockChanged()
       for (const t of this.tim) {
         const bit = 1 << t.spec.rccBit
         if (t.spec.apb !== apb || !(changed & bit)) continue
@@ -1139,6 +1149,7 @@ export class Stm32 {
     return this.exti.irqAsserted(irq)
       || this.dma.some((d) => d instanceof Dma && d.irqAsserted(irq))
       || this.usart.some((u) => u.spec.irq === irq && u.irqAsserted())
+      || this.can.some((c) => c.irqAsserted(irq))
       || this.spi.some((s) => s.spec.irq === irq && s.irqAsserted())
       || this.i2c.some((i) => i.v1IrqAsserted(irq))
       || this.tim.some((t) => t.irqAsserted(irq))
@@ -1212,6 +1223,7 @@ export class Stm32 {
             this.cpu.sleepWakeCycles = flashDown ? Math.round(wake.sleepFlashDown * this.clocks.hclk) : wake.sleepCycles!
           }
           for (const g of gates) if (!(rcc.regs[(g.bank + 0x20) >>> 2] & g.mask)) g.update(false)
+          for (const c of this.can) c.clockChanged()
           if (!(rcc.get("APB1LPENR") & (1 << 11))) this.wwdg.clockEnabled(rcc.gate(0x40, 11))
           for (const t of this.tim) {
             if (rcc.regs[(t.spec.apb === 1 ? 0x60 : 0x64) >>> 2] & (1 << t.spec.rccBit)) continue
@@ -1743,6 +1755,7 @@ export class Stm32 {
       for (const a of this.adc) a.setClock(l4 ? l4.adcHz(c.sysclk) : c.pclk2, c.hclk)
       this.iwdg.setClock(c.hclk)
       this.flash.setClock(c.hclk)
+      for (const can of this.can) can.apbCycles = c.hclk / c.pclk1
       this.dac.apbCycles = c.hclk / c.pclk1
       this.wwdg.setClock(c.pclk1, c.hclk)
       this.rtc.setClock(c.hclk)

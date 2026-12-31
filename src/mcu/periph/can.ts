@@ -39,6 +39,11 @@ export function canPads(name: string, map: AfMap) {
 const MCR_INRQ = 1 << 0
 const MCR_SLEEP = 1 << 1
 const MCR_RESET = 1 << 15
+const IER_WKUIE = 1 << 16
+const IER_SLKIE = 1 << 17
+const MSR_SLAKI = 1 << 4
+const MSR_WKUI = 1 << 3
+const MCR_AWUM = 1 << 5
 const MSR_INAK = 1 << 0
 const MSR_SLAK = 1 << 1
 const BTR_LBKM = 1 << 30
@@ -54,7 +59,14 @@ export class BxCan extends RegBlock {
   /** MSR as the hardware keeps it (INAK, SLAK; the rest reads fixed). */
   private msr = MSR_SLAK
 
-  constructor(spec: CanSpec) {
+  private readonly rm0390: boolean
+  private idleClocks = Infinity
+  apbCycles = 1
+  sync: () => void = () => {}
+  onActive: (on: boolean) => void = () => {}
+  raiseIrq: (irq: number) => void = () => {}
+
+  constructor(spec: CanSpec, rm0390 = false) {
     const defs: RegDef[] = [
       { name: "MCR", offset: 0x000, reset: 0x00010002, rw: 0x000180ff },
       { name: "MSR", offset: 0x004, reset: 0x00000c02, rw: 0, w1c: 0x1c },
@@ -87,17 +99,26 @@ export class BxCan extends RegBlock {
     }
     super(spec.name, spec.base, 0x400, defs)
     this.spec = spec
+    this.rm0390 = rm0390
   }
 
   reset() {
     super.reset()
     this.msr = MSR_SLAK
+    this.idleClocks = Infinity
+    this.onActive?.(false)
+  }
+
+  acceptsSubword() {
+    return false
   }
 
   read(offset: number, size: 1 | 2 | 4): number {
+    this.sync()
     return this.clocked() ? super.read(offset, size) : 0
   }
   write(offset: number, value: number, size: 1 | 2 | 4): void {
+    this.sync()
     if (this.clocked()) super.write(offset, value, size)
   }
 
@@ -105,6 +126,69 @@ export class BxCan extends RegBlock {
   private busIdle() {
     if (this.regs[0x1c >>> 2] & BTR_LBKM) return true
     return this.rxLevel() === true
+  }
+
+  irqAsserted(irq: number) {
+    const ier = this.regs[5]
+    return this.rm0390 && this.spec.irqs.sce === irq && !!((ier & IER_WKUIE && this.regs[1] & MSR_WKUI) || (ier & IER_SLKIE && this.regs[1] & MSR_SLAKI))
+  }
+
+  private checkIrq() {
+    if (this.irqAsserted(this.spec.irqs.sce)) this.raiseIrq(this.spec.irqs.sce)
+  }
+
+  rxChanged(recessive: boolean) {
+    if (!this.clocked() || this.regs[7] & BTR_LBKM) return
+    this.sync()
+    if (!recessive && this.msr === MSR_SLAK) {
+      this.regs[1] |= MSR_WKUI
+      if (this.regs[0] & MCR_AWUM) this.regs[0] &= ~MCR_SLEEP
+      this.checkIrq()
+    }
+    this.synchronize()
+  }
+
+  clockChanged() {
+    this.sync()
+    this.onActive(this.clocked() && this.idleClocks !== Infinity)
+  }
+
+  private synchronize() {
+    if (this.msr && !(this.regs[0] & (MCR_SLEEP | MCR_INRQ)) && this.busIdle()) {
+      if (this.idleClocks !== Infinity) return
+      const btr = this.regs[7]
+      const quanta = 3 + ((btr >>> 16) & 15) + ((btr >>> 20) & 7)
+      this.idleClocks = 11 * quanta * ((btr & 1023) + 1)
+      this.onActive(true)
+    } else if (this.idleClocks !== Infinity) {
+      this.idleClocks = Infinity
+      this.onActive(false)
+    }
+  }
+
+  tick(cycles: number) {
+    this.idleClocks -= cycles / this.apbCycles
+    if (this.idleClocks > 0) return
+    this.idleClocks = Infinity
+    this.onActive(false)
+    this.msr = 0
+    this.regs[1] &= ~MSR_SLAKI
+  }
+
+  cyclesUntilEvent() {
+    return Math.ceil(this.idleClocks * this.apbCycles)
+  }
+
+  private requestMode(mcr: number) {
+    if (mcr & MCR_SLEEP) {
+      if (this.msr !== MSR_SLAK && this.regs[5] & IER_SLKIE) this.regs[1] |= MSR_SLAKI
+      this.msr = MSR_SLAK
+      this.checkIrq()
+    } else if (mcr & MCR_INRQ) {
+      this.regs[1] &= ~MSR_SLAKI
+      this.msr = MSR_INAK
+    }
+    this.synchronize()
   }
 
   /** Follow MCR's requests (§32.4.1–32.4.3). */
@@ -117,7 +201,8 @@ export class BxCan extends RegBlock {
 
   protected onRead(d: RegDef, current: number): number {
     if (d.name === "MSR") {
-      this.settle()
+      if (this.rm0390) this.synchronize()
+      else this.settle()
       // RX: the CANRX level (1 when nothing routes it; the pad is pulled up in the AF config), SAMP: last sample.
       const rx = this.regs[0x1c >>> 2] & BTR_LBKM ? true : (this.rxLevel() ?? true)
       return (current & 0x1c) | this.msr | (rx ? (1 << 11) | (1 << 10) : 0)
@@ -129,7 +214,23 @@ export class BxCan extends RegBlock {
     return current
   }
 
-  protected onWrite(d: RegDef, next: number, _old: number): number | void {
+  protected onWrite(d: RegDef, next: number, old: number): number | void {
+    if (this.rm0390) {
+      if (d.name === "BTR" && this.msr !== MSR_INAK) return old
+      if (d.name === "RF0R" || d.name === "RF1R") return next & ~0x20
+      if (d.name === "IER") {
+        this.regs[5] = next
+        this.checkIrq()
+      }
+      if (d.offset >= 0x180 && d.offset < 0x1b0) {
+        const mailbox = (d.offset - 0x180) >>> 4
+        if (!(this.regs[2] & (1 << (26 + mailbox)))) return old
+      }
+      if (d.offset >= 0x200 && !(this.regs[0x200 >>> 2] & 1)) {
+        if (d.name === "FM1R" || d.name === "FS1R" || d.name === "FFA1R") return old
+        if (d.offset >= 0x240 && this.regs[0x21c >>> 2] & (1 << ((d.offset - 0x240) >>> 3))) return old
+      }
+    }
     if (d.name === "MCR") {
       if (next & MCR_RESET) {
         // Software master reset: back to sleep with every register at its reset value (§32.9.2).
@@ -137,7 +238,8 @@ export class BxCan extends RegBlock {
         return this.regs[0]
       }
       this.regs[0] = next
-      this.settle()
+      if (this.rm0390) this.requestMode(next)
+      else this.settle()
       return next
     }
     if (/^TI\dR$/.test(d.name) && next & TIR_TXRQ) {
