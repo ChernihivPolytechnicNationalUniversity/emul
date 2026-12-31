@@ -142,6 +142,33 @@ describe("STM32 identity and memory", () => {
       const bfar = faults === busFault ? [unmapped] : []
       expect.soft(outcome, `${text}: CFSR, HFSR, R1 without and with UNALIGN_TRP`).toEqual([[faults, 0, address, ...bfar], [trapFaults, 0, address, ...bfar]])
     }
+    // Arm DDI 0403E.e pp. A3-74–75, B1.5.6, B1.5.8: CLREX, STREX, exception entry and return open the monitor; 100166 §3.6: it holds no address.
+    const [ldrex, strex, strexElsewhere, clrex] = [[0xe851, 0x0f00], [0xe841, 0x3200], [0xe841, 0x3201], [0xf3bf, 0x8f2f]]
+    for (const [what, code, interrupted, refused] of [
+      ["LDREX, STREX", [ldrex, strex], false, 0],
+      ["LDREX, STREX to another address", [ldrex, strexElsewhere], false, 0],
+      ["STREX alone", [strex], false, 1],
+      ["LDREX, CLREX, STREX", [ldrex, clrex, strex], false, 1],
+      ["LDREX, STREX, STREX", [ldrex, strex, strex], false, 1],
+      ["LDREX, an interrupt, STREX", [ldrex, strex], true, 1],
+    ] as const) {
+      const { mcu, run, enableIrq, pend, read, write } = bareStm32(STM32F446RE)
+      run(2e-3)
+      code.flat().forEach((half, i) => mcu.bus.write16(0x20001000 + 2 * i, half))
+      const [cell, last] = [0x20000200, 0x20001000 + 2 * code.flat().length]
+      write(cell, 0)
+      mcu.cpu.r.set([cell, 0xffffffff, 7], 1)
+      mcu.cpu.sleeping = false
+      mcu.cpu.pc = 0x20001000
+      mcu.cpu.step()
+      if (interrupted) {
+        enableIrq(28)
+        pend(28)
+      }
+      for (let i = 0; i < 20 && mcu.cpu.pc !== last; i++) mcu.cpu.step()
+      expect.soft([mcu.cpu.pc, mcu.cpu.r[2]], `${what}: STREX status`).toEqual([last, refused])
+      if (refused && code.length < 3) expect.soft(read(cell), `${what}: memory`).toBe(0)
+    }
     // ES0298 p. 9: 1 + AHB/APB prescaler cycles on APB, two AHB cycles for a block on AHB; DSB is a workaround.
     const [strR0R1, strR0R2, nop, dsb] = [[0x6008], [0x6010], [0xbf00], [0xf3bf, 0x8f4f]]
     for (const [what, enable, block, between, reported] of [
@@ -442,6 +469,18 @@ describe("STM32 power, clock and system registers", () => {
       noinit.reset(cause)
       expect.soft(noinit.read(0x2001fff0), `SRAM after ${cause}`).toBe(kept)
     }
+    const last = bareStm32(STM32F446RE)
+    last.run(2e-3)
+    last.set(RCC + 0x30, 1)
+    last.write(0x40020000, 1 << 10)
+    last.mcu.digitalWatch.add(5)
+    const [strPa5High, strSysresetreq] = [0x600a, 0x601c]
+    for (const [i, half] of [strPa5High, strSysresetreq].entries()) last.mcu.bus.write16(0x20001000 + 2 * i, half)
+    last.mcu.cpu.r.set([0x40020014, 1 << 5, 0xe000ed0c, 0x05fa0004], 1)
+    last.mcu.cpu.sleeping = false
+    last.mcu.cpu.pc = 0x20001000
+    last.run(20e-6)
+    expect.soft([last.mcu.lastReset, last.mcu.digitalOut.some((e) => e.pad.pin === 5 && e.level === true)], "PA5 goes high right before SYSRESETREQ: the circuit still sees it").toEqual(["system", true])
     const { read, write, set, clear, reset } = bareStm32(STM32F767ZI)
     const csr = RCC + 0x74
     reset("system")
@@ -765,6 +804,22 @@ describe("STM32 power, clock and system registers", () => {
     const awake = sleep.read(0x40000024) - asleep
     expect.soft(awake, "TIM2 counts through the handler alone").toBeGreaterThan(0)
     expect.soft(awake, "and stops in the next Sleep").toBeLessThan(80)
+    for (const [pdds, mode] of [[0, "stop"], [2, "standby"]] as const) {
+      const { mcu, set, write, read, run, enableIrq, pend } = bareStm32(STM32F446RE)
+      run(2e-3)
+      enableIrq(28)
+      pend(28)
+      run(10e-6)
+      set(RCC + 0x40, 1 << 28)
+      write(PWR, pdds)
+      set(0xe000edfc, 1 << 24)
+      set(0xe0001000, 1)
+      write(0xe000ed10, 4)
+      mcu.cpu.waitForInterrupt()
+      run(5e-3)
+      expect.soft(mcu.powerMode, "WFI after an interrupt served earlier (RM0390 Tables 18, 19: no interrupt is pending)").toBe(mode)
+      expect.soft(read(0xe0001004), `CYCCNT in ${mode}, all clocks of the 1.2 V domain stopped (RM0390 §5.3.5)`).toBeLessThan(1000)
+    }
     const rtc = 0x40002800
     for (const [mode, control, regulator, wake] of [
       ["stop", 0x4403, 0, false],

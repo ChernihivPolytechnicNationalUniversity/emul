@@ -1031,8 +1031,9 @@ function loadStoreDualExclusiveTable(hw1: number, hw2: number, i4: I4): Instr {
     return i4(2, `strex ${REG[rt2]}, ${REG[rt]}, [${REG[rn]}, #${imm}]`, (c) => {
       const a = (c.r[rn] + imm) >>> 0
       if (a & 3) c.unaligned(a)
-      c.mem.write32(a, c.r[rt])
-      c.r[rt2] = 0 // single core: always succeeds
+      const held = c.takeExclusive()
+      if (held) c.mem.write32(a, c.r[rt])
+      c.r[rt2] = held ? 0 : 1
     })
   }
   if (op1 === 0 && op2 === 1) {
@@ -1041,20 +1042,23 @@ function loadStoreDualExclusiveTable(hw1: number, hw2: number, i4: I4): Instr {
       const a = (c.r[rn] + imm) >>> 0
       if (a & 3) c.unaligned(a)
       c.r[rt] = c.mem.read32(a)
+      c.exclusive = true
     })
   }
   if (op1 === 1 && op2 === 0) {
     switch ((hw2 >>> 4) & 0xf) {
       case 4: // STREXB
         return i4(2, `strexb ${REG[rd2]}, ${REG[rt]}, [${REG[rn]}]`, (c) => {
-          c.mem.write8(c.r[rn], c.r[rt])
-          c.r[rd2] = 0
+          const held = c.takeExclusive()
+          if (held) c.mem.write8(c.r[rn], c.r[rt])
+          c.r[rd2] = held ? 0 : 1
         })
       case 5: // STREXH
         return i4(2, `strexh ${REG[rd2]}, ${REG[rt]}, [${REG[rn]}]`, (c) => {
           if (c.r[rn] & 1) c.unaligned(c.r[rn])
-          c.mem.write16(c.r[rn], c.r[rt])
-          c.r[rd2] = 0
+          const held = c.takeExclusive()
+          if (held) c.mem.write16(c.r[rn], c.r[rt])
+          c.r[rd2] = held ? 0 : 1
         })
     }
   }
@@ -1079,11 +1083,15 @@ function loadStoreDualExclusiveTable(hw1: number, hw2: number, i4: I4): Instr {
         })
       }
       case 4: // LDREXB
-        return i4(2, `ldrexb ${REG[rt]}, [${REG[rn]}]`, (c) => (c.r[rt] = c.mem.read8(c.r[rn])))
+        return i4(2, `ldrexb ${REG[rt]}, [${REG[rn]}]`, (c) => {
+          c.r[rt] = c.mem.read8(c.r[rn])
+          c.exclusive = true
+        })
       case 5: // LDREXH
         return i4(2, `ldrexh ${REG[rt]}, [${REG[rn]}]`, (c) => {
           if (c.r[rn] & 1) c.unaligned(c.r[rn])
           c.r[rt] = c.mem.read16(c.r[rn])
+          c.exclusive = true
         })
     }
     return undefinedInstr(hw1, hw2, 4)
@@ -1584,7 +1592,7 @@ function branchesAndMisc(hw1: number, hw2: number, addr: number, _inIT: boolean,
         // Miscellaneous control: CLREX, DSB, DMB, ISB
         const opc = (hw2 >>> 4) & 0xf
         const name = opc === 2 ? "clrex" : opc === 4 ? "dsb" : opc === 5 ? "dmb" : opc === 6 ? "isb" : "barrier"
-        return i4(1, name, opc === 4 ? (c) => c.onBarrier?.() : () => {})
+        return i4(1, name, opc === 4 ? (c) => c.onBarrier?.() : opc === 2 ? (c) => void (c.exclusive = false) : () => {})
       }
       case 0x3e:
       case 0x3f: {

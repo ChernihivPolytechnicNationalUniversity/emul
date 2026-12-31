@@ -169,6 +169,8 @@ export class Cpu {
   onBarrier?: () => void
   /** The WFE event register: SEV, exception entry, or (with SCR.SEVONPEND) a new pending interrupt. */
   eventRegister = false
+  /** The local exclusive monitor. It holds no address: any STREX matches the last LDREX (Arm 100166 §3.6). */
+  exclusive = false
   halted: CpuHalt | null = null
 
   /** Decoded instructions by address; flushed when flash is written. */
@@ -278,6 +280,7 @@ export class Cpu {
     this.sleeping = false
     this.deep = false
     this.eventRegister = false
+    this.exclusive = false
     this.halted = null
     this.cache.clear()
     this.cachePageNo = -1
@@ -545,6 +548,11 @@ export class Cpu {
     }
     this.enterSleep("wfe")
   }
+  takeExclusive(): boolean {
+    const held = this.exclusive
+    this.exclusive = false
+    return held
+  }
   waitForInterrupt() {
     this.enterSleep("wfi")
   }
@@ -658,6 +666,7 @@ export class Cpu {
   }
 
   private exceptionTaken(exc: number) {
+    this.exclusive = false
     this.ipsr = exc
     this.scs.setActive(exc, true)
     this.scs.setPending(exc, false)
@@ -701,6 +710,7 @@ export class Cpu {
 
   /** Return from the handler using the EXC_RETURN value (B1.5.8). */
   exceptionReturn(excReturn: number) {
+    this.exclusive = false
     const returning = this.ipsr
     this.scs.setActive(returning, false)
     if (returning !== EXC.NMI) this.faultmask = 0

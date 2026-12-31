@@ -1354,7 +1354,7 @@ export class Stm32 {
       this.sync(this.rtc)
       this.sync(this.flash)
       const pending = this.exti.pendingLines() || this.cpu.scs.pendingCount || (this.rtc.get("ISR") & 0x7f00)
-      if (pending || (standby && (this.pwr.wakePending() || this.cpu.eventRegister))) {
+      if (pending || (standby && this.pwr.wakePending())) {
         this.cpu.sleeping = this.cpu.deep = false
         return
       }
@@ -1371,6 +1371,7 @@ export class Stm32 {
     }
     for (const c of [...this.lowPowerTimers, this.rtc]) this.sync(c)
     this.lowPower = standby ? "standby" : "stop"
+    this.dwt.stopClock()
     this.refreshLptimClock()
     if (!standby) {
       this.sync(this.iwdg)
@@ -1402,6 +1403,7 @@ export class Stm32 {
     for (const c of this.frozen) this.synced.set(c, this.cpu.cycles)
     this.frozen.clear()
     this.lowPower = null
+    this.dwt.startClock()
     this.releaseLptimInterrupt()
     this.refreshLptimClock()
     for (const t of this.tim) t.clockChanged()
@@ -1908,7 +1910,9 @@ export class Stm32 {
           this.resetCause = "por"
           // The timeline goes on across the reset (only the core's own clock restarts).
           const now = this.time
+          const undelivered = this.digitalOut.slice()
           this.reset(cause)
+          this.digitalOut.unshift(...undelivered)
           this.time = Math.max(end, now)
           return true
         }

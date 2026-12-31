@@ -462,7 +462,9 @@ export class F76xSyscfg extends Syscfg {
 
 export class Dwt extends WordPeripheral {
   ctrl = 0
-  private cycleBase = 0
+  private counted = 0
+  private countingSince: number | null = null
+  private clocked = true
   private readonly cycles: () => number
   constructor(cycles: () => number) {
     super("DWT", 0xe0001000, 0x1000)
@@ -470,14 +472,32 @@ export class Dwt extends WordPeripheral {
   }
   reset() {
     this.ctrl = 0
-    this.cycleBase = 0
+    this.counted = 0
+    this.countingSince = null
+    this.clocked = true
+  }
+  /** Stop halts every clock of the 1.2 V domain, the core's free-running one included. */
+  stopClock() {
+    this.clocked = false
+    this.recount()
+  }
+  startClock() {
+    this.clocked = true
+    this.recount()
+  }
+  private count() {
+    return this.counted + (this.countingSince === null ? 0 : this.cycles() - this.countingSince)
+  }
+  private recount(count = this.count()) {
+    this.counted = count
+    this.countingSince = this.clocked && this.ctrl & 1 ? this.cycles() : null
   }
   readWord(offset: number): number {
     switch (offset) {
       case 0x00:
         return this.ctrl | 0x40000000 // NOCYCCNT = 0, NUMCOMP = 4
       case 0x04:
-        return this.ctrl & 1 ? (this.cycles() - this.cycleBase) >>> 0 : 0
+        return this.count() >>> 0
       default:
         return 0
     }
@@ -485,11 +505,11 @@ export class Dwt extends WordPeripheral {
   writeWord(offset: number, value: number): void {
     switch (offset) {
       case 0x00:
-        if ((value & 1) && !(this.ctrl & 1)) this.cycleBase = this.cycles()
         this.ctrl = value & 1
+        this.recount()
         return
       case 0x04:
-        this.cycleBase = this.cycles() - (value >>> 0)
+        this.recount(value >>> 0)
         return
     }
   }
