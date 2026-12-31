@@ -40,8 +40,8 @@ Nucleo-F446RE 开发板搭载 [STM32F446RE](part:stm32f446re)，这是一款主�
   "A3": "ADC 输入 8。",
   "A4": "ADC 输入 11。",
   "A5": "ADC 输入 10。",
-  "D0": "出厂时未连接，SB63 可将其接到 PA3。",
-  "D1": "出厂时未连接，SB62 可将其接到 PA2。",
+  "D0": "出厂时未连接，SB62 可将其接到 PA3。",
+  "D1": "出厂时未连接，SB63 可将其接到 PA2。",
   "D3": "TIM2 通道 2。",
   "D5": "TIM3 通道 1。",
   "D6": "TIM2 通道 3，两个实验中接 LED。",
@@ -64,7 +64,7 @@ Nucleo-F446RE 开发板搭载 [STM32F446RE](part:stm32f446re)，这是一款主�
 | B1 USER | PC13 | 低 |
 | B2 RESET | NRST | 低 |
 
-LD2 与 D13 共用 PA5。红色的 LD3 不受任何引脚控制，板上有 5 V 电压时就会亮。上拉[电阻](part:resistor)使 PC13 保持在 3.3 V，按下 USER 就把这个引脚接到地。
+LD2 与 D13 共用 PA5。红色的 LD3 不受任何引脚控制，板上有 5 V 电压时就会亮。上拉[电阻](part:resistor)使 PC13 保持在 3.3 V，按下 USER 就把这个引脚接到[地](part:ground)。
 
 复位后，单片机使用内部 HSI 振荡器，以 16 MHz 运行。ST-LINK 还会向 PH0 送来准确的 8 MHz 时钟（[UM1724 第 7.9.1 节](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=25)）。它是现成的时钟信号，不是[晶振](part:crystal)，所以程序在打开 `HSEON` 的同时还要打开 `HSEBYP`。片内锁相环再把它变成 180 MHz。主频超过 168 MHz 时，芯片必须进入 over-drive 模式（[DS10693 表 16](https://www.st.com/resource/en/datasheet/stm32f446re.pdf#page=75)）。
 

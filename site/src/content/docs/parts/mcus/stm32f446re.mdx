@@ -96,7 +96,7 @@ For both examples, start with these connections. The symbol groups all VDD pins 
 - Connect VSS, VSSA and BOOT0 to [ground](part:ground). NRST has an internal pull-up.
 - Connect a 4.7 µF [capacitor](part:capacitor) from VCAP_1 to VSS. Do not connect this pin to the 3.3 V supply.
 
-The clock inspector checks the supply, the flash wait states and the over-drive mode against the limits of the chip. The currents and the pin thresholds come from the datasheet. The model has no measurements from an F446 board.
+The clock inspector checks the supply, the flash wait states and the over-drive mode against the limits of the chip. The currents and the pin thresholds come from the datasheet. A few details that ST does not state, such as how close the DAC output gets to ground, follow [one user’s measurements](https://github.com/uliano/brio/blob/d01fa0d4ed5be30f1c56c69988b72e1de18b3457/docs/stm32f4/dac.md) of a NUCLEO-F446RE.
 
 The inspector reports a program that uses a block εmul does not have, such as Quad-SPI, SDIO, SAI, SPDIF-Rx, HDMI-CEC, the camera interface, FMPI2C1 or USB OTG HS. The ROM bootloader does not run.
 

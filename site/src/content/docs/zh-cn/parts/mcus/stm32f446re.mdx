@@ -96,7 +96,7 @@ PA6 这个名称表示端口 A 的第 6 位。使用引脚之前，程序先在 
 - 把 VSS、VSSA 和 BOOT0 接到[地](part:ground)。NRST 内部有上拉。
 - 在 VCAP_1 与 VSS 之间接一个 4.7 µF [电容](part:capacitor)。不要把这个引脚接到 3.3 V 电源。
 
-时钟检查器会按芯片的限值检查电源电压、闪存等待周期和 over-drive 模式。电流和引脚阈值取自数据手册，模型中没有 F446 实物板的测量数据。
+时钟检查器会按芯片的限值检查电源电压、闪存等待周期和 over-drive 模式。电流和引脚阈值取自数据手册。少数 ST 没有说明的细节，例如 DAC 输出能多接近 0 V，取自[一位用户对 NUCLEO-F446RE 的测量](https://github.com/uliano/brio/blob/d01fa0d4ed5be30f1c56c69988b72e1de18b3457/docs/stm32f4/dac.md)。
 
 程序使用了 εmul 没有的模块时，检查器会给出提示，例如 Quad-SPI、SDIO、SAI、SPDIF-Rx、HDMI-CEC、摄像头接口、FMPI2C1 和 USB OTG HS。ROM 中的引导程序不会运行。
 
