@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { STM32F746IG, STM32F767ZI } from "@/mcu/chip"
+import { STM32F446RE, STM32F746IG, STM32F767ZI } from "@/mcu/chip"
 import { Tim, TIM_SPECS, type TimVersion } from "@/mcu/periph/tim"
 import { parsePad } from "@/mcu/pads"
 import { bareStm32 } from "../lib/bare-stm32"
@@ -55,12 +55,13 @@ describe("STM32F746 timer counter against RM0385 (TIMx_CR1, TIMx_EGR, TIMx_RCR, 
     expect(m.ref).toHaveLength(10)
   })
 
-  it("flags a match at the top as counting down and one at the bottom as counting up", () => {
-    for (const [ccr, mode] of [
-      [10, 1],
-      [0, 2],
-    ]) {
-      const m = timer("TIM3")
+  it("flags a match at the top as counting down and one at the bottom as counting up (RM0390 pp. 555, 557)", () => {
+    for (const [ccr, mode, version] of [
+      [10, 1, "v2"],
+      [0, 2, "v2"],
+      [11, 3, "rm0390"],
+    ] as const) {
+      const m = timer("TIM3", version)
       m.write("ARR", 10)
       m.write("CCR1", ccr)
       m.write("DIER", CC1IF)
@@ -119,7 +120,7 @@ describe("STM32F746 timer counter against RM0385 (TIMx_CR1, TIMx_EGR, TIMx_RCR, 
     }
   })
 
-  it("toggles on hardware matches except consecutive F767 matches at a turn (ES0334 pp. 3, 14–15)", () => {
+  it("toggles on hardware matches except consecutive matches at a turn (ES0334 pp. 3, 14–15, ES0298 pp. 15–16)", () => {
     const m = timer("TIM3")
     m.write("ARR", 999)
     m.write("CCR1", 500)
@@ -134,8 +135,11 @@ describe("STM32F746 timer counter against RM0385 (TIMx_CR1, TIMx_EGR, TIMx_RCR, 
     m.ticks(1500)
     expect(m.ref, "toggled by the matches at 500 and 1500 only").toEqual([true, false])
 
-    for (const [mode, first, next, ticks] of [[0, 4, 0, 5], [3, 3, 4, 4], [3, 1, 0, 8]]) {
-      const { mcu, set } = bareStm32(STM32F767ZI)
+    for (const [chip, mode, first, next, ticks] of [
+      [STM32F767ZI, 0, 4, 0, 5], [STM32F767ZI, 3, 3, 4, 4], [STM32F767ZI, 3, 1, 0, 8],
+      [STM32F446RE, 0, 4, 0, 5], [STM32F446RE, 3, 3, 4, 4], [STM32F446RE, 3, 1, 0, 8],
+    ] as const) {
+      const { mcu, set } = bareStm32(chip)
       set(RCC_APB1ENR, TIM2EN)
       const tim = mcu.tim.find((t) => t.name === "TIM2")!
       const edges: boolean[] = []
@@ -149,7 +153,7 @@ describe("STM32F746 timer counter against RM0385 (TIMx_CR1, TIMx_EGR, TIMx_RCR, 
       tim.writeWord(OFFSET.SR, 0)
       tim.writeWord(OFFSET.CCR1, next)
       tim.tick(1)
-      expect.soft(edges, `CCR1 ${first} → ${next}`).toEqual(mode && first === 1 ? [true, false] : [true])
+      expect.soft(edges, `${chip.name} CCR1 ${first} → ${next}`).toEqual(mode && first === 1 ? [true, false] : [true])
       expect.soft(tim.readWord(OFFSET.SR) & CC1IF, "only center mode loses CC1IF").toBe(mode ? 0 : CC1IF)
     }
   })

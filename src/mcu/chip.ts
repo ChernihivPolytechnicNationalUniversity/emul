@@ -1061,6 +1061,7 @@ export const STM32F446RE: ChipProfile = {
   i2c: "v1",
   pwr: "v1",
   tim: "rm0390",
+  missConsecutiveCompare: true,
   af: "f446",
   rtcBackupRegisters: 20,
   backupSram: BACKUP_SRAM_4KB,

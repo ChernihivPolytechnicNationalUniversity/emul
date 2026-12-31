@@ -855,11 +855,11 @@ describe("STM32 power, clock and system registers", () => {
     expect.soft(read(base + select), "LOCK level 1 protects all three fields").toBe(0x301)
   })
 
-  it("masks the F446 APB registers and resets them through RCC (RM0390 pp. 58–59, 139–150, 378–392, 484–509, 548–570, 592–617, 624–629, 762–773, RM0383 pp. 364–365)", () => {
-    const { read, write, set } = bareStm32(STM32F446RE)
+  it("masks the F446 APB registers and resets them through RCC (RM0390 pp. 58–59, 139–150, 378–392, 469–470, 484–509, 548–570, 592–617, 624–629, 762–773, RM0383 pp. 364–365, DS10693 p. 58)", () => {
+    const { mcu, read, write, set } = bareStm32(STM32F446RE)
     const blocks: [string, number, number, number, [offset: number, input: number, masked: number, reset?: number][]][] = [
       ["TIM1", 0x40010000, 2, 0, [[0x20, 0xffff, 0x3fff], [0x2c, 0, 0, 0xffff]]],
-      ["TIM2", 0x40000000, 1, 0, [[0x0c, 0xffff, 0x5f5f], [0x20, 0xffff, 0xbbbb], [0x2c, 0, 0, 0xffffffff], [0x50, 0xffff, 0xc00]]],
+      ["TIM2", 0x40000000, 1, 0, [[0x0c, 0xffff, 0x5f5f], [0x20, 0xffff, 0xbbbb], [0x18, 0x303, 0], [0x2c, 0, 0, 0xffffffff], [0x50, 0xffff, 0xc00]]],
       ["TIM3", 0x40000400, 1, 1, [[0x2c, 0, 0, 0xffff], [0x30, 0xff, 0], [0x50, 0xffff, 0]]],
       ["TIM5", 0x40000c00, 1, 3, [[0x2c, 0, 0, 0xffffffff]]],
       ["TIM6", 0x40001000, 1, 4, [[0x04, 0xffff, 0x70], [0x0c, 0xffff, 0x101], [0x2c, 0, 0, 0xffff], [0x34, 1, 0]]],
@@ -878,6 +878,17 @@ describe("STM32 power, clock and system registers", () => {
       write(enable - 0x20, 0)
       expect.soft(values(), `${name} after reset`).toEqual(fields.map(([, , , reset = 0]) => reset))
     }
+    const tim1 = mcu.tim.find((t) => t.name === "TIM1")!
+    set(RCC + 0x30, 1)
+    write(0x40020000, 2 << 12)
+    write(0x40020020, 1 << 24)
+    write(0x40010044, 0x9000)
+    expect.soft(read(0x40010010) & 128, "BKE waits one APB clock").toBe(0)
+    tim1.tick(1)
+    write(0x40010010, 0)
+    expect.soft(read(0x40010010) & 128, "active break holds BIF").toBe(128)
+    mcu.bus.write16(0x4000002c, 1)
+    expect.soft(read(0x4000002c), "TIM2 ARR needs a word").toBe(0xffffffff)
   })
 
   it("implements I2C_FLTR where fitted (RM0383 §18.6.10, RM0090 §27.6.10, RM0390 pp. 146, 772)", () => {

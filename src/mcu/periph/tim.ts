@@ -241,7 +241,12 @@ export class Tim extends RegBlock {
   readLine: (line: number) => boolean | null = () => null
   clockOn: () => boolean = () => true
 
-  setClock(timHz: number, hclkHz: number) {
+  private apbTicks = 1
+  private breakControl = 0
+  private breakUpdate = Infinity
+
+  setClock(timHz: number, hclkHz: number, pclkHz = timHz) {
+    this.apbTicks = timHz / pclkHz
     this.timHz = timHz
     this.hclkHz = hclkHz
   }
@@ -289,6 +294,8 @@ export class Tim extends RegBlock {
     this.trgo = false
     this.trgo2 = false
     this.systemBreakOn = false
+    this.breakControl = 0
+    this.breakUpdate = Infinity
     this.breakOn = false
     this.break2On = false
     this.break2Latched = false
@@ -322,6 +329,12 @@ export class Tim extends RegBlock {
 
   listen(signal: TimSignal, listener: Listener) {
     this.listeners[signal].push(listener)
+  }
+
+  acceptsSubword(offset: number, size: 1 | 2, write: boolean) {
+    if (!write) return true
+    const i = offset >>> 2
+    return size === 2 && !(this.is32 && (i === REG.CNT || i === REG.ARR || (i >= REG.CCR1 && i <= REG.CCR4)))
   }
 
   read(offset: number, size: 1 | 2 | 4): number {
@@ -374,7 +387,7 @@ export class Tim extends RegBlock {
         return
       case REG.SR: {
         const flags = this.version === "v2" ? SR_FLAGS_V2 : SR_FLAGS_V1
-        if (!this.systemBreak) return old & written & flags
+        if (!this.systemBreak && this.version !== "rm0390") return old & written & flags
         const held = (this.systemBreakOn ? SR_SBIF : 0) | (this.breakOn ? SR_BIF : 0) | (this.break2On ? SR_B2IF : 0)
         return old & (written | held) & (flags | SR_SBIF)
       }
@@ -407,6 +420,11 @@ export class Tim extends RegBlock {
       case REG.CCMR1:
       case REG.CCMR2:
       case REG.CCMR3: {
+        if (this.version === "rm0390") {
+          const enabled = this.regs[REG.CCER] >>> (8 * (i - REG.CCMR1))
+          const frozen = (enabled & 1 ? 3 : 0) | (enabled & 16 ? 0x300 : 0)
+          next = (next & ~frozen) | (old & frozen)
+        }
         if (this.version === "rm0390" && this.channels <= 2) {
           if (!(next & 3)) next &= ~0x80
           if (!(next & 0x300)) next &= ~0x8000
@@ -429,6 +447,10 @@ export class Tim extends RegBlock {
       case REG.BDTR: {
         const value = this.writeBdtr(next, old)
         this.regs[i] = value
+        if (this.version === "rm0390" && (value ^ old) & (BDTR_BKE | BDTR_BKP)) {
+          this.breakUpdate = this.ktime + this.apbTicks
+          this.refreshActive()
+        }
         this.resyncLines()
         this.checkBreaks()
         this.refreshOutputs()
@@ -445,6 +467,7 @@ export class Tim extends RegBlock {
         this.unsupported("DMA burst (DCR/DMAR)")
         return
       case REG.OR:
+        if (this.version === "rm0390" && this.name === "TIM2" && next === 0x400) return old
         if (next && !(this.version === "rm0390" && this.name === "TIM11" && next === 3)) this.unsupported("input remap (OR)")
         return
       case REG.CCR5:
@@ -699,6 +722,7 @@ export class Tim extends RegBlock {
   }
 
   private hasTimed() {
+    if (this.breakUpdate !== Infinity) return true
     for (const p of this.pending) if (p) return true
     for (const p of this.deadP) if (p) return true
     for (const p of this.deadN) if (p) return true
@@ -742,7 +766,7 @@ export class Tim extends RegBlock {
   }
 
   private nextTimedK() {
-    let next = Infinity
+    let next = this.breakUpdate
     for (const p of this.pending) if (p && p.at < next) next = p.at
     for (const p of this.deadP) if (p && p.at < next) next = p.at
     for (const p of this.deadN) if (p && p.at < next) next = p.at
@@ -803,6 +827,11 @@ export class Tim extends RegBlock {
   }
 
   private takeTimed(at: number) {
+    if (this.breakUpdate === at) {
+      this.breakUpdate = Infinity
+      this.breakControl = this.regs[REG.BDTR]
+      this.checkBreaks()
+    }
     for (let line = 0; line < LINES; line++) {
       const p = this.pending[line]
       if (!p || p.at !== at) continue
@@ -897,6 +926,11 @@ export class Tim extends RegBlock {
   }
 
   private overflow() {
+    if (this.version === "rm0390" && (!(this.regs[REG.CR1] & CR1_CMS) || this.countingDown())) {
+      for (let ch = 0; ch < this.channels; ch++) {
+        if (!this.isInput(ch) && this.ccrShadow[ch] > this.arrShadow) this.flag(2 << ch, 2 << ch, this.irqOf("cc"))
+      }
+    }
     if (this.advanced && this.rcrCnt > 0) {
       this.rcrCnt--
       return
@@ -1161,13 +1195,13 @@ export class Tim extends RegBlock {
   }
 
   private breakActive(line: number) {
-    const bdtr = this.regs[REG.BDTR]
+    const bdtr = this.version === "rm0390" ? this.breakControl : this.regs[REG.BDTR]
     const second = line === TIM_LINE.BKIN2
     if (second && !this.extended) return false
     if (!(bdtr & (second ? BDTR_BK2E : BDTR_BKE))) return false
     if (!second && this.systemBreakOn) return true
     const af = this.systemBreak ? this.regs[second ? REG.AF2 : REG.AF1] : AF_BKINE
-    if (!(af & AF_BKINE) || (this.systemBreak && this.readLine(line) === null)) return false
+    if (!(af & AF_BKINE) || ((this.systemBreak || this.version === "rm0390") && this.readLine(line) === null)) return false
     const high = !!(bdtr & (second ? BDTR_BK2P : BDTR_BKP))
     return this.filtered[line] === (high !== !!(af & AF_BKINP))
   }
@@ -1202,6 +1236,10 @@ export class Tim extends RegBlock {
   }
 
   private tiLevel(line: number) {
+    if (this.version === "rm0390" && this.regs[REG.OR]) {
+      if (this.name === "TIM11" && line === 0 && this.regs[REG.OR] !== 3) return false
+      if (this.name === "TIM5" && line === 3) return false
+    }
     if (line === 0 && this.regs[REG.CR2] & CR2_TI1S) return (Number(this.pad[0]) ^ Number(this.pad[1]) ^ Number(this.pad[2])) === 1
     return this.pad[line]
   }
@@ -1242,6 +1280,7 @@ export class Tim extends RegBlock {
   }
 
   itrInput(index: number, level: boolean, lag: number) {
+    if (this.version === "rm0390" && this.name === "TIM2" && index === 1 && this.regs[REG.OR]) return
     if (this.itr[index] === level) return
     this.itr[index] = level
     if (!this.hasSlave || !this.clockOn()) return

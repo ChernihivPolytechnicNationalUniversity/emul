@@ -1724,7 +1724,7 @@ export class Stm32 {
       const c = this.rcc.clocks()
       this.clocksCache = c
       this.clockVersion = this.rcc.version
-      for (const t of this.tim) t.setClock(t.spec.apb === 1 ? c.timclk1 : c.timclk2, c.hclk)
+      for (const t of this.tim) t.setClock(t.spec.apb === 1 ? c.timclk1 : c.timclk2, c.hclk, t.spec.apb === 1 ? c.pclk1 : c.pclk2)
       const l4 = this.rcc instanceof L4Rcc ? this.rcc : null
       for (const [i, u] of this.usart.entries()) {
         const pclk = u.spec.apb === 1 ? c.pclk1 : c.pclk2
