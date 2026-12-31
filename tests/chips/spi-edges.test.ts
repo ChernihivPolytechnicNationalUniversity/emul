@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { STM32F405RG, STM32F446RE } from "@/mcu/chip"
 import { bareStm32 } from "../lib/bare-stm32"
 import { Spi, SPI_SPECS } from "@/mcu/periph/spi"
+import { parsePad } from "@/mcu/stm32f429"
 
 const CR1 = 0x00, DR = 0x0c
 const MASTER = 0x0344 // SSM, SSI, SPE, MSTR, PCLK / 2, mode 0
@@ -128,6 +129,35 @@ describe("SPI master edges", () => {
       master.write(DR, 0x1234, 2)
       for (cycle = 1; cycle <= 40; cycle++) master.tick(1)
       expect.soft(nss, `CPHA=${phase}, packed bytes, SCK = HCLK/2`).toEqual(phase ? [[0, false]] : [[0, true], [0, false], [16, true], [18, false], [34, true]])
+    }
+  })
+
+  it.each([STM32F405RG, STM32F446RE])("reads back every byte through a MOSI–MISO jumper at PCLK / 2, polled, on the $name", (chip) => {
+    // str r1,[r0,#12]; wait: ldr r2,[r0,#8]; lsls r2,#31; beq wait; ldr r2,[r0,#12]; strb r2,[r3,r1]; adds r1,#1; lsrs r2,r1,#8; beq start; b .
+    const sweep = [0x60c1, 0x6882, 0x07d2, 0xd0fc, 0x68c2, 0x545a, 0x3101, 0x0a0a, 0xd0f6, 0xe7fe]
+    const CODE = 0x20000000, RECEIVED = 0x20001000, SPI1 = 0x40013000, GPIOA = 0x40020000
+    const MISO = parsePad("PA6")!
+    for (const mode of [0, 1, 2, 3]) {
+      const { mcu, write, set } = bareStm32(chip, { busy: true })
+      mcu.run(2e-3)
+      mcu.yieldOnOutput = true
+      set(0x40023830, 1)
+      set(0x40023844, 1 << 12)
+      mcu.run(1e-6)
+      write(GPIOA + 0x20, 0x55500000)
+      set(GPIOA, 0xa800)
+      write(SPI1, MASTER | mode)
+      sweep.forEach((half, i) => mcu.bus.write(CODE + 2 * i, half, 2))
+      mcu.cpu.r[0] = SPI1
+      mcu.cpu.r[1] = 0
+      mcu.cpu.r[3] = RECEIVED
+      mcu.cpu.pc = CODE
+      const end = mcu.time + 1e-3
+      while (mcu.time < end && mcu.runUntil(end)) {
+        for (const { pad, level, time } of mcu.digitalOut.splice(0)) if (pad.port === 0 && pad.pin === 7) mcu.setPadAt(MISO, level === true, time)
+      }
+      const received = Array.from({ length: 256 }, (_, i) => mcu.bus.read(RECEIVED + i, 1))
+      expect.soft(received.filter((byte, i) => byte !== i), `mode ${mode}: bytes that came back wrong`).toEqual([])
     }
   })
 })

@@ -559,8 +559,7 @@ export class Stm32 {
         if (sp)
           for (const x of sp)
             if (this.padHasAf(port, pin, x.af)) {
-              this.sync(x.spi)
-              x.spi.pinEdge(x.line, level)
+              this.syncAtEdge(x.spi, () => x.spi.pinEdge(x.line, level))
               this.schedule()
             }
         const ic = this.i2cInputs.get(port * 16 + pin)
@@ -800,6 +799,7 @@ export class Stm32 {
     this.connectGates(this.rcc)
     this.connectOscillators(this.rcc)
     this.cpu.onEvent = () => {
+      if (this.edgeAwaitsDelivery()) return
       if (f446) this.drainPadQueue()
       for (const c of this.synced.keys()) this.sync(c)
       if (this.padQueue.length) this.drainPadQueue()
@@ -1895,7 +1895,7 @@ export class Stm32 {
         // Cycles added between slices (a Standby wake-up from a pad edge) count in this one.
         const before = this.sliceStart
         this.sliceHz = hz
-        this.cpu.run(slice)
+        if (!this.overdueEventStops()) this.cpu.run(slice)
         const spent = this.cpu.cycles - before
         this.time += spent / hz
         this.sliceStart = this.cpu.cycles
@@ -2237,6 +2237,17 @@ export class Stm32 {
     if (level === null) this.digitalPull.set(pad.port * 16 + pad.pin, pull)
     this.digitalOut.push(pull === undefined ? { pad, level, time } : { pad, level, time, pull })
     if (this.yieldOnOutput) this.cpu.stop = true
+  }
+
+  private overdueEventStops() {
+    if (this.cpu.cycles < this.cpu.nextEventCycle) return false
+    this.cpu.stop = false
+    this.cpu.onEvent()
+    return this.cpu.stop
+  }
+
+  private edgeAwaitsDelivery() {
+    return this.yieldOnOutput && this.cpu.stop && this.digitalOut.length > 0
   }
 
   /** A released pad's own pull: up (true), down (false), or none. */
