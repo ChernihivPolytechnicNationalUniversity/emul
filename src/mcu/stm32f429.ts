@@ -217,7 +217,6 @@ export class Stm32 {
   private supplySleepAmps = 0
   private readonly bonded: EnableRegisters | null
   private flashCharge = 0
-  private runEnd = 0
   private voltageDelay = 0
   private stallPending = 0
   private stallPendingCharge = 0
@@ -358,13 +357,9 @@ export class Stm32 {
         if (chip.flash.bankSelect && this.flash.busyAt(this.cpu.pc)) this.flash.onStall(seconds)
         return
       }
-      const now = this.time + (this.cpu.cycles - this.sliceStart) / this.sliceHz
-      const within = Math.max(0, Math.min(seconds, this.runEnd - now))
-      const stall = Math.round(within * this.sliceHz)
-      this.cpu.cycles += stall
-      this.flashCharge += stall * draw
-      this.stallPending += seconds - within
-      this.stallPendingCharge += (seconds - within) * draw
+      this.stallPending += seconds
+      this.stallPendingCharge += seconds * draw
+      this.cpu.stop = true
     }
     this.flash.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
     // Wait states: the core pays ACR.LATENCY per new flash line unless the prefetch buffer
@@ -1873,7 +1868,6 @@ export class Stm32 {
    */
   runUntil(end: number): boolean {
     if (!this.running) return false
-    this.runEnd = end
     for (const g of this.gpio) g.settleDrains()
     try {
       while (this.time < end) {
@@ -1887,6 +1881,11 @@ export class Stm32 {
         }
         if (this.stallPending > 0) {
           this.waitOnFlash(end)
+          if (this.cpu.resetRequested) return this.restart(end)
+          if (this.edgeAwaitsDelivery()) {
+            this.cpu.stop = false
+            return true
+          }
           continue
         }
         const hz = this.clocks.hclk
@@ -1905,17 +1904,7 @@ export class Stm32 {
         if (this.cpu.halted) return false
         // Stopped for the debugger (a breakpoint, a finished step): the slice ends here.
         if (this.cpu.dbg?.stop) return false
-        if (this.cpu.resetRequested) {
-          const cause = this.resetCause === "por" ? "system" : this.resetCause
-          this.resetCause = "por"
-          // The timeline goes on across the reset (only the core's own clock restarts).
-          const now = this.time
-          const undelivered = this.digitalOut.slice()
-          this.reset(cause)
-          this.digitalOut.unshift(...undelivered)
-          this.time = Math.max(end, now)
-          return true
-        }
+        if (this.cpu.resetRequested) return this.restart(end)
         if (this.cpu.stop) {
           this.cpu.stop = false
           // A clock change: the slice ended so the next one runs at the new rate.
@@ -1935,10 +1924,24 @@ export class Stm32 {
     return true
   }
 
+  private restart(end: number) {
+    const cause = this.resetCause === "por" ? "system" : this.resetCause
+    this.resetCause = "por"
+    // The timeline goes on across the reset (only the core's own clock restarts).
+    const now = this.time
+    const undelivered = this.digitalOut.slice()
+    this.reset(cause)
+    this.digitalOut.unshift(...undelivered)
+    this.time = Math.max(end, now)
+    return true
+  }
+
   private waitOnFlash(end: number) {
     const hz = this.clocks.hclk
-    const seconds = Math.min(this.stallPending, end - this.time)
-    const cycles = Math.max(1, Math.round(seconds * hz))
+    this.sliceHz = hz
+    const untilEvent = Math.min(this.cpu.nextEventCycle, this.cpu.scs.systDue) - this.cpu.cycles
+    const cycles = Math.max(1, Math.min(Math.round(Math.min(this.stallPending, end - this.time) * hz), untilEvent))
+    const seconds = Math.min(this.stallPending, cycles / hz)
     const amps = this.stallPendingCharge / this.stallPending
     this.cpu.cycles += cycles
     this.flashCharge += cycles * amps
@@ -1948,6 +1951,7 @@ export class Stm32 {
     this.time += cycles / hz
     this.sliceStart = this.cpu.cycles
     this.sync(this.flash)
+    this.cpu.service()
     if (!this.stallPending && this.deferredSleep) {
       this.deferredSleep = false
       this.enterDeepSleep()

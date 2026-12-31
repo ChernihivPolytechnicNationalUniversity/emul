@@ -436,6 +436,48 @@ describe("STM32 flash interface", () => {
     expect.soft([read(cr), read(FLASH + 12), read(bank2)], "stalled stores resume in order").toEqual([0x201, 0, 0xbeef])
   })
 
+  it("keeps the peripherals running while an erase stalls the core (RM0390 pp. 65, 69, 798, RM0410 p. 93)", () => {
+    const USART2 = 0x40004400
+    const IWDG = 0x40003000
+    const f4 = { brr: 8, cr1: 0xc, enable: (1 << 13) | (1 << 3), dr: 4 }
+    each([
+      { chips: [STM32F407VG, STM32F411CE, STM32F429ZI, STM32F446RE], usart: f4 },
+      { chips: [STM32F746IG, STM32F767ZI], usart: { brr: 0xc, cr1: 0, enable: (1 << 3) | 1, dr: 0x28 } },
+    ], ({ mcu, write, set, run }, { usart }, name) => {
+      run(5e-3)
+      set(RCC + 0x30, 1)
+      set(RCC + 0x40, 1 << 17)
+      set(0x40020000, 2 << 4)
+      set(0x40020020, 7 << 8)
+      write(USART2 + usart.brr, 160)
+      write(USART2 + usart.cr1, usart.enable)
+      write(IWDG, 0xcccc)
+      write(IWDG, 0x5555)
+      write(IWDG + 8, 40)
+      run(1e-3)
+      write(IWDG, 0xaaaa)
+      write(FLASH + 4, 0x45670123)
+      write(FLASH + 4, 0xcdef89ab)
+      mcu.digitalOut.length = 0
+      const sentAt = mcu.time
+      write(USART2 + usart.dr, 0x55)
+      write(FLASH + 0x10, (1 << 3) | 2)
+      write(FLASH + 0x10, (1 << 16) | (1 << 3) | 2)
+      const edges: number[] = []
+      for (let step = 0; step < 6; step++) {
+        const from = mcu.time
+        run(20e-6)
+        const seen = mcu.digitalOut.splice(0)
+        expect.soft(seen.every((edge) => edge.time >= from - 1e-9), `${name}: edges leave in the step they happen`).toBe(true)
+        edges.push(...seen.map((edge) => Math.round((edge.time - sentAt) * 1e6)))
+      }
+      expect.soft(edges, `${name}: 0x55 at 10 µs a bit`).toEqual([0, 10, 20, 30, 40, 50, 60, 70, 80, 90])
+
+      run(6e-3)
+      expect.soft(mcu.lastReset, `${name}: the watchdog bites during the erase`).toBe("iwdg")
+    })
+  })
+
   it("has RDERR and SPRMOD on the F401 and F411 (RM0383 §3.8.4, §3.8.6), OPTCR1 only on the F42x", () => {
     for (const chip of [...F401, STM32F411CE]) {
       const { flash } = bareStm32(chip).mcu
