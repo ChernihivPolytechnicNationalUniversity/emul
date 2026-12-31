@@ -1,6 +1,6 @@
 /** Several ADCs converting together: CCR.MULTI, CDR and its DMA modes (RM0385 §15.9, §15.13.17). */
 import { describe, expect, it } from "vitest"
-import { STM32F429ZI } from "@/mcu/chip"
+import { STM32F429ZI, STM32F446RE } from "@/mcu/chip"
 import { parsePad } from "@/mcu/pads"
 import { bareStm32, type BareStm32 } from "../lib/bare-stm32"
 
@@ -139,7 +139,7 @@ describe("Multi-ADC modes", () => {
     expect(chip.read(ADC[1] + R.JDR1)).toBeNear(code(PADS.PA2), 1)
   })
 
-  it("give the injected triggers to ADC1 and ADC2 by turns in alternate trigger mode", () => {
+  it("give the injected triggers to ADC1 and ADC2 by turns in alternate trigger mode (RM0390 pp. 358, 374–375, 391)", () => {
     const chip = threeAdcs()
     chip.write(ADC[0] + R.JSQR, 1 << 15)
     chip.write(ADC[1] + R.JSQR, 2 << 15)
@@ -154,6 +154,20 @@ describe("Multi-ADC modes", () => {
       [1, 1, 0],
       [2, 1, 0],
     ])
+    const b = bareStm32(STM32F446RE)
+    b.run(2e-3)
+    b.set(0x40023844, 3 << 8)
+    b.write(CCR, 2)
+    for (const base of ADC.slice(0, 2)) b.write(base + R.CR2, ADON)
+    b.run(5e-6)
+    b.write(ADC[0] + R.CR2, ADON | SWSTART)
+    b.run(1e-6)
+    b.write(ADC[0] + R.CR2, ADON | JSWSTART)
+    b.write(ADC[0] + R.CR2, ADON | JSWSTART)
+    b.run(2.5e-6)
+    expect.soft(b.read(CSR) & 0x606, "one injection stalls both regular channels").toBe(4)
+    b.run(3e-6)
+    expect.soft(b.read(CSR) & 0x606, "both regular channels resume").toBe(0x206)
   })
 
   it("run ADC2 the DELAY of 20 ADC clocks behind ADC1 in interleaved mode", () => {

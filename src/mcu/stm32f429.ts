@@ -482,7 +482,7 @@ export class Stm32 {
     this.exti.onEvent = () => {
       this.cpu.eventRegister = true
     }
-    this.exti.onLine = (line) => this.timerEvent(`EXTI${line}`)
+    this.exti.onLine = (line, rising) => this.timerEvent(`EXTI${line}`, f446 && rising === false ? 2 : 1)
     const rtcExti = l4 ? L4_RTC_EXTI : F4_RTC_EXTI
     this.exti.onWake = (line) => {
       if (this.lowPower === "stop" && line === LPTIM_EXTI_LINE) this.releaseLptimInterrupt()
@@ -581,7 +581,10 @@ export class Stm32 {
       const lines = [...pads.filter((p) => !p.complementary).map((p) => ({ ...p, line: p.channel })), ...timAuxPads(spec.name, chip.af).map((p) => ({ ...p, line: TIM_LINE[p.line] }))]
       t.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
       t.onDmaRequest = (event) => this.dmaRequest(`${spec.name}_${event}`)
-      t.onEvent = (event) => this.timerEvent(`${spec.name}_${event}`)
+      t.onEvent = (event) => this.timerEvent(`${spec.name}_${event}`, event === "TRGO" ? 1 : 3)
+      if (f446) t.listen("TRGO", (level) => {
+        if (!level) this.timerEvent(`${spec.name}_TRGO`, 2)
+      })
       t.sync = () => this.sync(t)
       t.reschedule = () => this.schedule()
       t.onRunning = (on) => this.setActive(t, on)
@@ -1924,14 +1927,15 @@ export class Stm32 {
   }
 
   /** A timer event by name ("TIM3_UP", "TIM2_TRGO", "TIM1_CH2"): the ADC and DAC triggers that name it. */
-  private timerEvent(name: string) {
+  private timerEvent(name: string, edge: number) {
     for (const a of this.adc) {
       if (a instanceof Adc && a.busEnabled && !a.busEnabled()) continue
       if (a.regularTrigger !== name && a.injectedTrigger !== name) continue
       this.sync(a)
-      a.trigger(name)
+      if (a instanceof Adc) a.trigger(name, edge)
+      else a.trigger(name)
     }
-    if ((!this.dac.busEnabled || this.dac.busEnabled()) && (this.dac.triggerOf(0) === name || this.dac.triggerOf(1) === name)) this.dac.trigger(name)
+    if (edge & 1 && (!this.dac.busEnabled || this.dac.busEnabled()) && (this.dac.triggerOf(0) === name || this.dac.triggerOf(1) === name)) this.dac.trigger(name)
     this.schedule()
   }
 

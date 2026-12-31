@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { STM32F429ZI, STM32F746IG, STM32F767ZI, type ChipProfile } from "@/mcu/chip"
+import { STM32F429ZI, STM32F446RE, STM32F746IG, STM32F767ZI, type ChipProfile } from "@/mcu/chip"
 import { parsePad } from "@/mcu/pads"
 import { bareStm32 } from "../lib/bare-stm32"
 import { coreOn } from "../lib/core-on"
@@ -283,7 +283,7 @@ describe("ADC overrun, DMA and DDS (RM0385 §15.8)", () => {
     expect(requests[1], "DDS = 1").toBeGreaterThan(8)
   })
 
-  it("sets EOC only on completion and clears it on a DR read (RM0410 p. 444, ES0334 pp. 2, 9)", () => {
+  it("sets EOC only on completion and clears it on a DR read (RM0410 p. 444, ES0334 pp. 2, 9, ES0298 p. 14, DS10693 pp. 140–141, RM0390 pp. 355–356, 362–363, 381–382)", () => {
     const chip = wired({ PA1: VDD / 2 })
     chip.w(ADC1 + R.SQR3, PA1_CHANNEL)
     chip.w(ADC1 + R.CR2, ADON)
@@ -293,8 +293,11 @@ describe("ADC overrun, DMA and DDS (RM0385 §15.8)", () => {
     expect(chip.r(ADC1 + R.DR)).toBeNear(FULL / 2, 1)
     expect(chip.r(ADC1 + R.SR) & EOC).toBe(0)
 
-    for (const reg of [R.SQR3, R.JSQR]) {
-      const { write, set, read, run } = bareStm32(STM32F767ZI)
+    for (const [profile, reg] of [
+      [STM32F767ZI, R.SQR3], [STM32F767ZI, R.JSQR], [STM32F446RE, R.SQR3], [STM32F446RE, R.JSQR],
+    ] as const) {
+      const { write, set, read, run } = bareStm32(profile)
+      run(2e-3)
       set(0x40023844, 1 << 8)
       write(ADC1 + R.SMPR2, SMP_480 | (SMP_480 << 3))
       write(ADC1 + R.CR2, ADON)
@@ -308,6 +311,30 @@ describe("ADC overrun, DMA and DDS (RM0385 §15.8)", () => {
       run(100e-6)
       expect.soft(read(ADC1 + R.SR) & EOC, "fresh SWSTART completes").toBe(EOC)
     }
+    const { mcu, set, write, read } = bareStm32(STM32F446RE)
+    set(0x40023844, 1 << 8)
+    const adc = mcu.adc[0]
+    write(ADC1 + R.CR2, ADON | SWSTART)
+    adc.tick(65)
+    expect.soft(read(ADC1) & EOC, "2 µs stabilization and 17 ADC clocks").toBe(0)
+    adc.tick(1)
+    expect.soft(read(ADC1) & EOC, "first result").toBe(EOC)
+    read(ADC1 + R.DR)
+    write(ADC1 + R.CR2, 0x26000001)
+    set(0x40023840, 1)
+    write(0x40000004, 1 << 4)
+    write(0x40000000, 1)
+    write(0x40000000, 0)
+    adc.tick(40)
+    expect.soft(read(ADC1) & EOC, "switching EXTSEL blinds detection for one PCLK2").toBe(0)
+    write(0x40000000, 1)
+    adc.tick(40)
+    expect.soft(read(ADC1) & EOC, "rising TRGO ignored").toBe(0)
+    write(0x40000000, 0)
+    adc.tick(34)
+    expect.soft(read(ADC1) & EOC, "external trigger adds one PCLK2").toBe(0)
+    adc.tick(1)
+    expect.soft(read(ADC1) & EOC, "falling TRGO converted").toBe(EOC)
   })
 
   it("converts one injected channel a trigger with JDISCEN, and sets JEOC after the last", () => {

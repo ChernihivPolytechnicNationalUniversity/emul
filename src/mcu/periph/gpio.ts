@@ -523,14 +523,14 @@ export class Exti extends RegBlock {
   onEvent: () => void = () => {}
   /** A line fired with its interrupt or event mask set: what wakes the chip from Stop and Standby. */
   onWake: (line: number) => void = () => {}
-  onLine: (line: number) => void = () => {}
+  onLine: (line: number, rising?: boolean) => void = () => {}
 
   /**
    * An edge arrived on a line: pend the interrupt when IMR allows it (PR is set only then),
    * send an event when EMR does (RM0090 §12.2.5).
    */
-  trigger(line: number) {
-    this.onLine(line)
+  trigger(line: number, rising = true) {
+    this.onLine(line, rising)
     const irqMode = this.isSet(line, IMR)
     const eventMode = this.isSet(line, EMR)
     if (irqMode) {
@@ -548,7 +548,7 @@ export class Exti extends RegBlock {
   }
 
   edge(line: number, rising: boolean) {
-    if (this.isSet(line, rising ? RTSR : FTSR)) this.trigger(line)
+    if (this.isSet(line, rising ? RTSR : FTSR)) this.trigger(line, rising)
   }
 
   wakeFromStop(line: number): boolean {

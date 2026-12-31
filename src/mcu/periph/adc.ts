@@ -197,6 +197,9 @@ export class Adc extends RegBlock implements Clocked {
   private injResume = 0
   private injDue = Infinity
   private startDue = Infinity
+  private stabilization = 0
+  private regularBlind = 0
+  private injectedBlind = 0
   private dr = 0
   private dmaRequestPending = false
   private dmaPastLastTransfer = false
@@ -244,6 +247,7 @@ export class Adc extends RegBlock implements Clocked {
     this.injPos = -1
     this.injResume = 0
     this.due = this.injDue = this.startDue = Infinity
+    this.stabilization = this.regularBlind = this.injectedBlind = 0
     this.dr = 0
     this.dmaRequestPending = false
     this.dmaPastLastTransfer = false
@@ -368,6 +372,12 @@ export class Adc extends RegBlock implements Clocked {
           if (old & CR2_ADON) this.stopAll()
           return v
         }
+        if (this.profile.rm0390) {
+          if (!(old & CR2_ADON)) this.stabilization = this.hclkHz * 2e-6
+          if ((old ^ v) & 0x0f000000) this.regularBlind = this.hclkHz / this.pclk2Hz
+          if ((old ^ v) & 0x000f0000) this.injectedBlind = this.hclkHz / this.pclk2Hz
+          if (this.stabilization || this.regularBlind || this.injectedBlind) this.setActive(true)
+        }
         if (written & CR2_SWSTART) this.startRegular("software")
         if (written & CR2_JSWSTART) this.startInjected()
         return v
@@ -376,6 +386,10 @@ export class Adc extends RegBlock implements Clocked {
       case "SQR2":
       case "SQR3":
       case "JSQR":
+        if (this.profile.rm0390 && next !== old) {
+          this.common.sequenceChanged(this)
+          return
+        }
         if (this.profile.abortSoftwareOnSequenceChange && this.regBusy && next !== old) {
           this.regNext = 0
           this.regBusy = false
@@ -420,31 +434,40 @@ export class Adc extends RegBlock implements Clocked {
     this.checkIrq()
   }
 
-  trigger(source: string) {
-    if (!(this.cr2() & CR2_ADON)) return
-    if (this.regularTrigger === source) this.startRegular("hardware")
-    if (this.injectedTrigger === source) this.startInjected()
+  trigger(source: string, edge = 1) {
+    const cr2 = this.cr2()
+    if (!(cr2 & CR2_ADON)) return
+    const edges = this.profile.rm0390 ? edge : 3
+    if (!this.regularBlind && (cr2 >>> 28) & edges && this.regularTrigger === source) this.startRegular("hardware")
+    if (!this.injectedBlind && (cr2 >>> 20) & edges && this.injectedTrigger === source) this.startInjected(true)
+  }
+
+  private latency(clocks: number, external: boolean) {
+    if (!this.profile.rm0390) return 0
+    return this.stabilization + this.adcToCore(clocks) + (external ? this.hclkHz / this.pclk2Hz : 0)
   }
 
   private startRegular(source: "software" | "hardware") {
-    this.beginRegular(source)
-    if (this.index === 1) this.common.masterStartedRegular(this)
+    if (this.profile.rm0390 && (this.regBusy || this.overrunFlagged)) return
+    const latency = this.latency(2, source === "hardware")
+    this.beginRegular(source, latency)
+    if (this.index === 1) this.common.masterStartedRegular(this, latency)
   }
 
-  beginRegular(source: "software" | "hardware" = "hardware") {
+  beginRegular(source: "software" | "hardware" = "hardware", latency = 0) {
     if (this.regBusy || !(this.cr2() & CR2_ADON) || this.overrunFlagged) return
     this.softwareStarted = source === "software"
     this.flag(SR_STRT)
     const seq = this.regularSequence()
     if (this.regNext >= seq.length) this.regNext = 0
     this.regBusy = true
-    this.due = this.conversionCycles(seq[this.regNext])
+    this.due = latency + this.conversionCycles(seq[this.regNext])
     this.setActive(true)
   }
 
-  beginRegularAfter(adcCycles: number) {
+  beginRegularAfter(adcCycles: number, latency: number) {
     if (this.regBusy || !(this.cr2() & CR2_ADON)) return
-    this.startDue = this.adcToCore(adcCycles)
+    this.startDue = latency + this.adcToCore(adcCycles)
     this.setActive(true)
   }
 
@@ -453,30 +476,43 @@ export class Adc extends RegBlock implements Clocked {
     return this.samplingCycles(seq[this.regNext < seq.length ? this.regNext : 0])
   }
 
-  private startInjected() {
-    if (this.index === 1 && this.common.masterStartedInjected(this)) return
-    this.beginInjected()
+  private startInjected(external = false) {
+    const latency = this.latency(3, external)
+    if (this.index === 1 && this.common.masterStartedInjected(this, latency)) return
+    this.beginInjected(latency)
   }
 
-  beginInjected() {
+  beginInjected(latency = 0) {
     if (this.injPos >= 0 || !(this.cr2() & CR2_ADON)) return
     const seq = this.injectedSequence()
     if (this.injResume >= seq.length) this.injResume = 0
     this.flag(SR_JSTRT)
     if (this.regBusy) this.regInterrupted = true
     this.injPos = this.injResume
-    this.injDue = this.conversionCycles(seq[this.injPos])
+    this.injDue = latency + this.conversionCycles(seq[this.injPos])
     this.setActive(true)
   }
 
-  private stopAll() {
+  get injecting() {
+    return this.injPos >= 0
+  }
+
+  pauseRegular() {
+    if (!this.regBusy) return
+    this.regInterrupted = true
+    this.due = Infinity
+  }
+
+  stopAll() {
+    if (this.injecting) this.common.injectionFinished(this)
+    if (!(this.cr2() & CR2_ADON)) this.stabilization = this.regularBlind = this.injectedBlind = 0
     this.regNext = 0
     this.regBusy = false
     this.regInterrupted = false
     this.injPos = -1
     this.injResume = 0
     this.due = this.injDue = this.startDue = Infinity
-    this.setActive(false)
+    this.setActive(!!(this.stabilization || this.regularBlind || this.injectedBlind))
   }
 
   private source(channel: number): AdcSource {
@@ -500,13 +536,14 @@ export class Adc extends RegBlock implements Clocked {
     const src = this.source(channel)
     const hold = this.profile.sampleHold
     const limits = this.profile.clockLimits
+    const source = this.profile.rm0390 ? "DS10693 Table 74" : "DS11532 Table 72"
     if (limits) {
       const max = this.vdda <= limits.lowThroughVolts ? limits.lowHz : limits.highHz
-      if (this.adcHz() < limits.minHz || this.adcHz() > max) this.report(`ADC${this.index} clock outside ${limits.minHz / 1e6}–${max / 1e6} MHz (DS11532 Table 72)`)
+      if (this.adcHz() < limits.minHz || this.adcHz() > max) this.report(`ADC${this.index} clock outside ${limits.minHz / 1e6}–${max / 1e6} MHz (${source})`)
       if (channel < 16 && (src.volts < 0 || src.volts > this.vref)) this.report(`ADC${this.index} IN${channel} outside VSSA–VREF+`)
     }
     if (hold?.maxSourceOhms && channel < 16 && this.resolutionBits() === 12 && src.ohms > rainMaxOhms(this.samplingCycles(channel), this.adcHz(), 12, hold))
-      this.report(`ADC${this.index} IN${channel} exceeds the source impedance limit for 1/4 LSB settling (DS11532 Table 72)`)
+      this.report(`ADC${this.index} IN${channel} exceeds the source impedance limit for 1/4 LSB settling (${source})`)
     const settled = hold ? heldVolts(this.held, src, hold, (this.samplingCycles(channel) - SAMPLING_WINDOW_LOSS_CYCLES) / this.adcHz()) : src.volts
     this.held = settled
     const noise = this.profile.noise
@@ -610,6 +647,7 @@ export class Adc extends RegBlock implements Clocked {
         this.injResume = this.injPos + 1
         this.injPos = -1
         this.injDue = Infinity
+        this.common.injectionFinished(this)
         this.resumeRegular()
         return
       }
@@ -621,11 +659,12 @@ export class Adc extends RegBlock implements Clocked {
     this.injResume = 0
     this.injDue = Infinity
     this.flag(SR_JEOC)
+    this.common.injectionFinished(this)
     this.resumeRegular()
   }
 
   get converting(): boolean {
-    return this.active
+    return this.regBusy || this.injecting || this.startDue !== Infinity
   }
 
   private setActive(on: boolean) {
@@ -634,13 +673,18 @@ export class Adc extends RegBlock implements Clocked {
     this.onActive(on)
   }
 
-  private resumeRegular() {
+  resumeRegular() {
     if (!this.regInterrupted) return
     this.regInterrupted = false
     if (this.regBusy) this.due = this.conversionCycles(this.regularSequence()[this.regNext])
   }
 
   tick(cycles: number) {
+    if (this.profile.rm0390) {
+      this.stabilization = Math.max(0, this.stabilization - cycles)
+      this.regularBlind = Math.max(0, this.regularBlind - cycles)
+      this.injectedBlind = Math.max(0, this.injectedBlind - cycles)
+    }
     let regularCycles = cycles
     if (this.injPos >= 0) {
       this.injDue -= cycles
@@ -670,10 +714,11 @@ export class Adc extends RegBlock implements Clocked {
       }
       if (this.injPos >= 0 && this.due < 0) this.due = 0
     }
-    if (!this.regBusy && this.injPos < 0 && this.startDue === Infinity) this.setActive(false)
+    if (!this.converting && !this.stabilization && !this.regularBlind && !this.injectedBlind) this.setActive(false)
   }
 
   cyclesUntilEvent(): number {
+    if (this.profile.rm0390 && !this.converting) return Math.max(1, Math.ceil(Math.max(this.stabilization, this.regularBlind, this.injectedBlind)))
     const d = Math.min(this.regBusy && this.injPos < 0 ? this.due : Infinity, this.injPos >= 0 ? this.injDue : Infinity, this.startDue)
     return d === Infinity ? Infinity : Math.max(1, Math.ceil(d))
   }
@@ -682,7 +727,10 @@ export class Adc extends RegBlock implements Clocked {
 export class AdcCommon {
   private readonly ccrMask: number
 
-  constructor(ccrMask = 0x00c3ff1f) {
+  private readonly rm0390: boolean
+  private preempting: Adc | null = null
+  constructor(ccrMask = 0x00c3ff1f, rm0390 = false) {
+    this.rm0390 = rm0390
     this.ccrMask = ccrMask
   }
 
@@ -723,12 +771,12 @@ export class AdcCommon {
     this.onUnsupported(what)
   }
 
-  masterStartedRegular(master: Adc) {
+  masterStartedRegular(master: Adc, latency: number) {
     const members = this.members()
     if (this.regularTogether()) {
       for (const slave of members.slice(1)) {
         slave.sync()
-        slave.beginRegular()
+        slave.beginRegular("hardware", latency)
       }
       return
     }
@@ -736,26 +784,60 @@ export class AdcCommon {
     const spacing = Math.max(INTERLEAVE_MIN_DELAY_CYCLES + ((this.ccr >>> 8) & 0xf), master.samplingCyclesOfNext() + INTERLEAVE_SAMPLING_GAP_CYCLES)
     members.slice(1).forEach((slave, i) => {
       slave.sync()
-      slave.beginRegularAfter(spacing * (i + 1))
+      slave.beginRegularAfter(spacing * (i + 1), latency)
     })
   }
 
-  masterStartedInjected(master: Adc): boolean {
+  sequenceChanged(adc: Adc) {
+    const members = this.members()
+    if (!members.includes(adc)) {
+      if (adc.converting) adc.stopAll()
+      return
+    }
+    for (const a of members) a.sync()
+    if (!members.some((a) => a.converting)) return
+    this.preempting = null
+    for (const a of members) a.stopAll()
+    this.simultaneousDone = 0
+    this.pairFirst = null
+    this.report("ADC multimode sequence change aborts conversion, loss of synchronization unmodelled")
+  }
+
+  injectionFinished(target: Adc) {
+    if (this.preempting !== target) return
+    this.preempting = null
+    for (const peer of this.members()) {
+      if (peer === target) continue
+      peer.sync()
+      peer.resumeRegular()
+    }
+  }
+
+  masterStartedInjected(master: Adc, latency: number): boolean {
     const members = this.members()
     const k = this.kind
     if (k === "injected" || k === "regular+injected") {
-      master.beginInjected()
+      master.beginInjected(latency)
       for (const slave of members.slice(1)) {
         slave.sync()
-        slave.beginInjected()
+        slave.beginInjected(latency)
       }
       return true
     }
     if (k === "alternate" || k === "regular+alternate") {
+      if (this.preempting) return true
       const target = members[this.alternateNext % members.length]
-      this.alternateNext = (this.alternateNext + 1) % members.length
       target.sync()
-      target.beginInjected()
+      target.beginInjected(latency)
+      if (this.rm0390 && k === "regular+alternate" && target.injecting) {
+        this.preempting = target
+        for (const peer of members) {
+          if (peer === target) continue
+          peer.sync()
+          peer.pauseRegular()
+        }
+      }
+      this.alternateNext = (this.alternateNext + 1) % members.length
       return true
     }
     return false
@@ -766,7 +848,7 @@ export class AdcCommon {
     const members = this.members()
     if (!mode || !members.includes(adc)) return
     if (this.dmaModeUnsupported(members)) {
-      this.report("ADC dual mode with CCR.DMA = 01: RM0385 does not support DMA mode 1 in dual mode, no request is issued")
+      this.report(`ADC dual mode with CCR.DMA = 01: ${this.rm0390 ? "RM0390" : "RM0385"} does not support DMA mode 1 in dual mode, no request is issued`)
       return
     }
     if (this.regularTogether()) {
@@ -855,6 +937,7 @@ export class AdcCommon {
     const dmaOff = ((value >>> 14) & 3) === 0
     if (regrouped || dmaOff) this.dropRequests()
     if (regrouped) {
+      if (this.preempting) this.injectionFinished(this.preempting)
       this.alternateNext = 0
       this.simultaneousDone = 0
       this.pairFirst = null
@@ -863,6 +946,7 @@ export class AdcCommon {
     if (dmaOff) this.dmaPastLastTransfer = false
   }
   reset() {
+    this.preempting = null
     this.ccr = 0
     this.alternateNext = 0
     this.simultaneousDone = 0
@@ -880,13 +964,16 @@ export class AdcBlock extends WordPeripheral {
   readonly common: AdcCommon
   constructor(base: number, count: number, profile: AdcProfile) {
     super("ADC", base, 0x400)
-    this.common = new AdcCommon(profile.ccrMask)
+    this.common = new AdcCommon(profile.ccrMask, profile.rm0390)
     this.adcs = Array.from({ length: count }, (_, i) => new Adc(i + 1, base + i * 0x100, this.common, profile))
     this.common.adcs = this.adcs
   }
   reset() {
     this.common.reset()
     for (const a of this.adcs) a.reset()
+  }
+  acceptsSubword(_offset: number, _size: 1 | 2, write: boolean) {
+    return !write
   }
   readWord(offset: number): number {
     const i = offset >>> 8
