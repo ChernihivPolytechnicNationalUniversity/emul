@@ -42,7 +42,7 @@ export const nucleoF446re = nucleo64({
       { what: "32.768 kHz LSE crystal", cite: { page: 26, at: "§7.9.2" }, test: "tests/chips/chip-clock.test.ts" },
       { what: "USART2 VCP on PA2/PA3", cite: { page: 26, at: "§7.10" }, test: "tests/boards/board-serial.test.ts" },
       { what: "Green LED LD2 on PA5", cite: { doc: "st-mb1136-c04-sch", page: 5, at: "SB42, SB21, R31" }, test: "tests/boards/nucleo-blink.test.ts" },
-      { what: "USER button B1 pulls PC13 low", cite: { doc: "st-mb1136-c04-sch", page: 3, at: "SB17, R30" }, test: "tests/boards/nucleo-blink.test.ts" },
+      { what: "B1 pulls PC13 low", cite: { doc: "st-mb1136-c04-sch", page: 3, at: "SB17, R30" }, test: "tests/boards/nucleo-blink.test.ts" },
       { what: "VCAP_1 on CN10-18", cite: { doc: "st-mb1136-c04-sch", page: 3, at: "U5 pin 30, C26, PB11/PE9 to sheet 5" }, test: "tests/boards/nucleo-links.test.ts" },
     ],
     notModelled: [
