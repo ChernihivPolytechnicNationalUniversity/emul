@@ -209,6 +209,59 @@ describe("STM32 identity and memory", () => {
     }
   })
 
+  it("refuses double arithmetic on a single-precision FPU (Arm DDI 0403E.e pp. A4-120, A7-459–498, DDI 0489D Table 8-2, PM0253 p. 30)", () => {
+    const [CFSR, HFSR, MVFR0] = [0xe000ed28, 0xe000ed2c, 0xe000ef40]
+    const [undefinstr, forced] = [1 << 16, 1 << 30]
+    const doubles = {
+      "vadd.f64": 0xee310b02, "vsub.f64": 0xee310b42, "vmul.f64": 0xee210b02, "vnmul.f64": 0xee210b42, "vdiv.f64": 0xee810b02,
+      "vmla.f64": 0xee010b02, "vmls.f64": 0xee010b42, "vnmla.f64": 0xee110b42, "vnmls.f64": 0xee110b02,
+      "vfma.f64": 0xeea10b02, "vfms.f64": 0xeea10b42, "vfnma.f64": 0xee910b42, "vfnms.f64": 0xee910b02,
+      "vsqrt.f64": 0xeeb10bc1, "vabs.f64": 0xeeb00bc1, "vneg.f64": 0xeeb10b41, "vmov.f64 d0, d1": 0xeeb00b41, "vmov.f64 d0, #1": 0xeeb70b00,
+      "vcmp.f64": 0xeeb40b41, "vcmpe.f64 #0": 0xeeb50bc0, "vcvt.f64.f32": 0xeeb70ac1, "vcvt.f32.f64": 0xeeb70bc1,
+      "vcvt.f64.s32": 0xeeb80bc1, "vcvt.s32.f64": 0xeebd0bc1, "vcvtr.u32.f64": 0xeebc0b41, "vcvt.f64.s16 #4": 0xeeba0b46, "vcvt.u32.f64 #4": 0xeebf0bce,
+      "vcvtb.f64.f16": 0xeeb20b41, "vcvtt.f16.f64": 0xeeb30bc1, "vseleq.f64": 0xfe010b02, "vmaxnm.f64": 0xfe810b02, "vminnm.f64": 0xfe810b42,
+      "vcvta.s32.f64": 0xfebc0bc1, "vrinta.f64": 0xfeb80b41, "vrintr.f64": 0xeeb60b41, "vrintx.f64": 0xeeb70b41, "vrintz.f64": 0xeeb60bc1,
+    }
+    const transfers = {
+      "vldr d0": 0xed900b00, "vstr d0": 0xed800b00, "vldmia {d0-d1}": 0xec900b04, "vstmia {d0-d1}": 0xec800b04, "vpush {d0}": 0xed2d0b02, "vpop {d0}": 0xecbd0b02,
+      "vmov d0, r1, r2": 0xec421b10, "vmov r1, r2, d0": 0xec521b10, "vmov.32 d0[1], r1": 0xee201b10, "vmov.32 r1, d0[1]": 0xee301b10, "vmov.32 d3[0], r1": 0xee031b10,
+    }
+    const roundings = { "vselgt.f32": 0xfe300a81, "vmaxnm.f32": 0xfe800a81, "vcvta.s32.f32": 0xfebc0ae0, "vrintz.f32": 0xeeb60ae0 }
+    const faults = (chip: ChipProfile, instructions: Record<string, number>) => Object.entries(instructions).map(([text, code]) => {
+      const { mcu, read, write } = bareStm32(chip)
+      mcu.bus.write16(0x20001000, code >>> 16)
+      mcu.bus.write16(0x20001002, code & 0xffff)
+      write(0xe000ed88, 0x00f00000)
+      mcu.cpu.r[0] = 0x20000200
+      mcu.cpu.r[13] = 0x20002000
+      mcu.cpu.sleeping = false
+      mcu.cpu.pc = 0x20001000
+      mcu.cpu.step()
+      return [text, read(CFSR), read(HFSR)]
+    })
+    const all = (instructions: Record<string, number>, legal: boolean) => Object.keys(instructions).map((text) => legal ? [text, 0, 0] : [text, undefinstr, forced])
+    each([
+      { chips: [STM32F407VG, STM32F429ZI, STM32F446RE], mvfr: [0x10110021, 0x11000011, 0], fp64: false, fpv5: false },
+      { chips: [STM32F746IG], mvfr: [0x10110021, 0x11000011, 0x40], fp64: false, fpv5: true },
+      { chips: [STM32F767ZI], mvfr: [0x10110221, 0x12000011, 0x40], fp64: true, fpv5: true },
+    ], ({ read }, { mvfr, fp64, fpv5 }, name, chip) => {
+      expect.soft(hex([0, 4, 8].map((at) => read(MVFR0 + at))), `${name}: MVFR0–2`).toEqual(hex(mvfr))
+      expect.soft(faults(chip, doubles), `${name}: CFSR and HFSR after double-precision arithmetic`).toEqual(all(doubles, fp64))
+      expect.soft(faults(chip, transfers), `${name}: after D-register transfers`).toEqual(all(transfers, true))
+      expect.soft(faults(chip, roundings), `${name}: after FPv5 single-precision instructions`).toEqual(all(roundings, fpv5))
+    })
+    const { cpu, bus } = bareStm32(STM32F746IG).mcu
+    const [vmovUpperHalfOfD3FromR1, vmovR2FromUpperHalfOfD3] = [[0xee23, 0x1b10], [0xee33, 0x2b10]]
+    ;[...vmovUpperHalfOfD3FromR1, ...vmovR2FromUpperHalfOfD3].forEach((half, i) => bus.write16(0x20001000 + 2 * i, half))
+    bus.write32(0xe000ed88, 0x00f00000)
+    cpu.r[1] = 0x746
+    cpu.sleeping = false
+    cpu.pc = 0x20001000
+    cpu.step()
+    cpu.step()
+    expect.soft([cpu.sBits[6], cpu.sBits[7], cpu.r[2]], "D3[1] is S7").toEqual([0, 0x746, 0x746])
+  })
+
   it("has the NVIC lines of its vector table and none after the last (RM0410 p. 319, RM0390 pp. 235–239)", () => {
     each([
       { chips: F40X, last: 81 }, // FPU, RM0090 Table 62

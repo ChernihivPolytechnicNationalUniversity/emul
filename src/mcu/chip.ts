@@ -274,11 +274,11 @@ export const CORTEX_M4F_F401: CoreProfile = { ...CORTEX_M4F, irqCount: 85 }
 /** The F411's NVIC: 86 interrupt lines, 0–85, SPI5 last (stm32f411xe.h IRQn_Type, cmsis-device-f4 v2.6.11). */
 export const CORTEX_M4F_F411: CoreProfile = { ...CORTEX_M4F, irqCount: 86 }
 
-export const CORTEX_M7: CoreProfile = {
+const CORTEX_M7_F74X: CoreProfile = {
   name: "Cortex-M7",
   irqCount: 98,
   cpuid: 0x410fc271, // r1p1, as fitted in STM32F74x/75x
-  mvfr: [0x10110221, 0x12000011, 0x00000040], // FPv5-D16: single and double precision
+  mvfr: [0x10110021, 0x11000011, 0x40],
   cache: { data: 0xf003e019, instruction: 0xf007e009, selectMask: 0xf },
   tcmSizeCode: { instruction: 5, data: 7 },
   systickCalib: 0x11250,
@@ -707,7 +707,7 @@ export const STM32F746IG: ChipProfile = {
   apbLimitsMHz: { normal: [45, 90], overdrive: [54, 108] },
   id: "stm32f746ig",
   name: "STM32F746IGT6",
-  core: CORTEX_M7,
+  core: CORTEX_M7_F74X,
   memory: [
     { name: "FLASH", base: 0x08000000, size: 1024 * 1024, kind: "flash", aliases: [0x00200000] },
     { name: "ITCM", base: 0x00000000, size: 16 * 1024, kind: "ram" },

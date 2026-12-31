@@ -8,7 +8,7 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { symbolAt } from "@/mcu/elf"
 import { CpuHalt } from "@/mcu/faults"
-import { STM32F746IG } from "@/mcu/chip"
+import { STM32F767ZI } from "@/mcu/chip"
 import { Stm32, Stm32F429 } from "@/mcu/stm32f429"
 import { FIRMWARE, buffer } from "../lib/firmware"
 
@@ -31,8 +31,8 @@ describe("STM32 core against host builds", () => {
       if (m) expected.set(Number(m[1]), parseInt(m[2], 16))
     }
 
-    // "-M7" images are Cortex-M7 builds (fpv5-d16): they run on the F746 profile.
-    const mcu = file.endsWith("-M7.elf") ? new Stm32(STM32F746IG) : new Stm32F429()
+    // "-M7" images are Cortex-M7 builds (fpv5-d16): they run on the F767, the one with a double-precision FPU.
+    const mcu = file.endsWith("-M7.elf") ? new Stm32(STM32F767ZI) : new Stm32F429()
     mcu.load(buffer(readFileSync(join(BUILD, file))), file)
     const fw = mcu.firmware!
     const cpu = mcu.cpu

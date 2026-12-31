@@ -2388,7 +2388,7 @@ const FP32: FpView = { dp: false, name: SREG, rd: (c, i) => c.s[i], wr: (c, i, v
 const FP64: FpView = { dp: true, name: DREG, rd: (c, i) => c.dBits[i], wr: (c, i, v) => (c.dBits[i] = v), fr: (v) => v, ty: "f64" }
 /** Guards for what the part's FPU has: double precision (MVFR0.FPDP) and the FPv5 extras (MVFR2). */
 const needDouble = (c: Cpu) => {
-  if (!c.hasFp64) c.fault(EXC.USAGE_FAULT, "double-precision VFP instruction on a single-precision FPU")
+  if (!c.hasFp64) c.fault(EXC.USAGE_FAULT, "double-precision VFP instruction on a single-precision FPU: the program was built for a chip with a double one")
 }
 const needFpv5 = (c: Cpu) => {
   if (!c.hasFpv5) c.fault(EXC.USAGE_FAULT, "FPv5 instruction (VSEL/VMAXNM/VRINT/VCVTA…) on an FPv4 FPU")
@@ -2521,6 +2521,12 @@ function fpTransfer32(hw1: number, hw2: number, dp: boolean, addr: number, i4: I
     const sn = (vn << 1) | n
     if (l) return JF(i4(1, `vmov ${REG[rt]}, ${SREG(sn)}`, (c) => (c.r[rt] = c.sBits[sn])), `r[${rt}] = c.sBits[${sn}];`)
     return JF(i4(1, `vmov ${SREG(sn)}, ${REG[rt]}`, (c) => (c.sBits[sn] = c.r[rt])), `c.sBits[${sn}] = r[${rt}];`)
+  }
+  if (a <= 1 && dp) {
+    const word = (((n << 4) | vn) << 1) | a
+    const half = `${DREG(word >>> 1)}[${a}]`
+    if (l) return i4(1, `vmov.32 ${REG[rt]}, ${half}`, (c) => (c.r[rt] = c.sBits[word]))
+    return i4(1, `vmov.32 ${half}, ${REG[rt]}`, (c) => (c.sBits[word] = c.r[rt]))
   }
   if (a === 7 && vn === 1 && !dp) {
     // VMRS / VMSR FPSCR
