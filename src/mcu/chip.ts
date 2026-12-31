@@ -9,7 +9,7 @@
 
 import { RM0390_WINDOWS, RM0410_WINDOWS, type BlockWindow } from "./blocks"
 import { F446RE_GPIO_MASKS } from "./pads"
-import { DS8626_SUPPLY, DS11532_SUPPLY, type SupplyTables } from "./supply"
+import { DS8626_SUPPLY, DS10693_SUPPLY, DS11532_SUPPLY, type SupplyTables } from "./supply"
 
 export type MemoryRegion = {
   name: string
@@ -1068,7 +1068,8 @@ export const STM32F446RE: ChipProfile = {
   dac: {},
   electrical: {
     vdd: 3.3, vddMax: 4, pinVoltageMax: 5.5, pinCurrentMax: 0.025, pinCapacitance: 5e-12,
-    idd: STM32F429ZI.electrical.idd,
+    idd: { run: [0, 0.394170198e-3], sleep: [0, 0.269277337e-3], stop: 234e-6, stopLp: 150e-6, stopUd: 119e-6, standby: 3.33e-6 },
+    supply: DS10693_SUPPLY,
     nrstPullUp: 40e3,
     inputThresholdsOfVdd: { rising: 0.45, falling: 0.35, designOffsets: { rising: 0.3, falling: -0.04 } },
     adcInternal: DATASHEET_ADC_INTERNAL,

@@ -578,6 +578,12 @@ class McuInstance {
     return this.mcu.chip.electrical.inputThresholdsOfVdd
   }
 
+  batteryPowered(volts: number, sampled = volts) {
+    const chip = this.mcu.chip
+    const minimum = "line" in chip ? chip.electrical.supply?.vbat.minVolts : undefined
+    return minimum === undefined ? sampled > VBAT_MIN : volts >= minimum
+  }
+
   resetAsserted(nrst: number, vdd: number) {
     const { rising, falling, designOffsets } = this.thresholdsOfVdd
     if (designOffsets) return this.powered ? nrst <= vdd * falling + designOffsets.falling : nrst < vdd * rising + designOffsets.rising
@@ -3432,8 +3438,9 @@ export class SimLoop {
   private backupDomainOhms(inst: McuInstance): number | null {
     const engine = this.engine
     if (!engine || !inst.mcu.loaded || !inst.vddDown || inst.vbatNet === undefined) return null
-    const vbat = Math.round(inst.volts(engine, inst.vbatNet) / VBAT_LOAD_RESOLUTION) * VBAT_LOAD_RESOLUTION
-    if (!(vbat > VBAT_MIN)) return null
+    const volts = inst.volts(engine, inst.vbatNet)
+    const vbat = Math.round(volts / VBAT_LOAD_RESOLUTION) * VBAT_LOAD_RESOLUTION
+    if (!inst.batteryPowered(volts, vbat)) return null
     const amps = inst.mcu.backupDomainCurrent?.(vbat) ?? 0
     return amps > 0 ? vbat / amps : null
   }
@@ -4348,7 +4355,7 @@ export class SimLoop {
       const enable = inst.enableNet === undefined ? Infinity : inst.volts(engine, inst.enableNet)
       const nrst = Math.min(enable, inst.resetNet === undefined || inst.mcu.resetPin === false ? Infinity : inst.volts(engine, inst.resetNet))
       // The backup domain lives on VBAT: with it up through an outage the RTC keeps counting.
-      const vbatUp = inst.vbatNet !== undefined && inst.volts(engine, inst.vbatNet) > VBAT_MIN
+      const vbatUp = inst.vbatNet !== undefined && inst.batteryPowered(inst.volts(engine, inst.vbatNet))
       // An AVR has its own power-on threshold (VPOT) and brown-out detector, handled in its model.
       const bor = "line" in inst.mcu.chip ? inst.mcu.chip.electrical.bor : undefined
       const threshold = bor && inst.vddDown ? inst.mcu.porRelease ?? inst.mcu.porThreshold : inst.mcu.porThreshold

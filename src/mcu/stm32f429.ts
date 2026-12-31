@@ -347,7 +347,7 @@ export class Stm32 {
       if (limits && this.clocks.hclk < limits.minHclk) this.unmodelled.feature(f446 ? "FLASH program/erase below 1 MHz HCLK (RM0390 p. 69)" : "FLASH program/erase below 1 MHz HCLK (RM0410 p. 93)")
       const minVolts = limits?.minVolts[psize]
       if (minVolts !== undefined && this.vdda < minVolts) this.unmodelled.feature(`FLASH x${8 << psize} requires at least ${minVolts} V (${f446 ? "RM0390 Table 6" : "DS11532 Table 18"})`)
-      if (t && psize === PSIZE_X64) this.unmodelled.feature(chip.flash.bankSelect ? "FLASH x64 current estimated at x32 (DS11532 Table 55)" : "flash program/erase current at x64 parallelism (DS8626 Table 39 gives none: x64 needs VPP); taken as x32's")
+      if (t && psize === PSIZE_X64) this.unmodelled.feature(t.flashProgramErase.x64Estimate)
       const draw = t ? flashProgramEraseAmps(t, psize) : 0
       if (this.flash.timed) {
         this.flash.onBusyCycles = (cycles) => { this.flashCharge += cycles * draw }
@@ -1450,6 +1450,7 @@ export class Stm32 {
     const art = (this.flash.regs[0] & (1 << 9)) !== 0
     const axiFlash = pc >= FLASH_BASE && pc < FLASH_END
     const memory = axiFlash ? this.bus.flash : this.bus.memoryAt(pc)
+    if (t.runPrefetch && art && this.cpu.flashTiming.prefetch && memory?.isFlash) return "runPrefetch"
     if (!t.runPaths) return art || memory?.kind === "ram" ? "runFromCacheOrRam" : "runUncached"
     if (memory?.name === "ITCM") return "itcmRam"
     if (memory?.isFlash && !axiFlash) {
@@ -1458,6 +1459,13 @@ export class Stm32 {
     }
     if (this.cpu.scs.ccr & (1 << 17)) return "runFromCacheOrRam"
     return axiFlash && this.flash.dualBank ? "dualAxi" : "axi"
+  }
+
+  private enabledDmaStreams(controller: number): number {
+    const regs = this.dma[controller].regs
+    let enabled = 0
+    for (let stream = 0; stream < 8; stream++) enabled += regs[(0x10 + 0x18 * stream) >>> 2] & 1
+    return enabled
   }
 
   private supplyState(t: SupplyTables): SupplyState {
@@ -1471,6 +1479,8 @@ export class Stm32 {
     for (let i = 0; i < this.spi.length; i++) if (this.spi[i].regs[0x1c >>> 2] & (1 << 11)) i2s |= 1 << i
     const path = this.runPath(t)
     const hclk = this.clocks.hclk
+    const dma1 = t.dmaPerStream ? this.enabledDmaStreams(0) : 0
+    const dma2 = t.dmaPerStream ? this.enabledDmaStreams(1) : 0
     const k = this.supplyKey
     const fresh =
       this.supplyNow !== null &&
@@ -1487,7 +1497,9 @@ export class Stm32 {
       this.supplyNow.runPath === path &&
       k[10] === hclk &&
       k[11] === this.vdda &&
-      k[12] === (this.rcc.hse?.hz ?? 0)
+      k[12] === (this.rcc.hse?.hz ?? 0) &&
+      k[13] === dma1 &&
+      k[14] === dma2
     if (fresh) return this.supplyNow!
     k[0] = this.rcc.changes
     k[1] = this.rcc.version
@@ -1502,7 +1514,10 @@ export class Stm32 {
     k[10] = hclk
     k[11] = this.vdda
     k[12] = this.rcc.hse?.hz ?? 0
+    k[13] = dma1
+    k[14] = dma2
     const state = this.readSupplyState(t, adcOn, converting, path)
+    if (t.dmaPerStream) state.dmaStreams = [dma1, dma2]
     this.supplyNow = state
     this.supplyRunAmps = runAmps(t, state, this.vdda)
     this.supplySleepAmps = sleepAmps(t, state, this.vdda)
@@ -1531,6 +1546,7 @@ export class Stm32 {
       enabledInSleep: { AHB1ENR: reg(0x50), AHB2ENR: reg(0x54), AHB3ENR: reg(0x58), APB1ENR: reg(0x60), APB2ENR: reg(0x64) },
       scale: this.chip.scaleLimitsMHz ? this.pwr.voltageScale() : this.pwr.regs[0] & (1 << 14) ? 1 : 2,
       runPath,
+      sleepFlashOff: (this.pwr.regs[0] & (1 << 20)) !== 0,
       hsi: (cr & 1) !== 0,
       hseCrystal: (cr & (1 << 16)) !== 0 && (cr & (1 << 18)) === 0 && (!t.analog.hseHz || this.rcc.hse?.hz === t.analog.hseHz),
       lsi: (reg(0x74) & 1) !== 0,
