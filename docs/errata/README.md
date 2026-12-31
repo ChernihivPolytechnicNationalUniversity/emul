@@ -32,19 +32,21 @@ A chip or a board is not finished until every known fault of it has a row in a f
 
 ST's manuals tell the firmware to set HSEBYP for an external clock and do not say what happens without it. An ST moderator answered
 for the STM32H750: ["It may work but we don't guarantee the behavior of the product"](https://community.st.com/stm32-mcus-products-25/configure-crystal-but-using-oscillator-145034).
+Another ST moderator answered for the STM32F207: ["the hardware HSE stage on this MCU can work with an oscillator even the bypass mode is not selected and with valid pulse count the HSE ready will be set and run"](https://community.st.com/stm32-mcus-products-25/stm32f207zgt6-differences-between-silicon-revisions-and-dfu-failure-169086).
 By rule 5 this stays apart from the errata. εmul runs the HSE at the clock's own frequency and the inspector warns.
 
 | What is known | Chip | Source |
 |---|---|---|
 | HSERDY comes up and the clock works | F401RE | [ST community](https://community.st.com/stm32-mcus-products-25/hse-rdy-high-without-hse-clock-69326) |
 | Works, "without exception" | F103RB, F303RE, L073RZ | [mikrocontroller.net](https://www.mikrocontroller.net/topic/515038) |
+| Works at 8 MHz, "successfully tested" | F207ZG | [ST community](https://community.st.com/stm32-mcus-products-25/stm32f207zgt6-using-an-external-8-mhz-oscillator-without-hse-bypass-mode-169293) |
 | Works while the ST-LINK is powered | F303ZE, F767ZI | [RIOT issue 19778](https://github.com/RIOT-OS/RIOT/issues/19778) |
 | ST's own template for the NUCLEO-F446ZE uses `RCC_HSE_ON`, 34 of its other programs use `RCC_HSE_BYPASS` | F446ZE | [STM32CubeF4](https://github.com/STMicroelectronics/STM32CubeF4/blob/master/Projects/STM32F446ZE-Nucleo/Templates/Src/main.c) |
 | Half the frequency, measured on OSC_OUT or MCO | L010RB, L152 | [mikrocontroller.net](https://www.mikrocontroller.net/topic/515038), [Stack Overflow](https://stackoverflow.com/questions/51826283/stm32l152-uart-baudrate-halfes-using-hse) |
 | The opposite mistake, HSEBYP with a crystal: HSERDY never comes, measured | F429 | [brio](https://github.com/uliano/brio/blob/master/brio/stm32f4/clock.hpp) |
 
 The half frequency was seen only on L0 and L1 chips, which εmul does not have. Nobody has published a measurement on an L4. The start-up
-time in this mode is not published either: εmul uses the crystal's figure. For the LSE there is one report of success and one of a hang, both on an F4,
+time in this mode is not published either, only that HSERDY follows a count of clock pulses: εmul uses the crystal's figure. For the LSE there is one report of success and one of a hang, both on an F4,
 so without LSEBYP an external 32 kHz clock stays unusable.
 
 ## Files
