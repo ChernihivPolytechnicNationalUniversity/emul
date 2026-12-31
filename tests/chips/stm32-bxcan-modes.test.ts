@@ -82,6 +82,26 @@ describe("STM32 bxCAN modes (RM0410 pp. 80, 190, 1516, 1536–1546, 1552–1555,
         s.run(70e-6)
         expect.soft(s.r(MSR) & 3, `${cell.chip.name}: ${what}`).toBe(mode)
       }
+    // github.com/uliano/brio docs/stm32f4/can.md, measured on a NUCLEO-F446RE.
+    const s = soc(CELLS.find((cell) => cell.chip === STM32F446RE)!)
+    s.w(MCR, 1)
+    s.w(BTR, LBKM | 0x001c0005)
+    s.rxPad(2)
+    s.w(MCR, 0)
+    s.run(1e-3)
+    expect.soft(s.r(MSR) & 3, "loopback still waits for a recessive CANRX pad").toBe(INAK)
+    s.rxPad(1)
+    s.run(70e-6)
+    expect.soft(s.r(MSR) & 3, "and starts once it is").toBe(LEFT)
+    s.w(FMR, 0x0e00)
+    s.w(FMR, 0x1400)
+    expect.soft(s.r(FMR) & 0x3f00, "CAN2SB needs FINIT").toBe(0x0e00)
+    s.w(FMR, 1)
+    s.w(FMR, 0x1401)
+    expect.soft(s.r(FMR) & 0x3f00, "CAN2SB with FINIT").toBe(0x1400)
+    s.w(TI0R, 1)
+    s.w(MCR, 0x8000)
+    expect.soft([s.r(MCR), s.r(MSR) & 3, s.r(BTR), s.r(TSR) >>> 26, s.r(FMR) & 0x3f00], "master reset: CAN_MCR alone (RM0390 p. 1039)").toEqual([0x10002, SLAK, LBKM | 0x001c0005, 6, 0x1400])
   })
 
   it("reports a transmit request as unmodelled and keeps the mailbox", () => {
@@ -133,6 +153,10 @@ describe("STM32 bxCAN modes (RM0410 pp. 80, 190, 1516, 1536–1546, 1552–1555,
     expect.soft([bus.read32(0x40006404) & 18, pending(22)], "SLAKI and SCE").toEqual([18, true])
     bus.write32(0x40006404, 16)
     expect.soft(bus.read32(0x40006404) & 18, "SLAK persists after W1C").toBe(2)
+    bus.write32(0x40006414, 0)
+    bus.write32(0xe000e280, 1 << 22)
+    bus.write32(0x40006414, 1 << 16)
+    expect.soft(pending(22), "WKUIE alone asks for nothing").toBe(false)
   })
 
   it("is not on the F411", () => {

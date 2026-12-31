@@ -38,6 +38,7 @@ const F_TCIF = 1 << 5
 const flagShift = (s: number) => [0, 6, 16, 22][s & 3]
 
 const CYCLES_PER_TRANSFER = 4
+const STORE_CYCLES = 2
 
 type Stream = {
   index: number
@@ -74,6 +75,8 @@ export class Dma extends RegBlock implements Clocked {
   readBus: (addr: number, size: 1 | 2 | 4) => number = () => 0
   writeBus: (addr: number, value: number, size: 1 | 2 | 4) => void = () => {}
   acknowledge?: (source: string) => void
+  coreCycles: () => number = () => 0
+  private memoryCopyEnabled = { offset: -1, at: 0 }
   /** Whether a level-type source is asserting its request right now (null: a pulse source or unknown). */
   levelOf: (source: string) => boolean | null = () => null
   private active = false
@@ -120,6 +123,7 @@ export class Dma extends RegBlock implements Clocked {
 
   read(offset: number, size: 1 | 2 | 4): number {
     if (this.rm0390 && size !== 4) return 0
+    if (this.rm0390 && offset === this.memoryCopyEnabled.offset) this.reportReadBack()
     this.sync()
     return super.read(offset, size)
   }
@@ -132,6 +136,14 @@ export class Dma extends RegBlock implements Clocked {
     this.sync()
     super.write(offset, value, size)
     this.reschedule()
+  }
+
+  private reportReadBack() {
+    const stream = (this.memoryCopyEnabled.offset - 0x10) / 0x18
+    const elapsed = this.coreCycles() - this.memoryCopyEnabled.at
+    this.memoryCopyEnabled.offset = -1
+    if (elapsed > 0 && elapsed <= STORE_CYCLES)
+      this.onUnsupported(`${this.name} S${stream}CR read in the instruction after EN starts a memory-to-memory copy: the real stream may hang after 16 bytes until an RCC reset (measured on a NUCLEO-F446RE, not in ES0298)`)
   }
 
   irqAsserted(irq: number) {
@@ -218,6 +230,7 @@ export class Dma extends RegBlock implements Clocked {
       s.preload = undefined
       s.stopping = false
       if (dir === 2) {
+        this.memoryCopyEnabled = { offset: 0x10 + 0x18 * s.index, at: this.coreCycles() }
         cr &= ~(CR_CIRC | CR_PFCTRL | CR_DBM)
         this.regs[b + 5] |= FCR_DMDIS
       }

@@ -168,6 +168,15 @@ describe("Multi-ADC modes", () => {
     expect.soft(b.read(CSR) & 0x606, "one injection stalls both regular channels").toBe(4)
     b.run(3e-6)
     expect.soft(b.read(CSR) & 0x606, "both regular channels resume").toBe(0x206)
+    // github.com/uliano/brio docs/stm32f4/adc.md, measured on a NUCLEO-F446RE.
+    b.mcu.analogRead = () => 3.3
+    b.write(CCR, CCR_DUAL_REGULAR)
+    for (const base of ADC.slice(0, 2)) b.write(base + R.SR, 0)
+    start(b, SWSTART)
+    expect.soft([b.read(CDR), b.read(ADC[0] + R.DR), b.read(ADC[1] + R.DR)], "CDR stays zero with CCR.DMA = 00").toEqual([0, 4095, 4095])
+    b.write(CCR, CCR_DUAL_REGULAR | CCR_DMA_MODE_2 | CCR_DDS)
+    start(b, SWSTART)
+    expect.soft(b.read(CDR), "and holds the pair in DMA mode 2").toBe(0x0fff0fff)
   })
 
   it("run ADC2 the DELAY of 20 ADC clocks behind ADC1 in interleaved mode", () => {

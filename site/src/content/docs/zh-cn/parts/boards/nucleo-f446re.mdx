@@ -113,12 +113,12 @@ LD2 每 500 ms 变化一次，D6 上的黄色 LED 每 300 ms 变化一次。两�
 
 | 数值 | 计算值 | PV1 读数 |
 | --- | --- | --- |
-| 0 | 0 V | 0.200 V |
+| 0 | 0 V | 0.030 V |
 | 1024 | 0.825 V | 0.825 V |
 | 2048 | 1.650 V | 1.650 V |
 | 3072 | 2.475 V | 2.475 V |
 
-计算方法是用 3.3 V 乘以这个数，再除以 4096（[RM0390 第 14.3.5 节](https://www.st.com/resource/en/reference_manual/rm0390-stm32f446xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=399)）。为什么第一行不一样？输出要经过缓冲器，它是一个能带动负载的小放大器。ST 只保证它的输出在 0.2 V 到电源电压减 0.2 V 之间（[DS10693 表 85](https://www.st.com/resource/en/datasheet/stm32f446re.pdf#page=147)），εmul 也以这两个值为界。
+计算方法是用 3.3 V 乘以这个数，再除以 4096（[RM0390 第 14.3.5 节](https://www.st.com/resource/en/reference_manual/rm0390-stm32f446xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=399)）。为什么第一行不一样？输出要经过缓冲器，它是一个能带动负载的小放大器。ST 只保证它的输出在 0.2 V 到电源电压减 0.2 V 之间（[DS10693 表 85](https://www.st.com/resource/en/datasheet/stm32f446re.pdf#page=147)）。实际的板子能更接近两端：有人测量过一块 NUCLEO-F446RE，空载时输出最低[约为 30 mV](https://github.com/uliano/brio/blob/d01fa0d4ed5be30f1c56c69988b72e1de18b3457/docs/stm32f4/dac.md)，εmul 也是如此。
 
 Arduino 插座上的 A2 是同一个引脚。DAC 的第二路输出是 PA5，那里接着 LD2。
 </Example>

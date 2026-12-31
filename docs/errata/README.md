@@ -24,7 +24,8 @@ A chip or a board is not finished until every known fault of it has a row in a f
    occasional result is reported. Only a fault that needs something εmul does not simulate stays "Not reproduced".
 4. The text in the inspector carries the sheet's number and the section, for example `silicon erratum ES0298 2.2.10`.
 5. Faults from forums and issue trackers are kept apart from the maker's, with a link and a note on whether the maker confirmed them.
-   They are never modelled as fact.
+   They are never modelled as fact. The one exception is a published measurement that states its setup and repeat counts and came out
+   the same every time. It may be modelled if its row, and any note in the inspector, say who measured it and that ST has not confirmed it.
 6. When a newer revision of a sheet appears, compare it with the file and update both.
 
 ## Files

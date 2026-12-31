@@ -342,6 +342,7 @@ export class I2c extends RegBlock implements Clocked {
       case "CR1": {
         if (written & V1_CR1_SWRST) {
           this.reset()
+          if (this.rm0390) this.lineBusy = !this.sclIn || !this.sdaIn
           return this.rm0390 ? V1_CR1_SWRST : 0
         }
         if (next & V1_CR1_SMBUS && !(old & V1_CR1_SMBUS)) this.onUnsupported(`${this.name} SMBus`)
@@ -352,7 +353,7 @@ export class I2c extends RegBlock implements Clocked {
         }
         // START and STOP are requests: they read back as set until acted on.
         const value = (next & ~(V1_CR1_START | V1_CR1_STOP)) >>> 0
-        this.regs[0] = value | (this.pendingStart ? V1_CR1_START : 0) | (this.pendingStop ? V1_CR1_STOP : 0)
+        this.regs[0] = value | (this.pendingStart ? V1_CR1_START : 0) | (this.stopStanding() ? V1_CR1_STOP : 0)
         if (!(next & V1_CR1_PE)) {
           if (old & V1_CR1_PE) this.abort()
           if (this.rm0390) this.regs[0] &= ~0x3c00
@@ -363,7 +364,7 @@ export class I2c extends RegBlock implements Clocked {
           this.regs[0] |= V1_CR1_START
           this.kick()
         }
-        if (written & V1_CR1_STOP && !this.pendingStop) {
+        if (written & V1_CR1_STOP && !this.stopStanding()) {
           this.pendingStop = true
           this.regs[0] |= V1_CR1_STOP
           this.kick()
@@ -415,6 +416,7 @@ export class I2c extends RegBlock implements Clocked {
       this.startArmed = false
       // Address after START: bit 0 picks the direction.
       this.sr1 &= ~SR1_SB
+      if (this.rm0390) this.dr = -1
       this.transmitter = (byte & 1) === 0
       this.startByte("tx", byte, true)
       return
@@ -462,6 +464,10 @@ export class I2c extends RegBlock implements Clocked {
     return (this.busy || this.lineBusy ? SR2_BUSY : 0) | (this.busy ? SR2_MSL : 0) | (this.transmitter && this.busy ? SR2_TRA : 0)
   }
 
+  private stopStanding() {
+    return this.pendingStop || (this.rm0390 && this.op?.kind === "stop")
+  }
+
   private clearRequest(bit: number) {
     if (this.flavour === "v1") this.regs[0] &= ~bit
   }
@@ -470,7 +476,7 @@ export class I2c extends RegBlock implements Clocked {
     if (this.op !== null || !this.enabled()) return
     if (this.pendingStop && this.busy) {
       this.pendingStop = false
-      this.clearRequest(V1_CR1_STOP)
+      if (!this.rm0390) this.clearRequest(V1_CR1_STOP)
       this.beginOp({ kind: "stop" })
       return
     }
@@ -790,7 +796,7 @@ export class I2c extends RegBlock implements Clocked {
         this.sr1 |= SR1_TXE
         this.startByte("tx", b)
         this.v1CheckIrq()
-      } else {
+      } else if (!this.rm0390 || this.dr < 0) {
         this.v1Set(SR1_TXE | SR1_BTF)
       }
       return
@@ -855,6 +861,7 @@ export class I2c extends RegBlock implements Clocked {
     this.txdr = -1
     this.held = -1
     if (this.flavour === "v1") {
+      this.clearRequest(V1_CR1_STOP)
       this.sr1 &= ~(SR1_TXE | SR1_BTF)
       this.v1CheckIrq()
     } else {

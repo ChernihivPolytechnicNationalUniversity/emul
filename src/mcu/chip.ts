@@ -382,6 +382,7 @@ const DS10198_I2C_ANALOG_FILTER_SECONDS = [50e-9, 260e-9] as const
 
 const DAC_BUFFER_ON_THE_BENCH_2026_10_06 = { gain: 1.0165, offsetCodes: -29.6, floorVolts: 0.0262, headroomVolts: 0.0243 }
 
+const DAC_RAILS_OF_A_NUCLEO_F446RE = { floorVolts: 0.03, headroomVolts: 0.0195 }
 const DS10198_TABLE_82_DAC_BUFFER = { gain: 1, offsetCodes: 0, floorVolts: 0.2, headroomVolts: 0.2 }
 
 /** STM32F429ZIT6 (NUCLEO-F429ZI): 2 MB flash, 192 KB SRAM + 64 KB CCM. RM0090 §2.3.1. */
@@ -1078,7 +1079,7 @@ export const STM32F446RE: ChipProfile = {
     sampleHold: { switchOhms: 6e3, farads: 4e-12, maxSourceOhms: 50e3 },
     clockLimits: { minHz: 0.6e6, lowHz: 18e6, highHz: 36e6, lowThroughVolts: 2.4 },
   },
-  dac: { rm0390: true, buffered: { gain: 1, offsetCodes: 0, floorVolts: 0.2, headroomVolts: 0.2, fromVdda: true } },
+  dac: { rm0390: true, buffered: { gain: 1, offsetCodes: 0, ...DAC_RAILS_OF_A_NUCLEO_F446RE, fromVdda: true } },
   electrical: {
     vdd: 3.3, vddMax: 4, pinVoltageMax: 5.5, pinCurrentMax: 0.025, pinCapacitance: 5e-12,
     idd: { run: [0, 0.394170198e-3], sleep: [0, 0.269277337e-3], stop: 234e-6, stopLp: 150e-6, stopUd: 119e-6, standby: 3.33e-6 },

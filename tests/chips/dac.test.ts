@@ -39,7 +39,7 @@ describe("STM32 DAC", () => {
 
   it.each([
     { profile: STM32F429ZI, low: 0, high: 3.3, vdda: 3.3, reference: 3.3, source: "ideal transfer" },
-    { profile: STM32F446RE, low: 0.2, high: 2.8, vdda: 3.0, reference: 3.0, source: "DS10693 pp. 146–147, RM0390 pp. 398–399" },
+    { profile: STM32F446RE, low: 37 / 4096 * 3.32, high: 3.0 - 24 / 4096 * 3.32, vdda: 3.0, reference: 3.0, source: "github.com/uliano/brio docs/stm32f4/dac.md, RM0390 pp. 398–399" },
     { profile: STM32F767ZI, low: 0.2, high: 3.1, vdda: 3.3, reference: 3.3, source: "DS11532 p. 171" },
     { profile: STM32F767ZI, low: 0.2, high: 2.5, vdda: 3.3, reference: 2.5, source: "DS11532 p. 171" },
     { profile: STM32F767ZI, low: 0.2, high: 2.8, vdda: 3.0, reference: 2.9, source: "DS11532 p. 171" },
@@ -181,6 +181,9 @@ describe("STM32 DAC", () => {
       expect.soft(read(sr), "first request pending").toBe(0)
       update()
       expect.soft([read(sr), pending(54)], "DMAUDR1 and TIM6_DAC").toEqual([1 << 13, true])
+      write(sr, 1 << 13)
+      update()
+      expect.soft(read(sr), "every further trigger raises it again while the request waits").toBe(1 << 13)
       write(ram, 0x678)
       write(stream + 4, 2)
       write(stream + 8, DAC.DHR12R1)

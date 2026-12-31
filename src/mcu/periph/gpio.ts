@@ -510,7 +510,7 @@ export class Exti extends RegBlock {
     if (which === SWIER) {
       // Rising edge on a SWIER bit triggers the line.
       const newly = next & ~old
-      for (let bit = 0; bit < 32; bit++) if (newly & (1 << bit)) this.trigger(32 * bank + bit)
+      for (let bit = 0; bit < 32; bit++) if (newly & (1 << bit)) this.trigger(32 * bank + bit, true, true)
       return
     }
     // Clearing the pending bit also clears SWIER for that line.
@@ -521,14 +521,14 @@ export class Exti extends RegBlock {
   onEvent: () => void = () => {}
   /** A line fired with its interrupt or event mask set: what wakes the chip from Stop and Standby. */
   onWake: (line: number) => void = () => {}
-  onLine: (line: number, rising?: boolean) => void = () => {}
+  onLine: (line: number, rising: boolean, bySoftware: boolean) => void = () => {}
 
   /**
    * An edge arrived on a line: pend the interrupt when IMR allows it (PR is set only then),
    * send an event when EMR does (RM0090 §12.2.5).
    */
-  trigger(line: number, rising = true) {
-    this.onLine(line, rising)
+  trigger(line: number, rising = true, bySoftware = false) {
+    this.onLine(line, rising, bySoftware)
     const irqMode = this.isSet(line, IMR)
     const eventMode = this.isSet(line, EMR)
     if (irqMode) {

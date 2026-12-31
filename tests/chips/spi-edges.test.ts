@@ -8,7 +8,7 @@ const MASTER = 0x0344 // SSM, SSI, SPE, MSTR, PCLK / 2, mode 0
 const HCLK = 100e6
 
 describe("SPI master edges", () => {
-  it("time SCK and hardware NSS across frames (RM0410 pp. 1323, 1350, RM0390 pp. 149, 843, 865–869)", () => {
+  it("time SCK and hardware NSS across frames (RM0410 pp. 1323, 1350, RM0390 pp. 149, 837, 843, 865–869)", () => {
     const spi = new Spi(SPI_SPECS[0], STM32F405RG.spi)
     spi.setClock(HCLK, HCLK)
     spi.write(CR1, MASTER, 4)
@@ -50,6 +50,47 @@ describe("SPI master edges", () => {
       port.write(0, 0x44, 4)
       expect.soft(port.read(8, 4) & 32, "SR write arms recovery").toBe(0)
       expect.soft(port.read(0, 4) & 0x44, "master restored").toBe(0x44)
+    }
+
+    const SR = 8, RXNE = 1, TXE = 2, BSY = 128
+    for (const [cpha, edgeOfLastSample] of [[0, 15], [1, 16]]) {
+      const port = new Spi(SPI_SPECS[0], "v1", true)
+      port.setClock(HCLK, HCLK)
+      let sck = 0
+      port.onOut = (line, level) => {
+        if (line === "SCK" && level !== null) sck++
+      }
+      port.write(CR1, MASTER | cpha, 4)
+      sck = 0
+      port.pinEdge("MISO", true)
+      port.write(DR, 0, 4)
+      const flags: number[] = []
+      while (sck < 16) {
+        port.tick(1)
+        flags[sck] = port.read(SR, 4) & (RXNE | BSY)
+      }
+      expect.soft([edgeOfLastSample - 1, edgeOfLastSample, 16].map((edge) => flags[edge]), `master, CPHA=${cpha}: RXNE and BSY at the last sampling edge (RM0390 p. 837)`).toEqual([BSY, RXNE, RXNE])
+      expect.soft(port.read(DR, 4), `master, CPHA=${cpha}: the word is whole`).toBe(0xff)
+
+      const slave = new Spi(SPI_SPECS[0], "v1", true)
+      const miso: (boolean | null)[] = []
+      slave.onOut = (line, level) => {
+        if (line === "MISO") miso.push(level)
+      }
+      slave.write(CR1, 0x40 | cpha, 4)
+      slave.write(DR, 0x7f, 4)
+      expect.soft(slave.read(SR, 4) & TXE, `slave, CPHA=${cpha}: the word waits in the buffer for the first bit (RM0390 p. 837)`).toBe(0)
+      slave.write(DR, 0xa5, 4)
+      slave.pinEdge("NSS", false)
+      const answer: number[] = []
+      const at: number[] = []
+      for (let edge = 1; edge <= 16; edge++) {
+        if (edge % 2 === (cpha ? 0 : 1)) answer.push(Number(miso.at(-1)))
+        slave.pinEdge("SCK", edge % 2 === 1)
+        at[edge] = slave.read(SR, 4) & (TXE | RXNE)
+      }
+      expect.soft([at[1], at[edgeOfLastSample - 1], at[edgeOfLastSample]], `slave, CPHA=${cpha}: TXE from the first bit, RXNE at the last sample`).toEqual([TXE, TXE, TXE | RXNE])
+      expect.soft(parseInt(answer.join(""), 2), `slave, CPHA=${cpha}: a word written over a full buffer replaces it`).toBe(0xa5)
     }
 
     const errata = bareStm32(STM32F446RE)

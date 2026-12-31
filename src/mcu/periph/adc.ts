@@ -923,7 +923,7 @@ export class AdcCommon {
         return this.ccr
       case 0x08: {
         if (this.dmaMode()) return this.readCdr(peek)
-        return adcs.length > 1 ? (adcs[0].data | (adcs[1].data << 16)) >>> 0 : 0
+        return adcs.length > 1 && !this.rm0390 ? (adcs[0].data | (adcs[1].data << 16)) >>> 0 : 0
       }
       default:
         return 0
@@ -1277,13 +1277,13 @@ export class Dac extends RegBlock implements Clocked {
   }
 
   private requestDma(ch: number) {
-    if (this.dmaBlocked[ch]) return
     if (this.dmaPending[ch]) {
       if (this.profile.rm0390) this.dmaBlocked[ch] = true
       this.regs[0x34 >>> 2] |= 1 << (ch * 16 + 13)
       if (this.field(ch) & (1 << 13)) this.raiseIrq(54)
       return
     }
+    if (this.dmaBlocked[ch]) return
     if (this.profile.continueOnUnderrun || this.profile.rm0390) this.dmaPending[ch] = true
     this.onDmaRequest(ch)
   }

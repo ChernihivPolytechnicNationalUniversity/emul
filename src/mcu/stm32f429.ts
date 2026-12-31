@@ -463,6 +463,7 @@ export class Stm32 {
     bus.attach(this.syscfg)
     this.crc = new Crc(l4 || chip.line === "f7")
     this.crc.clocked = () => this.rcc.enabled("AHB1ENR", AHB1ENR_CRCEN)
+    if (f446) this.crc.resetLandsLate = { now: () => this.cpu.cycles, report: (what) => this.unmodelled.feature(what) }
     bus.attach(this.crc)
     if (chip.line !== "f401" && chip.line !== "f411") {
       for (const spec of CAN_SPECS.slice(0, chip.canCount ?? (l4 ? 1 : 2))) {
@@ -491,7 +492,10 @@ export class Stm32 {
     this.exti.onEvent = () => {
       this.cpu.eventRegister = true
     }
-    this.exti.onLine = (line, rising) => this.timerEvent(`EXTI${line}`, f446 && rising === false ? 2 : 1)
+    this.exti.onLine = (line, rising, bySoftware) => {
+      if (f446 && bySoftware) this.dacEvent(`EXTI${line}`)
+      else this.timerEvent(`EXTI${line}`, f446 && !rising ? 2 : 1)
+    }
     const rtcExti = l4 ? L4_RTC_EXTI : F4_RTC_EXTI
     this.exti.onWake = (line) => {
       if (this.lowPower === "stop" && line === LPTIM_EXTI_LINE) this.releaseLptimInterrupt()
@@ -583,7 +587,14 @@ export class Stm32 {
       d.sync = () => this.sync(d)
       d.reschedule = () => this.schedule()
       d.onActive = (on) => this.setActive(d, on)
-      if (d instanceof Dma) d.onUnsupported = (what) => this.unmodelled.feature(what)
+      if (d instanceof Dma) {
+        d.onUnsupported = (what) => this.unmodelled.feature(what)
+        d.coreCycles = () => this.cpu.cycles
+        d.acknowledge = (source) => {
+          if (source === "DAC1" || source === "DAC2") this.dac.acknowledgeDma(source === "DAC1" ? 0 : 1)
+          else if (f446 && source.endsWith("_RX")) this.usart.find((u) => source.startsWith(`${u.spec.name}_`))?.acknowledgeRxDma()
+        }
+      }
       d.readBus = (addr, size) => this.bus.masterRead(addr, size)
       d.writeBus = (addr, value, size) => this.bus.masterWrite(addr, value, size)
       d.levelOf = (source) => this.dmaLevel(source)
@@ -713,13 +724,7 @@ export class Stm32 {
     this.dac.vref = chip.electrical.vdd
     this.dac.onUnsupported = (what) => this.unmodelled.feature(what)
     this.dac.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
-    const dma1 = this.dma[0]
     this.dac.sync = () => this.sync(this.dac)
-    if ((chip.dac.continueOnUnderrun || chip.dac.rm0390) && dma1 instanceof Dma) {
-      dma1.acknowledge = (source) => {
-        if (source === "DAC1" || source === "DAC2") this.dac.acknowledgeDma(source === "DAC1" ? 0 : 1)
-      }
-    }
     this.dac.onDmaRequest = (ch) => this.dmaRequest(`DAC${ch + 1}`)
     this.dac.onOutput = (ch, volts) => {
       const pad = parsePad(DAC_PADS[ch])!
@@ -2045,8 +2050,11 @@ export class Stm32 {
       if (a instanceof Adc) a.trigger(name, edge)
       else a.trigger(name)
     }
-    if (edge & 1 && (!this.dac.busEnabled || this.dac.busEnabled()) && (this.dac.triggerOf(0) === name || this.dac.triggerOf(1) === name)) this.dac.trigger(name)
+    if (edge & 1) this.dacEvent(name)
     this.schedule()
+  }
+  private dacEvent(name: string) {
+    if ((!this.dac.busEnabled || this.dac.busEnabled()) && (this.dac.triggerOf(0) === name || this.dac.triggerOf(1) === name)) this.dac.trigger(name)
   }
 
   /** Current level of a level-type request line; null for pulse sources (timers) and the unmodelled. */

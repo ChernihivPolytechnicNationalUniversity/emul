@@ -499,6 +499,20 @@ describe("STM32 RTC", () => {
         expect.soft(rtc.reported().join(), `${target.chip.name}: ${what}`).toContain(name)
       }
     }
+    for (const [writes, reports] of [[1, 1], [2, 0]]) {
+      const rtc = withLse(F446)
+      rtc.initMode(() => {
+        for (let i = 0; i < writes; i++) rtc.write(PRER, 0x007f00ff)
+      })
+      expect.soft(rtc.reported().filter((what) => what.includes("RTC_PRER")), `${writes} writes to RTC_PRER (RM0390 p. 666)`).toHaveLength(reports)
+    }
+    const stopping = withLse(F446)
+    stopping.clear(F446.bdcr, LSEON)
+    const ready = (clocks: number) => {
+      stopping.rtcClocks(clocks)
+      return stopping.read(F446.bdcr) & 2
+    }
+    expect.soft([ready(5), ready(2)], "LSERDY falls 6 LSE cycles after LSEON (RM0390 p. 159)").toEqual([2, 0])
     const again = withLse(F446)
     again.initMode(() => {})
     again.rtcClocks(4)

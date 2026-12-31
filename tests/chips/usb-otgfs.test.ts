@@ -125,6 +125,20 @@ describe("STM32F446 USB OTG FS registers", () => {
     usb.fifoWrite(1, 0)
     get(0x938)
     expect.soft(reported.join(), "endpoint register read inside a packet").toContain("ES0298 2.16.1")
+    const depthProblems = [16, 15].map((words) => {
+      put(0x104, (words << 16) | 0x200)
+      return usb.status().problems.filter((what) => what.includes("at least 16 words")).length
+    })
+    expect.soft(depthProblems, "a TX FIFO of 16 words is the smallest allowed (RM0390 p. 1132)").toEqual([0, 1])
+    put(0x104, (16 << 16) | 0x200)
+    put(0x10, 0x420)
+    put(0x930, 0x180080)
+    put(0x920, 0x84488040)
+    reported.length = 0
+    for (let i = 0; i < 16; i++) usb.fifoWrite(1, i)
+    expect.soft(reported, "16 words fit").toEqual([])
+    usb.fifoWrite(1, 16)
+    expect.soft(reported.join(), "the 17th does not").toContain("past its 16 words")
     usb.busReset(true)
     expect.soft([get(0x920) & 0x8000, get(0xb20) & 0x8000], "USB reset deactivates both directions").toEqual([0, 0])
     vbus = 0.8

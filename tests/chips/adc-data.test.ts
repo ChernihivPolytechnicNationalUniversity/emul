@@ -338,6 +338,18 @@ describe("ADC overrun, DMA and DDS (RM0385 §15.8)", () => {
     adc.tick(1)
     expect.soft(read(ADC1) & EOC, "falling TRGO converted").toBe(EOC)
     read(ADC1 + R.DR)
+    // github.com/uliano/brio docs/stm32f4/adc.md: a pad edge converts, SWIER does not, measured on a NUCLEO-F446RE.
+    write(ADC1 + R.CR2, 0x1f000001)
+    write(0x40013c00, 1 << 11)
+    write(0x40013c08, 1 << 11)
+    adc.tick(40)
+    write(0x40013c10, 1 << 11)
+    adc.tick(40)
+    expect.soft([read(0x40013c14), read(ADC1) & EOC], "SWIER pends EXTI11 and starts no conversion").toEqual([1 << 11, 0])
+    mcu.exti.trigger(11)
+    adc.tick(40)
+    expect.soft(read(ADC1) & EOC, "an edge on EXTI11 does").toBe(EOC)
+    read(ADC1 + R.DR)
     mcu.setSupply(3.3, 2.4)
     mcu.analogRead = () => 1.2
     adc.setClock(42e6, 42e6)

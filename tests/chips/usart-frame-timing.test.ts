@@ -86,6 +86,35 @@ describe("USART v1 frame timing", () => {
     expect.soft(read(base) & 47, "one low sample of 16 is no start bit (RM0390 pp. 782–783)").toBe(0)
     send(true)
     expect.soft([read(base) & 47, read(base + 4)], "the frame right after a false start, bad parity and all").toEqual([33, 1])
+
+    // What the read sequence clears: github.com/uliano/brio docs/stm32f4/usart.md "What the silicon does", measured on a NUCLEO-F446RE.
+    const framingErrorAndIdle = () => mcu.bus.peek(base, 4)! & 0x12
+    const idleFrame = 11 * 64
+    write(base + 12, 0x200c)
+    send(true)
+    u.tick(idleFrame)
+    read(base)
+    read(base + 4)
+    read(base)
+    send(false)
+    read(base + 4)
+    expect.soft(framingErrorAndIdle(), "an FE raised after the SR read outlives the DR read").toBe(2)
+    read(base)
+    u.rxEdge(true)
+    send(true)
+    read(base + 4)
+    expect.soft(framingErrorAndIdle(), "seen by an SR read, it goes with the next frame's DR read").toBe(0)
+    u.tick(idleFrame)
+    expect.soft(framingErrorAndIdle(), "IDLE one frame after the burst").toBe(16)
+    read(base)
+    send(true)
+    read(base + 4)
+    u.tick(idleFrame)
+    expect.soft(framingErrorAndIdle(), "the read that clears IDLE cancels the idle its own frame armed").toBe(0)
+    send(true)
+    read(base + 4)
+    u.tick(idleFrame)
+    expect.soft(framingErrorAndIdle(), "the frame after it raises IDLE again").toBe(16)
   })
 
   it("sets IDLE once a whole idle frame has followed the stop bit", () => {

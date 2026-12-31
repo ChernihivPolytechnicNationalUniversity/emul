@@ -884,7 +884,9 @@ describe("STM32 power, clock and system registers", () => {
     f.run(0.001)
     expect.soft(f.mcu.lastReset, "PR=7 also divides by 256").toBe("iwdg")
     f.set(RCC + 0x40, 1 << 11)
-    f.write(wwdg, 0xc1)
+    f.write(wwdg, 0xc2)
+    f.run(0.00026)
+    expect.soft([f.read(wwdg) & 0x7f, f.read(wwdg + 8)], "no EWIF before the counter reaches 0x40 (RM0390 p. 637)").toEqual([0x41, 0])
     f.run(0.00026)
     expect.soft([f.read(wwdg + 8), f.pending(0)], "EWIF even with EWI disabled").toEqual([1, false])
     f.write(wwdg + 4, 0x27f)
@@ -1103,6 +1105,15 @@ describe("STM32 power, clock and system registers", () => {
       write(enable - 0x20, 0)
       expect.soft(values(), `${name} after reset`).toEqual(fields.map(([, , , reset = 0]) => reset))
     }
+    const [adcCr2, otgAhbConfig] = [0x40012008, 0x50000008]
+    set(RCC + 0x34, 1 << 7)
+    write(adcCr2, 1)
+    write(otgAhbConfig, 1)
+    for (const reset of [RCC + 0x14, RCC + 0x20, RCC + 0x24]) {
+      write(reset, 1)
+      write(reset, 0)
+    }
+    expect.soft([read(adcCr2), read(otgAhbConfig)], "resets of other blocks leave ADC1 and OTG FS alone").toEqual([1, 1])
     const tim1 = mcu.tim.find((t) => t.name === "TIM1")!
     set(RCC + 0x30, 1)
     write(0x40020000, 2 << 12)
@@ -1148,7 +1159,7 @@ describe("STM32 power, clock and system registers", () => {
 
 describe("STM32 DMA request tables", () => {
   it("keeps RXNE set during a byte DMA transmit on USART2 (RM0390 pp. 55, 204, 809–815)", () => {
-    for (const profile of [STM32F429ZI, STM32F446RE]) {
+    for (const [profile, leftAfterDrRead] of [[STM32F429ZI, 2], [STM32F446RE, 1]] as const) {
       const { pad, set, write, read, run } = bareStm32(profile)
       run(2e-3)
       const usart = 0x40004400
@@ -1162,10 +1173,13 @@ describe("STM32 DMA request tables", () => {
       write(0x40020020, 7 << 12)
       set(0x40020000, 2 << 6)
       run(1e-3)
-      for (const bit of [0, 1, 0, 1, 0, 0, 1, 0, 1, 1]) {
-        pad("PA3", !!bit)
-        run(10e-6)
+      const receive = () => {
+        for (const bit of [0, 1, 0, 1, 0, 0, 1, 0, 1, 1]) {
+          pad("PA3", !!bit)
+          run(10e-6)
+        }
       }
+      receive()
       write(usart + 20, 1 << 7)
       write(stream + 4, 1)
       write(stream + 8, usart + 4)
@@ -1174,6 +1188,29 @@ describe("STM32 DMA request tables", () => {
       run(10e-6)
       expect.soft(read(stream + 4), "DMA1 stream 6 sent its byte").toBe(0)
       expect.soft([read(usart) & 32, read(usart + 4)], "received byte still available").toEqual([32, 0xa5])
+
+      // The request outlives a CPU read of DR: github.com/uliano/brio docs/stm32f4/dma.md "A clear ahead of a beat", measured on a NUCLEO-F446RE.
+      const receiver = 0x40026088
+      const startReceiver = () => {
+        write(receiver, 0)
+        write(0x4002600c, 0x3f << 6)
+        write(receiver + 4, 2)
+        write(receiver + 8, usart + 4)
+        write(receiver + 12, 0x20000010)
+        write(receiver, (4 << 25) | (1 << 10) | 1)
+        run(10e-6)
+        return read(receiver + 4)
+      }
+      write(usart + 20, 1 << 6)
+      receive()
+      read(usart + 4)
+      expect.soft(startReceiver(), `${profile.name}: items left once DR was read over a stopped stream`).toBe(leftAfterDrRead)
+      write(receiver, 0)
+      receive()
+      write(usart + 20, 0)
+      read(usart + 4)
+      write(usart + 20, 1 << 6)
+      expect.soft(startReceiver(), `${profile.name}: DMAR lowered before the read`).toBe(2)
     }
   })
 
@@ -1235,6 +1272,35 @@ describe("STM32 DMA request tables", () => {
     expect.soft(read(dest), "lower priority writes last").toBe(0x11223344)
     set(first, 1 << 4)
     expect.soft(pending(56), "late TCIE").toBe(true)
+
+    // github.com/uliano/brio docs/stm32f4/dma.md: SxCR read back in the instruction after EN hangs every second copy on a NUCLEO-F446RE.
+    const strR0R1 = 0x6008, ldrR2R1 = 0x680a, nop = 0xbf00
+    const readsBack = [[strR0R1, nop, ldrR2R1], [strR0R1, ldrR2R1]].map((code) => {
+      const chip = bareStm32(STM32F446RE)
+      chip.set(RCC + 0x30, 1 << 22)
+      chip.write(first + 4, 8)
+      chip.write(first + 8, src)
+      chip.write(first + 12, dest)
+      code.forEach((half, i) => chip.mcu.bus.write16(0x20001000 + 2 * i, half))
+      chip.mcu.cpu.r[0] = 0x5681
+      chip.mcu.cpu.r[1] = first
+      chip.mcu.cpu.sleeping = false
+      chip.mcu.cpu.pc = 0x20001000
+      for (let i = 0; i < code.length; i++) chip.mcu.cpu.step()
+      return chip.reported().filter((what) => what.includes("S0CR read in the instruction after EN")).length
+    })
+    expect.soft(readsBack, "reported when read back at once, not one instruction later").toEqual([0, 1])
+    const packs = [[1, 1], [0, 1]].map(([peripheralSize, memorySize]) => {
+      const chip = bareStm32(STM32F446RE)
+      chip.set(RCC + 0x30, 1 << 22)
+      chip.write(first + 4, 4)
+      chip.write(first + 8, src)
+      chip.write(first + 12, dest)
+      chip.write(first + 20, 7)
+      chip.write(first, (memorySize << 13) | (peripheralSize << 11) | (2 << 6) | 1)
+      return chip.reported().some((what) => what.includes("FIFO packing"))
+    })
+    expect.soft(packs, "packing reported only when PSIZE and MSIZE differ (RM0390 p. 211)").toEqual([false, true])
     const timerStream = dma + 0x88
     const odr = 0x40020014
     set(RCC + 0x30, 1)

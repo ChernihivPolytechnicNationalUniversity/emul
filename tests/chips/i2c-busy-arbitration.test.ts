@@ -106,6 +106,49 @@ describe("I2C v1 BUSY", () => {
     f.wr(V1.CR1, 0)
     f.wr(V1.CCR, 80)
     expect.soft(f.rd(V1.CCR), "SWRST released").toBe(80)
+
+    const standing = () => f.rd(V1.CR1) & 0x200
+    const address = (byte: number) => {
+      f.run(1e-3, () => (f.rd(V1.SR1) & SR1_SB) !== 0)
+      f.wr(V1.DR, byte)
+      f.set("SDA", false)
+      f.run(1e-3, () => (f.rd(V1.SR1) & 2) !== 0)
+      f.rd(V1.SR2)
+    }
+    f.wr(V1.CR1, 0x101)
+    address(0)
+    f.wr(V1.DR, 0)
+    f.run(100e-6)
+    f.set("SDA", true)
+    f.set("SCL", false)
+    f.wr(V1.CR1, 0x201)
+    f.run(5e-3)
+    expect.soft(standing(), "STOP stays set while a client stretches SCL (RM0390 p. 768)").toBe(0x200)
+    f.set("SCL", true)
+    const bothClear = () => standing() === 0 && (f.rd(V1.SR2) & SR2_BUSY) === 0
+    expect.soft(f.run(100e-6, bothClear), "and clears with the STOP on the wire").toBe(true)
+
+    f.wr(V1.CR1, 0x101)
+    address(0)
+    f.wr(V1.DR, 0)
+    f.wr(V1.DR, 0)
+    f.wr(V1.CR1, 0x101)
+    let sawBtf = false
+    f.run(1e-3, () => {
+      sawBtf ||= (f.rd(V1.SR1) & 4) !== 0
+      return (f.rd(V1.SR1) & SR1_SB) !== 0
+    })
+    expect.soft(sawBtf, "no BTF before a repeated START with a byte waiting in DR (RM0390 p. 769)").toBe(false)
+
+    f.set("SDA", false)
+    f.wr(V1.CR1, 0x8000)
+    f.wr(V1.CR1, 0)
+    f.wr(V1.CCR, 80)
+    f.wr(V1.CR1, 0x101)
+    // github.com/uliano/brio docs/stm32f4/i2c.md: SWRST leaves the next START parking while the line is held, measured on a NUCLEO-F446RE.
+    expect.soft(f.run(1e-3, () => (f.rd(V1.SR1) & SR1_SB) !== 0), "SWRST sees the held SDA").toBe(false)
+    f.set("SDA", true)
+    expect.soft(f.run(1e-3, () => (f.rd(V1.SR1) & SR1_SB) !== 0), "released: the START goes").toBe(true)
   })
 
   it("is cleared by a STOP after someone else's transfer", () => {

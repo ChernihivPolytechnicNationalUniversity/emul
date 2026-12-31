@@ -14,7 +14,7 @@
  */
 import type { AfMap } from "../chip"
 import { bondedF446RE, bondedF767ZI } from "../pads"
-import { RegBlock, type RegDef } from "./regblock"
+import { keepBits, RegBlock, type RegDef } from "./regblock"
 
 export type CanSpec = { name: string; base: number; rccBit: number; filters: number; irqs: { tx: number; rx0: number; rx1: number; sce: number } }
 
@@ -36,6 +36,8 @@ export function canPads(name: string, map: AfMap) {
   return bonded ? { af: pads.af, rx: pads.rx.filter(bonded), tx: pads.tx.filter(bonded) } : pads
 }
 
+const MCR_AT_RESET = 0x00010002
+const FMR_CAN2SB = 0x3f00
 const MCR_INRQ = 1 << 0
 const MCR_SLEEP = 1 << 1
 const MCR_TTCM = 1 << 7
@@ -69,7 +71,7 @@ export class BxCan extends RegBlock {
 
   constructor(spec: CanSpec, rm0390 = false) {
     const defs: RegDef[] = [
-      { name: "MCR", offset: 0x000, reset: 0x00010002, rw: 0x000180ff },
+      { name: "MCR", offset: 0x000, reset: MCR_AT_RESET, rw: 0x000180ff },
       { name: "MSR", offset: 0x004, reset: 0x00000c02, rw: 0, w1c: 0x1c },
       { name: "TSR", offset: 0x008, reset: 0x1c000000, rw: 0 },
       { name: "RF0R", offset: 0x00c, rw: 0x20, w1c: 0x18 },
@@ -110,6 +112,13 @@ export class BxCan extends RegBlock {
     this.onActive?.(false)
   }
 
+  private masterReset() {
+    this.regs[0] = MCR_AT_RESET
+    this.msr = MSR_SLAK
+    this.idleClocks = Infinity
+    this.onActive(false)
+  }
+
   acceptsSubword() {
     return false
   }
@@ -125,7 +134,7 @@ export class BxCan extends RegBlock {
 
   /** Whether the cell can see 11 recessive bits: its own TX in loopback, else a high CANRX pad. */
   private busIdle() {
-    if (this.regs[0x1c >>> 2] & BTR_LBKM) return true
+    if (this.regs[0x1c >>> 2] & BTR_LBKM) return !this.rm0390 || this.rxLevel() !== false
     return this.rxLevel() === true
   }
 
@@ -139,7 +148,7 @@ export class BxCan extends RegBlock {
   }
 
   rxChanged(recessive: boolean) {
-    if (!this.clocked() || this.regs[7] & BTR_LBKM) return
+    if (!this.clocked() || (!this.rm0390 && this.regs[7] & BTR_LBKM)) return
     this.sync()
     if (!recessive && this.msr === MSR_SLAK) {
       this.regs[1] |= MSR_WKUI
@@ -228,6 +237,7 @@ export class BxCan extends RegBlock {
         if (!(this.regs[2] & (1 << (26 + mailbox)))) return old
       }
       if (d.offset >= 0x200 && !(this.regs[0x200 >>> 2] & 1)) {
+        if (d.name === "FMR") return keepBits(next, old, FMR_CAN2SB)
         if (d.name === "FM1R" || d.name === "FS1R" || d.name === "FFA1R") return old
         if (d.offset >= 0x240 && this.regs[0x21c >>> 2] & (1 << ((d.offset - 0x240) >>> 3))) return old
       }
@@ -235,7 +245,8 @@ export class BxCan extends RegBlock {
     if (d.name === "MCR") {
       if (next & MCR_RESET) {
         // Software master reset: back to sleep with every register at its reset value (§32.9.2).
-        this.reset()
+        if (this.rm0390) this.masterReset()
+        else this.reset()
         return this.regs[0]
       }
       this.regs[0] = next

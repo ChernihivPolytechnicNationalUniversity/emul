@@ -113,12 +113,12 @@ The [voltmeter](part:voltmeter) PV1 measures PA4, contact 32 of CN7, against GND
 
 | Number | Calculated | PV1 shows |
 | --- | --- | --- |
-| 0 | 0 V | 0.200 V |
+| 0 | 0 V | 0.030 V |
 | 1024 | 0.825 V | 0.825 V |
 | 2048 | 1.650 V | 1.650 V |
 | 3072 | 2.475 V | 2.475 V |
 
-The calculated voltage is 3.3 V multiplied by the number and divided by 4096 ([RM0390, §14.3.5](https://www.st.com/resource/en/reference_manual/rm0390-stm32f446xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=399)). Why is the first row different? The output goes through a buffer, a small amplifier that can feed a load. ST promises its output only from 0.2 V up to 0.2 V below the supply ([DS10693, Table 85](https://www.st.com/resource/en/datasheet/stm32f446re.pdf#page=147)), and εmul stops at these two limits.
+The calculated voltage is 3.3 V multiplied by the number and divided by 4096 ([RM0390, §14.3.5](https://www.st.com/resource/en/reference_manual/rm0390-stm32f446xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=399)). Why is the first row different? The output goes through a buffer, a small amplifier that can feed a load. ST promises its output only from 0.2 V up to 0.2 V below the supply ([DS10693, Table 85](https://www.st.com/resource/en/datasheet/stm32f446re.pdf#page=147)). A real board gets closer: with nothing connected, one measured NUCLEO-F446RE stopped [about 30 mV above ground](https://github.com/uliano/brio/blob/d01fa0d4ed5be30f1c56c69988b72e1de18b3457/docs/stm32f4/dac.md), and εmul does the same.
 
 A2 on the Arduino connector is the same pin. The second DAC output is PA5, where LD2 is connected.
 </Example>

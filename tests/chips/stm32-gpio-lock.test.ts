@@ -58,6 +58,10 @@ describe("STM32 GPIO configuration lock", () => {
     unfinished.lock(LCKK | pins, pins, LCKK | pins, 0)
     unfinished.write(4, pins)
     expect.soft(unfinished.read(4), "fourth write instead of mandatory read").toBe(pins)
+    const halves = new Stm32(F446.chip).bus
+    halves.write(F446.clockEnable, 1 << 1, 4)
+    halves.write(F446.gpioB + 0x1c, pins, 2)
+    expect.soft(halves.read(F446.gpioB + 0x1c, 4), "a halfword write is refused").toBe(0)
     const broken: [what: string, writes: number[]][] = [
       ["LCKK written once", [LCKK | pins]],
       ["the middle write missing", [LCKK | pins, LCKK | pins]],

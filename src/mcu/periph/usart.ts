@@ -145,7 +145,8 @@ export class Usart extends RegBlock implements Clocked {
 
   // Status lives outside the register file: v1 reads it through SR, v2 through ISR.
   private readonly rm0390: boolean
-  private statusRead = false
+  private statusSeen = 0
+  private rxDmaLatched = false
   private preamblePending = false
   private rxParity: "none" | "even" | "odd" = "none"
   private startSamplesTaken = 0
@@ -202,7 +203,8 @@ export class Usart extends RegBlock implements Clocked {
   reset() {
     super.reset()
     if (!this.txFrame) return
-    this.statusRead = this.preamblePending = false
+    this.statusSeen = 0
+    this.preamblePending = this.rxDmaLatched = false
     this.status = TXE | TC
     this.rdr = 0
     this.tdr = -1
@@ -303,16 +305,21 @@ export class Usart extends RegBlock implements Clocked {
   protected onRead(d: RegDef, current: number): number {
     switch (d.name) {
       case "SR":
-        this.statusRead = this.rm0390
+        this.statusSeen = this.status
         return this.status
       case "ISR":
         return this.status | (this.enabled() && this.cr1() & CR1_TE ? 1 << 21 : 0) | (this.enabled() && this.cr1() & CR1_RE ? 1 << 22 : 0) | (this.rxBit >= 0 ? 1 << 16 : 0)
       case "DR": // v1: reading DR clears RXNE (and the error flags together with a prior SR read)
       case "RDR": {
         const v = this.rdr
+        if (this.rm0390 && this.dmaLevel("rx")) this.rxDmaLatched = true
         this.status &= ~RXNE
-        if (d.name === "DR" && (!this.rm0390 || this.statusRead)) this.status &= ~(PE | FE | NF | ORE | IDLE)
-        this.statusRead = false
+        if (d.name === "DR") {
+          const cleared = this.status & (PE | FE | NF | ORE | IDLE) & (this.rm0390 ? this.statusSeen : -1)
+          this.status &= ~cleared
+          if (this.rm0390 && cleared & IDLE && this.rxBit === -2) this.rxBit = -1
+        }
+        this.statusSeen = 0
         return v
       }
       default:
@@ -324,8 +331,8 @@ export class Usart extends RegBlock implements Clocked {
     switch (d.name) {
       case "DR":
       case "TDR":
-        if (this.statusRead) this.status &= ~(PE | TC)
-        this.statusRead = false
+        if (this.rm0390) this.status &= ~(this.statusSeen & (PE | TC))
+        this.statusSeen = 0
         this.loadTx(written & 0x1ff)
         return 0
       case "ICR": {
@@ -368,6 +375,7 @@ export class Usart extends RegBlock implements Clocked {
         if (d.name !== "BRR") this.reportModes(d.name, next & ~old)
         if (!msbFirstWithParity && this.msbFirstWithParity()) this.onUnsupported(`${this.name} MSB first with parity`)
         if (d.name === "CR3") {
+          if (!(next & CR3_DMAR)) this.rxDmaLatched = false
           if (this.rm0390) this.checkIrq()
           if (next & ~old & CR3_DMAT && this.status & TXE) this.onDmaRequest("tx")
           if (next & ~old & CR3_DMAR && this.dmaLevel("rx")) this.onDmaRequest("rx")
@@ -426,7 +434,11 @@ export class Usart extends RegBlock implements Clocked {
   dmaLevel(line: "tx" | "rx"): boolean {
     const cr3 = this.cr3()
     if (line === "tx") return (cr3 & CR3_DMAT) !== 0 && (this.status & TXE) !== 0
-    return (cr3 & CR3_DMAR) !== 0 && (this.status & RXNE) !== 0 && !(cr3 & CR3_DDRE && this.status & RECEPTION_ERRORS)
+    return (cr3 & CR3_DMAR) !== 0 && ((this.status & RXNE) !== 0 || this.rxDmaLatched) && !(cr3 & CR3_DDRE && this.status & RECEPTION_ERRORS)
+  }
+
+  acknowledgeRxDma() {
+    this.rxDmaLatched = false
   }
 
   // --- transmit -----------------------------------------------------------------------------

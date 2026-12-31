@@ -123,7 +123,7 @@ type I2sRun = {
 const fifoLevel = (n: number) => (n === 0 ? 0 : n === 1 ? 1 : n === 2 ? 2 : 3)
 
 /** A word in flight: what goes out, what has come in, and how many clock edges have passed. */
-type Frame = { tx: number; rx: number; edge: number; bits: number }
+type Frame = { tx: number; rx: number; edge: number; bits: number; received?: boolean }
 
 export class Spi extends RegBlock implements Clocked {
   readonly spec: SpiSpec
@@ -301,7 +301,7 @@ export class Spi extends RegBlock implements Clocked {
     return this.rxBytes() >= (this.cr2() & CR2_FRXTH ? 1 : 2)
   }
   private busy() {
-    return this.frame !== null || (this.master() && this.enabled() && this.txFifo.length > 0)
+    return (this.frame !== null && !this.frame.received) || (this.master() && this.enabled() && this.txFifo.length > 0)
   }
   private status() {
     if (this.i2sMode())
@@ -477,16 +477,22 @@ export class Spi extends RegBlock implements Clocked {
       this.due = this.halfCycles()
       this.drive("NSS", this.nssOut())
       this.setActive(true)
-    } else if (this.shiftOut < 0 && this.txFifo.length) {
+    } else if (this.rm0390) this.idleMiso()
+    else if (this.shiftOut < 0 && this.txFifo.length) {
       this.shiftOut = this.txFifo.shift()!
       this.idleMiso()
     }
   }
 
+  private wordForShifter() {
+    return this.shiftOut < 0 && this.rm0390 ? (this.txFifo[0] ?? -1) : this.shiftOut
+  }
+
   /** Slave with CPHA = 0 shows the first bit as soon as it is selected and has a word. */
   private idleMiso() {
     if (this.master() || this.frame || !this.selected() || !this.enabled()) return
-    if (!this.cpha()) this.drive("MISO", this.shiftOut >= 0 ? this.bitOf(this.shiftOut, 0, this.bits()) : false)
+    const waiting = this.wordForShifter()
+    if (!this.cpha()) this.drive("MISO", waiting >= 0 ? this.bitOf(waiting, 0, this.bits()) : false)
   }
 
   /** Master: one SCK edge. */
@@ -500,6 +506,7 @@ export class Spi extends RegBlock implements Clocked {
     if (sample) {
       const k = (f.edge - 1) >> 1
       f.rx = this.withBit(f.rx, k, f.bits, this.misoIn)
+      if (this.rm0390 && k === f.bits - 1) this.deliver(f)
     } else {
       const k = this.cpha() ? (f.edge - 1) >> 1 : f.edge >> 1
       if (k < f.bits) this.drive("MOSI", this.bitOf(f.tx, k, f.bits))
@@ -509,7 +516,7 @@ export class Spi extends RegBlock implements Clocked {
       return
     }
     this.frame = null
-    this.receive(f.rx)
+    this.deliver(f)
     if (this.nssOut()) {
       this.drive("NSS", true)
       this.due += 2 * this.halfCycles()
@@ -530,9 +537,11 @@ export class Spi extends RegBlock implements Clocked {
     const leading = level !== this.cpol()
     if (!this.frame) {
       if (!leading) return // trailing edge with nothing started: the tail of an aborted word
-      this.frame = { tx: this.shiftOut >= 0 ? this.shiftOut : 0, rx: 0, edge: 0, bits: this.bits() }
+      this.frame = { tx: Math.max(0, this.wordForShifter()), rx: 0, edge: 0, bits: this.bits() }
+      if (this.rm0390 && this.shiftOut < 0) this.txFifo.shift()
       this.shiftOut = -1
-      this.pump() // take the next word into the shifter as the FIFO drains
+      if (this.rm0390) this.checkIrq()
+      else this.pump() // take the next word into the shifter as the FIFO drains
     }
     const f = this.frame
     f.edge++
@@ -540,16 +549,23 @@ export class Spi extends RegBlock implements Clocked {
     if (sample) {
       const k = (f.edge - 1) >> 1
       f.rx = this.withBit(f.rx, k, f.bits, this.mosiIn)
+      if (this.rm0390 && k === f.bits - 1) this.deliver(f)
     } else {
       const k = this.cpha() ? (f.edge - 1) >> 1 : f.edge >> 1
       if (k < f.bits) this.drive("MISO", this.bitOf(f.tx, k, f.bits))
     }
     if (f.edge === 2 * f.bits) {
       this.frame = null
-      this.receive(f.rx)
+      this.deliver(f)
       this.pump()
       this.idleMiso()
     }
+  }
+
+  private deliver(frame: Frame) {
+    if (frame.received) return
+    frame.received = true
+    this.receive(frame.rx)
   }
 
   private receive(word: number) {
@@ -659,7 +675,7 @@ export class Spi extends RegBlock implements Clocked {
         if (level) {
           // Deselected: the word in flight is abandoned, MISO floats.
           if (this.frame) {
-            this.shiftOut = this.frame.tx
+            if (!this.frame.received) this.shiftOut = this.frame.tx
             this.frame = null
           }
           this.drive("MISO", null)
