@@ -2,8 +2,12 @@ import { readLayout, type BoardLayout } from "./layout"
 
 export default readLayout({
   version: 1,
-  models: ["nucleo-l476rg"],
+  models: ["nucleo-l476rg", "nucleo-f446re"],
   main: "U5",
+  modelPrint: {
+    "nucleo-f446re": { U5: { first: "STM32F446", second: "RET6U" } },
+  },
+  fittedOn: { C26: "nucleo-f446re" },
   width: 83.82,
   height: 83.82,
   mounts: [[17.78, 29.2], [66.04, 29.2], [50.8, 81.28]],
@@ -59,6 +63,7 @@ export default readLayout({
     { ref: "C21", kind: "ChipCapacitor", x: 57.15, y: 40.64, angle: 90, width: 1.6, height: 0.8 },
     { ref: "C23", kind: "ChipCapacitor", x: 33.65, y: 48.89, angle: 90, width: 1.6, height: 0.8 },
     { ref: "C24", kind: "ChipCapacitor", x: 50.2, y: 53.34, width: 1.6, height: 0.8 },
+    { ref: "C26", kind: "ChipCapacitor", x: 50.927, y: 57.785, width: 3.2, height: 1.6 },
     { ref: "C27", kind: "ChipCapacitor", x: 30.48, y: 62.86, angle: 90, width: 1.6, height: 0.8 },
     { ref: "C28", kind: "ChipCapacitor", x: 50.8, y: 63.5, width: 1.6, height: 0.8 },
     { ref: "C29", kind: "ChipCapacitor", x: 33.65, y: 69.85, angle: 90, width: 1.6, height: 0.8 },

@@ -127,6 +127,14 @@ export const FAMILIES: readonly Family[] = [
     ],
   },
   {
+    id: "nucleo-64",
+    name: "Nucleo-64",
+    variants: [
+      ["nucleo-l476rg", "STM32L476RG"],
+      ["nucleo-f446re", "STM32F446RE"],
+    ],
+  },
+  {
     id: "weact-blackpill",
     name: "WeAct Black Pill",
     variants: [

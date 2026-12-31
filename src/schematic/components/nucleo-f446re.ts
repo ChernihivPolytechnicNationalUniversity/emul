@@ -1,0 +1,61 @@
+import { STM32F446RE } from "@/mcu/chip"
+import { DOCS } from "../datasheets/docs"
+import { nucleo64 } from "./nucleo-64"
+
+export const nucleoF446re = nucleo64({
+  id: "nucleo-f446re",
+  name: "Nucleo-F446RE",
+  chip: STM32F446RE,
+  card: { mhz: 180, memory: "512 KB / 128 KB" },
+  contacts: {
+    "CN5-2": { fn: "TIM8_CH2", note: "AF3, also TIM3_CH2 on AF2" },
+    "CN5-3": { fn: "TIM4_CH1 or GPIO CS", note: "TIM4_CH1 uses AF2. PB6 has no SPI1_NSS alternate function" },
+    "CN5-4": { fn: "TIM14_CH1 or SPI1_MOSI", note: "AF9 for TIM14_CH1, AF5 for SPI1_MOSI" },
+    "CN7-29": { fn: "OSC_IN", note: "SB55 is open. The ST-LINK drives PH0 at 8 MHz through SB16 and SB50" },
+    "CN8-1": { fn: "ADC123_IN0" },
+    "CN8-2": { fn: "ADC123_IN1" },
+    "CN8-3": { fn: "ADC12_IN4" },
+    "CN8-4": { fn: "ADC12_IN8" },
+    "CN8-5": { fn: "ADC123_IN11" },
+    "CN8-6": { fn: "ADC123_IN10" },
+    "CN10-18": { label: "NC", kind: "power", fn: "VCAP_1", note: "UM1724 lists NC. The copper connects U5 pin 30 and C26 (4.7 µF) to this contact" },
+    "CN10-22": { note: "BOOT1 sampled with BOOT0 at reset. No external strap on PB2" },
+  },
+  hse: { hz: 8e6, kind: "clock", startup: 0 },
+  vcapFarads: 4.7e-6,
+  records: {
+    maker: "STMicroelectronics",
+    docs: [DOCS["st-um1724"], DOCS["st-mb1136-c04-sch"], DOCS["st-ds10693"], DOCS["st-rm0390"]],
+    specs: [],
+    characteristics: [
+      { kind: "clock", value: { max: 180e6 }, cite: { doc: "st-ds10693", page: 14, at: "Table 2" } },
+      { kind: "flash", value: { typ: 524288 }, cite: { doc: "st-ds10693", page: 14, at: "Table 2" } },
+      { kind: "ram", value: { typ: 131072 }, cite: { doc: "st-ds10693", page: 14, at: "Table 2" } },
+      { kind: "ioLevel", value: { typ: 3.3 }, cite: { page: 38, at: "§7.13 Caution 1" } },
+      { kind: "input", value: { min: 7, max: 12 }, cite: { page: 22, at: "Table 7 VIN" } },
+      { kind: "ioPins", value: { typ: 50 }, cite: { doc: "st-ds10693", page: 14, at: "Table 2" } },
+    ],
+    modelled: [
+      { what: "CN1 powers the board", cite: { page: 21, at: "§7.5.1" }, test: "tests/boards/board-power.test.ts" },
+      { what: "B2 resets U5", cite: { page: 24, at: "§7.7" }, test: "tests/boards/board-power.test.ts" },
+      { what: "8 MHz HSE bypass", cite: { page: 25, at: "§7.9.1" }, test: "tests/chips/chip-clock.test.ts" },
+      { what: "32.768 kHz LSE crystal", cite: { page: 26, at: "§7.9.2" }, test: "tests/chips/chip-clock.test.ts" },
+      { what: "USART2 VCP on PA2/PA3", cite: { page: 26, at: "§7.10" }, test: "tests/boards/board-serial.test.ts" },
+      { what: "LD2 on PA5", cite: { doc: "st-mb1136-c04-sch", page: 5, at: "SB42, SB21, R31" }, test: "tests/boards/nucleo-blink.test.ts" },
+      { what: "B1 pulls PC13 low", cite: { doc: "st-mb1136-c04-sch", page: 3, at: "SB17, R30" }, test: "tests/boards/nucleo-blink.test.ts" },
+      { what: "VCAP_1 on CN10-18", cite: { doc: "st-mb1136-c04-sch", page: 3, at: "U5 pin 30, C26, PB11/PE9 to sheet 5" }, test: "tests/boards/nucleo-links.test.ts" },
+    ],
+    notModelled: [
+      { what: "ST-LINK debugging, SWD and storage" },
+      { what: "ST-LINK reset and LD1" },
+      { what: "USB power negotiation and JP1" },
+      { what: "VIN/E5V and output budgets" },
+      { what: "Regulator timing and thermal shutdown" },
+      { what: "L1 frequency response" },
+      { what: "C31/C32 loading (4.3 pF each)", cite: { doc: "st-mb1136-c04-sch", page: 3, at: "X2" } },
+      { what: "Clock waveforms and drift" },
+      { what: "SD card and SDIO" },
+      { what: "USB host mode" },
+    ],
+  },
+})

@@ -78,6 +78,7 @@ export const printEvidence: Evidence = {
     ...readFrom(socket,"port CN1 USB","port CN13 OTG"),
   },
   "nucleo-l476rg": {
+    ...readFrom(photo("nucleo-f446re"),"STM32F446","RET6U"),
     ...readFrom(photo("nucleo-l476rg"),"Nucleo","MB1136","rev C","www.st.com/stm32nucleo","CN7","CN10","CN11","CN12","GND","USB PWR","COM","E5V","U5V"),
     ...readFrom(noted(photo("nucleo-l476rg"),"partly covered by the header",printIn("st-mb1136-cad","top_silkscreen.gbr")),"CN5","CN6","CN8","CN9"),
     ...readFrom(photo("nucleo-l476rg"),"logo esd","logo nucleo","logo stRounded","USER","RESET","POWER","AIN","PWR","IDD","LD2","LD3","STM32L476","RGT6U","LD50","E106","C106"),

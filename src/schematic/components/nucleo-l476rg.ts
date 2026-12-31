@@ -2,6 +2,7 @@ import { STM32L476RG } from "@/mcu/chip"
 import { DOCS } from "../datasheets/docs"
 import type { ComponentDef } from "../types"
 import { nucleo64 } from "./nucleo-64"
+import { nucleoF446re } from "./nucleo-f446re"
 
 const test = "tests/boards/nucleo-l476rg.test.ts"
 const peripheralTest = "tests/chips/stm32l476-peripherals.test.ts"
@@ -61,4 +62,4 @@ export const nucleoL476rg = nucleo64({
   },
 })
 
-export const defs: ComponentDef[] = [nucleoL476rg]
+export const defs: ComponentDef[] = [nucleoL476rg, nucleoF446re]

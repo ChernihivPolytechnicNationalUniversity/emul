@@ -150,7 +150,12 @@ describe("clock sources", () => {
     })
   })
 
-  it.each(["nucleo-f429zi", "nucleo-f767zi"])("%s takes 8 MHz from powered ST-LINK and starts X2 in 2 s (UM1974 pp. 23–24, 26–27, MB1137 pp. 1–3, 6, DS11532 pp. 137–138, RM0410 pp. 164–165)", (id) => {
+  const mb1137 = { link: "SB3", vdd: "CN8-7", vin: "CN8-15", source: "UM1974 pp. 23–24, 26–27, MB1137 pp. 1–3, 6, DS11532 pp. 137–138, RM0410 pp. 164–165" }
+  it.each([
+    { id: "nucleo-f429zi", ...mb1137 },
+    { id: "nucleo-f767zi", ...mb1137 },
+    { id: "nucleo-f446re", link: "SB2", vdd: "CN6-4", vin: "CN6-8", source: "UM1724 pp. 22–26, 48, MB1136 C-04 pp. 2–5, DS10693 p. 105, RM0390 pp. 127–128, 158–159" },
+  ])("$id takes 8 MHz from powered ST-LINK and starts X2 in 2 s ($source)", ({ id, link, vdd, vin }) => {
     const { doc, place, wire } = builder(GRID)
     const hseBypass = registerScript([[0x40023800, (1 << 18) | (1 << 16) | 1]])
     const u = place(id, 0, 0, { firmware: "bypass.elf", firmwareData: hseBypass.toString("base64") })
@@ -173,14 +178,14 @@ describe("clock sources", () => {
     loop.dispose()
 
     doc.parts[partKey(u.id, "USB")] = { on: false }
-    doc.parts[partKey(u.id, "SB3")] = { on: false }
-    wire(place("supply", -15, 5, { voltage: "3.3 V" }), "V", u, "CN8-7")
+    doc.parts[partKey(u.id, link)] = { on: false }
+    wire(place("supply", -15, 5, { voltage: "3.3 V" }), "V", u, vdd)
     grounded({ place, wire }, u)
     const external = start(doc, u.id)
     external.run(0.02)
-    expect.soft(external.status().powered, "external 3.3 V powers U8").toBe(true)
+    expect.soft(external.status().powered, "external 3.3 V powers the target").toBe(true)
     expect.soft(external.core.rcc.hseHz(), "U2 has no supply").toBe(0)
-    wire(place("supply", -15, 15, { voltage: "10 V" }), "V", u, "CN8-15")
+    wire(place("supply", -15, 15, { voltage: "10 V" }), "V", u, vin)
     external.loop.setDoc(doc)
     external.run(0.02)
     expect.soft(external.core.rcc.hseHz(), "VIN powers U2 through D4").toBe(8e6)

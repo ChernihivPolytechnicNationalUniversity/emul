@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { expect } from "vitest"
 import { BoardView } from "@/components/field/BoardView"
 import { fullDetail } from "@/components/field/detail"
+import { populatedLayout } from "@/schematic/boards/layout"
 import { boardLayoutOf } from "@/schematic/boards/seal"
 import { coveredAsShipped } from "@/schematic/covered-posts"
 import { GRID } from "@/schematic/grid"
@@ -30,7 +31,7 @@ export function boardMarkup(def: ComponentDef, { rotation,mirror }: View = { rot
 
 export function expectBoardPositions(def: ComponentDef, view: View) {
   const { object,face,pins,style } = boardMarkup(def,view)
-  const layout = boardLayoutOf(def)!
+  const layout = populatedLayout(boardLayoutOf(def)!,def.id)
   const { rotation,mirror } = view
   const where = `${def.id} at ${rotation}${mirror ? " mirrored" : ""}`
   const { width,height } = def

@@ -7,7 +7,7 @@ import type { HeaderRotation } from "@/schematic/pin-header"
 import type { ComponentDef } from "@/schematic/types"
 import { MM_PER_CELL as pitch, usbFootprint, usbGeometry, usbToCells, USB_UNPLUGGED_GAP_MM } from "@/schematic/usb-connectors"
 import { partBoxes } from "./focus"
-import { frameOrigin, type BoardLayout } from "./layout"
+import { frameOrigin, populatedLayout, type BoardLayout } from "./layout"
 import { centeredSocket } from "./ports"
 import { ribbonBounds } from "./ribbon-shape"
 
@@ -17,7 +17,7 @@ function cornersOf(box: OrientedBox) {
 }
 
 function assemblyBounds(layout: BoardLayout, source: ComponentDef) {
-  const points = layout.parts.flatMap(p => {
+  const points = populatedLayout(layout,source.id).parts.flatMap(p => {
     if (p.kind === "TemporaryRibbon") return [{ x: p.x,y: p.y+ribbonBounds.bottom }]
     if (p.kind !== "UsbConnector" && p.kind !== "DcConnector" && p.kind !== "EthernetConnector") return partBoxes(p,source).flatMap(cornersOf)
     const port = centeredSocket(source,p.bind)

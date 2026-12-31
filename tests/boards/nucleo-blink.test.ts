@@ -18,33 +18,45 @@ import { exampleBase64, FIRMWARE } from "../lib/firmware"
 import { registerScript } from "../lib/register-script"
 import { started } from "../lib/run-bench"
 
-describe("nucleo-f767zi", () => {
-  it("after switching from F429ZI, U8 drives LD1–LD3 and reads B1 high (UM1974 pp. 25, 76, 79, MB1137 pp. 2, 6, RM0410 pp. 78, 185–186, 231–233, 1898)", () => {
+describe("Nucleo variants", () => {
+  it.each([
+    {
+      id: "nucleo-f767zi", from: "nucleo-f429zi", device: 0x451, port: 0x40020400, gate: 1 << 1,
+      leds: [["LD1", 0], ["LD2", 7], ["LD3", 14]] as const, pressedHigh: true,
+      source: "UM1974 pp. 25, 76, 79, MB1137 pp. 2, 6, RM0410 pp. 78, 185–186, 231–233, 1898",
+    },
+    {
+      id: "nucleo-f446re", from: "nucleo-l476rg", device: 0x421, port: 0x40020000, gate: 1,
+      leds: [["LD2", 5]] as const, pressedHigh: false,
+      source: "UM1724 pp. 24, 27, 49, 59, MB1136 C-04 pp. 3, 5, RM0390 pp. 55, 143, 185–188, 1283",
+    },
+  ])("$id drives its user LEDs and reads B1 on PC13 after switching from $from ($source)", ({ id, from, device, port, gate, leds, pressedHigh }) => {
     const { doc, place } = builder(GRID)
-    const ledPins = [0, 7, 14]
     const program = registerScript([
-      [0x40023830, (1 << 1) | (1 << 2)],
-      [0x40020400, ledPins.reduce((bits, pin) => bits | (1 << (2 * pin)), 0)],
+      [0x40023830, gate | (1 << 2)],
+      [port, leds.reduce((bits, [, pin]) => bits | (1 << (2 * pin)), 0)],
     ])
-    const u = place("nucleo-f767zi", 0, 0, { firmware: "leds.elf", firmwareData: program.toString("base64") })
-    const { loop, run } = started({ ...doc, objects: [{ ...u, def: "nucleo-f429zi" }] })
+    const u = place(id, 0, 0, { firmware: "leds.elf", firmwareData: program.toString("base64") })
+    const { loop, run } = started({ ...doc, objects: [{ ...u, def: from }] })
     loop.setDoc(doc)
     const { bus } = coreOn(loop, u.id)
-    run(EYE_SETTLED)
-    expect.soft(bus.read32(0xe0042000) & 0xfff, "U8 device ID").toBe(0x451)
-    expect.soft(bus.read32(0x40020810) & (1 << 13), "PC13 released").toBe(0)
-    for (const [index, pin] of ledPins.entries()) {
-      bus.write32(0x40020414, 1 << pin)
-      const snap = run(EYE_SETTLED)
-      const lit = ["LD1", "LD2", "LD3"].filter(id => snap.parts[partKey(u.id, id)]?.on)
-      expect.soft(lit, `PB${pin} high`).toEqual([`LD${index + 1}`])
+    const lit = (snap: Snapshot) => leds.map(([led]) => led).filter(led => snap.parts[partKey(u.id, led)]?.on)
+    expect.soft(lit(run(EYE_SETTLED)), "outputs low").toEqual([])
+    expect.soft(bus.read32(0xe0042000) & 0xfff, "device ID").toBe(device)
+    const pc13 = () => !!(bus.read32(0x40020810) & (1 << 13))
+    expect.soft(pc13(), "PC13 released").toBe(!pressedHigh)
+    for (const [led, pin] of leds) {
+      bus.write32(port + 0x14, 1 << pin)
+      expect.soft(lit(run(EYE_SETTLED)), `pin ${pin} high`).toEqual([led])
     }
     loop.setParts({ ...doc.parts, [partKey(u.id, "B1")]: { pressed: true } })
     run(EYE_SETTLED)
-    expect.soft(bus.read32(0x40020810) & (1 << 13), "PC13 pressed").toBe(1 << 13)
+    expect.soft(pc13(), "PC13 pressed").toBe(pressedHigh)
     loop.dispose()
   })
+})
 
+describe("nucleo-f767zi", () => {
   it("the gallery cycles LD1–LD3 faster with B1 and prints each on the VCP (UM1974 pp. 25, 27, DS11532 p. 1)", () => {
     const doc = nucleoF767Blink.build(GRID)
     const board = doc.objects.find((o) => o.def === "nucleo-f767zi")!

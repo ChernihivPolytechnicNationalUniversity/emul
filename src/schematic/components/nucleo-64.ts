@@ -19,6 +19,7 @@ type Nucleo64 = {
   contacts: ShieldFunctions & {
     "CN7-29": Pick<Contact, "mcu" | "fn" | "note">
     "CN10-18": Contact
+    "CN10-22"?: Pick<Contact, "note">
   }
   hse: ClockSource | null
   vcapFarads: number | null
