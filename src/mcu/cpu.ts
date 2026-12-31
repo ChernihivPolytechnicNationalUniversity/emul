@@ -164,6 +164,7 @@ export class Cpu {
   onDeepWake: () => void = () => {}
   sleepWakeCycles = 0
   onSleepChange?: (sleeping: boolean) => void
+  onBarrier?: () => void
   /** The WFE event register: SEV, exception entry, or (with SCR.SEVONPEND) a new pending interrupt. */
   eventRegister = false
   halted: CpuHalt | null = null

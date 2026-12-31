@@ -229,6 +229,7 @@ export class Bus {
   onLayoutChange: (() => void) | null = null
 
   private readonly rm0390: boolean
+  onPeripheralAccess: ((block: Peripheral, write: boolean) => void) | null = null
   onUnsupportedWidth?: (name: string, size: number) => void
   onProtectedWrite?: (addr: number) => void
   constructor(regions: MemoryRegion[] = STM32F429ZI.memory, bitBand = STM32F429ZI.core.bitBand, rm0390 = false) {
@@ -342,6 +343,7 @@ export class Bus {
     const p = this.peripheralAt(addr)
     if (p) {
       this.slow = true
+      if (this.onPeripheralAccess !== null) this.onPeripheralAccess(p, false)
       if (this.rm0390 && size !== 4) this.reportWidth(p, addr - p.base, size, false, dma)
       return p.read(addr - p.base, size) >>> 0
     }
@@ -404,6 +406,7 @@ export class Bus {
     const p = this.peripheralAt(addr)
     if (p) {
       this.slow = true
+      if (this.onPeripheralAccess !== null) this.onPeripheralAccess(p, true)
       if (this.rm0390 && size !== 4) this.reportWidth(p, addr - p.base, size, true, dma)
       if (this.rm0390 && addr >= PERIPH_BASE && addr < 0x40020000 && size !== 4) {
         const word = size === 1 ? (value & 0xff) * 0x01010101 : (value & 0xffff) * 0x10001

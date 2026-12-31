@@ -281,6 +281,7 @@ export class Stm32 {
   private clocksCache: ClockTree | null = null
   /** Set by an RCC write: the run slice ends so the new clock applies from that instruction on. */
   private clockDirty = false
+  private readonly clockGatedBlocks = new Map<number, RegBlock>()
 
   /** `external`: memory the board hangs on the FMC (an SDRAM), on top of the chip's own map. */
   constructor(chip: ChipProfile = STM32F429ZI, external: MemoryRegion[] = []) {
@@ -519,6 +520,7 @@ export class Stm32 {
         if (wkup >= 0) this.wakeFromStandby(wkup, !level)
       }
       g.onInput = (port, pin, level) => {
+        if (f446 && port === 2 && pin === 13 && this.rcc.lseCrystalOn()) this.unmodelled.feature("PC13 switching while the LSE crystal runs: the real LSE frequency is disturbed (silicon erratum ES0298 2.2.10, no workaround)")
         if (!chip.gpioMasks || (chip.gpioMasks[port] & (1 << pin) && g.mode(pin) !== 3)) this.exti.onPinChange(port, pin, level)
         for (const timer of this.lowPowerTimers) {
           for (const p of timer.spec.pads) {
@@ -731,6 +733,7 @@ export class Stm32 {
     this.iwdg = new Iwdg(chip.iwdgWindow, f446)
     if (chip.iwdgWindow || f446) {
       this.rcc.watchdogNeedsLsi = () => this.iwdg.running
+      this.iwdg.onUnsupported = (what) => this.unmodelled.feature(what)
       this.iwdg.onStart = () => this.rcc.writeWord(0x74, this.rcc.get("CSR") | 1)
     }
     for (const w of [this.iwdg, this.wwdg]) {
@@ -1165,6 +1168,36 @@ export class Stm32 {
       || this.tim.some((t) => t.irqAsserted(irq))
   }
 
+  /** ES0298 2.2.7: a block may miss an access made within 2 AHB cycles, or 1 + AHB/APB prescaler cycles on APB, of its clock enable. */
+  private watchAccessAfterClockEnable(rcc: Rcc) {
+    const blocks = this.clockGatedBlocks
+    const at = (bank: number, bit: number) => bank * 32 + bit
+    for (const port of this.gpio) blocks.set(at(0x30, port.index), port)
+    blocks.set(at(0x34, 7), this.otg)
+    for (const t of this.tim) blocks.set(at(t.spec.apb === 1 ? 0x40 : 0x44, t.spec.rccBit), t)
+    for (const can of this.can) blocks.set(at(0x40, can.spec.rccBit), can)
+    let fresh: { block: RegBlock; from: number; cycles: number }[] = []
+    const forget = () => {
+      fresh = []
+      this.bus.onPeripheralAccess = null
+    }
+    this.cpu.onBarrier = forget
+    rcc.onClockEnabled = (bank, turnedOn) => {
+      const cycles = bank < 0x40 ? 2 : 1 + this.clocks.hclk / (bank === 0x40 ? this.clocks.pclk1 : this.clocks.pclk2)
+      for (const [key, block] of blocks) if (key >>> 5 === bank && turnedOn & (1 << (key & 31))) fresh.push({ block, from: this.cpu.cycles, cycles })
+      if (!fresh.length) return
+      this.bus.onPeripheralAccess = (block, write) => {
+        const now = this.cpu.cycles
+        fresh = fresh.filter((f) => now - f.from <= f.cycles)
+        if (!fresh.length || (block === rcc && !write)) return forget()
+        const hit = fresh.find((f) => f.block === block && now > f.from)
+        if (!hit) return
+        this.unmodelled.feature(`${block.name} accessed within ${hit.cycles} cycles of its clock enable, the access may be lost (silicon erratum ES0298 2.2.7)`)
+        forget()
+      }
+    }
+  }
+
   private connectGates(rcc: Rcc) {
     const gate = (bank: number, bit: number) => rcc instanceof L4Rcc || this.chip.gateGpioUsart
       ? () => rcc.gate(bank, bit)
@@ -1173,6 +1206,7 @@ export class Stm32 {
     const add = (block: RegBlock, bank: number, bit: number) => {
       const enabled = gate(bank, bit)
       block.busEnabled = enabled
+      this.clockGatedBlocks.set(bank * 32 + bit, block)
       const device = block instanceof Usart || block instanceof Spi || block instanceof I2c || block instanceof Dma || block instanceof Adc || block instanceof Dac ? block : null
       let active = false
       if (device) device.onActive = (on) => {
@@ -1222,6 +1256,7 @@ export class Stm32 {
         add(this.wwdg, 0x40, 11)
         add(this.crc, 0x30, 12)
         this.dma.forEach((d, i) => add(d, 0x30, 21 + i))
+        this.watchAccessAfterClockEnable(rcc)
         this.i2c.forEach((x, i) => add(x, 0x40, 21 + i))
         this.spi.forEach((x, i) => add(x, x.spec.apb === 1 ? 0x40 : 0x44, [12, 14, 15, 13][i]))
         adc.adcs.forEach((a, i) => add(a, 0x44, 8 + i))
@@ -1331,6 +1366,10 @@ export class Stm32 {
     for (const c of [...this.lowPowerTimers, this.rtc]) this.sync(c)
     this.lowPower = standby ? "standby" : "stop"
     this.refreshLptimClock()
+    if (!standby) {
+      this.sync(this.iwdg)
+      this.iwdg.enterStop()
+    }
     for (const c of [...this.synced.keys()]) {
       this.sync(c)
       if (c === this.rtc || (c === this.iwdg && this.flash.iwdgRunsInSleep(standby)) || c === this.oscillators || (c instanceof Lptim && !standby)) continue
@@ -1400,6 +1439,9 @@ export class Stm32 {
     for (const spi of this.spi) {
       const problem = spi.clockProblem(this.vdda)
       if (problem) problems.push(problem)
+      const sck = this.spiPadsOf.get(spi)?.find((p) => p.line === "SCK" && this.padHasAf(p.port, p.pin, p.af))
+      const late = sck && spi.lateSckFeedback(this.gpio[sck.port].speed(sck.pin), spi.spec.apb === 1 ? c.pclk1 : c.pclk2)
+      if (late) problems.push(late)
     }
     const maxSck = this.chip.electrical.spi1Pa5MaxHz
     if (maxSck && this.padHasAf(0, 5, 5) && this.spi[0].fullDuplexMasterHz > maxSck) problems.push(`SPI1 SCK on PA5 exceeds ${maxSck / 1e6} MHz in full duplex`)
@@ -1786,7 +1828,7 @@ export class Stm32 {
       for (const x of this.spi) x.setClock(x.spec.apb === 1 ? c.pclk1 : c.pclk2, c.hclk)
       for (const [i, x] of this.i2c.entries()) x.setClock(this.rcc.kernelHz((l4 ? 12 : 16) + 2 * i, c, c.pclk1, true), c.hclk)
       for (const a of this.adc) a.setClock(l4 ? l4.adcHz(c.sysclk) : c.pclk2, c.hclk)
-      this.iwdg.setClock(c.hclk)
+      this.iwdg.setClock(c.hclk, c.pclk1)
       this.flash.setClock(c.hclk)
       for (const can of this.can) can.apbCycles = c.hclk / c.pclk1
       this.dac.apbCycles = c.hclk / c.pclk1

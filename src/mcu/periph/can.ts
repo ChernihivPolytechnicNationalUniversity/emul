@@ -38,6 +38,7 @@ export function canPads(name: string, map: AfMap) {
 
 const MCR_INRQ = 1 << 0
 const MCR_SLEEP = 1 << 1
+const MCR_TTCM = 1 << 7
 const MCR_RESET = 1 << 15
 const IER_WKUIE = 1 << 16
 const IER_SLKIE = 1 << 17
@@ -238,6 +239,7 @@ export class BxCan extends RegBlock {
         return this.regs[0]
       }
       this.regs[0] = next
+      if (this.rm0390 && next & ~old & MCR_TTCM) this.onUnsupported(`${this.spec.name} time-triggered mode does not work on this silicon, TTCM must stay clear (erratum ES0298 2.15.1)`)
       if (this.rm0390) this.requestMode(next)
       else this.settle()
       return next

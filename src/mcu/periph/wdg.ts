@@ -31,6 +31,8 @@ export class Iwdg extends RegBlock implements Clocked {
 
   private readonly rm0390: boolean
   standbyReset = false
+  private pclk1Hz = 16e6
+  onUnsupported: (what: string) => void = () => {}
 
   constructor(windowed = false, rm0390 = false) {
     super("IWDG", 0x40003000, 0x400, [
@@ -44,12 +46,30 @@ export class Iwdg extends RegBlock implements Clocked {
     this.rm0390 = rm0390
   }
 
-  setClock(hclkHz: number) {
+  setClock(hclkHz: number, pclk1Hz = hclkHz) {
     if (this.windowed || this.rm0390) {
       this.due *= hclkHz / this.hclkHz
       for (const update of this.updates) update.due *= hclkHz / this.hclkHz
     }
     this.hclkHz = hclkHz
+    this.pclk1Hz = pclk1Hz
+    if (this.rm0390 && this.busTooSlowForUpdates()) this.strandUpdates("APB1 clock below twice the IWDG clock", "2.9.3, 2.9.4")
+  }
+
+  private busTooSlowForUpdates() {
+    return this.pclk1Hz < 2 * LSI_HZ
+  }
+
+  enterStop() {
+    this.strandUpdates("Stop entered during the update", "2.9.1, 2.9.2")
+  }
+
+  private strandUpdates(cause: string, sections: string) {
+    for (const update of this.updates) {
+      if (update.due === Infinity) continue
+      update.due = Infinity
+      this.onUnsupported(`IWDG ${update.index === 1 ? "PVU" : "RVU"} stays set until reset: ${cause} (silicon erratum ES0298 ${sections})`)
+    }
   }
 
   reset() {
@@ -130,7 +150,10 @@ export class Iwdg extends RegBlock implements Clocked {
         if (!(this.regs[3] & flag) && (this.rm0390 || next !== _old)) {
           this.regs[3] |= flag
           this.updates.push({ index, value: next, flag, due: 5 * this.hclkHz / LSI_HZ })
-          if (this.rm0390) this.setActive(true)
+          if (this.rm0390) {
+            this.setActive(true)
+            if (this.busTooSlowForUpdates()) this.strandUpdates("APB1 clock below twice the IWDG clock", "2.9.3, 2.9.4")
+          }
         }
         return _old
       }
@@ -158,8 +181,9 @@ export class Iwdg extends RegBlock implements Clocked {
       this.due += this.tickCycles()
     }
     for (const update of this.updates) update.due -= cycles
-    while (this.updates.length && this.updates[0].due <= 0) {
-      const { index, value, flag } = this.updates.shift()!
+    for (const update of this.updates.filter((u) => u.due <= 0)) {
+      this.updates.splice(this.updates.indexOf(update), 1)
+      const { index, value, flag } = update
       this.regs[index] = value
       this.regs[3] &= ~flag
       if (index === 4) {
@@ -171,7 +195,7 @@ export class Iwdg extends RegBlock implements Clocked {
   }
 
   cyclesUntilEvent(): number {
-    return this.active ? Math.max(1, Math.ceil(Math.min(this.due, this.updates[0]?.due ?? Infinity))) : Infinity
+    return this.active ? Math.max(1, Math.ceil(Math.min(this.due, ...this.updates.map((u) => u.due)))) : Infinity
   }
 }
 

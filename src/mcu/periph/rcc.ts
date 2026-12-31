@@ -101,6 +101,7 @@ export class Rcc extends RegBlock {
   raiseIrq: (irq: number) => void = () => {}
   readonly lptim: LptimProfile | undefined
   onGate: (bank: number, changed: number, asserted: number) => void = () => {}
+  onClockEnabled: (bank: number, turnedOn: number) => void = () => {}
   onLptimReset: () => void = () => {}
   readonly apbGated: Record<1 | 2, number> = { 1: 0, 2: 0 }
   onApbChange: (apb: 1 | 2, changed: number, asserted: number) => void = () => {}
@@ -167,6 +168,7 @@ export class Rcc extends RegBlock {
     const lptimBit = apb === 1 && this.lptim ? 1 << this.lptim.enableBit : 0
     if (changed & lptimBit) this.bump()
     this.regs[d.offset >>> 2] = next >>> 0
+    if (this.rm0390 && d.name.endsWith("ENR")) this.onClockEnabled(d.offset, next & ~old)
     if (asserted & lptimBit) this.onLptimReset()
     this.onGate(apb === 1 ? 0x40 : 0x44, changed, asserted)
     const gated = this.apbGated[apb]
@@ -245,6 +247,9 @@ export class Rcc extends RegBlock {
   /** HSE frequency as the clock tree sees it: 0 until it is on and ready. */
   hseHz(): number {
     return this.refreshHse() & CR_HSERDY ? this.hse?.hz ?? 0 : 0
+  }
+  lseCrystalOn(): boolean {
+    return (this.get("BDCR") & (BDCR_LSEON | BDCR_LSEBYP)) === BDCR_LSEON && this.lse !== null && this.lse.kind !== "clock"
   }
   lseHz(): number {
     return this.refreshLse() & BDCR_LSERDY ? this.lse?.hz ?? 0 : 0
@@ -587,6 +592,7 @@ export class Rcc extends RegBlock {
       case "AHB2RSTR":
         if (this.rm0390) {
           this.regs[d.offset >>> 2] = next
+          if (d.name !== "AHB2RSTR") this.onClockEnabled(d.offset, next & ~old)
           this.onGate(d.name === "AHB1ENR" ? 0x30 : 0x34, next ^ old, d.name === "AHB2RSTR" ? next & ~old : 0)
         }
         return

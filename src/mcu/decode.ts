@@ -1568,7 +1568,7 @@ function branchesAndMisc(hw1: number, hw2: number, addr: number, _inIT: boolean,
         // Miscellaneous control: CLREX, DSB, DMB, ISB
         const opc = (hw2 >>> 4) & 0xf
         const name = opc === 2 ? "clrex" : opc === 4 ? "dsb" : opc === 5 ? "dmb" : opc === 6 ? "isb" : "barrier"
-        return i4(1, name, () => {})
+        return i4(1, name, opc === 4 ? (c) => c.onBarrier?.() : () => {})
       }
       case 0x3e:
       case 0x3f: {

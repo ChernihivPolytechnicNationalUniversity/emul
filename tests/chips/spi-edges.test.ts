@@ -52,6 +52,28 @@ describe("SPI master edges", () => {
       expect.soft(port.read(0, 4) & 0x44, "master restored").toBe(0x44)
     }
 
+    const errata = bareStm32(STM32F446RE)
+    errata.set(0x40023830, 1)
+    errata.set(0x40023844, 1 << 12)
+    errata.write(0x40020000, 0xa8000800)
+    errata.write(0x40020020, 5 << 20)
+    const lateSck = () => errata.mcu.clockStatus().problems.join()
+    errata.write(0x40013000, 0x344)
+    expect.soft(lateSck(), "16 MHz APB2 at the lowest OSPEEDR").not.toContain("ES0298 2.14.5")
+    errata.write(0x4001300c, 1)
+    errata.write(0x4001300c, 2)
+    errata.write(0x40013000, 0x304)
+    expect.soft(errata.reported().join(), "SPE cleared with TXE low").toContain("ES0298 2.14.1")
+    errata.write(0x40013000, 0x700)
+    errata.write(0x40013000, 0x704)
+    expect.soft(errata.reported().join(), "MSTR set on a receive-only slave").toContain("ES0298 2.14.2")
+    // ES0298 p. 29 Table 5, SPI column.
+    for (const [speed, maxMHz] of [25, 75, 84, 84].entries()) {
+      const port = new Spi(SPI_SPECS[0], "v1", true)
+      port.write(CR1, 0x344, 4)
+      expect.soft([maxMHz, maxMHz + 1].map((mhz) => !!port.lateSckFeedback(speed, mhz * 1e6)), `OSPEEDR ${speed}`).toEqual([false, true])
+    }
+
     for (const phase of [0, 1]) {
       const master = new Spi(SPI_SPECS[0], "v2")
       master.setClock(HCLK, HCLK)

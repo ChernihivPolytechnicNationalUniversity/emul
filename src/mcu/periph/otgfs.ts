@@ -184,6 +184,7 @@ export class OtgFs extends RegBlock {
   reschedule: () => void = () => {}
   /** The core's clock gate (RCC AHB2ENR.OTGFSEN). */
   clocked: () => boolean = () => true
+  private packetWordsLeft = 0
   /** PLL48CLK in Hz, 0 while the PLL is off. */
   clock48: () => number = () => PHY_HZ
   /** The F7's 48 MHz mux (RCC_DCKCFGR2.CK48MSEL): which PLL output PLL48CLK is; null on a chip where it is PLLQ alone. */
@@ -324,6 +325,7 @@ export class OtgFs extends RegBlock {
     this.suspended = false
     this.idleSince = null
     this.lastSofSeen = -1
+    this.packetWordsLeft = 0
     this.lineChanged()
   }
 
@@ -384,11 +386,13 @@ export class OtgFs extends RegBlock {
   read(offset: number, size: 1 | 2 | 4): number {
     if (!this.clocked()) return 0
     this.sync()
+    this.noteFifoSequenceBroken(offset)
     return super.read(offset, size)
   }
   write(offset: number, value: number, size: 1 | 2 | 4): void {
     if (!this.clocked()) return
     this.sync()
+    this.noteFifoSequenceBroken(offset)
     super.write(offset, value, size)
     this.afterAccess(offset)
   }
@@ -489,6 +493,7 @@ export class OtgFs extends RegBlock {
         }
         if (written & RXFFLSH) this.flushRx()
         if (written & TXFFLSH) {
+          this.packetWordsLeft = 0
           const n = (written >>> 6) & 0x1f
           for (let i = 0; i < this.txFifo.length; i++) if (n === 0x10 || this.fifoOf(i) === n) this.txFifo[i] = []
         }
@@ -635,6 +640,15 @@ export class OtgFs extends RegBlock {
     const last = left - whole * mps
     return last <= 0 || (last < mps && words - whole * Math.ceil(mps / 4) >= Math.ceil(last / 4)) ? left : whole * mps
   }
+  private wordsOfNextPacket(n: number, queued: number) {
+    const mps = n === 0 ? ep0Mps(this.inEp[0].ctl) : this.inEp[n].ctl & 0x7ff
+    return Math.min(Math.ceil(mps / 4), Math.ceil((this.inEp[n].tsiz & 0x7ffff) / 4) - queued)
+  }
+  private noteFifoSequenceBroken(offset: number) {
+    if (!this.packetWordsLeft || !this.epOf(offset)) return
+    this.packetWordsLeft = 0
+    this.warn("OTG_FS endpoint register accessed in the middle of a packet written to the TX FIFO: the next word is corrupted on the chip (silicon erratum ES0298 2.16.1)")
+  }
   private txSpace(n: number) {
     const f = this.fifoOf(n)
     const used = this.txFifo[f]?.length ?? 0
@@ -673,6 +687,7 @@ export class OtgFs extends RegBlock {
       this.warn(`OTG_FS TX FIFO ${f} already holds eight packets`)
       return
     }
+    if (this.rm0390) this.packetWordsLeft = Math.max(0, (this.packetWordsLeft || this.wordsOfNextPacket(window, fifo.length)) - 1)
     fifo.push(value >>> 0)
     this.peer?.wake(this.now())
     this.updateIrq()

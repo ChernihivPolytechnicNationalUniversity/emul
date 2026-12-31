@@ -103,6 +103,26 @@ describe("STM32 identity and memory", () => {
       for (let i = 0; i < 5; i++) cpu.step()
       expect.soft(ram.read32(0xe000ed28), `unprivileged VMOV with CPACR = 0x${access.toString(16)}`).toBe(fault)
     }
+    // ES0298 p. 9: 1 + AHB/APB prescaler cycles on APB, two AHB cycles for a block on AHB; DSB is a workaround.
+    const [strR0R1, strR0R2, nop, dsb] = [[0x6008], [0x6010], [0xbf00], [0xf3bf, 0x8f4f]]
+    for (const [what, enable, block, between, reported] of [
+      ["GPIOA at once", 0x30, 0x40020014, [], true],
+      ["GPIOA after three NOPs", 0x30, 0x40020014, [nop, nop, nop], false],
+      ["GPIOA after DSB", 0x30, 0x40020014, [dsb], false],
+      ["TIM2 at once", 0x40, 0x40000024, [], true],
+      ["TIM2 after three NOPs", 0x40, 0x40000024, [nop, nop, nop], false],
+    ] as const) {
+      const { mcu, reported: reports } = bareStm32(STM32F446RE)
+      const code = [strR0R1, ...between, strR0R2].flat()
+      code.forEach((half, i) => mcu.bus.write16(0x20001000 + 2 * i, half))
+      mcu.cpu.r[0] = 1
+      mcu.cpu.r[1] = RCC + enable
+      mcu.cpu.r[2] = block
+      mcu.cpu.sleeping = false
+      mcu.cpu.pc = 0x20001000
+      for (let i = 0; i < between.length + 2; i++) mcu.cpu.step()
+      expect.soft(reports().some((r) => r.includes("ES0298 2.2.7")), what).toBe(reported)
+    }
     f446.bus.write32(IDCODE + 8, 0xffffffff)
     f446.reset("system")
     expect.soft(f446.bus.read32(IDCODE + 8), "APB1 freeze mask survives SYSRESETREQ").toBe(0x07e01dff)
@@ -489,7 +509,7 @@ describe("STM32 power, clock and system registers", () => {
     write(0x40020020, 5 << 20)
     set(0x40020000, 2 << 10)
     write(0x40013000, 0x344)
-    expect.soft([mcu.clocks.sysclk, mcu.clockStatus().problems], "over-drive").toEqual([180e6, []])
+    expect.soft([mcu.clocks.sysclk, mcu.clockStatus().problems], "over-drive").toEqual([180e6, [expect.stringContaining("ES0298 2.14.5")]])
     write(0x40013000, 0x344)
     write(0x40013400, 0x744)
     mcu.setSupply(2.7)
@@ -508,7 +528,7 @@ describe("STM32 power, clock and system registers", () => {
   })
 
   it("routes PC13 through gated SYSCFG and wakes on both F446 pins (DS10693 p. 101, RM0390 pp. 113–115, 149, 193–198, 242–246, PM0214 p. 217, ES0298 p. 8)", () => {
-    const { mcu, read, write, run, set, clearPending, pending, pad, enableIrq } = bareStm32(STM32F446RE)
+    const { mcu, read, write, run, set, clearPending, pending, pad, enableIrq, reported } = bareStm32(STM32F446RE)
     run(2e-3)
     const exti = 0x40013c00
     write(SYSCFG + 20, 0x20)
@@ -523,6 +543,7 @@ describe("STM32 power, clock and system registers", () => {
     pad("PC13", true)
     pad("PC13", false)
     clearPending(40)
+    expect.soft(reported().join(), "PC13 toggled with LSE off").not.toContain("ES0298 2.2.10")
     expect.soft(pending(40), "ICPR cannot clear a held EXTI15_10").toBe(true)
     enableIrq(40)
     run(20e-6)
@@ -531,6 +552,11 @@ describe("STM32 power, clock and system registers", () => {
     clearPending(40)
     run(10e-6)
     expect.soft(pending(40), "PR released").toBe(false)
+    set(RCC + 0x40, 1 << 28)
+    set(PWR, 1 << 8)
+    set(RCC + 0x70, 1)
+    pad("PC13", true)
+    expect.soft(reported().join(), "PC13 toggled beside a running LSE crystal").toContain("ES0298 2.2.10")
     for (const [pin, bit] of [["PA0", 8], ["PC13", 7]] as const) {
       const t = bareStm32(STM32F446RE, { busy: true })
       t.run(2e-3)
@@ -819,6 +845,32 @@ describe("STM32 power, clock and system registers", () => {
     f.write(wwdg + 4, 0x27f)
     f.write(wwdg + 4, 0x7f)
     expect.soft([f.read(wwdg + 4), f.pending(0)], "EWI is set-only and sees EWIF").toEqual([0x27f, true])
+
+    const stuck = [
+      ["Stop", 4, "2.9.1, 2.9.2", (s: typeof f) => {
+        s.write(0xe000ed10, 4)
+        s.mcu.cpu.waitForInterrupt()
+        expect.soft(s.mcu.powerMode, "guard").toBe("stop")
+        s.run(0.001)
+        s.mcu.cpu.sleeping = s.mcu.cpu.deep = false
+      }],
+      ["APB1 at 62.5 kHz, below 2 × 32 kHz", 8, "2.9.3, 2.9.4", (s: typeof f) => {
+        s.write(RCC + 8, (0xd << 4) | (5 << 10))
+        s.run(0.001)
+      }],
+    ] as const
+    for (const [what, register, sections, disturb] of stuck) {
+      const s = bareStm32(STM32F446RE)
+      s.run(2e-3)
+      s.write(key, 0x5555)
+      s.write(key + register, 5)
+      disturb(s)
+      s.run(0.01)
+      expect.soft(s.read(key + 12), `${what}: update flag never clears`).toBe(register / 4)
+      expect.soft(s.reported().join(), what).toContain(`ES0298 ${sections}`)
+      s.reset("system")
+      expect.soft(s.read(key + 12), `${what}: a reset clears it`).toBe(0)
+    }
 
     const window = key + 0x10
     for (const [elapsed, reset] of [[0.0002, true], [0.0015, false]] as const) {

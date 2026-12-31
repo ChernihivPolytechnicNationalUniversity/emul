@@ -151,6 +151,7 @@ export class Rtc extends RegBlock implements Clocked {
   private alarmDelay = [0, 0]
   private clearDelays: { flags: number; cycles: number }[] = []
   private apbCycles = 1
+  private clocksSinceInit = Infinity
 
   constructor(backupRegisters = 20, generation: RtcGeneration = "f4", rm0390 = false) {
     super("RTC", 0x40002800, 0x400, [...COMMON_REGS, ...GENERATION_REGS[generation], ...Array.from({ length: backupRegisters }, (_, i) => ({ name: `BKP${i}R`, offset: 0x50 + i * 4 }))])
@@ -359,12 +360,14 @@ export class Rtc extends RegBlock implements Clocked {
         isr |= ISR_INIT
         this.prescalerWrites = 0
         this.initDelay = CLOCKS_TO_ENTER_INIT
+        if (this.rm0390 && this.running && this.clocksSinceInit >= 1 && this.clocksSinceInit <= 2) this.onUnsupported("RTC initialization mode entered again 1–2 RTCCLK after leaving it: the calendar may stay wrong (silicon erratum ES0298 2.10.4)")
       }
       if (!(written & ISR_INIT) && old & ISR_INIT) {
         if (this.prescalerWrites === 1) this.onUnsupported("RTC_PRER requires separate synchronous and asynchronous writes (RM0390 pp. 647–648)")
         this.shadowPhase = 0
         isr &= ~(ISR_INIT | ISR_INITF)
         this.restartDelay = CLOCKS_TO_RESTART
+        this.clocksSinceInit = 0
       }
     }
     this.regs[ISR_WORD] = isr
@@ -500,6 +503,7 @@ export class Rtc extends RegBlock implements Clocked {
     }
     if (!this.running) return
     this.acc += cycles * this.rtcHz
+    this.clocksSinceInit += (cycles * this.rtcHz) / this.hclkHz
     const clocks = Math.floor(this.acc / this.hclkHz)
     if (clocks <= 0) return
     this.acc -= clocks * this.hclkHz

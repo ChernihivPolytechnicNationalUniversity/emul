@@ -499,5 +499,13 @@ describe("STM32 RTC", () => {
         expect.soft(rtc.reported().join(), `${target.chip.name}: ${what}`).toContain(name)
       }
     }
+    const again = withLse(F446)
+    again.initMode(() => {})
+    again.rtcClocks(4)
+    again.initMode(() => {})
+    expect.soft(again.reported().join(), "INIT set again after 4 RTCCLK").not.toContain("ES0298 2.10.4")
+    again.rtcClocks(1.5)
+    again.write(ISR, KEEP_FLAGS | INIT)
+    expect.soft(again.reported().join(), "INIT set again after 1.5 RTCCLK").toContain("ES0298 2.10.4")
   })
 })

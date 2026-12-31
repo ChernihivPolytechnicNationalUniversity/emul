@@ -58,10 +58,12 @@ const CR1_CPHA = 1 << 0
 const CR1_CPOL = 1 << 1
 const CR1_MSTR = 1 << 2
 const CR1_SPE = 1 << 6
+const SCK_FEEDBACK_MAX_APB_MHZ = [25, 75, 84, 84]
 const CR1_LSBFIRST = 1 << 7
 const CR1_SSI = 1 << 8
 const CR1_SSM = 1 << 9
 const CR1_RXONLY = 1 << 10
+const CR1_BIDIOE = 1 << 14
 const CR1_DFF = 1 << 11
 const CR1_CRCEN = 1 << 13
 const CR1_BIDIMODE = 1 << 15
@@ -226,6 +228,13 @@ export class Spi extends RegBlock implements Clocked {
     if (!this.spiOn || !this.master() || this.cr1() & (CR1_BIDIMODE | CR1_RXONLY)) return 0
     return this.hclkHz / (2 * this.halfCycles())
   }
+  lateSckFeedback(sckSpeed: number, pclkHz: number) {
+    if (!this.rm0390 || !this.spiOn || !this.master()) return
+    if ((this.cr1() & (CR1_BIDIMODE | CR1_BIDIOE)) === (CR1_BIDIMODE | CR1_BIDIOE)) return
+    const maxMHz = SCK_FEEDBACK_MAX_APB_MHZ[sckSpeed]
+    if (pclkHz <= maxMHz * 1e6) return
+    return `${this.name} may receive the last bit wrong: PCLK${this.spec.apb} is above ${maxMHz} MHz for OSPEEDR ${sckSpeed} on SCK (silicon erratum ES0298 2.14.5, 30 pF)`
+  }
   clockProblem(vdd: number) {
     if (!this.rm0390 || (this.busEnabled && !this.busEnabled())) return
     if (this.mckHz() > 45e6) return `${this.name} I²S MCK exceeds 45 MHz (DS10693 Table 66)`
@@ -377,6 +386,7 @@ export class Spi extends RegBlock implements Clocked {
         if (this.rm0390) this.modfArmed = this.modf
         return old
       case "CR1": {
+        if (this.rm0390 && !this.i2sMode()) this.reportModeErrata(next, old)
         this.regs[0] = next
         if (this.i2sMode()) return next // SPI_CR1 is not used in I²S mode (§28.4.1)
         if (this.modfArmed && (!this.rm0390 || !this.selected())) this.modf = this.modfArmed = false
@@ -547,6 +557,13 @@ export class Spi extends RegBlock implements Clocked {
       this.ovr = true
     } else this.rxFifo.push(word)
     this.checkIrq()
+  }
+
+  private reportModeErrata(next: number, old: number) {
+    const turnedOff = old & ~next
+    if (turnedOff & CR1_SPE && this.master() && this.txFifo.length) this.onUnsupported(`${this.name} disabled with TXE low: BSY may stay high (silicon erratum ES0298 2.14.1)`)
+    const wasReceiveOnlySlave = !(old & CR1_MSTR) && (old & CR1_RXONLY || (old & (CR1_BIDIMODE | CR1_BIDIOE)) === CR1_BIDIMODE)
+    if (wasReceiveOnlySlave && next & CR1_MSTR && !(next & CR1_SPE)) this.onUnsupported(`${this.name} turned from receive-only slave to master: SCK starts before SPE is set (silicon erratum ES0298 2.14.2)`)
   }
 
   /** SPE cleared: whatever is in flight is dropped, the pins are released. */
