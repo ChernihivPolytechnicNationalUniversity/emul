@@ -67,6 +67,7 @@ const AVR_RESET_FRACTION = 0.5
 /** VBAT keeps the backup domain above this (the datasheet's 1.65 V minimum). */
 const VBAT_MIN = 1.65
 const VBAT_LOAD_RESOLUTION = 0.01
+const SOLVER_ROUNDING_VOLTS = 1e-9
 /** BOOT0 counts as high above this (a TTL-ish threshold on the 3.3 V part). */
 const BOOT_HIGH = 0.5 * 3.3
 /** Below this on its VCC an oscillator module puts out nothing. */
@@ -581,7 +582,7 @@ class McuInstance {
   batteryPowered(volts: number, sampled = volts) {
     const chip = this.mcu.chip
     const minimum = "line" in chip ? chip.electrical.supply?.vbat.minVolts : undefined
-    return minimum === undefined ? sampled > VBAT_MIN : volts >= minimum
+    return minimum === undefined ? sampled > VBAT_MIN : volts >= minimum - SOLVER_ROUNDING_VOLTS
   }
 
   resetAsserted(nrst: number, vdd: number) {

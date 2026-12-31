@@ -58,6 +58,7 @@ const PROGRAMS: [chip: string, image: string, volts: number][] = [
   ["stm32f407", "prebuilt/discovery-running-light.U1.elf", 3.3],
   ["stm32f411", "prebuilt/blackpill-blink.U1.elf", 3.3],
   ["stm32f429", "examples/nucleo-blink.elf", 3.3],
+  ["stm32f446", "prebuilt/nucleo-f446re-calculator.U1.elf", 3.3],
   ["stm32f746", "examples/lab1-f746.elf", 3.3],
   ["stm32f767", "prebuilt/nucleo-f767zi-blink.U1.elf", 3.3],
 ]

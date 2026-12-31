@@ -94,7 +94,7 @@ export type ChipElectrical = {
 export type PadClasses = {
   ft: { aboveVdd: number; voltageMax?: number }
   reverseVolts?: number
-  inputLimits?: { reverse: number; lowThroughVolts: number; lowMax: number; aboveVdda: number; ftf: string[] }
+  inputLimits?: { lowThroughVolts: number; lowMax: number; aboveVdda: number; ftf: string[] }
   tta: { pads: string[]; voltageMax: number; clampToVdda?: true }
   /** The OTG cores' VBUS inputs, wired to a cable that may be live while the chip is not. */
   vbus?: { pads: string[]; voltageMax: number }
@@ -1093,7 +1093,7 @@ export const STM32F446RE: ChipProfile = {
     pads: {
       ft: { aboveVdd: 4 },
       reverseVolts: 0.3,
-      inputLimits: { reverse: 0.3, lowThroughVolts: 2, lowMax: 5.2, aboveVdda: 0.3, ftf: ["PC6", "PC7"] },
+      inputLimits: { lowThroughVolts: 2, lowMax: 5.2, aboveVdda: 0.3, ftf: ["PC6", "PC7"] },
       tta: { pads: ["PA4", "PA5"], voltageMax: 4, clampToVdda: true },
       injectedCurrentMax: 5e-3,
       backupDomain: { pads: ["PC13", "PC14", "PC15"], currentMax: 3e-3 },

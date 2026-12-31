@@ -994,7 +994,7 @@ describe("STM32 power, clock and system registers", () => {
 describe("STM32 DMA request tables", () => {
   it("keeps RXNE set during a byte DMA transmit on USART2 (RM0390 pp. 55, 204, 809–815)", () => {
     for (const profile of [STM32F429ZI, STM32F446RE]) {
-      const { mcu, set, write, read, run } = bareStm32(profile)
+      const { pad, set, write, read, run } = bareStm32(profile)
       run(2e-3)
       const usart = 0x40004400
       const stream = 0x400260a0
@@ -1002,9 +1002,13 @@ describe("STM32 DMA request tables", () => {
       set(RCC + 0x40, 1 << 17)
       write(usart + 8, 160)
       write(usart + 12, 0x200c)
-      const rx = mcu.usart[1]
+      set(RCC + 0x30, 1)
+      pad("PA3", true)
+      write(0x40020020, 7 << 12)
+      set(0x40020000, 2 << 6)
+      run(1e-3)
       for (const bit of [0, 1, 0, 1, 0, 0, 1, 0, 1, 1]) {
-        rx.rxEdge(!!bit)
+        pad("PA3", !!bit)
         run(10e-6)
       }
       write(usart + 20, 1 << 7)
