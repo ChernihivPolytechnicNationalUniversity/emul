@@ -40,12 +40,21 @@ const F767_LQFP144 = {
   PB8: 139, PB9: 140, PE0: 141, PE1: 142, PDR_ON: 143,
 }
 const LQFP64 = { VBAT: 1, PC13: 2, PH0: 5, PH1: 6, NRST: 7, VSSA: 12, VDDA: 13, PA0: 14, PA13: 46, PA14: 49, PD2: 54, BOOT0: 60, PB9: 62 }
+const F446_LQFP64 = {
+  VBAT: 1, PC13: 2, PC14: 3, PC15: 4, PH0: 5, PH1: 6, NRST: 7, PC0: 8, PC1: 9, PC2: 10, PC3: 11,
+  VSSA: 12, VDDA: 13, PA0: 14, PA1: 15, PA2: 16, PA3: 17, PA4: 20, PA5: 21, PA6: 22, PA7: 23, PC4: 24,
+  PC5: 25, PB0: 26, PB1: 27, PB2: 28, PB10: 29, VCAP_1: 30, PB12: 33, PB13: 34, PB14: 35, PB15: 36,
+  PC6: 37, PC7: 38, PC8: 39, PC9: 40, PA8: 41, PA9: 42, PA10: 43, PA11: 44, PA12: 45, PA13: 46,
+  PA14: 49, PA15: 50, PC10: 51, PC11: 52, PC12: 53, PD2: 54, PB3: 55, PB4: 56, PB5: 57, PB6: 58,
+  PB7: 59, BOOT0: 60, PB8: 61, PB9: 62,
+}
 const UFQFPN48 = { VBAT: 1, PC13: 2, PH0: 5, PH1: 6, NRST: 7, VSSA: 8, VDDA: 9, PA0: 10, PA13: 34, PA14: 37, BOOT0: 44, PB9: 46 }
 
 const CHIPS = [
   { id: "stm32f767zi", name: "STM32F767ZI", pkg: "LQFP144", io: 114, at: F767_LQFP144, source: "DS11532 pp. 18, 57, 66–85", vdd: [17, 30, 39, 52, 62, 72, 84, 108, 131, 144], vss: [16, 38, 51, 61, 83, 94, 107, 120, 130], ports: "ABCDEFGH" },
   { id: "stm32f407vg", name: "STM32F407VG", pkg: "LQFP100", io: 82, at: LQFP100, vdd: [11, 19, 28, 50, 75, 100], vss: [10, 27, 74, 99], ports: "ABCDEH" },
   { id: "stm32f407zg", name: "STM32F407ZG", pkg: "LQFP144", io: 114, at: LQFP144, vdd: [17, 30, 39, 52, 62, 72, 84, 95, 108, 121, 131, 144], vss: [16, 38, 51, 61, 83, 94, 107, 120, 130], ports: "ABCDEFGH" },
+  { id: "stm32f446re", name: "STM32F446RE", pkg: "LQFP64", io: 50, at: F446_LQFP64, source: "DS10693 pp. 14, 40, 46–57", vdd: [19, 32, 48, 64], vss: [18, 31, 47, 63], ports: "ABCDH" },
   { id: "stm32f405rg", name: "STM32F405RG", pkg: "LQFP64", io: 51, at: LQFP64, vdd: [19, 32, 48, 64], vss: [18, 63], ports: "ABCDH" },
   { id: "stm32f411ce", name: "STM32F411CE", pkg: "UFQFPN48", io: 36, at: UFQFPN48, vdd: [24, 36, 48], vss: [23, 35, 47], ports: "ABCH" },
   { id: "stm32f401cc", name: "STM32F401CC", pkg: "UFQFPN48", io: 36, at: UFQFPN48, vdd: [24, 36, 48], vss: [23, 35, 47], ports: "ABCH" },
@@ -71,7 +80,7 @@ describe("STM32 bare chips", () => {
     for (const { id, name, pkg } of CHIPS) expect.soft(getDef(id), id).toMatchObject({ category: "mcus", chip: id, name, info: { Package: pkg } })
   })
 
-  it("bring out every I/O the package bonds, and only those", () => {
+  it("bring out every I/O the package bonds, and only those (DS10693 pp. 14, 40, 46–57)", () => {
     for (const { id, io, ports, source } of CHIPS) {
       const label = source ? `${id} (${source})` : id
       const gpio = getDef(id)!.pins.filter((p) => p.mcu)
@@ -80,7 +89,7 @@ describe("STM32 bare chips", () => {
     }
   })
 
-  it("number their pins as the datasheet's pin table", () => {
+  it("number their pins as the datasheet's pin table (DS10693 pp. 40, 46–57)", () => {
     for (const { id, at, vdd, vss, source } of CHIPS) {
       const label = source ? `${id} (${source})` : id
       const pin = (name: string) => getDef(id)!.pins.find((p) => p.id === name)
@@ -91,7 +100,7 @@ describe("STM32 bare chips", () => {
   })
 })
 
-describe.each(["stm32f401cc", "stm32f401ce", "stm32f405rg", "stm32f407vg", "stm32f407zg", "stm32f411ce", "stm32f429zi", "stm32f746ig", "stm32f767zi"])("STM32 bare chip %s with a supply pin missing", (id) => {
+describe.each(["stm32f401cc", "stm32f401ce", "stm32f405rg", "stm32f407vg", "stm32f407zg", "stm32f411ce", "stm32f429zi", "stm32f446re", "stm32f746ig", "stm32f767zi"])("STM32 bare chip %s with a supply pin missing", (id) => {
   const firmware = "exam-pvd.elf"
   const image = patchWords(readFileSync(join(FIRMWARE, "examples", firmware)), { g_pfnVectors: 0x20010000 })
   const chipOn = (pins: string[], more?: (at: { dd: PlacedObject; gnd: PlacedObject; v33: PlacedObject } & ReturnType<typeof builder>) => void) => {

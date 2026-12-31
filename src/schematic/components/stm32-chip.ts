@@ -1,4 +1,4 @@
-import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F407ZG, STM32F411CE, STM32F429ZI, STM32F746IG, STM32F767ZI, type ChipElectrical, type ChipProfile } from "@/mcu/chip"
+import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F407ZG, STM32F411CE, STM32F429ZI, STM32F446RE, STM32F746IG, STM32F767ZI, type ChipElectrical, type ChipProfile } from "@/mcu/chip"
 import { ChipIcon } from "../icons"
 import { mcuModel, withPadClasses } from "../mcu-model"
 import { mcuSymbol } from "../ic-symbol"
@@ -256,6 +256,15 @@ const LQFP64_F40X: Package = {
   ],
 }
 
+const F446_SUPPLY_PINS: Record<number, string> = { 30: "VCAP_1", 31: "VSS", 47: "VSS" }
+
+const LQFP64_F446: Package = {
+  ...LQFP64_F40X,
+  source: "ST DS10693 Table 10, RM0390",
+  supplies: ["VDD", "VDDA", "VBAT", "VCAP_1"],
+  pins: LQFP64_F40X.pins.map(([n, name]) => [n, F446_SUPPLY_PINS[n] ?? name]),
+}
+
 const UFQFPN48_F4X1: Package = {
   name: "UFQFPN48",
   // PA left; PB, PC13–15, PH0/1 right.
@@ -273,6 +282,7 @@ const UFQFPN48_F4X1: Package = {
 export const stm32f746ig = stm32Chip(STM32F746IG, LQFP176_F746, "Cortex-M7 MCU, LQFP176")
 export const stm32f767zi = stm32Chip(STM32F767ZI, LQFP144_F767, "Cortex-M7 MCU, LQFP144")
 export const stm32f429zi = stm32Chip(STM32F429ZI, LQFP144_F429, "Cortex-M4F MCU, LQFP144")
+export const stm32f446re = stm32Chip(STM32F446RE, LQFP64_F446, "Cortex-M4F MCU, LQFP64")
 export const stm32f407vg = stm32Chip(STM32F407VG, LQFP100_F40X, "Cortex-M4F MCU, LQFP100")
 export const stm32f407zg = stm32Chip(STM32F407ZG, LQFP144_F40X, "Cortex-M4F MCU, LQFP144")
 export const stm32f405rg = stm32Chip(STM32F405RG, LQFP64_F40X, "Cortex-M4F MCU, LQFP64")
@@ -281,7 +291,7 @@ export const stm32f401cc = stm32Chip(STM32F401CC, UFQFPN48_F4X1, "Cortex-M4F MCU
 export const stm32f401ce = stm32Chip(STM32F401CE, UFQFPN48_F4X1, "Cortex-M4F MCU, UFQFPN48")
 
 /** This file's parts, in palette order: the catalogue loads them from here. */
-export const defs: ComponentDef[] = [stm32f746ig, stm32f767zi, stm32f429zi, stm32f407vg, stm32f407zg, stm32f405rg, stm32f411ce, stm32f401ce, stm32f401cc]
+export const defs: ComponentDef[] = [stm32f746ig, stm32f767zi, stm32f429zi, stm32f446re, stm32f407vg, stm32f407zg, stm32f405rg, stm32f411ce, stm32f401ce, stm32f401cc]
 
 // --- datasheet records -----------------------------------------------------------------------
 // The key numbers of each part, read from its datasheet (PDF page indices, as url#page=N opens
@@ -341,6 +351,14 @@ const SHEETS: Record<string, Stm32Sheet> = {
     flash: 2048 * KB, ram: 256 * KB, memoryAt: { page: 16, at: "Table 2" }, gpios: 114, gpiosAt: { page: 16, at: "Table 2" },
     driveAt: { page: 137, at: "Output driving current" }, pinAbsAt: { page: 94, at: "Table 15" },
     ambientAt: { page: 96, at: "Table 17" }, junctionMax: 125, junctionAt: { page: 94, at: "Table 16" },
+  },
+  stm32f446re: {
+    docs: [DOCS["st-ds10693"], DOCS["st-rm0390"], DOCS["st-es0298"], DOCS["arm-ddi0403e"], DOCS["arm-ddi0439"]],
+    vdd: [1.8, 3.6], vddAt: { page: 14, at: "Table 2, note 4" }, vddAbsMax: 4, vddAbsAt: { page: 73, at: "Table 13" },
+    hclk: 180e6, hclkAt: { page: 75, at: "Table 16" },
+    flash: 512 * KB, ram: 128 * KB, memoryAt: { page: 14, at: "Table 2" }, gpios: 50, gpiosAt: { page: 14, at: "Table 2" },
+    driveAt: { page: 119, at: "Output driving current" }, pinAbsAt: { page: 74, at: "Table 14" },
+    ambientAt: { page: 189, at: "Ordering information" }, junctionMax: 125, junctionAt: { page: 74, at: "Table 15" },
   },
   stm32f407vg: {
     docs: [DOCS["st-ds8626"], DOCS["st-rm0090"], DOCS["st-es0182"], DOCS["arm-ddi0403e"], DOCS["arm-ddi0439"]],
@@ -451,6 +469,17 @@ const MODELLED: Record<string, Claim[]> = {
     claim("CAN3 initialization and filter registers", "tests/chips/stm32-bxcan-modes.test.ts"),
     claim("DMA2D pixel conversion and blending", "tests/chips/stm32f4-ccm.test.ts"),
   ],
+  stm32f446re: [
+    claim("LQFP64 pinout and supply rails", T.bare),
+    claim("Cortex-M4F, flash and DMA", "tests/chips/stm32-registers.test.ts"),
+    claim("PLL clocks and low-power modes", "tests/chips/stm32-registers.test.ts"),
+    claim("Alternate functions on 50 GPIOs", "tests/chips/stm32-pad-tables.test.ts"),
+    claim("Timers and I²C registers", "tests/chips/stm32-registers.test.ts"),
+    claim("USART and UART control fields", "tests/chips/usart-unmodelled.test.ts"),
+    claim("I²S master clocks on SPI1–3", "tests/chips/stm32-registers.test.ts"),
+    claim("CAN clocks and initialization", "tests/chips/stm32-bxcan-modes.test.ts"),
+    claim("Six USB FS endpoint pairs", "tests/chips/usb-otgfs.test.ts"),
+  ],
   stm32f429zi: [
     claim("Cortex-M4F core with FPU", T.core),
     claim("Runs unmodified HAL firmware", "tests/chips/stm32f429-gpio.test.ts"),
@@ -526,6 +555,17 @@ const NOT_MODELLED: Record<string, Claim[]> = {
     gap("HDMI-CEC and camera interface", 48, "§3.36, §3.37"),
     gap("MDIO slave and DFSDM1", 49, "§3.38, §3.42"),
     gap("Random number generator", 49, "§3.39"),
+  ],
+  stm32f446re: [
+    gap("Quad-SPI memory interface", 21, "§3.10"),
+    gap("ST system bootloader", 23, "§3.14"),
+    gap("Fast-mode Plus I²C", 33, "§3.22"),
+    gap("HDMI-CEC", 34, "§3.25"),
+    gap("SAI and SPDIFRX audio", 35, "§3.27, §3.28"),
+    gap("SDIO card interface", 36, "§3.31"),
+    gap("CAN frames and filtering", 36, "§3.32"),
+    gap("USB host and OTG HS", 37, "§3.33, §3.34"),
+    gap("Camera interface (DCMI)", 38, "§3.35"),
   ],
   stm32f429zi: [
     gap("USB OTG FS and HS", 41, "§3.33, §3.34"),
