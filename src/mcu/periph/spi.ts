@@ -135,7 +135,6 @@ export class Spi extends RegBlock implements Clocked {
   private frame: Frame | null = null
   private ovr = false
   private modf = false
-  /** OVR clears on DR read then SR read; MODF on SR read then CR1 write. */
   private ovrArmed = false
   private modfArmed = false
   /** Core cycles to the master's next SCK edge. */
@@ -172,12 +171,14 @@ export class Spi extends RegBlock implements Clocked {
   onDmaRequest: (line: "tx" | "rx") => void = () => {}
   private active = false
 
+  private readonly rm0390: boolean
   private readonly i2sCapable: boolean
 
   constructor(spec: SpiSpec, flavour: SpiFlavour, rm0390 = false) {
     const audio = flavour === "v1" && hasI2s(spec.name, rm0390)
     const audioMask = rm0390 ? (audio ? 0x1fbf : 0) : 0xfbf
     super(spec.name, spec.base, 0x400, regs(flavour, audioMask))
+    this.rm0390 = rm0390
     this.i2sCapable = audio
     this.spec = spec
     this.flavour = flavour
@@ -224,6 +225,16 @@ export class Spi extends RegBlock implements Clocked {
   get fullDuplexMasterHz() {
     if (!this.spiOn || !this.master() || this.cr1() & (CR1_BIDIMODE | CR1_RXONLY)) return 0
     return this.hclkHz / (2 * this.halfCycles())
+  }
+  clockProblem(vdd: number) {
+    if (!this.rm0390 || (this.busEnabled && !this.busEnabled())) return
+    if (this.mckHz() > 45e6) return `${this.name} I²S MCK exceeds 45 MHz (DS10693 Table 66)`
+    if (!this.spiOn || !this.master()) return
+    const txOnly = (this.cr1() & 0xc000) === 0xc000
+    const fast = this.spec.apb === 2 && (txOnly ? vdd > 1.71 && vdd < 3.6 : vdd >= 2.7 && vdd <= 3.6)
+    if (!fast && !(vdd > 1.71 && vdd < 3.6)) return `${this.name} outside specified SCK voltage range (DS10693 Table 63)`
+    const limit = fast ? 45 : 22.5
+    if (this.hclkHz / (2 * this.halfCycles()) > limit * 1e6) return `${this.name} SCK exceeds ${limit} MHz (DS10693 Table 63)`
   }
   get softNss() {
     return (this.cr1() & CR1_SSM) !== 0
@@ -321,6 +332,10 @@ export class Spi extends RegBlock implements Clocked {
 
   // --- register file ------------------------------------------------------------------------
 
+  acceptsSubword(offset: number, size: 1 | 2) {
+    return size === 2 || offset === 0x0c
+  }
+
   read(offset: number, size: 1 | 2 | 4): number {
     if (this.busEnabled && !this.busEnabled()) return 0
     this.sync()
@@ -358,10 +373,14 @@ export class Spi extends RegBlock implements Clocked {
 
   protected onWrite(d: RegDef, next: number, old: number): number | void {
     switch (d.name) {
+      case "SR":
+        if (this.rm0390) this.modfArmed = this.modf
+        return old
       case "CR1": {
         this.regs[0] = next
         if (this.i2sMode()) return next // SPI_CR1 is not used in I²S mode (§28.4.1)
-        if (this.modfArmed) this.modf = this.modfArmed = false
+        if (this.modfArmed && (!this.rm0390 || !this.selected())) this.modf = this.modfArmed = false
+        if (this.rm0390 && this.modf) this.regs[0] &= ~(CR1_MSTR | CR1_SPE)
         if (next & CR1_BIDIMODE && !(old & CR1_BIDIMODE)) this.onUnsupported(`${this.name} bidirectional mode`)
         if (next & CR1_CRCEN && !(old & CR1_CRCEN)) this.onUnsupported(`${this.name} CRC`)
         if (!(next & CR1_SPE) && old & CR1_SPE) this.stop()

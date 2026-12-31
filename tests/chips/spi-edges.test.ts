@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { STM32F405RG } from "@/mcu/chip"
+import { STM32F405RG, STM32F446RE } from "@/mcu/chip"
+import { bareStm32 } from "../lib/bare-stm32"
 import { Spi, SPI_SPECS } from "@/mcu/periph/spi"
 
 const CR1 = 0x00, DR = 0x0c
@@ -7,7 +8,7 @@ const MASTER = 0x0344 // SSM, SSI, SPE, MSTR, PCLK / 2, mode 0
 const HCLK = 100e6
 
 describe("SPI master edges", () => {
-  it("time SCK and hardware NSS across frames (RM0410 pp. 1323, 1350)", () => {
+  it("time SCK and hardware NSS across frames (RM0410 pp. 1323, 1350, RM0390 pp. 149, 843, 865–869)", () => {
     const spi = new Spi(SPI_SPECS[0], STM32F405RG.spi)
     spi.setClock(HCLK, HCLK)
     spi.write(CR1, MASTER, 4)
@@ -35,6 +36,21 @@ describe("SPI master edges", () => {
     // One edge a cycle as the clock has it, however late the core looked.
     for (let i = 1; i < 16; i++) expect(edges[i] - edges[i - 1], `${i}`).toBeCloseTo(1, 6)
     expect(spi.read(DR, 4)).toBe(reply)
+
+    for (const [index, gate] of [[0, 12], [3, 13]]) {
+      const { mcu, set } = bareStm32(STM32F446RE)
+      set(0x40023844, 1 << gate)
+      const port = mcu.spi[index]
+      port.write(0, 0x44, 4)
+      port.pinEdge("NSS", false)
+      port.write(0, 0x44, 4)
+      expect.soft(port.read(0, 4) & 0x44, "MODF holds MSTR and SPE clear").toBe(0)
+      port.pinEdge("NSS", true)
+      port.write(8, 0, 4)
+      port.write(0, 0x44, 4)
+      expect.soft(port.read(8, 4) & 32, "SR write arms recovery").toBe(0)
+      expect.soft(port.read(0, 4) & 0x44, "master restored").toBe(0x44)
+    }
 
     for (const phase of [0, 1]) {
       const master = new Spi(SPI_SPECS[0], "v2")

@@ -1375,6 +1375,10 @@ export class Stm32 {
     const [max1, max2] = overdrive && apb.overdrive ? apb.overdrive : apb.normal
     if (c.pclk1 > max1 * 1e6) problems.push(`PCLK1 exceeds ${max1} MHz`)
     if (c.pclk2 > max2 * 1e6) problems.push(`PCLK2 exceeds ${max2} MHz`)
+    for (const spi of this.spi) {
+      const problem = spi.clockProblem(this.vdda)
+      if (problem) problems.push(problem)
+    }
     const maxSck = this.chip.electrical.spi1Pa5MaxHz
     if (maxSck && this.padHasAf(0, 5, 5) && this.spi[0].fullDuplexMasterHz > maxSck) problems.push(`SPI1 SCK on PA5 exceeds ${maxSck / 1e6} MHz in full duplex`)
     const limits = this.chip.scaleLimitsMHz

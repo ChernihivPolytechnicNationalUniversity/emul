@@ -385,7 +385,7 @@ describe("STM32 power, clock and system registers", () => {
     }
   })
 
-  it("runs the F446 from PLLR with independent audio and USB dividers (RM0390 pp. 66, 96, 111–114, 129–133, 146–149, 161–169, 826, 857–860, 871–873, DS10693 pp. 75–77, 80, 107–109)", () => {
+  it("runs the F446 from PLLR with independent audio and USB dividers (RM0390 pp. 66, 96, 111–114, 129–133, 146–149, 161–169, 826, 857–860, 871–873, DS10693 pp. 75–77, 80, 107–109, 128)", () => {
     const { mcu, read, write, set, run } = bareStm32(STM32F446RE, { busy: true })
     run(2e-3)
     set(RCC, 1 << 18)
@@ -444,7 +444,14 @@ describe("STM32 power, clock and system registers", () => {
     write(FLASH, 5)
     write(RCC + 8, 0x9402)
     expect.soft([mcu.clocks.sysclk, mcu.clockStatus().problems], "over-drive").toEqual([180e6, []])
+    write(0x40013000, 0x344)
+    write(0x40013400, 0x744)
+    mcu.setSupply(2.7)
+    expect.soft(mcu.clockStatus().problems.join(), "45 MHz at 2.7 V").not.toContain("SCK exceeds")
     mcu.setSupply(2.5)
+    expect.soft(mcu.clockStatus().problems, "full duplex and receive-only at 45 MHz").toEqual(expect.arrayContaining([
+      "SPI1 SCK exceeds 22.5 MHz (DS10693 Table 63)", "SPI4 SCK exceeds 22.5 MHz (DS10693 Table 63)",
+    ]))
     expect.soft(mcu.clockStatus().problems.join(), "2.5 V").toContain("7 wait states")
   })
 
