@@ -803,7 +803,6 @@ export class Cpu {
    */
   lineKind = 0
   private lastLine = -1
-  flashLru = false
   waitForFetch?: (addr: number) => boolean
   private readonly artRing = new Int32Array(ART_LINES).fill(-1)
   private artNext = 0
@@ -822,14 +821,6 @@ export class Cpu {
       this.dataRing.fill(-1)
       this.dataNext = 0
     }
-  }
-
-  private lruHit(lines: Int32Array, count: number, line: number) {
-    const index = lines.indexOf(line)
-    const hit = index >= 0 && index < count
-    lines.copyWithin(1, 0, hit ? index : count - 1)
-    lines[0] = line
-    return hit
   }
 
   private artHas(line: number) {
@@ -884,10 +875,7 @@ export class Cpu {
       this.lineKind = LINE_LOOKUP
       return t.latency
     }
-    if (t.cache && this.flashLru) {
-      this.lineKind = LINE_LOOKUP
-      if (this.lruHit(this.artRing, ART_LINES, line)) return 0
-    } else if (t.cache) {
+    if (t.cache) {
       if (this.artHas(line)) return 0
       this.artAdd(line)
     } else this.lineKind = LINE_PLAIN
@@ -901,13 +889,9 @@ export class Cpu {
     const lines = t.dataLines
     if (lines && this.flashPages[addr >>> 16] !== 2) {
       const ring = this.dataRing
-      if (this.flashLru) {
-        if (this.lruHit(ring, lines, line)) return
-      } else {
-        for (let i = 0; i < lines; i++) if (ring[i] === line) return
-        ring[this.dataNext] = line
-        this.dataNext = (this.dataNext + 1) % lines
-      }
+      for (let i = 0; i < lines; i++) if (ring[i] === line) return
+      ring[this.dataNext] = line
+      this.dataNext = (this.dataNext + 1) % lines
     }
     this.cycles += t.latency
   }

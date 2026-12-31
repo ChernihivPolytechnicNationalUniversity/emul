@@ -338,10 +338,7 @@ export class Stm32 {
       this.stallPending = Math.max(this.stallPending, seconds)
       this.cpu.stop = true
     }
-    if (f446) {
-      bus.onProtectedWrite = (addr) => this.flash.protectedWrite(addr)
-      this.cpu.flashLru = true
-    }
+    if (f446) bus.onProtectedWrite = (addr) => this.flash.protectedWrite(addr)
     bus.flashWriter = (addr, value, size) => this.flash.programWrite(addr, value, size)
     this.bonded = chip.electrical.supply ? bondedEnables(chip.electrical.supply, chip.notBonded ?? []) : null
     this.flash.onBusy = (seconds, psize) => {
