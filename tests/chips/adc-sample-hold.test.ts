@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest"
-import { STM32F746IG, STM32F767ZI } from "@/mcu/chip"
+import { STM32F446RE, STM32F746IG, STM32F767ZI } from "@/mcu/chip"
 import { heldVolts, rainMaxOhms } from "@/mcu/periph/adc"
 import { pinKey } from "@/schematic/types"
 import type { Snapshot } from "@/sim/loop"
@@ -37,6 +37,7 @@ function integrate(previous: number, source: { volts: number; ohms: number; fara
 
 describe("STM32 ADC source impedance", () => {
   it.each([
+    { chip: STM32F446RE, source: "DS10693 pp. 140–141", long: 50000 },
     { chip: STM32F746IG, source: "DS10916 Table 63", long: 451521 },
     { chip: STM32F767ZI, source: "DS11532 pp. 164–165", long: 50000 },
   ])("limits $chip.name source resistance for 1/4 LSB at 27 MHz ($source)", ({ chip, long }) => {

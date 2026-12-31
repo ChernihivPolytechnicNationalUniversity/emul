@@ -5,7 +5,7 @@ import { LOGIC_UNKNOWN } from "./logic-codes"
 import { partKey, pinKey, type ComponentDef, type Damage, type PadDiode, type PartState, type Schematic, type SwitchContact } from "@/schematic/types"
 import { circuitIn, type Circuit, type FlowGraph } from "@/schematic/circuit"
 import type { ChipElectrical } from "@/mcu/chip"
-import { parsePad, type PadRef } from "@/mcu/stm32f429"
+import { padName, parsePad, type PadRef } from "@/mcu/stm32f429"
 import { rcFrequency } from "@/mcu/pic/chip"
 import type { ClockSource } from "@/mcu/periph/rcc"
 import { crystalStartup, RESONATOR_STARTUP } from "@/schematic/clock-startup"
@@ -608,13 +608,28 @@ class McuInstance {
     return this.mcu.inputThresholds?.(pad, supply) ?? { high: rising * supply + (designOffsets?.rising ?? 0), low: falling * supply + (designOffsets?.falling ?? 0) }
   }
 
-  status(): McuStatus {
+  status(engine: Engine): McuStatus {
     const wiring = { grounded: this.vrefNet === this.groundNet, wired: this.vrefWired }
     const chip = this.mcu.chip
     const rules = "line" in chip ? chip.electrical.reference ?? (chip.line === "f40x" ? DS8626_REFERENCE : DS10916_REFERENCE) : DS10916_REFERENCE
     const reference = this.vref === undefined || this.vrefNet === undefined || this.vddDown || this.vddaDown ? null : this.mcu.referenceProblem ? this.mcu.referenceProblem(this.vref, wiring) : referenceProblem(this.vref, this.vdda, wiring, rules)
     const analogSupply = this.vddaDown && !this.vddDown ? `VDDA is at ${this.vdda.toFixed(2)} V` : null
-    return { ...this.mcu.status(), firmware: this.name, powered: this.powered, reference, analogSupply, ...(this.weakBootPins.length ? { weakBootPins: this.weakBootPins } : {}) }
+    const status = { ...this.mcu.status(), firmware: this.name, powered: this.powered, reference, analogSupply, ...(this.weakBootPins.length ? { weakBootPins: this.weakBootPins } : {}) }
+    if (!this.powered || !("line" in chip)) return status
+    const pads = chip.electrical.pads
+    const limits = pads?.inputLimits
+    if (!pads || !limits) return status
+    const ftMax = this.supply(engine) <= limits.lowThroughVolts ? limits.lowMax : chip.electrical.pinVoltageMax
+    for (const { pad, node } of this.inputs) {
+      const pin = padName(pad)
+      const tta = pads.tta.pads.includes(pin)
+      const maximum = tta ? this.vdda + limits.aboveVdda : ftMax
+      if (this.volts(engine, node) <= maximum) continue
+      const kind = tta ? "TTa" : limits.ftf.includes(pin) ? "FTf" : "FT"
+      const block = `${kind} ${pin} operation above ${maximum.toFixed(2)} V (DS10693 Table 16)`
+      status.unmodelled = [...status.unmodelled, { block, reads: 0, writes: 0 }]
+    }
+    return status
   }
 
   setReference(volts: number) {
@@ -3480,7 +3495,8 @@ export class SimLoop {
       const levels = "line" in inst.mcu.chip ? inst.mcu.chip.electrical.bootThresholds : undefined
       if (levels) {
         const [fraction, offset] = inst.mcu.boot0 ? levels.falling : levels.rising
-        inst.mcu.boot0 = boot > supply * fraction + offset
+        const threshold = supply * fraction + offset
+        inst.mcu.boot0 = levels.inclusiveHigh && !inst.mcu.boot0 ? boot >= threshold : boot > threshold
       } else inst.mcu.boot0 = boot > BOOT_HIGH
       if (inst.bootPinsAt !== null && engine.time >= inst.bootPinsAt) {
         inst.bootPinsAt = null
@@ -5225,7 +5241,7 @@ export class SimLoop {
       marks: this.drainMarks(),
       damage: this.damage,
       rate: this.rate,
-      mcus: Object.fromEntries([...this.mcus].map(([id, inst]) => [id, { ...inst.status(), ...this.diodeOverload(inst) }])),
+      mcus: Object.fromEntries([...this.mcus].map(([id, inst]) => [id, { ...inst.status(engine), ...this.diodeOverload(inst) }])),
       terminals: Object.fromEntries([...this.terminals].map(([id, t]) => [id, { text: t.text, framingErrors: t.decoder.framingErrors, parityErrors: t.decoder.parityErrors, breaks: t.decoder.breaks }])),
       ports: Object.fromEntries(
         [...this.ports].map(([id, p]) => [

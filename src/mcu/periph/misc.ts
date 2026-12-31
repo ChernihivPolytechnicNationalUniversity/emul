@@ -33,6 +33,7 @@ export class Pwr extends RegBlock {
   rtcHigh: () => boolean = () => false
   onWakePins: (enabled: number) => void = () => {}
   switchOverdrive?: (enable: boolean) => number
+  overdriveAboveVolts?: number
   private switchedAt = Infinity
   resetPin = false
   wakePinHigh: (pad: number) => boolean = () => false
@@ -187,9 +188,13 @@ export class Pwr extends RegBlock {
     return edge
   }
 
+  private get overdriveSupplyValid() {
+    return this.overdriveAboveVolts === undefined ? this.vdd >= 2.1 : this.vdd > this.overdriveAboveVolts
+  }
+
   overdriveActive() {
     if (this.wakePins) this.settle()
-    return this.vdd >= 2.1 && (this.regs[1] & (3 << 16)) === (3 << 16)
+    return this.overdriveSupplyValid && (this.regs[1] & (3 << 16)) === (3 << 16)
   }
 
   enterStop() {
@@ -213,12 +218,12 @@ export class Pwr extends RegBlock {
           const pll = this.pllState()
           if (pll !== "off") next = (next & ~0xc000) | (old & 0xc000)
           if (pll === "system") next = (next & ~(3 << 16)) | (old & (3 << 16))
-          if (this.vdd < 2.1 || !(next & (1 << 16)) || !(old & (1 << 16))) next &= ~(1 << 17)
+          if (!this.overdriveSupplyValid || !(next & (1 << 16)) || !(old & (1 << 16))) next &= ~(1 << 17)
         }
         if (this.wakePins) {
           this.settle()
           this.underDriveArmed = (next & 0xc0000) === 0xc0000
-          if (this.vdd < 2.1 || ((next >>> 14) & 3) < 2) next &= ~(3 << 16)
+          if (!this.overdriveSupplyValid || ((next >>> 14) & 3) < 2) next &= ~(3 << 16)
           if (next & ~old & (3 << 20)) this.onUnsupported("PWR FMSSR/FISSR: flash stopped while the system runs")
           if (next & ~old & (1 << 13)) this.onUnsupported("PWR ADCDC1")
         }

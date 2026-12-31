@@ -74,6 +74,7 @@ export type ChipElectrical = {
   /** Wake-up latency, s: leaving Stop on the main regulator, the low-power regulator, under-drive; leaving Standby. */
   wakeup: { sleepCycles?: number; sleepFlashDown?: number; stop: number; stopLp: number; stopUd?: number; stopLpUd?: number; stopFlashDown?: number; stopLpFlashDown?: number; standby: number; standbyFalling?: number }
   spi1Pa5MaxHz?: number
+  spi1Pa5LowSupply?: { belowVolts: number; maxHz: number }
   powerOnDelay?: number
   clockStartup?: { hsi: number; lsi: number; hse?: number; lse?: number; pll: [throughHz: number, lockSeconds: number][] }
   /** Internal pull-up on NRST, Ω. */
@@ -81,7 +82,7 @@ export type ChipElectrical = {
   /** Internal pull-down on BOOT0, Ω, on parts that have one. */
   boot0PullDown?: number
   bootVoltageMax?: number
-  bootThresholds?: { rising: [number, number]; falling: [number, number] }
+  bootThresholds?: { rising: [number, number]; falling: [number, number]; inclusiveHigh?: true }
   nrstVoltageMax?: number
   inputThresholdsOfVdd: { rising: number; falling: number; designOffsets?: { rising: number; falling: number } }
   outputOhms?: number
@@ -94,6 +95,7 @@ export type ChipElectrical = {
 export type PadClasses = {
   ft: { aboveVdd: number; voltageMax?: number }
   reverseVolts?: number
+  inputLimits?: { reverse: number; bootReverse: number; lowThroughVolts: number; lowMax: number; aboveVdda: number; ftf: string[] }
   tta: { pads: string[]; voltageMax: number; clampToVdda?: true }
   /** The OTG cores' VBUS inputs, wired to a cable that may be live while the chip is not. */
   vbus?: { pads: string[]; voltageMax: number }
@@ -195,9 +197,9 @@ export type ChipProfile = {
     sectors: number[]
     banks: 1 | 2
     bankSelect?: { optcr: number; dualSectors: number[] }
-    waitStates?: [minVolts: number, mhzPerCycle: number][]
+    waitStates?: [minVolts: number, mhzPerCycle: number, lowerBound?: "exclusive"][]
     eraseSeconds?: Record<"small" | "medium" | "large" | "mass", number[]>
-    programLimits?: { minVolts: [number, number, number]; minHclk: number }
+    programLimits?: { minVolts: [number, number, number, number?]; minHclk: number }
     /** System memory: where the ST bootloader lives, entered with BOOT0 high. */
     system: { base: number; size: number }
     /** Where the option bytes read back from. */
@@ -214,6 +216,7 @@ export type ChipProfile = {
   backupRegulatorEiwup?: true
   iwdgWindow?: true
   apbLimitsMHz: { normal: [number, number]; overdrive?: [number, number] }
+  overdriveAboveVolts?: number
   scaleLimitsMHz?: [normal: number, overdrive: number][]
   /** I²C instances: I2C1–3 on F4 (RM0090 Table 1), I2C1–4 on F7 (RM0385 Table 1). */
   i2cCount: 0 | 3 | 4
@@ -1016,8 +1019,8 @@ export const STM32F446RE: ChipProfile = {
   },
   flash: {
     ...STM32F411CE.flash,
-    programLimits: { minVolts: [1.8, 2.1, 2.7], minHclk: 1e6 },
-    waitStates: [[2.7, 30], [2.4, 24], [2.1, 22], [1.8, 20]],
+    programLimits: { minVolts: [1.8, 2.1, 2.7, 2.7], minHclk: 1e6 },
+    waitStates: [[2.7, 30, "exclusive"], [2.4, 24, "exclusive"], [2.1, 22, "exclusive"], [1.8, 20]],
     eraseSeconds: {
       small: [0.4, 0.3, 0.25, 0.23],
       medium: [1.2, 0.7, 0.55, 0.49],
@@ -1041,6 +1044,7 @@ export const STM32F446RE: ChipProfile = {
   },
   gateGpioUsart: true,
   apbLimitsMHz: { normal: [42, 84], overdrive: [45, 90] },
+  overdriveAboveVolts: 2.1,
   scaleLimitsMHz: [[168, 180], [144, 168], [120, 120]],
   wakePins: [{ pad: 0, bit: 8 }, { pad: 2 * 16 + 13, bit: 7 }],
   gpioMasks: F446RE_GPIO_MASKS,
@@ -1056,6 +1060,7 @@ export const STM32F446RE: ChipProfile = {
   },
   canCount: 2,
   i2cCount: 3,
+  i2cAnalogFilterSeconds: [50e-9, 90e-9],
   usart: "v1",
   spi: "v1",
   i2c: "v1",
@@ -1064,14 +1069,36 @@ export const STM32F446RE: ChipProfile = {
   af: "f446",
   rtcBackupRegisters: 20,
   backupSram: BACKUP_SRAM_4KB,
-  adc: { ...RM0090_ADC_TRIGGERS, ccrMask: 0x00c3ef1f },
-  dac: {},
+  adc: {
+    ...RM0090_ADC_TRIGGERS,
+    ccrMask: 0x00c3ef1f,
+    sampleHold: { switchOhms: 6e3, farads: 4e-12, maxSourceOhms: 50e3 },
+    clockLimits: { minHz: 0.6e6, lowHz: 18e6, highHz: 36e6, lowThroughVolts: 2.4 },
+  },
+  dac: { buffered: { gain: 1, offsetCodes: 0, floorVolts: 0.2, headroomVolts: 0.2, fromVdda: true } },
   electrical: {
     vdd: 3.3, vddMax: 4, pinVoltageMax: 5.5, pinCurrentMax: 0.025, pinCapacitance: 5e-12,
     idd: { run: [0, 0.394170198e-3], sleep: [0, 0.269277337e-3], stop: 234e-6, stopLp: 150e-6, stopUd: 119e-6, standby: 3.33e-6 },
     supply: DS10693_SUPPLY,
+    spi1Pa5MaxHz: 45e6,
+    spi1Pa5LowSupply: { belowVolts: 2.7, maxHz: 22.5e6 },
     nrstPullUp: 40e3,
+    nrstVoltageMax: 4,
+    bootVoltageMax: 9,
+    bootThresholds: { rising: [0.17, 0.7], falling: [0.1, 0.1], inclusiveHigh: true },
+    reference: { minVolts: 1.8, maxVolts: 3.6, minSource: "DS10693 Tables 2, 16, 74 and 85", vddaSource: "DS10693 Table 74 note 3" },
     inputThresholdsOfVdd: { rising: 0.45, falling: 0.35, designOffsets: { rising: 0.3, falling: -0.04 } },
+    outputOhms: 19.6,
+    pads: {
+      ft: { aboveVdd: 4 },
+      reverseVolts: 0.3,
+      inputLimits: { reverse: 0.3, bootReverse: 0, lowThroughVolts: 2, lowMax: 5.2, aboveVdda: 0.3, ftf: ["PC6", "PC7"] },
+      tta: { pads: ["PA4", "PA5"], voltageMax: 4, clampToVdda: true },
+      injectedCurrentMax: 5e-3,
+      backupDomain: { pads: ["PC13", "PC14", "PC15"], currentMax: 3e-3 },
+      otgId: { pads: ["PA10", "PB12"], pullOhms: 10e3 },
+      releaseFromHighDrainsAtSpeed: {},
+    },
     adcInternal: DATASHEET_ADC_INTERNAL,
     pvd: PVD_TYPICAL_F446_F7,
     coreRegulator: { volts: 1.14, inrushAmps: 0.16, byScale: [1.32, 1.26, 1.14] },

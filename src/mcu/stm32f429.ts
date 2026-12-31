@@ -304,6 +304,7 @@ export class Stm32 {
     if (f446) this.dbgmcu.onUnsupported = (what) => this.unmodelled.feature(what)
     this.pwr = new Pwr(chip.pwr, chip.electrical.pvd ?? null, chip.electrical.vdd, !f40x, chip.line === "f411" ? "f411" : chip.line === "f401" ? "f401" : null, chip.backupRegulatorEiwup, chip.wakePins)
     const wakePins = chip.wakePins
+    this.pwr.overdriveAboveVolts = chip.overdriveAboveVolts
     if (wakePins) {
       this.pwr.now = () => this.now
       this.pwr.sysclk = () => this.clocks.sysclk
@@ -1370,7 +1371,8 @@ export class Stm32 {
     const [max1, max2] = overdrive && apb.overdrive ? apb.overdrive : apb.normal
     if (c.pclk1 > max1 * 1e6) problems.push(`PCLK1 exceeds ${max1} MHz`)
     if (c.pclk2 > max2 * 1e6) problems.push(`PCLK2 exceeds ${max2} MHz`)
-    const maxSck = this.chip.electrical.spi1Pa5MaxHz
+    const lowSupply = this.chip.electrical.spi1Pa5LowSupply
+    const maxSck = lowSupply && this.vdda < lowSupply.belowVolts ? lowSupply.maxHz : this.chip.electrical.spi1Pa5MaxHz
     if (maxSck && this.padHasAf(0, 5, 5) && this.spi[0].fullDuplexMasterHz > maxSck) problems.push(`SPI1 SCK on PA5 exceeds ${maxSck / 1e6} MHz in full duplex`)
     const limits = this.chip.scaleLimitsMHz
     if (limits) {
@@ -1380,10 +1382,13 @@ export class Stm32 {
     }
     if (this.chip.line === "f446" && (this.vdda < 1.8 || this.vdda > 3.6)) problems.push("STM32F446RE requires 1.8–3.6 V")
     if (this.chip.line === "f446" && this.vdda < 2.1 && this.cpu.flashTiming.prefetch) problems.push("FLASH prefetch requires at least 2.1 V")
-    const rate = this.chip.flash.waitStates?.find(([min]) => this.vdda >= min)
+    const rate = this.chip.flash.waitStates?.find(([min, , bound]) => bound === "exclusive" ? this.vdda > min : this.vdda >= min)
     if (rate && this.bus.memoryAt(this.cpu.pc)?.isFlash) {
-      const minimum = Math.ceil(c.hclk / (rate[1] * 1e6)) - 1
-      if (this.cpu.flashTiming.latency < minimum) problems.push(`FLASH needs ${minimum} wait states at ${c.hclk / 1e6} MHz and ${this.vdda} V`)
+      const threshold = this.chip.overdriveAboveVolts
+      const maxMHz = threshold === undefined || !limits ? Infinity : limits[0][this.vdda > threshold ? 1 : 0]
+      const hz = Math.min(c.hclk, maxMHz * 1e6)
+      const minimum = Math.ceil(hz / (rate[1] * 1e6)) - 1
+      if (this.cpu.flashTiming.latency < minimum) problems.push(`FLASH needs ${minimum} wait states at ${hz / 1e6} MHz and ${this.vdda} V`)
     }
     return { source: c.source, pllSource: this.rcc.pllSource(), sysclk: c.sysclk, hse: this.rcc.hse, lse: this.rcc.lse, problems }
   }
