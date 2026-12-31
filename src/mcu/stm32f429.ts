@@ -40,7 +40,7 @@ import { I2c, I2C_SPECS, i2cPads, type I2cLine, type I2cPad } from "./periph/i2c
 import { i2sMckPads, Spi, SPI_SPECS, spiPads, type SpiLine, type SpiPad } from "./periph/spi"
 import { connectTimers, Tim, TIM_LINE, L4_TIM_SPECS, TIM_SPECS, timAuxPads, timPads, type TimPad } from "./periph/tim"
 import { Usart, USART_SPECS, L4_USART_SPECS, usartPads, type UsartPad } from "./periph/usart"
-import { DP_ATTACH_VOLTS, OTG_FS_F4, OTG_FS_F446, OTG_FS_F7, OTG_FS_PADS, OtgFifo, OtgFs, VBUS_VALID_VOLTS } from "./periph/otgfs"
+import { B_SESSION_END_VOLTS, DP_ATTACH_VOLTS, OTG_FS_F4, OTG_FS_F446, OTG_FS_F7, OTG_FS_PADS, OtgFifo, OtgFs, VBUS_VALID_VOLTS } from "./periph/otgfs"
 import { UsbHost, type UsbCommand, type UsbEvent } from "@/usb/host"
 import type { BusLine, UsartLine } from "@/sim/core-host"
 import { OBJECT_PROP } from "@/net/air-props"
@@ -842,6 +842,7 @@ export class Stm32 {
       otg.padsRouted = () => this.padHasAf(dp.port, dp.pin, OTG_FS_PADS.af) && this.padHasAf(dm.port, dm.pin, OTG_FS_PADS.af)
       otg.vbusPin = () => this.analogRead(vbus)
       otg.dpPin = () => this.analogRead(dp)
+      otg.dmPin = () => this.analogRead(dm)
       otg.now = () => this.now
       otg.peer = host
       const link: Clocked = {
@@ -1709,7 +1710,9 @@ export class Stm32 {
     // VBUS on PA9 and what the board holds D+ at are read afresh: a worker core is sent a pad's voltage
     // only when it changes, and a board's RTS or DISC pull-up can hold D+ at the same level through the
     // power cycle. The host looks at the line itself, whatever the core last told it.
-    this.otgVbusValid = (this.analogRead(this.otgVbusPad) ?? 0) >= VBUS_VALID_VOLTS
+    const vbus = this.analogRead(this.otgVbusPad) ?? 0
+    this.otgVbusValid = vbus >= VBUS_VALID_VOLTS
+    this.otgVbusEnded = this.otg.profile.gccfg === "f446" && vbus < B_SESSION_END_VOLTS
     this.otgDpHigh = (this.analogRead(this.otgDpPad) ?? 0) >= DP_ATTACH_VOLTS
     this.otg.lineChanged()
     this.usbHost.wake(this.now)
@@ -2041,6 +2044,7 @@ export class Stm32 {
   }
   private readonly otgVbusPad = parsePad(OTG_FS_PADS.vbus)!
   private otgVbusValid = false
+  private otgVbusEnded = false
   private readonly otgDpPad = parsePad(OTG_FS_PADS.dp)!
   private otgDpHigh = false
   /**
@@ -2052,7 +2056,9 @@ export class Stm32 {
     let changed = false
     if (pad.port === this.otgVbusPad.port && pad.pin === this.otgVbusPad.pin) {
       const valid = volts >= VBUS_VALID_VOLTS
-      if (valid !== this.otgVbusValid) {
+      const ended = this.otg.profile.gccfg === "f446" && volts < B_SESSION_END_VOLTS
+      if (valid !== this.otgVbusValid || ended !== this.otgVbusEnded) {
+        this.otgVbusEnded = ended
         this.otgVbusValid = valid
         changed = true
       }

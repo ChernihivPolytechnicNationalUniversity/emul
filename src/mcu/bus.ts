@@ -406,8 +406,8 @@ export class Bus {
     const p = this.peripheralAt(addr)
     if (p) {
       this.slow = true
+      if (this.rm0390 && size !== 4 && this.invalidWidth(p, addr - p.base, size, true, dma)) return
       if (this.rm0390 && addr >= PERIPH_BASE && addr < 0x40020000 && size !== 4) {
-        if (this.invalidWidth(p, addr - p.base, size, true, dma)) return
         const word = size === 1 ? (value & 0xff) * 0x01010101 : (value & 0xffff) * 0x10001
         p.write((addr - p.base) & ~3, word >>> 0, 4)
       } else p.write(addr - p.base, value >>> 0, size)
