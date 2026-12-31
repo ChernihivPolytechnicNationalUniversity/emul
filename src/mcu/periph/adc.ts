@@ -1032,7 +1032,12 @@ export function lfsrNext(lfsr: number): number {
   return ((lfsr >>> 1) | (feedback << 11)) & 0xfff
 }
 
-export class Dac extends RegBlock {
+export class Dac extends RegBlock implements Clocked {
+  apbCycles = 1
+  sync: () => void = () => {}
+  onActive: (on: boolean) => void = () => {}
+  private transfers: { ch: number; code: number; due: number }[] = []
+  private dmaBlocked = [false, false]
   private dmaPending = [false, false]
   raiseIrq: (irq: number) => void = () => {}
   private dhr = [0, 0]
@@ -1058,6 +1063,9 @@ export class Dac extends RegBlock {
   reset() {
     super.reset()
     if (this.dor === undefined) return
+    this.transfers.length = 0
+    this.onActive(false)
+    this.dmaBlocked.fill(false)
     this.dmaPending.fill(false)
     this.dhr = [0, 0]
     this.dor = [0, 0]
@@ -1066,6 +1074,41 @@ export class Dac extends RegBlock {
     this.reported.clear()
     this.onOutput(0, null)
     this.onOutput(1, null)
+  }
+
+  acceptsSubword(offset: number, _size: 1 | 2, write: boolean, dma: boolean) {
+    return dma && write && offset >= 8 && offset <= 0x28
+  }
+
+  readWord(offset: number) {
+    this.sync()
+    return super.readWord(offset)
+  }
+
+  writeWord(offset: number, value: number) {
+    this.sync()
+    super.writeWord(offset, value)
+  }
+
+  private transfer(ch: number, code: number, clocks: number) {
+    if (!this.profile.rm0390) return this.show(ch, code)
+    this.transfers.push({ ch, code, due: clocks * this.apbCycles })
+    this.onActive(true)
+  }
+
+  cyclesUntilEvent() {
+    let next = Infinity
+    for (const t of this.transfers) next = Math.min(next, t.due)
+    return next
+  }
+
+  tick(cycles: number) {
+    for (const t of this.transfers) {
+      t.due -= cycles
+      if (t.due <= 0) this.show(t.ch, t.code)
+    }
+    this.transfers = this.transfers.filter((t) => t.due > 0)
+    if (!this.transfers.length) this.onActive(false)
   }
 
   private resetWave(ch: number) {
@@ -1097,7 +1140,7 @@ export class Dac extends RegBlock {
     return (this.field(ch) & 2) === 0
   }
   triggerOf(ch: number): string | null {
-    return this.enabled(ch) && this.triggered(ch) ? DAC_TRIGGERS[(this.field(ch) >>> 3) & 7] : null
+    return (this.profile.rm0390 || this.enabled(ch)) && this.triggered(ch) ? DAC_TRIGGERS[(this.field(ch) >>> 3) & 7] : null
   }
   output(ch: number): number {
     return this.dor[ch]
@@ -1106,6 +1149,7 @@ export class Dac extends RegBlock {
     if (!this.enabled(ch)) return null
     const fit = this.profile.buffered
     const reference = Math.max(0, this.vref)
+    if (this.profile.rm0390) return this.dor[ch] / 4096 * reference
     if (!fit || !this.buffered(ch)) return (this.dor[ch] / DAC_FULL) * reference
     const linear = ((fit.gain * this.dor[ch] + fit.offsetCodes) / DAC_FULL) * reference
     const rail = fit.fromVdda ? this.vdda : reference
@@ -1134,10 +1178,15 @@ export class Dac extends RegBlock {
   protected onWrite(d: RegDef, next: number, old: number, written: number): number | void {
     switch (d.name) {
       case "CR":
+        if (this.profile.rm0390) {
+          const locked = (old & 1 ? 0xf38 : 0) | (old & 0x10000 ? 0xf380000 : 0)
+          next = (next & ~locked) | (old & locked)
+        }
         this.regs[0] = next
         for (let ch = 0; ch < 2; ch++) {
           const was = old >>> (ch * 16)
           const is = next >>> (ch * 16)
+          if (this.profile.rm0390 && is & ~was & 0x1000 && !(this.regs[13] & (0x2000 << (ch * 16)))) this.dmaBlocked[ch] = false
           if (((was >>> 6) & 3) !== WAVE_NONE && ((is >>> 6) & 3) === WAVE_NONE) this.resetWave(ch)
           const on = is & 1
           if (on && is & 2 && !this.reported.has(`buffer${ch}`)) {
@@ -1145,11 +1194,12 @@ export class Dac extends RegBlock {
             this.onUnsupported(`DAC${ch + 1} with its output buffer off (BOFF${ch + 1}): the pad still drives through the buffered output's 100 Ω, not the datasheet's up to 15 kΩ`)
           }
           if (on !== (was & 1) || (on && (is & 2) !== (was & 2))) {
-            if (on && !(was & 1) && !this.triggered(ch)) this.dor[ch] = this.dhr[ch]
+            if (!this.profile.rm0390 && on && !(was & 1) && !this.triggered(ch)) this.dor[ch] = this.dhr[ch]
             this.onOutput(ch, this.volts(ch))
           }
         }
-        return
+        if (this.profile.rm0390 && this.irqAsserted()) this.raiseIrq(54)
+        return next
       case "SWTRIGR":
         if (written & 1) this.trigger("SWTRIG", 0)
         if (written & 2) this.trigger("SWTRIG", 1)
@@ -1180,7 +1230,7 @@ export class Dac extends RegBlock {
 
   private load(ch: number, value: number): number {
     this.dhr[ch] = value
-    if (this.enabled(ch) && !this.triggered(ch)) this.show(ch, value)
+    if ((this.profile.rm0390 || this.enabled(ch)) && !this.triggered(ch)) this.transfer(ch, value, 1)
     return value
   }
 
@@ -1199,6 +1249,7 @@ export class Dac extends RegBlock {
       this.lfsr[ch] = lfsrNext(this.lfsr[ch])
       return Math.min(DAC_FULL, this.dhr[ch] + masked)
     }
+    const previous = this.triangle[ch]
     const top = (1 << bits) - 1
     if (this.rising[ch]) {
       this.triangle[ch]++
@@ -1213,11 +1264,12 @@ export class Dac extends RegBlock {
         this.rising[ch] = true
       }
     }
-    return Math.min(DAC_FULL, this.dhr[ch] + this.triangle[ch])
+    const dual = this.profile.rm0390 && this.enabled(0) && this.enabled(1)
+    return Math.min(DAC_FULL, this.dhr[ch] + (dual ? previous : this.triangle[ch]))
   }
 
   dmaLevel(ch: number) {
-    return this.profile.continueOnUnderrun ? this.dmaPending[ch] : null
+    return this.profile.continueOnUnderrun || this.profile.rm0390 ? this.dmaPending[ch] : null
   }
 
   acknowledgeDma(ch: number) {
@@ -1225,20 +1277,23 @@ export class Dac extends RegBlock {
   }
 
   private requestDma(ch: number) {
+    if (this.dmaBlocked[ch]) return
     if (this.dmaPending[ch]) {
+      if (this.profile.rm0390) this.dmaBlocked[ch] = true
       this.regs[0x34 >>> 2] |= 1 << (ch * 16 + 13)
       if (this.field(ch) & (1 << 13)) this.raiseIrq(54)
       return
     }
-    if (this.profile.continueOnUnderrun) this.dmaPending[ch] = true
+    if (this.profile.continueOnUnderrun || this.profile.rm0390) this.dmaPending[ch] = true
     this.onDmaRequest(ch)
   }
 
   trigger(source: string, only?: number) {
+    this.sync()
     for (let ch = 0; ch < 2; ch++) {
       if (only !== undefined && only !== ch) continue
       if (this.triggerOf(ch) !== source) continue
-      this.show(ch, this.waveCode(ch))
+      this.transfer(ch, this.waveCode(ch), source === "SWTRIG" ? 1 : 3)
       if (source !== "SWTRIG" && this.field(ch) & (1 << 12)) this.requestDma(ch)
     }
   }

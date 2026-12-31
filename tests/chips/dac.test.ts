@@ -1,6 +1,6 @@
 /** The DAC's output levels, buffer and wave generators (RM0385 §16.3.8–16.3.9, DS10916 Table 74). */
 import { describe, expect, it } from "vitest"
-import { STM32F429ZI, STM32F746IG, STM32F767ZI } from "@/mcu/chip"
+import { STM32F429ZI, STM32F446RE, STM32F746IG, STM32F767ZI } from "@/mcu/chip"
 import { bareStm32 } from "../lib/bare-stm32"
 
 const FULL = 4095
@@ -38,24 +38,54 @@ describe("STM32 DAC", () => {
   })
 
   it.each([
+    { profile: STM32F446RE, low: 0, high: 3.2991943359375, vdda: 3.3, reference: 3.3, source: "RM0390 pp. 397–399" },
     { profile: STM32F429ZI, low: 0, high: 3.3, vdda: 3.3, reference: 3.3, source: "ideal transfer" },
     { profile: STM32F767ZI, low: 0.2, high: 3.1, vdda: 3.3, reference: 3.3, source: "DS11532 p. 171" },
     { profile: STM32F767ZI, low: 0.2, high: 2.5, vdda: 3.3, reference: 2.5, source: "DS11532 p. 171" },
     { profile: STM32F767ZI, low: 0.2, high: 2.8, vdda: 3.0, reference: 2.9, source: "DS11532 p. 171" },
   ])("drives PA4 on $profile.name at VREF+ = $reference V ($source, RM0410 p. 486, RM0090 p. 436)", ({ profile, low, high, reference, vdda }) => {
     const chip = bareStm32(profile)
+    chip.run(2e-3)
     chip.mcu.setSupply(3.3, vdda)
     chip.mcu.setReference(reference)
     chip.write(RCC_APB1ENR, 1 << 29)
     chip.write(DAC.CR, 1)
     for (const [code, volts] of [[0, low], [2048, reference / 2], [4095, high]]) {
       chip.write(DAC.DHR12R1, code)
+      chip.run(1e-6)
       expect.soft(chip.mcu.padDrive({ port: 0, pin: 4 }), `PA4 at reset MODER, DAC1 code ${code}`).toBeNear(volts, 0.001)
     }
   })
 
   const NOISE_WAVE = (mamp: number) => 1 | (1 << 2) | (7 << 3) | (1 << 6) | (mamp << 8)
   const TRIANGLE_WAVE = (mamp: number, tsel: number) => 1 | (1 << 2) | (tsel << 3) | (2 << 6) | (mamp << 8)
+
+  it("transfers both F446 holding registers on APB1 clocks (RM0390 pp. 397–410)", () => {
+    const { mcu, write, read, set } = bareStm32(STM32F446RE)
+    set(RCC_APB1ENR, 1 << 29)
+    const outputs = () => [read(0x4000742c), read(0x40007430)]
+    write(0x40007420, 0x0fff0123)
+    expect.soft(outputs(), "DHR only").toEqual([0, 0])
+    mcu.dac.tick(1)
+    expect.soft(outputs(), "both DORs with EN clear").toEqual([0x123, 4095])
+    write(DAC.CR, 0x02850285)
+    write(DAC.CR, 0x0bbd0bbd)
+    expect.soft(read(DAC.CR), "TSEL and MAMP frozen").toBe(0x02850285)
+    expect.soft(mcu.dac.volts(1), "one LSB below VREF+").toBeNear(3.2991943359375, 1e-9)
+    write(0x40007420, 0x00200010)
+    mcu.dac.trigger("TIM6_TRGO")
+    mcu.dac.tick(2)
+    expect.soft(outputs(), "waiting for third clock").toEqual([0x123, 4095])
+    mcu.dac.tick(1)
+    expect.soft(outputs(), "dual triangle adds before increment").toEqual([16, 32])
+    write(DAC.CR, 0)
+    write(DAC.CR, 0x003d003d)
+    write(0x40007420, 0x00400030)
+    write(DAC.SWTRIGR, 3)
+    expect.soft(outputs(), "software trigger pending").toEqual([16, 32])
+    mcu.dac.tick(1)
+    expect.soft(outputs(), "one clock for software").toEqual([48, 64])
+  })
 
   it("runs its noise from 0xAAA through all 4095 non-zero LFSR states and back", () => {
     const chip = bareStm32(STM32F746IG)
@@ -113,7 +143,7 @@ describe("STM32 DAC", () => {
     expect(chip.read(DAC.DOR1)).toBe(LFSR_PRELOAD)
   })
 
-  it("steps the triangle on TIM6 and reports DAC underrun (RM0410 pp. 252, 317, 490, 505, ES0334 p. 10)", () => {
+  it("steps the triangle on TIM6 and reports DAC underrun (RM0410 pp. 252, 317, 490, 505, ES0334 p. 10, RM0390 pp. 204, 238, 400, 407–409, 415, ES0298 p. 14)", () => {
     const chip = bareStm32(STM32F746IG)
     chip.write(DAC.DHR12R1, 100)
     chip.write(DAC.CR, TRIANGLE_WAVE(2, 0))
@@ -134,31 +164,35 @@ describe("STM32 DAC", () => {
     expect(dor.slice(14, 28), "and again").toEqual(dor.slice(0, 14))
     expect(dor, "one step per TRGO: the UG that loads PSC (MMS = 000 puts UG on TRGO), then 28 updates in 2.8 ms — 10 kHz / 14 = 714 Hz").toHaveLength(1 + 28)
 
-    const { write, set, read, pending, run } = bareStm32(STM32F767ZI)
-    const sr = DAC.CR + 0x34
-    const stream = 0x40026088
-    set(0x40023830, 1 << 21)
-    set(RCC_APB1ENR, TIM6EN | (1 << 29))
-    write(DAC.CR, 0x3005)
-    write(TIM6 + 4, 2 << 4)
-    const update = () => {
-      write(TIM6 + 0x14, 1)
+    for (const [profile, ram, requestsLeft] of [[STM32F767ZI, 0x20020000, 0], [STM32F446RE, 0x20000000, 1]] as const) {
+      const { write, set, read, pending, run } = bareStm32(profile)
+      run(2e-3)
+      const sr = DAC.CR + 0x34
+      const stream = 0x40026088
+      set(0x40023830, 1 << 21)
+      set(RCC_APB1ENR, TIM6EN | (1 << 29))
+      write(DAC.CR, 0x3005)
+      write(TIM6 + 4, 2 << 4)
+      const update = () => {
+        write(TIM6 + 0x14, 1)
+        run(10e-6)
+      }
+      update()
+      expect.soft(read(sr), "first request pending").toBe(0)
+      update()
+      expect.soft([read(sr), pending(54)], "DMAUDR1 and TIM6_DAC").toEqual([1 << 13, true])
+      write(ram, 0x678)
+      write(stream + 4, 2)
+      write(stream + 8, DAC.DHR12R1)
+      write(stream + 12, ram)
+      write(stream, (7 << 25) | (2 << 13) | (2 << 11) | (1 << 6) | 1)
       run(10e-6)
+      expect.soft(read(DAC.DHR12R1), "pending request serviced despite DMAUDR1").toBe(0x678)
+      write(sr, 1 << 13)
+      update()
+      expect.soft([read(sr), read(DAC.DOR1)], "acknowledged, W1C, next sample").toEqual([0, 0x678])
+      expect.soft(read(stream + 4), `${profile.name} requests after W1C`).toBe(requestsLeft)
     }
-    update()
-    expect.soft(read(sr), "first request pending").toBe(0)
-    update()
-    expect.soft([read(sr), pending(54)], "DMAUDR1 and TIM6_DAC").toEqual([1 << 13, true])
-    write(0x20020000, 0x678)
-    write(stream + 4, 1)
-    write(stream + 8, DAC.DHR12R1)
-    write(stream + 12, 0x20020000)
-    write(stream, (7 << 25) | (2 << 13) | (2 << 11) | (1 << 6) | 1)
-    run(10e-6)
-    expect.soft(read(DAC.DHR12R1), "pending request serviced despite DMAUDR1").toBe(0x678)
-    write(sr, 1 << 13)
-    update()
-    expect.soft([read(sr), read(DAC.DOR1)], "acknowledged, W1C, next sample").toEqual([0, 0x678])
   })
 })
 

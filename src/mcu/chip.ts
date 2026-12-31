@@ -159,6 +159,7 @@ export type AdcProfile = {
 }
 
 export type DacProfile = {
+  rm0390?: true
   continueOnUnderrun?: true
   buffered?: { gain: number; offsetCodes: number; floorVolts: number; headroomVolts: number; fromVdda?: true }
 }
@@ -1073,7 +1074,7 @@ export const STM32F446RE: ChipProfile = {
     sampleHold: { switchOhms: 6e3, farads: 4e-12, maxSourceOhms: 50e3 },
     clockLimits: { minHz: 0.6e6, lowHz: 18e6, highHz: 36e6, lowThroughVolts: 2.4 },
   },
-  dac: {},
+  dac: { rm0390: true },
   electrical: {
     vdd: 3.3, vddMax: 4, pinVoltageMax: 5.5, pinCurrentMax: 0.025, pinCapacitance: 5e-12,
     idd: STM32F429ZI.electrical.idd,

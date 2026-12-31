@@ -695,7 +695,8 @@ export class Stm32 {
     this.dac.onUnsupported = (what) => this.unmodelled.feature(what)
     this.dac.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
     const dma1 = this.dma[0]
-    if (chip.dac.continueOnUnderrun && dma1 instanceof Dma) {
+    this.dac.sync = () => this.sync(this.dac)
+    if ((chip.dac.continueOnUnderrun || chip.dac.rm0390) && dma1 instanceof Dma) {
       dma1.acknowledge = (source) => {
         if (source === "DAC1" || source === "DAC2") this.dac.acknowledgeDma(source === "DAC1" ? 0 : 1)
       }
@@ -1151,7 +1152,7 @@ export class Stm32 {
     const add = (block: RegBlock, bank: number, bit: number) => {
       const enabled = gate(bank, bit)
       block.busEnabled = enabled
-      const device = block instanceof Usart || block instanceof Spi || block instanceof I2c || block instanceof Dma || block instanceof Adc ? block : null
+      const device = block instanceof Usart || block instanceof Spi || block instanceof I2c || block instanceof Dma || block instanceof Adc || block instanceof Dac ? block : null
       let active = false
       if (device) device.onActive = (on) => {
         active = on
@@ -1738,6 +1739,7 @@ export class Stm32 {
       for (const a of this.adc) a.setClock(l4 ? l4.adcHz(c.sysclk) : c.pclk2, c.hclk)
       this.iwdg.setClock(c.hclk)
       this.flash.setClock(c.hclk)
+      this.dac.apbCycles = c.hclk / c.pclk1
       this.wwdg.setClock(c.pclk1, c.hclk)
       this.rtc.setClock(c.hclk)
       this.rtc.refreshClock()
