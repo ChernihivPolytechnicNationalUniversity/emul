@@ -334,6 +334,7 @@ export class OtgFs extends RegBlock {
   read(offset: number, size: 1 | 2 | 4): number {
     if (!this.clocked()) return 0
     this.sync()
+    if (this.profile.gccfg === "f446" && offset >= 0x40 && offset < 0x54) this.warn("OTG_FS GSNPSID and GHWCFG1–4")
     return super.read(offset, size)
   }
   write(offset: number, value: number, size: 1 | 2 | 4): void {
@@ -865,7 +866,7 @@ export class OtgFs extends RegBlock {
     const o = this.outEp[0]
     const stupcnt = (o.tsiz >>> 29) & 3
     o.tsiz = ((o.tsiz & ~(3 << 29)) | ((stupcnt > 0 ? stupcnt - 1 : 0) << 29)) >>> 0
-    if (this.backToBack >= 3) o.int |= B2BSTUP
+    if (this.profile.gccfg !== "f446" && this.backToBack >= 3) o.int |= B2BSTUP
     // A SETUP ends a STALL on EP0 and NAKs both directions until the firmware answers it.
     this.inEp[0].ctl &= ~STALL
     o.ctl &= ~STALL
