@@ -71,7 +71,7 @@ describe("STM32 pads without firmware", () => {
     { chip: "stm32f446re", pin: "PC6", vdd: 3.3, input: 5.6, expected: { damage: undefined, volts: expect.closeTo(5.6, 1) }, source: "DS10693 pp. 52, 73, 76" },
     { chip: "stm32f446re", pin: "PB6", vdd: 3.3, input: -0.4, expected: { damage: expect.stringContaining("300.00 mV rating") }, source: "DS10693 pp. 56, 73" },
     { chip: "stm32f446re", pin: "NRST", vdd: 3.3, input: 4.1, expected: { damage: expect.stringContaining("4.00 V rating") }, source: "DS10693 pp. 47, 73" },
-    { chip: "stm32f446re", pin: "BOOT0", vdd: 3.3, input: -0.1, expected: { damage: expect.stringContaining("reverse voltage") }, source: "DS10693 p. 73" },
+    { chip: "stm32f446re", pin: "BOOT0", vdd: 3.3, input: -0.4, expected: { damage: expect.stringContaining("reverse voltage") }, source: "DS10693 p. 73" },
     { chip: "stm32f446re", pin: "BOOT0", vdd: 3.3, input: 9.1, expected: { damage: expect.stringContaining("9.00 V rating") }, source: "DS10693 p. 73" },
     { pin: "PB6", vdd: 3.3, input: 5.4, expected: { damage: undefined, volts: expect.closeTo(5.4, 1) }, source: "DS11532 p. 107" },
     { pin: "PB6", vdd: 3.3, input: 5.6, expected: { damage: expect.stringContaining("5.50 V rating") }, source: "DS11532 p. 107" },

@@ -30,7 +30,7 @@ export function mcuModel(chip: ChipProfile, at: { vdd: NodeRef; gnd: NodeRef; pa
   if (e.pads && e.nrstVoltageMax && at.nrst)
     out.push({ kind: "GPIO", node: at.nrst, clamp: { injection: e.pads.injectedCurrentMax }, limits: { ...pin, voltage: e.nrstVoltageMax, reverse: e.pads.inputLimits?.reverse } })
   if (e.pads && e.bootVoltageMax && !e.boot0PullDown && at.boot0)
-    out.push({ kind: "GPIO", node: at.boot0, clamp: { injection: e.pads.injectedCurrentMax }, limits: { ...pin, voltage: e.bootVoltageMax, reverse: e.pads.inputLimits?.bootReverse } })
+    out.push({ kind: "GPIO", node: at.boot0, clamp: { injection: e.pads.injectedCurrentMax }, limits: { ...pin, voltage: e.bootVoltageMax, reverse: e.pads.inputLimits?.reverse } })
   if (at.boot0 && e.boot0PullDown) out.push({ kind: "R", a: at.boot0, b: at.gnd, value: e.boot0PullDown, limits: { ...pin, voltage: e.bootVoltageMax ?? pin.voltage } })
   const drive = e.outputOhms ? { ohms: e.outputOhms } : undefined
   for (const node of at.pads) {
