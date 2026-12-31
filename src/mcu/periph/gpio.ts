@@ -521,7 +521,7 @@ export class Exti extends RegBlock {
   onEvent: () => void = () => {}
   /** A line fired with its interrupt or event mask set: what wakes the chip from Stop and Standby. */
   onWake: (line: number) => void = () => {}
-  onLine: (line: number, rising: boolean, bySoftware: boolean) => void = () => {}
+  onLine: (line: number, rising?: boolean, bySoftware?: boolean) => void = () => {}
 
   /**
    * An edge arrived on a line: pend the interrupt when IMR allows it (PR is set only then),

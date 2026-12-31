@@ -494,7 +494,7 @@ export class Stm32 {
     }
     this.exti.onLine = (line, rising, bySoftware) => {
       if (f446 && bySoftware) this.dacEvent(`EXTI${line}`)
-      else this.timerEvent(`EXTI${line}`, f446 && !rising ? 2 : 1)
+      else this.timerEvent(`EXTI${line}`, f446 && rising === false ? 2 : 1)
     }
     const rtcExti = l4 ? L4_RTC_EXTI : F4_RTC_EXTI
     this.exti.onWake = (line) => {
