@@ -6,15 +6,16 @@ import { GRID } from "@/schematic/geometry"
 import { partKey } from "@/schematic/types"
 import { coreOn, variableOn } from "../lib/core-on"
 import { FIRMWARE } from "../lib/firmware"
+import { stm32Build } from "../lib/usb-device"
 import { started } from "../lib/run-bench"
 
 const frameMs = 1000 * 10 / 115200
 const image = readFileSync(join(FIRMWARE, "prebuilt/nucleo-f446re-calculator.U1.elf")).toString("base64")
 
-function calculator() {
+function calculator(firmwareData = image) {
   const doc = nucleoF446Calculator.build(GRID)
   const board = doc.objects.find(o => o.def === "nucleo-f446re")!
-  board.props = { ...board.props, firmwareData: image, bounce: "off" }
+  board.props = { ...board.props, firmwareData, bounce: "off" }
   const { loop, run } = started(doc, 16)
   onTestFinished(() => loop.dispose())
   const port = `${board.id}:VCP-RX`
@@ -150,6 +151,27 @@ describe("Nucleo-F446RE calculator", () => {
     for (const tick of [1000, 1500, 2000]) {
       atTick(tick)
       expect.soft(led(), `P+${tick}`).toBe(tick === 1500)
+    }
+  })
+
+  it("runs FreeRTOS: ticks, queue, mutex, notification, timer and floating point in two tasks (FreeRTOSConfig.h, RM0390 p. 238, PM0214 pp. 43–45)", () => {
+    for (const build of ["freertos-f446", "freertos-f446-tickless"]) {
+      const { advance, press, send, word, received, board, loop } = calculator(stm32Build(`${build}.elf`).toString("base64"))
+      const counted = ["xTickCount", "periods", "blinks", "inheritanceRounds"]
+      const counts = () => counted.map(word)
+      advance(100)
+      const before = counts()
+      press(true)
+      send("FreeRTOS on f446")
+      const snap = advance(500)
+      expect.soft(snap.mcus[board.id]?.faults, `${build}: faults`).toEqual([])
+      expect.soft(counts().map((n, i) => n - before[i]), `${build}: 1 ms ticks, 10 ms task, 500 ms timer, 20 ms mutex rounds in 500 ms`).toEqual([500, 50, 1, 25])
+      expect.soft(Buffer.from(received).toString("latin1"), `${build}: ISR to queue to task`).toBe("FREERTOS ON F446")
+      expect.soft(word("presses"), `${build}: notified from EXTI15_10`).toBe(1)
+      expect.soft([word("boostedPriority"), word("restoredPriority")], `${build}: priority inheritance`).toEqual([4, 2])
+      expect.soft([0, 1].map((index) => variableOn(loop, board.id, "workerRounds", { index }) > 1), `${build}: both floating-point tasks ran`).toEqual([true, true])
+      expect.soft(word("corruptedRegisters"), `${build}: S0–S31 across context switches`).toBe(0)
+      expect.soft(["failedAssert", "stackOverflows", "failedAllocations"].map(word), `${build}: kernel checks`).toEqual([0, 0, 0])
     }
   })
 })

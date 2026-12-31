@@ -18,6 +18,8 @@
  *   usb-cdc-disco  the same CDC program on the STM32F4-Discovery's CN5: HSE 8 MHz → 168 MHz, PLLQ 7, and VBUS
  *                  sensing on PA9 as CubeMX sets it up for the board (tests/boards/discovery-usb.test.ts)
  *   serial-f746    a line and an upper-case echo on USART1 behind the Open746I-C's CP2102 (tests/boards/board-serial.test.ts)
+ *   freertos-f446  FreeRTOS on a NUCLEO-F446RE at 180 MHz: tasks, queue, mutex, notification, timer, floating point in two
+ *                  tasks (tests/boards/nucleo-f446re.test.ts); -tickless: configUSE_TICKLESS_IDLE
  *   eth-hello-*    a web page over Ethernet and a neighbour found and pinged, with a router or board to board: the
  *                  NUCLEO-F429ZI's own MAC on ST's HAL, the Netduino Plus 2's ENC28J60 (tests/boards/board-ethernet.test.ts)
  */
@@ -34,6 +36,8 @@ type Program = {
   defines?: Record<string, string>
   /** ST's USB device library and the classes it uses, as CubeMX copies them into Middlewares/. */
   usbd?: string[]
+  /** The FreeRTOS kernel with its Cortex-M4F port and heap_4. */
+  freertos?: boolean
   /** Built by the folder's own Makefile (`make OUT=… DEFS=…`) instead of the build service: a program on another SDK. */
   make?: boolean
 }
@@ -59,6 +63,8 @@ const PROGRAMS: Program[] = [
   { name: "usb-cdc-e407", dir: "usb-cdc-disco", target: "stm32f407zg", usbd: ["CDC"], defines: { HSE_MHZ: "12" } },
   { name: "usb-cdc-netduino", dir: "usb-cdc-disco", target: "stm32f405rg", usbd: ["CDC"], defines: { HSE_MHZ: "25" } },
   { name: "usb-cdc-f401", dir: "usb-cdc", target: "stm32f401cc", usbd: ["CDC"], defines: { USB_CLOCK: "3" } },
+  { name: "freertos-f446", target: "stm32f446re", freertos: true },
+  { name: "freertos-f446-tickless", dir: "freertos-f446", target: "stm32f446re", freertos: true, defines: { TICKLESS: "1" } },
   { name: "serial-f746", target: "stm32f746ig" },
   { name: "eth-hello-nucleo", dir: "eth-hello", target: "stm32f429zi" },
   { name: "eth-hello-f767", dir: "eth-hello", target: "stm32f767zi" },
@@ -85,6 +91,17 @@ function usbdFiles(classes: string[]): { path: string; content: string }[] {
       .filter((f) => /\.(c|h)$/.test(f) && !f.includes("template"))
       .map((f) => ({ path: path.join(MIDDLEWARE, to, f), content: readFileSync(path.join(USBD_ROOT, from, f), "utf8") })),
   )
+}
+
+const FREERTOS_ROOT = process.env.FREERTOS_ROOT ?? "/opt/freertos"
+const FREERTOS_SOURCES = ["list.c", "queue.c", "tasks.c", "timers.c", "portable/GCC/ARM_CM4F/port.c", "portable/GCC/ARM_CM4F/portmacro.h", "portable/MemMang/heap_4.c"]
+
+function freertosFiles(head: string): { path: string; content: string }[] {
+  const headers = readdirSync(path.join(FREERTOS_ROOT, "include")).filter((f) => f.endsWith(".h")).map((f) => `include/${f}`)
+  return [...FREERTOS_SOURCES, ...headers].map((f) => ({
+    path: path.join("Middlewares/Third_Party/FreeRTOS/Source", f),
+    content: (f.endsWith(".c") ? head : "") + readFileSync(path.join(FREERTOS_ROOT, f), "utf8"),
+  }))
 }
 
 process.env.ST_ROOT ??= "/opt/st"
@@ -119,6 +136,7 @@ for (const p of PROGRAMS) {
     .join("")
   const files = walk(dir).map((f) => ({ path: f, content: (/\.c$/.test(f) ? head : "") + readFileSync(path.join(dir, f), "utf8") }))
   if (p.usbd) files.push(...usbdFiles(p.usbd))
+  if (p.freertos) files.push(...freertosFiles(head))
   const result = await build(p.target, files, { opt: "-O2" })
   writeFileSync(path.join(out, `${p.name}.log`), result.log)
   if (!result.ok) {
