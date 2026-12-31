@@ -195,7 +195,6 @@
   "tests/chips/usb-otgfs.test.ts": [],
   "tests/chips/usb-stm32duino.test.ts": [],
   "tests/chips/usb-tinyusb.test.ts": [],
-  "tests/chips/zz-dbg.test.ts": [],
   "tests/compilers/cubeide-build.test.ts": ["nucleo-l476rg","open746i-c"],
   "tests/compilers/cubemx-build.test.ts": ["nucleo-l476rg","open746i-c"],
   "tests/compilers/esp8266-build.test.ts": ["esp-01","nodemcu-devkit"],
