@@ -73,11 +73,19 @@ describe("USART v1 frame timing", () => {
     expect.soft(pending(38), "EIE alone").toBe(false)
     write(base + 20, 65)
     expect.soft(pending(38), "late DMAR").toBe(true)
-    expect.soft(mcu.bus.read8(base + 4), "CPU byte read refused").toBe(0)
-    expect.soft(read(base + 4), "original byte").toBe(1)
+    expect.soft(mcu.bus.read8(base + 4), "a byte read reaches DR through the bridge (RM0390 p. 55)").toBe(1)
     expect.soft(read(base) & 8, "DR without SR retains ORE").toBe(8)
     read(base + 4)
     expect.soft(read(base) & 8, "SR followed by DR").toBe(0)
+    for (const [low, high] of [[4, 640], [4, 14]]) {
+      u.rxEdge(false)
+      u.tick(low)
+      u.rxEdge(true)
+      u.tick(high)
+    }
+    expect.soft(read(base) & 47, "one low sample of 16 is no start bit (RM0390 pp. 782–783)").toBe(0)
+    send(true)
+    expect.soft([read(base) & 47, read(base + 4)], "the frame right after a false start, bad parity and all").toEqual([33, 1])
   })
 
   it("sets IDLE once a whole idle frame has followed the stop bit", () => {

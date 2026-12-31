@@ -76,6 +76,8 @@ function registersOf(spec: UsartSpec, flavour: UsartFlavour, wakeFlag: boolean, 
 }
 
 // Status bits, same positions in SR (v1) and ISR (v2).
+const START_SAMPLES = [3, 5, 7, 8, 9, 10]
+const START_GROUP = 3
 const PE = 1 << 0
 const FE = 1 << 1
 const NF = 1 << 2
@@ -146,6 +148,9 @@ export class Usart extends RegBlock implements Clocked {
   private statusRead = false
   private preamblePending = false
   private rxParity: "none" | "even" | "odd" = "none"
+  private startSamplesTaken = 0
+  private startZeros = [0, 0]
+  private idlePendingBeforeStart = false
   private status = TXE | TC
   private rdr = 0
   /** Transmit holding register, or -1 when empty (TXE). */
@@ -496,20 +501,51 @@ export class Usart extends RegBlock implements Clocked {
 
   /** The RX pad changed level (the SoC calls this after syncing the block). */
   rxEdge(level: boolean) {
-    if (this.rm0390) this.sync()
+    if (this.rm0390) {
+      this.sync()
+      this.takeStartSamples()
+    }
     this.rxPadLevel = level
     if (!this.enabled() || !(this.cr1() & CR1_RE)) return
+    if (this.startRejected()) this.abandonStart()
     if (this.rxBit < 0 && !this.rxLine()) {
       // Start bit: sample the data bits at their centres, 1.5 bit times from this edge on.
       if (this.wakeSource() === WAKE_START) this.status |= WUF
+      this.idlePendingBeforeStart = this.rxBit === -2
       this.rxBit = 0
       if (this.rm0390) this.rxParity = this.parity()
       this.rxBits = []
       this.rxDue = this.bitCycles() * 1.5
+      this.startSamplesTaken = 0
+      this.startZeros = [0, 0]
       this.rxIdleArmed = true
       this.updateActive()
       if (this.rm0390) this.reschedule()
     }
+  }
+
+  private takeStartSamples() {
+    if (this.rxBit !== 0) return
+    const elapsedSixteenths = (1.5 - this.rxDue / this.bitCycles()) * 16
+    while (this.startSamplesTaken < START_SAMPLES.length && START_SAMPLES[this.startSamplesTaken] - 0.5 <= elapsedSixteenths) {
+      if (!this.rxLine()) this.startZeros[this.startSamplesTaken < START_GROUP ? 0 : 1]++
+      this.startSamplesTaken++
+    }
+  }
+
+  private startRejected() {
+    if (!this.rm0390 || this.rxBit !== 0) return false
+    return this.startZeros.some((zeros, group) => {
+      const taken = Math.min(START_GROUP, Math.max(0, this.startSamplesTaken - group * START_GROUP))
+      return zeros + START_GROUP - taken < 2
+    })
+  }
+
+  private abandonStart() {
+    this.rxBit = this.idlePendingBeforeStart ? -2 : -1
+    this.rxDue = this.idlePendingBeforeStart ? (1 + this.wordBits() + this.stopBits()) * this.bitCycles() : Infinity
+    this.updateActive()
+    this.reschedule()
   }
 
   private wakeSource() {
@@ -632,7 +668,9 @@ export class Usart extends RegBlock implements Clocked {
           if (this.rxLine()) this.setFlag(IDLE)
         } else {
           const carry = this.rxDue
-          this.sampleRx()
+          this.takeStartSamples()
+          if (this.startRejected()) this.abandonStart()
+          else this.sampleRx()
           if (this.rxBit !== -1 && this.rxDue !== Infinity) this.rxDue += carry
         }
       }

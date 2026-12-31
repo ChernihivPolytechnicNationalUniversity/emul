@@ -161,14 +161,12 @@ export class Gpio extends RegBlock {
 
   read(offset: number, size: 1 | 2 | 4) {
     if (this.rm0390 && this.clocked()) {
-      if ((offset & ~3) === 0x10 && size !== 4) return 0
       if ((offset & ~3) === 0x1c) {
         if (size === 4 && this.lockStep === 3) {
           this.locked = this.lockPins
           this.regs[7] |= LCKK
         }
         this.lockStep = 0
-        if (size !== 4) return 0
       }
     }
     return super.read(offset, size)

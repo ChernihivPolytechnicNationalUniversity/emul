@@ -895,7 +895,7 @@ describe("STM32 power, clock and system registers", () => {
     write(0x40010010, 0)
     expect.soft(read(0x40010010) & 128, "active break holds BIF").toBe(128)
     mcu.bus.write16(0x4000002c, 1)
-    expect.soft(read(0x4000002c), "TIM2 ARR needs a word").toBe(0xffffffff)
+    expect.soft(read(0x4000002c), "the bridge duplicates a halfword (RM0390 p. 55)").toBe(0x00010001)
   })
 
   it("implements I2C_FLTR where fitted (RM0383 §18.6.10, RM0090 §27.6.10, RM0390 pp. 146, 772)", () => {

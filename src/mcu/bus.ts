@@ -315,10 +315,8 @@ export class Bus {
 
   // --- generic access -----------------------------------------------------------
 
-  private invalidWidth(p: Peripheral, offset: number, size: 1 | 2, write: boolean, dma: boolean) {
-    if (!p.acceptsSubword || p.acceptsSubword(offset, size, write, dma)) return false
-    this.onUnsupportedWidth?.(p.name, size)
-    return true
+  private reportWidth(p: Peripheral, offset: number, size: 1 | 2, write: boolean, dma: boolean) {
+    if (p.acceptsSubword && !p.acceptsSubword(offset, size, write, dma)) this.onUnsupportedWidth?.(p.name, size)
   }
 
   read(addr: number, size: 1 | 2 | 4, dma = false): number {
@@ -344,7 +342,7 @@ export class Bus {
     const p = this.peripheralAt(addr)
     if (p) {
       this.slow = true
-      if (this.rm0390 && size !== 4 && this.invalidWidth(p, addr - p.base, size, false, dma)) return 0
+      if (this.rm0390 && size !== 4) this.reportWidth(p, addr - p.base, size, false, dma)
       return p.read(addr - p.base, size) >>> 0
     }
     this.faults++
@@ -406,7 +404,7 @@ export class Bus {
     const p = this.peripheralAt(addr)
     if (p) {
       this.slow = true
-      if (this.rm0390 && size !== 4 && this.invalidWidth(p, addr - p.base, size, true, dma)) return
+      if (this.rm0390 && size !== 4) this.reportWidth(p, addr - p.base, size, true, dma)
       if (this.rm0390 && addr >= PERIPH_BASE && addr < 0x40020000 && size !== 4) {
         const word = size === 1 ? (value & 0xff) * 0x01010101 : (value & 0xffff) * 0x10001
         p.write((addr - p.base) & ~3, word >>> 0, 4)
