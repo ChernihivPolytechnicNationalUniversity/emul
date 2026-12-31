@@ -498,7 +498,7 @@ export class Stm32 {
     for (let i = 0; i <= Math.min(lastPort, GPIO_PORTS - 1); i++) {
       const drainSpeed: number[] = []
       for (const { ref, speed } of drainSpeeds) if (ref.port === i) drainSpeed[ref.pin] = speed
-      const g = new Gpio(i, drainSpeed, l4)
+      const g = new Gpio(i, drainSpeed, l4, f446)
       g.onPad = (port, pin, level) => {
         if (wakePins) {
           const index = wakePins.findIndex(({ pad }) => pad === port * 16 + pin)

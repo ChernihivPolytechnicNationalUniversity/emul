@@ -118,11 +118,13 @@ export class Gpio extends RegBlock {
   private lockStep = 0
   private lockPins = 0
   private readonly l4: boolean
+  private readonly rm0390: boolean
   clocked: () => boolean = () => true
-  constructor(index: number, drainSpeed: readonly number[] = [], l4 = false) {
+  constructor(index: number, drainSpeed: readonly number[] = [], l4 = false, rm0390 = false) {
     const regs = l4 ? [...REGS, { name: "BRR", offset: 0x28, rw: 0xffff }, { name: "ASCR", offset: 0x2c, rw: 0xffff }] : REGS
     super(`GPIO${PORT_NAMES[index]}`, (l4 ? 0x48000000 : GPIO_BASE) + index * 0x400, 0x400, regs)
     this.l4 = l4
+    this.rm0390 = rm0390
     this.index = index
     this.drainSpeed = Array.from({ length: 16 }, (_, pin) => drainSpeed[pin] ?? NEVER)
     this.drainable = this.drainSpeed.reduce((mask, speed, pin) => (speed < NEVER ? mask | (1 << pin) : mask), 0)
@@ -157,6 +159,29 @@ export class Gpio extends RegBlock {
     this.followOwnDrive()
   }
 
+  read(offset: number, size: 1 | 2 | 4) {
+    if (this.rm0390 && this.clocked()) {
+      if ((offset & ~3) === 0x10 && size !== 4) return 0
+      if ((offset & ~3) === 0x1c) {
+        if (size === 4 && this.lockStep === 3) {
+          this.locked = this.lockPins
+          this.regs[7] |= LCKK
+        }
+        this.lockStep = 0
+        if (size !== 4) return 0
+      }
+    }
+    return super.read(offset, size)
+  }
+
+  write(offset: number, value: number, size: 1 | 2 | 4) {
+    if (this.rm0390 && (offset & ~3) === 0x1c && size !== 4) {
+      if (this.clocked()) this.lockStep = 0
+      return
+    }
+    super.write(offset, value, size)
+  }
+
   protected onRead(d: RegDef, current: number): number {
     if (!this.clocked() || d.name === "BRR") return 0
     if (d.name === "IDR") return this.input & ~this.analog
@@ -174,10 +199,10 @@ export class Gpio extends RegBlock {
     const pins = written & 0xffff
     if (this.locked) return this.regs[7]
     const keyExpected = this.lockStep !== 1
-    const inSequence = ((written & LCKK) !== 0) === keyExpected && (this.lockStep === 0 || pins === this.lockPins)
+    const inSequence = this.lockStep < 3 && ((written & LCKK) !== 0) === keyExpected && (this.lockStep === 0 || pins === this.lockPins)
     this.lockStep = inSequence ? this.lockStep + 1 : 0
     this.lockPins = pins
-    if (this.lockStep < 3) return pins
+    if (this.lockStep < 3 || this.rm0390) return pins
     this.lockStep = 0
     this.locked = pins
     return pins | LCKK

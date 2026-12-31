@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { STM32F429ZI, STM32F746IG, STM32L476RG } from "@/mcu/chip"
+import { STM32F429ZI, STM32F446RE, STM32F746IG, STM32L476RG } from "@/mcu/chip"
 import { Stm32 } from "@/mcu/stm32f429"
 
+const F446 = { chip: STM32F446RE, gpioB: 0x40020400, clockEnable: 0x40023830, source: "RM0390 pp. 143, 179, 187–189" }
 const PORTS = [
   { chip: STM32L476RG, gpioB: 0x48000400, clockEnable: 0x4002104c, source: "RM0351 Rev 11, p. 310" },
   { chip: STM32F429ZI, gpioB: 0x40020400, clockEnable: 0x40023830, source: "RM0090 Rev 22, pp. 276, 287" },
+  F446,
   { chip: STM32F746IG, gpioB: 0x40020400, clockEnable: 0x40023830, source: "RM0385 Rev 9, pp. 206, 215" },
 ]
 const LCKK = 1 << 16
@@ -51,7 +53,11 @@ describe("STM32 GPIO configuration lock", () => {
     }
   })
 
-  it("locks nothing on a broken sequence", () => {
+  it("locks nothing on a broken sequence (RM0390 pp. 179, 188–189)", () => {
+    const unfinished = port(F446)
+    unfinished.lock(LCKK | pins, pins, LCKK | pins, 0)
+    unfinished.write(4, pins)
+    expect.soft(unfinished.read(4), "fourth write instead of mandatory read").toBe(pins)
     const broken: [what: string, writes: number[]][] = [
       ["LCKK written once", [LCKK | pins]],
       ["the middle write missing", [LCKK | pins, LCKK | pins]],
