@@ -1,0 +1,138 @@
+---
+title: "Nucleo-F446RE"
+description: "Use the Nucleo-F446RE in εmul: a calculator over USB, a button interrupt, two timers, a voltage from the DAC and a dimmer."
+part: nucleo-f446re
+verified: 2026-12-31
+notParts: [switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="nucleo-f446re" />
+
+The Nucleo-F446RE carries an [STM32F446RE](part:stm32f446re), a Cortex-M4F microcontroller that runs at up to 180 MHz. The board adds a USB connection to the computer, a green user [LED](part:led), a blue [pushbutton](part:pushbutton) and a jumper for measuring the current of the chip alone.
+
+## Pinout
+
+<Pinout id="nucleo-f446re" notes={{
+  "TX": "USART2 to the computer through ST-LINK, on PA2.",
+  "RX": "Computer to USART2 through ST-LINK, on PA3.",
+  "NC": "No electrical connection, except CN10-18, which is VCAP_1.",
+  "IOREF": "3.3 V logic reference.",
+  "RESET": "Pull low to reset the processor.",
+  "+3V3": "Regulated 3.3 V rail, before JP6.",
+  "+5V": "5 V rail.",
+  "U5V": "5 V straight from the USB connector.",
+  "E5V": "External 5 V input. Needs JP5 on E5V.",
+  "VIN": "External supply input, 7 to 12 V. Needs JP5 on E5V.",
+  "VDD": "Supply of the chip, after JP6.",
+  "VBAT": "Backup supply of the chip, tied to VDD here.",
+  "AVDD": "Analog supply of the chip, tied to VDD here.",
+  "AREF": "Analog reference, joined to AVDD, 3.3 V here.",
+  "GND": "Common return for all headers.",
+  "AGND": "Analog return, common with GND.",
+  "BOOT0": "Low on its own. A jumper to VDD makes it high.",
+  "A0": "ADC input 0. Wiper in the dimmer lesson.",
+  "A1": "ADC input 1.",
+  "A2": "ADC input 4 and DAC output 1.",
+  "A3": "ADC input 8.",
+  "A4": "ADC input 11.",
+  "A5": "ADC input 10.",
+  "D0": "Not connected as shipped. SB63 joins it to PA3.",
+  "D1": "Not connected as shipped. SB62 joins it to PA2.",
+  "D3": "TIM2 channel 2.",
+  "D5": "TIM3 channel 1.",
+  "D6": "TIM2 channel 3. The LED in two lessons.",
+  "D9": "TIM3 channel 2 or TIM8 channel 2.",
+  "D10": "TIM4 channel 1 or a chip select driven by the program.",
+  "D11": "SPI1 MOSI, TIM3 channel 2 or TIM14 channel 1.",
+  "D12": "SPI1 MISO or TIM3 channel 1.",
+  "D13": "SPI1 clock or DAC output 2. Also drives LD2.",
+  "D14": "I2C1 data (SDA).",
+  "D15": "I2C1 clock (SCL).",
+}} />
+
+## How it works
+
+Most pins of the chip come out on the long outer connectors, CN7 and CN10, and the Arduino sockets between them repeat some of these pins. PB10, for example, is on CN9 under the name D6 and on CN10 as contact 25. Both contacts are one wire, so you can connect a part to either.
+
+| On the board | MCU pin | Active level |
+| --- | --- | --- |
+| LD2 green | PA5 | High |
+| B1 USER | PC13 | Low |
+| B2 RESET | NRST | Low |
+
+LD2 shares PA5 with D13. The red LD3 is not on any pin and lights whenever the board has 5 V. A pull-up [resistor](part:resistor) holds PC13 at 3.3 V, and pressing USER connects the pin to [ground](part:ground).
+
+After a reset the chip runs at 16 MHz from its internal HSI oscillator. The ST-LINK also sends it an exact 8 MHz clock on PH0 ([UM1724, §7.9.1](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=25)). This is a ready clock and not a [crystal](part:crystal), so a program turns on `HSEBYP` together with `HSEON`. The clock multiplier makes 180 MHz from it. Above 168 MHz the chip needs its over-drive mode ([DS10693, Table 16](https://www.st.com/resource/en/datasheet/stm32f446re.pdf#page=75)).
+
+Jumper JP5 chooses the 5 V source, USB or an external supply. The chip gets its 3.3 V through jumper JP6, printed **IDD**. Take the jumper off and connect an [ammeter](part:ammeter) in its place to see what the chip draws ([UM1724, §7.8](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=24)).
+
+## In the simulator
+
+The board is drawn as build C-04 of MB1136. Its headers are spread a little wider than on the real board to leave room for the pin names. Click JP5, JP6, SB1 or SB2 on the board to open or close it. The inspector has fields for the solder bridges on the bottom that change a pin.
+
+Connect the return wire of every circuit to a GND contact of the board. A separate ground symbol is not joined to the board.
+
+UM1724 marks contact 18 of CN10 as NC. On the board it is joined to VCAP_1, the output of the chip’s core regulator, so leave it free.
+
+Keep the USB cable connected and JP5 on U5V for these lessons. To supply the board through VIN, move JP5 to E5V. ST allows 7 to 12 V there. εmul does not check the current limits that ST sets for each input voltage ([UM1724, Table 7](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=22)).
+
+The TX and RX contacts beside the USB connector stand for the ST-LINK virtual serial port. εmul leaves out the rest of the ST-LINK: its status light LD1, the debug link and the storage drive.
+
+## Examples
+
+<Example id="nucleo-f446re-calculator" title="Calculate over the USB cable" app="nucleo-f446re-calculator">
+Run *Nucleo-F446RE calculator* and open *Computer*. The port runs at **115200 8N1**. Wait a second, type `6*7` and press **Enter**. The board repeats each character and then answers `=42`.
+
+The program takes two whole numbers and one of the signs `+`, `-`, `*` and `/`. Division drops the remainder, so `-7 / 3` gives `=-2`. Try `8 / 0`: the answer is `ERR DIV0`. A result that does not fit into 32 bits gives `ERR OVERFLOW`.
+
+For the first second the chip runs at 16 MHz, then the program switches it to 180 MHz. LD2 still changes every half second, because the program sets SysTick again for the new clock. The speed of the port stays the same for the same reason: `BRR` changes from `0x8B` to `0x187`.
+</Example>
+
+<Example id="nucleo-f446re-button" title="Let the button interrupt a sleeping chip">
+Press the blue USER button. LD2 lights and stays lit after you release it. The next press turns it off.
+
+The main loop holds only `__WFI`, which puts the processor to sleep. Pressing USER takes PC13 from high to low. Line 13 of the EXTI block notices this **falling edge** and wakes the processor, which runs `EXTI15_10_IRQHandler`. Releasing the button makes a rising edge, and the program did not ask for that one.
+
+`SYSCFG_EXTICR4` tells line 13 to listen to port C ([RM0390, §8.2.6](https://www.st.com/resource/en/reference_manual/rm0390-stm32f446xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=196)). The handler clears its request by writing a one to `EXTI_PR`. The contacts of a real button can bounce and give several edges for one press. In εmul the button of the board makes a clean contact.
+</Example>
+
+<Example id="nucleo-f446re-timers" title="Two lights, two timers">
+LD2 changes every 500 ms and the yellow LED on D6 every 300 ms. Each LED has its own timer, TIM2 and TIM3, and neither waits for the other. Both change at the same moment only every 1.5 seconds.
+
+The timers count the 16 MHz clock of the chip. `PSC` is 15999, so a timer divides this clock by 16000 and counts once a millisecond. `ARR` is 499 for TIM2. After 500 counts the timer starts from zero again and calls its interrupt handler.
+
+Both registers hold one less than the number you want, because counting starts from zero. Change `start(TIM3, 300)` to `start(TIM3, 500)` in *Code…*, compile and run. Now the two lights change together.
+</Example>
+
+<Example id="nucleo-f446re-dac" title="Make a voltage with the DAC">
+The [voltmeter](part:voltmeter) PV1 measures PA4, contact 32 of CN7, against GND. Each press of USER sends the next number to the digital-to-analog converter (DAC).
+
+| Number | Calculated | PV1 shows |
+| --- | --- | --- |
+| 0 | 0 V | 0.200 V |
+| 1024 | 0.825 V | 0.825 V |
+| 2048 | 1.650 V | 1.650 V |
+| 3072 | 2.475 V | 2.475 V |
+
+The calculated voltage is 3.3 V multiplied by the number and divided by 4096 ([RM0390, §14.3.5](https://www.st.com/resource/en/reference_manual/rm0390-stm32f446xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=399)). Why is the first row different? The output goes through a buffer, a small amplifier that can feed a load. ST promises its output only from 0.2 V up to 0.2 V below the supply ([DS10693, Table 85](https://www.st.com/resource/en/datasheet/stm32f446re.pdf#page=147)), and εmul stops at these two limits.
+
+A2 on the Arduino connector is the same pin. The second DAC output is PA5, where LD2 is connected.
+</Example>
+
+<Example id="nucleo-f446re-dimmer" title="Turn a knob to dim an LED">
+The 10 kΩ [potentiometer](part:potentiometer) RV1 connects between GND and +3V3. Its wiper goes to PA0, which is also A0. The red LED is on D6 through 330 Ω.
+
+Select RV1 and move *Wiper position*. At a higher number the wiper is closer to 3.3 V.
+
+| Position | A0 | D6 is high |
+| --- | --- | --- |
+| 0.20 | 0.66 V | 20% of the time |
+| 0.50 | 1.65 V | 50% of the time |
+| 0.90 | 2.97 V | 90% of the time |
+
+The converter turns the voltage into a number from 0 to 4095. Timer 2 uses it to set how much of each millisecond D6 stays high. This is pulse-width modulation (PWM). Choose **Probe**, click D6 and then GND, and open *Scope* to watch the pulses change width while their rhythm stays the same.
+</Example>

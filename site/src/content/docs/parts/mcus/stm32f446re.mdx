@@ -1,0 +1,119 @@
+---
+title: "STM32F446RE"
+description: "Wire the STM32F446RET6 in εmul, change the brightness of an LED with a timer and answer the keyboard over USART1."
+part: stm32f446re
+verified: 2026-12-31
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f446re" />
+
+The STM32F446RET6 is the chip at the centre of the [Nucleo-F446RE](part:nucleo-f446re). Choose the bare chip in εmul to wire its supplies yourself.
+
+Its Cortex-M4F core runs at up to 180 MHz. The LQFP64 package brings out 50 general-purpose input and output pins. The chip has 512 KB of flash for programs and 128 KB of SRAM ([DS10693, Table 2](https://www.st.com/resource/en/datasheet/stm32f446re.pdf#page=14)).
+
+## Pinout
+
+<Pinout id="stm32f446re" notes={{
+  "VDD": "Digital supply. Pins 19, 32, 48 and 64 share this terminal.",
+  "VDDA": "Analog supply and reference of the ADC and DAC. Connect to VDD.",
+  "VBAT": "Backup supply. Connect to VDD when there is no battery.",
+  "VCAP_1": "Core regulator output. Fit a 4.7 µF capacitor to VSS.",
+  "VSS": "Digital ground. Pins 18, 31, 47 and 63 share this terminal.",
+  "VSSA": "Analog ground. Connect to VSS.",
+  "NRST": "Pull low to reset. Internal pull-up.",
+  "BOOT0": "Tie low to start from flash.",
+  "PA0": "ADC input 0 or TIM2_CH1 (AF1).",
+  "PA1": "ADC input 1 or TIM2_CH2 (AF1).",
+  "PA2": "USART2_TX (AF7).",
+  "PA3": "USART2_RX (AF7).",
+  "PA4": "DAC output 1 or ADC input 4.",
+  "PA5": "DAC output 2 or SPI1_SCK (AF5).",
+  "PA6": "TIM3_CH1 (AF2). Drives the LED in the first example.",
+  "PA7": "SPI1_MOSI (AF5)",
+  "PA8": "TIM1_CH1 (AF1)",
+  "PA9": "USART1_TX (AF7)",
+  "PA10": "USART1_RX (AF7)",
+  "PA11": "OTG_FS_DM (AF10)",
+  "PA12": "OTG_FS_DP (AF10)",
+  "PA13": "SWD data on hardware.",
+  "PA14": "SWD clock on hardware.",
+  "PA15": "SPI1_NSS (AF5)",
+  "PB0": "Button input in the first example. Also ADC input 8.",
+  "PB1": "ADC input 9 or TIM3_CH4 (AF2).",
+  "PB2": "BOOT1 at reset. Its level matters only when BOOT0 is high.",
+  "PB3": "SPI1_SCK (AF5)",
+  "PB4": "SPI1_MISO (AF5)",
+  "PB5": "SPI1_MOSI (AF5)",
+  "PB6": "USART1_TX (AF7). Sends to TERM1 in the second example.",
+  "PB7": "USART1_RX (AF7). Receives from TERM1 in the second example.",
+  "PB8": "I2C1_SCL (AF4)",
+  "PB9": "I2C1_SDA (AF4)",
+  "PB10": "TIM2_CH3 (AF1)",
+  "PB12": "SPI2_NSS (AF5)",
+  "PB13": "SPI2_SCK (AF5)",
+  "PB14": "SPI2_MISO (AF5)",
+  "PB15": "SPI2_MOSI (AF5)",
+  "PC0": "ADC input 10.",
+  "PC1": "ADC input 11.",
+  "PC2": "ADC input 12.",
+  "PC3": "ADC input 13.",
+  "PC4": "ADC input 14.",
+  "PC5": "ADC input 15.",
+  "PC6": "USART6_TX (AF8)",
+  "PC7": "USART6_RX (AF8)",
+  "PC8": "TIM3_CH3 (AF2)",
+  "PC9": "TIM3_CH4 (AF2)",
+  "PC10": "USART3_TX (AF7)",
+  "PC11": "USART3_RX (AF7)",
+  "PC12": "UART5_TX (AF8)",
+  "PC13": "Backup domain pin, 3 mA at most. USER button on the Nucleo-F446RE.",
+  "PC14": "Low-speed crystal input. 3 mA at most as an output.",
+  "PC15": "Low-speed crystal output. 3 mA at most as an output.",
+  "PD2": "UART5_RX (AF8)",
+  "PH0": "High-speed oscillator input.",
+  "PH1": "High-speed oscillator output.",
+}} />
+
+## How it works
+
+The name PA6 means bit 6 of port A. Before a program uses the pin, it turns on the clock of the port in `RCC_AHB1ENR` and chooses a mode in `MODER`: input, output, alternate function or analog.
+
+In **alternate function** mode another block of the chip controls the pin. Four bits in `AFR` choose which one. On PA6 the number 2 selects channel 1 of timer TIM3, and on PB6 the number 7 selects the transmitter of USART1. The full list is in [DS10693, Table 11](https://www.st.com/resource/en/datasheet/stm32f446re.pdf#page=58).
+
+After a reset the processor runs from the internal 16 MHz oscillator, so both examples need no [crystal](part:crystal). With BOOT0 low it starts the program in flash ([RM0390, Table 2](https://www.st.com/resource/en/reference_manual/rm0390-stm32f446xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=61)).
+
+The core works at a lower voltage than the pins. A regulator inside the chip makes it, and VCAP_1 needs a capacitor to keep it steady. This package has only one such pin, so its capacitor is 4.7 µF and not 2.2 µF ([DS10693, Table 18](https://www.st.com/resource/en/datasheet/stm32f446re.pdf#page=78)).
+
+## In the simulator
+
+For both examples, start with these connections. The symbol groups all VDD pins together and all VSS pins together.
+
+- Connect a [3.3 V supply](part:supply) to VDD, VDDA and VBAT.
+- Connect VSS, VSSA and BOOT0 to [ground](part:ground). NRST has an internal pull-up.
+- Connect a 4.7 µF [capacitor](part:capacitor) from VCAP_1 to VSS. Do not connect this pin to the 3.3 V supply.
+
+The clock inspector checks the supply, the flash wait states and the over-drive mode against the limits of the chip. The currents and the pin thresholds come from the datasheet. The model has no measurements from an F446 board.
+
+The inspector reports a program that uses a block εmul does not have, such as Quad-SPI, SDIO, SAI, SPDIF-Rx, HDMI-CEC, the camera interface, FMPI2C1 or USB OTG HS. The ROM bootloader does not run.
+
+## Examples
+
+<Example id="stm32f446re-brightness" title="Two brightness levels from one timer">
+Connect a [pushbutton](part:pushbutton) between PB0 and VSS. Wire PA6 through a 330 Ω [resistor](part:resistor) to the anode of a red [LED](part:led) and connect its cathode to VSS. Run the program. The LED is dim. Hold SW1 and it becomes bright.
+
+Timer TIM3 repeats the same cycle every millisecond. PA6 is high at the start of each cycle until the counter reaches `CCR1`. The program writes 100 or 900 there, so PA6 is high for 10% or 90% of the time. The eye sees the average.
+
+The internal pull-up holds PB0 high while the button is released, so the circuit needs no resistor there. Choose **Probe**, click PA6 and then VSS, and open *Scope* to compare the two pulses.
+</Example>
+
+<Example id="stm32f446re-serial" title="Answer with the next letter">
+Connect the [serial terminal](part:serial-terminal) TERM1 to the chip: its RX to PB6 and its TX to PB7. What one side sends, the other receives, so TX always goes to RX. Run the program and click the **COM** label above TERM1.
+
+Type `hal` and press **Enter**. The chip answers `ibm`, because the program adds one to every letter from `a` to `y`. It sends all other characters back unchanged.
+
+The divider 139 in `BRR` sets the speed. 16 MHz divided by 139 is 115108 baud, 0.08% below 115200. Both sides measure the bits with their own clocks, and such a small difference does no harm.
+</Example>

@@ -52,7 +52,7 @@
 
 | 系列 | 开发板 |
 |---|---|
-| STM32 | Nucleo-F429ZI、Nucleo-F767ZI、[Nucleo-L476RG](firmware/nucleo-l476rg/)、STM32F4 Discovery、Open746I-C、Olimex STM32-E407 和 STM32-H405、Netduino Plus 2、WeAct Black Pill（F411、F401） |
+| STM32 | [Nucleo-F446RE](firmware/nucleo-f446re/)、Nucleo-F429ZI、Nucleo-F767ZI、[Nucleo-L476RG](firmware/nucleo-l476rg/)、STM32F4 Discovery、Open746I-C、Olimex STM32-E407 和 STM32-H405、Netduino Plus 2、WeAct Black Pill（F411、F401） |
 | Arduino | Uno R3、Nano |
 | ESP8266 | NodeMCU、NodeMCU V3、D1 mini、WeMos D1 R1 和 R2、ESP-01、ESP-01S、ESP-12E |
 | PIC | PIC16F627、628 和 648A（单独芯片） |
