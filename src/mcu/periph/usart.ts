@@ -78,6 +78,7 @@ function registersOf(spec: UsartSpec, flavour: UsartFlavour, wakeFlag: boolean, 
 // Status bits, same positions in SR (v1) and ISR (v2).
 const PE = 1 << 0
 const FE = 1 << 1
+const NF = 1 << 2
 const ORE = 1 << 3
 const IDLE = 1 << 4
 const RXNE = 1 << 5
@@ -91,6 +92,7 @@ const CR3_WUS = 3 << 20
 const WAKE_START = 2 << 20
 const WAKE_RXNE = 3 << 20
 // CR1 bits shared by both maps (UE differs: bit 13 on v1, bit 0 on v2).
+const CR1_UE_V1 = 1 << 13
 const CR1_RE = 1 << 2
 const CR1_TE = 1 << 3
 const CR1_IDLEIE = 1 << 4
@@ -140,6 +142,10 @@ export class Usart extends RegBlock implements Clocked {
   private readonly wakeFlag: boolean
 
   // Status lives outside the register file: v1 reads it through SR, v2 through ISR.
+  private readonly rm0390: boolean
+  private statusRead = false
+  private preamblePending = false
+  private rxParity: "none" | "even" | "odd" = "none"
   private status = TXE | TC
   private rdr = 0
   /** Transmit holding register, or -1 when empty (TXE). */
@@ -176,6 +182,7 @@ export class Usart extends RegBlock implements Clocked {
 
   constructor(spec: UsartSpec, flavour: UsartFlavour, wakeFlag = false, rm0390 = false) {
     super(spec.name, spec.base, 0x400, registersOf(spec, flavour, wakeFlag, rm0390))
+    this.rm0390 = rm0390
     this.wakeFlag = wakeFlag
     this.spec = spec
     this.flavour = flavour
@@ -189,6 +196,7 @@ export class Usart extends RegBlock implements Clocked {
   reset() {
     super.reset()
     if (!this.txFrame) return
+    this.statusRead = this.preamblePending = false
     this.status = TXE | TC
     this.rdr = 0
     this.tdr = -1
@@ -229,6 +237,7 @@ export class Usart extends RegBlock implements Clocked {
   }
   private stopBits() {
     const stop = (this.cr2() >>> 12) & 3
+    if (this.rm0390 && this.name.startsWith("UART")) return stop & 2 ? 2 : 1
     return stop === 2 ? 2 : stop === 1 ? 0.5 : stop === 3 ? 1.5 : 1
   }
   /** Core cycles per bit from BRR; Infinity when the baud rate is not set. */
@@ -236,7 +245,7 @@ export class Usart extends RegBlock implements Clocked {
     const brr = this.regs[(this.flavour === "v1" ? 0x08 : 0x0c) >>> 2]
     if (this.spec.name === "LPUART1") return brr < 0x300 ? Infinity : brr * this.hclkHz / (256 * this.pclkHz)
     const over8 = (this.cr1() & CR1_OVER8) !== 0
-    const div = over8 ? (brr & ~7) + ((brr & 7) << 1) : brr
+    const div = over8 ? (brr & (this.rm0390 ? ~15 : ~7)) + ((brr & 7) << 1) : brr
     if (div < 16) return Infinity
     return (over8 ? div / 2 : div) / this.pclkHz * this.hclkHz
   }
@@ -262,6 +271,10 @@ export class Usart extends RegBlock implements Clocked {
 
   // --- register file ------------------------------------------------------------------------
 
+  acceptsSubword(offset: number, _size: 1 | 2, _write: boolean, dma: boolean) {
+    return dma && offset === 4
+  }
+
   read(offset: number, size: 1 | 2 | 4): number {
     this.sync()
     return super.read(offset, size)
@@ -272,6 +285,7 @@ export class Usart extends RegBlock implements Clocked {
   }
   /** The received byte as it waits: reading DR for real clears RXNE. */
   protected peekValue(d: RegDef, current: number): number {
+    if (d.name === "SR") return this.status
     return d.name === "DR" || d.name === "RDR" ? this.rdr : this.onRead(d, current)
   }
   write(offset: number, value: number, size: 1 | 2 | 4): void {
@@ -283,13 +297,16 @@ export class Usart extends RegBlock implements Clocked {
   protected onRead(d: RegDef, current: number): number {
     switch (d.name) {
       case "SR":
+        this.statusRead = this.rm0390
         return this.status
       case "ISR":
         return this.status | (this.enabled() && this.cr1() & CR1_TE ? 1 << 21 : 0) | (this.enabled() && this.cr1() & CR1_RE ? 1 << 22 : 0) | (this.rxBit >= 0 ? 1 << 16 : 0)
       case "DR": // v1: reading DR clears RXNE (and the error flags together with a prior SR read)
       case "RDR": {
         const v = this.rdr
-        this.status &= ~(RXNE | (d.name === "DR" ? PE | FE | ORE | IDLE : 0))
+        this.status &= ~RXNE
+        if (d.name === "DR" && (!this.rm0390 || this.statusRead)) this.status &= ~(PE | FE | NF | ORE | IDLE)
+        this.statusRead = false
         return v
       }
       default:
@@ -301,6 +318,8 @@ export class Usart extends RegBlock implements Clocked {
     switch (d.name) {
       case "DR":
       case "TDR":
+        if (this.statusRead) this.status &= ~(PE | TC)
+        this.statusRead = false
         this.loadTx(written & 0x1ff)
         return 0
       case "ICR": {
@@ -327,10 +346,23 @@ export class Usart extends RegBlock implements Clocked {
         }
         const msbFirstWithParity = this.msbFirstWithParity()
         this.regs[d.offset >>> 2] = next >>> 0
+        if (this.rm0390) {
+          if (this.cr2() & (1 << 14) || this.cr3() & 0x22) this.regs[3] &= ~CR1_OVER8
+          if (d.name === "CR1") {
+            next = this.cr1()
+            if (!(next & CR1_UE_V1)) {
+              this.txFrame = []
+              this.txDue = Infinity
+              this.preamblePending = false
+              this.tdr = -1
+            } else if (next & CR1_TE && (next & ~old & (CR1_TE | CR1_UE_V1)) && !(this.cr3() & (1 << 5))) this.preamblePending = true
+          }
+        }
         this.refresh(d.name === "CR1" ? next & ~old : 0)
         if (d.name !== "BRR") this.reportModes(d.name, next & ~old)
         if (!msbFirstWithParity && this.msbFirstWithParity()) this.onUnsupported(`${this.name} MSB first with parity`)
         if (d.name === "CR3") {
+          if (this.rm0390) this.checkIrq()
           if (next & ~old & CR3_DMAT && this.status & TXE) this.onDmaRequest("tx")
           if (next & ~old & CR3_DMAR && this.dmaLevel("rx")) this.onDmaRequest("rx")
         }
@@ -351,8 +383,11 @@ export class Usart extends RegBlock implements Clocked {
     const cr1 = this.cr1()
     const txOn = this.enabled() && (cr1 & CR1_TE) !== 0
     if (!txOn) {
-      this.driveTx(null)
-    } else if (this.txFrame.length === 0) this.driveTx(this.idleTx())
+      if (!this.rm0390 || !this.txFrame.length) this.driveTx(null)
+    } else if (this.txFrame.length === 0) {
+      this.driveTx(this.idleTx())
+      if (this.preamblePending && this.bitCycles() !== Infinity) this.startPreamble()
+    }
     if (!this.enabled() || !(cr1 & CR1_RE)) {
       this.rxBit = -1
       this.rxDue = Infinity
@@ -365,7 +400,9 @@ export class Usart extends RegBlock implements Clocked {
   irqAsserted() {
     const cr1 = this.cr1()
     const st = this.status
-    return !!((cr1 & CR1_TXEIE && st & TXE) || (cr1 & CR1_TCIE && st & TC) || (cr1 & CR1_RXNEIE && st & (RXNE | ORE)) || (cr1 & CR1_IDLEIE && st & IDLE) || (cr1 & CR1_PEIE && st & PE) || (cr1 & CR1_CMIE && st & CMF) || (this.cr3() & CR3_EIE && st & (FE | ORE)))
+    const cr3 = this.cr3()
+    const errors = this.rm0390 ? (cr3 & CR3_DMAR ? FE | NF | ORE : 0) : FE | ORE
+    return !!((cr1 & CR1_TXEIE && st & TXE) || (cr1 & CR1_TCIE && st & TC) || (cr1 & CR1_RXNEIE && st & (RXNE | ORE)) || (cr1 & CR1_IDLEIE && st & IDLE) || (cr1 & CR1_PEIE && st & PE) || (cr1 & CR1_CMIE && st & CMF) || (cr3 & CR3_EIE && st & errors))
   }
 
   private checkIrq() {
@@ -390,7 +427,7 @@ export class Usart extends RegBlock implements Clocked {
 
   private loadTx(data: number) {
     if (!this.enabled() || !(this.cr1() & CR1_TE)) return
-    this.status &= ~TC
+    if (!this.rm0390) this.status &= ~TC
     if (this.txFrame.length === 0) {
       this.startFrame(data)
     } else {
@@ -398,6 +435,14 @@ export class Usart extends RegBlock implements Clocked {
       this.status &= ~TXE
     }
     this.updateActive()
+  }
+
+  private startPreamble() {
+    this.preamblePending = false
+    this.txFrame = [true]
+    this.txBit = 0
+    this.txDue = (1 + this.wordBits() + this.stopBits()) * this.bitCycles()
+    this.driveTx(true)
   }
 
   private startFrame(data: number) {
@@ -451,16 +496,19 @@ export class Usart extends RegBlock implements Clocked {
 
   /** The RX pad changed level (the SoC calls this after syncing the block). */
   rxEdge(level: boolean) {
+    if (this.rm0390) this.sync()
     this.rxPadLevel = level
     if (!this.enabled() || !(this.cr1() & CR1_RE)) return
     if (this.rxBit < 0 && !this.rxLine()) {
       // Start bit: sample the data bits at their centres, 1.5 bit times from this edge on.
       if (this.wakeSource() === WAKE_START) this.status |= WUF
       this.rxBit = 0
+      if (this.rm0390) this.rxParity = this.parity()
       this.rxBits = []
       this.rxDue = this.bitCycles() * 1.5
       this.rxIdleArmed = true
       this.updateActive()
+      if (this.rm0390) this.reschedule()
     }
   }
 
@@ -492,7 +540,7 @@ export class Usart extends RegBlock implements Clocked {
     }
     // Frame complete: unpack.
     const bits = this.wordBits()
-    const parity = this.parity()
+    const parity = this.rm0390 ? this.rxParity : this.parity()
     const dataBits = parity === "none" ? bits : bits - 1
     const cr2 = this.cr2()
     const cr3 = this.cr3()
@@ -517,7 +565,7 @@ export class Usart extends RegBlock implements Clocked {
     if (this.stopBits() >= 1 && !this.rxBits[bits]) flags |= FE
     const withheldFromDma = this.flavour === "v2" && (flags & RECEPTION_ERRORS) !== 0 && (cr3 & CR3_DMAR) !== 0 && !(cr3 & CR3_DDRE)
     if (!(this.status & RXNE) || cr3 & CR3_OVRDIS) this.rdr = word
-    else if (!withheldFromDma) flags |= ORE
+    else if (!withheldFromDma) flags = (this.rm0390 ? flags & ~FE : flags) | ORE
     if (this.flavour === "v2" && (word & 0xff) === cr2 >>> 24) flags |= CMF
     this.rxBit = -1
     this.rxDue = Infinity
@@ -560,12 +608,15 @@ export class Usart extends RegBlock implements Clocked {
           // Last stop bit done: next word or transmission complete.
           const carry = this.txDue
           this.txFrame = []
-          if (this.tdr >= 0) {
+          if (this.preamblePending && this.cr1() & CR1_TE) {
+            this.startPreamble()
+            this.txDue += carry
+          } else if (this.tdr >= 0 && (!this.rm0390 || this.cr1() & CR1_TE)) {
             this.startFrame(this.tdr)
             this.txDue += carry
           } else {
             this.txDue = Infinity
-            this.driveTx(this.idleTx())
+            this.driveTx(this.rm0390 && !(this.cr1() & CR1_TE) ? null : this.idleTx())
             this.setFlag(TC)
           }
         }

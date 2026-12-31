@@ -298,6 +298,7 @@ export class Stm32 {
     if (chip.lptim2) this.lowPowerTimers.push(new Lptim(chip.lptim2, "LPTIM2"))
     this.vdda = chip.electrical.vdd
     this.bus = new Bus(f446 ? chip.memory : [...chip.memory, ...external], chip.core.bitBand, f446)
+    if (f446) this.bus.onUnsupportedWidth = (name, size) => this.unmodelled.feature(`${name} unsupported ${size * 8}-bit access`)
     this.cpu = new Cpu(this.bus, chip.core)
     this.dma2d = new Dma2d(chip.dma2dTransforms)
     this.dbgmcu = new Dbgmcu(chip.idcode, f446)

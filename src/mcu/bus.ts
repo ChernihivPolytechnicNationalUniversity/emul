@@ -36,6 +36,7 @@ export interface Peripheral {
   readonly name: string
   readonly base: number
   readonly size: number
+  acceptsSubword?(offset: number, size: 1 | 2, write: boolean, dma: boolean): boolean
   read(offset: number, size: 1 | 2 | 4): number
   write(offset: number, value: number, size: 1 | 2 | 4): void
   /**
@@ -228,6 +229,7 @@ export class Bus {
   onLayoutChange: (() => void) | null = null
 
   private readonly rm0390: boolean
+  onUnsupportedWidth?: (name: string, size: number) => void
   onProtectedWrite?: (addr: number) => void
   constructor(regions: MemoryRegion[] = STM32F429ZI.memory, bitBand = STM32F429ZI.core.bitBand, rm0390 = false) {
     this.rm0390 = rm0390
@@ -313,7 +315,13 @@ export class Bus {
 
   // --- generic access -----------------------------------------------------------
 
-  read(addr: number, size: 1 | 2 | 4): number {
+  private invalidWidth(p: Peripheral, offset: number, size: 1 | 2, write: boolean, dma: boolean) {
+    if (!p.acceptsSubword || p.acceptsSubword(offset, size, write, dma)) return false
+    this.onUnsupportedWidth?.(p.name, size)
+    return true
+  }
+
+  read(addr: number, size: 1 | 2 | 4, dma = false): number {
     addr >>>= 0
     const mem = this.locate(addr)
     if (mem) {
@@ -336,13 +344,14 @@ export class Bus {
     const p = this.peripheralAt(addr)
     if (p) {
       this.slow = true
+      if (this.rm0390 && size !== 4 && this.invalidWidth(p, addr - p.base, size, false, dma)) return 0
       return p.read(addr - p.base, size) >>> 0
     }
     this.faults++
     throw new BusFault(addr, false, size)
   }
 
-  write(addr: number, value: number, size: 1 | 2 | 4): void {
+  write(addr: number, value: number, size: 1 | 2 | 4, dma = false): void {
     addr >>>= 0
     const mem = this.locate(addr)
     if (mem) {
@@ -398,6 +407,7 @@ export class Bus {
     if (p) {
       this.slow = true
       if (this.rm0390 && addr >= PERIPH_BASE && addr < 0x40020000 && size !== 4) {
+        if (this.invalidWidth(p, addr - p.base, size, true, dma)) return
         const word = size === 1 ? (value & 0xff) * 0x01010101 : (value & 0xffff) * 0x10001
         p.write((addr - p.base) & ~3, word >>> 0, 4)
       } else p.write(addr - p.base, value >>> 0, size)
@@ -636,12 +646,12 @@ export class Bus {
 
   masterRead(addr: number, size: 1 | 2 | 4): number {
     this.refuseMaster(addr, false, size)
-    return this.read(addr, size)
+    return this.read(addr, size, true)
   }
 
   masterWrite(addr: number, value: number, size: 1 | 2 | 4) {
     this.refuseMaster(addr, true, size)
-    this.write(addr, value, size)
+    this.write(addr, value, size, true)
   }
 
   private bitBandAlias(addr: number) {

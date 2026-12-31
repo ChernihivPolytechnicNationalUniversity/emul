@@ -6,6 +6,8 @@
  *    start + data + stop) after the end of the last frame's stop field.
  */
 import { describe, expect, it } from "vitest"
+import { STM32F446RE } from "@/mcu/chip"
+import { bareStm32 } from "../lib/bare-stm32"
 import { Usart, USART_SPECS } from "@/mcu/periph/usart"
 
 const BIT = 64 // core cycles per bit: BRR = 64 at fCK = HCLK
@@ -14,8 +16,13 @@ const SR = { IDLE: 1 << 4, RXNE: 1 << 5, TC: 1 << 6 }
 const CR1 = { RE: 1 << 2, TE: 1 << 3, UE: 1 << 13 }
 const STOP = { "1": 0, "0.5": 1, "2": 2, "1.5": 3 } as const
 
-function usart(stop: keyof typeof STOP) {
-  const u = new Usart(USART_SPECS[1], "v1")
+function consolePort() {
+  const b = bareStm32(STM32F446RE)
+  b.set(0x40023840, 1 << 17)
+  return { ...b, u: b.mcu.usart[1] }
+}
+
+function usart(stop: keyof typeof STOP, u = new Usart(USART_SPECS[1], "v1")) {
   u.setClock(16e6, 16e6)
   u.write(V1.BRR, BIT, 4)
   u.write(V1.CR2, STOP[stop] << 12, 4)
@@ -24,18 +31,53 @@ function usart(stop: keyof typeof STOP) {
 }
 
 describe("USART v1 frame timing", () => {
-  it("raises TC after the start bit, 8 data bits and 0.5, 1, 1.5 or 2 stop bits", () => {
-    for (const stop of ["0.5", "1", "1.5", "2"] as const) {
-      const u = usart(stop)
+  it("raises TC after the start bit, 8 data bits and 0.5, 1, 1.5 or 2 stop bits (RM0390 pp. 780–782, 815, 819–820)", () => {
+    for (const [stop, port, frames] of [
+      ["0.5", undefined, 1], ["1", undefined, 1], ["1.5", undefined, 1], ["2", undefined, 1],
+      ["1", consolePort().u, 2], ["2", consolePort().u, 2],
+    ] as const) {
+      const u = usart(stop, port)
       u.read(V1.SR, 4)
       u.write(V1.DR, 0x55, 4)
       let cycles = 0
-      while (!(u.read(V1.SR, 4) & SR.TC) && cycles < BIT * 20) {
+      while (!(u.read(V1.SR, 4) & SR.TC) && cycles < BIT * 24) {
         u.tick(1)
         cycles++
       }
-      expect.soft(cycles / BIT, `${stop} stop bits`).toBeNear(9 + Number(stop), 1 / BIT)
+      expect.soft(cycles / BIT, `${stop} stop bits, ${frames} frames`).toBeNear(frames * (9 + Number(stop)), 1 / BIT)
     }
+  })
+
+  it("preserves USART2 errors until the clearing sequence (RM0390 pp. 784, 788, 813–822, ES0298 p. 26)", () => {
+    const { u, pending, mcu, write, read } = consolePort()
+    const base = 0x40004400
+    const send = (stop: boolean) => {
+      for (const bit of [false, true, false, false, false, false, false, false, false, stop]) {
+        u.rxEdge(bit)
+        u.tick(64)
+      }
+    }
+    write(base + 8, 0x88)
+    write(base + 12, 0xa00c)
+    expect.soft(u.lineFormat().baud, "OVER8 ignores BRR bit 3").toBe(250000)
+    write(base + 4, 1)
+    expect.soft(read(base) & 64, "no SR read before transmit").toBe(64)
+    write(base + 12, 0x240c)
+    write(base + 8, 64)
+    send(true)
+    send(false)
+    expect.soft(read(base) & 43, "overrun suppresses the new FE").toBe(41)
+    write(base + 4, 2)
+    expect.soft(mcu.bus.peek(base, 4)! & 9, "TX clears PE alone").toBe(8)
+    write(base + 20, 1)
+    expect.soft(pending(38), "EIE alone").toBe(false)
+    write(base + 20, 65)
+    expect.soft(pending(38), "late DMAR").toBe(true)
+    expect.soft(mcu.bus.read8(base + 4), "CPU byte read refused").toBe(0)
+    expect.soft(read(base + 4), "original byte").toBe(1)
+    expect.soft(read(base) & 8, "DR without SR retains ORE").toBe(8)
+    read(base + 4)
+    expect.soft(read(base) & 8, "SR followed by DR").toBe(0)
   })
 
   it("sets IDLE once a whole idle frame has followed the stop bit", () => {
