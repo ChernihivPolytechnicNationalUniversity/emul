@@ -487,6 +487,23 @@
       "bytes": 1541484
     }
   },
+  "nucleo-f446re-calculator": {
+    "U1": {
+      "target": "stm32f446re",
+      "options": {
+        "opt": "-O2"
+      },
+      "files": {
+        "calculator.c": "c41f8faf",
+        "console.h": "7782c9cd",
+        "echo.c": "991878e9"
+      },
+      "sources": "b859030b673fd0796c419b058769ba216ecd193485500a13eb62c8546ef834ef",
+      "toolchain": "2330c19995a3c09447b550aadb3d1daee3ebc5311c3619e4762c68dcf8c9bf89",
+      "elf": "nucleo-f446re-calculator.U1.elf",
+      "bytes": 1201780
+    }
+  },
   "nucleo-f767zi-blink": {
     "U1": {
       "target": "stm32f767zi",

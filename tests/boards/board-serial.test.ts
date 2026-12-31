@@ -50,6 +50,6 @@ eachBoardWith<Setup>("serial", {
   "nucleo-f429zi": { image: "examples/nucleo-uart.elf", baud: 115200, says: /^tick 0\r\n/, answers: "OK" },
   "nucleo-f767zi": { image: "stm32/build/usb-cdc-f767.elf", baud: 115200, says: /^vcp 0\r\n/, answers: "ok" },
   "nucleo-l476rg": { image: "nucleo-l476rg/serial.elf", baud: 38400, says: /^USART2 ready.*\r\n/, answers: "OK" },
-  "nucleo-f446re": { image: "examples/nucleo-f446re-echo.elf", baud: 115200, says: null, answers: "ok", source: "UM1724 pp. 26, 28, DS10693 p. 58, RM0390 pp. 787–788, 817" },
+  "nucleo-f446re": { image: "prebuilt/nucleo-f446re-calculator.U1.elf", baud: 115200, says: null, answers: "ok", source: "UM1724 pp. 26, 28, DS10693 p. 58, RM0390 pp. 787–788, 817" },
   "open746i-c": { image: "stm32/build/serial-f746.elf", baud: 115200, says: /^serial ready\r\n/, answers: "OK", set: { BOOT: { on: false } } },
 }, talksBothWays)

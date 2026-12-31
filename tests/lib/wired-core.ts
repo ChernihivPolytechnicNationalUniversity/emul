@@ -1,4 +1,4 @@
-import { STM32F746IG } from "@/mcu/chip"
+import { STM32F746IG, type ChipProfile } from "@/mcu/chip"
 import { parsePad, Stm32, type PadRef } from "@/mcu/stm32f429"
 import { buffer, example } from "./firmware"
 
@@ -7,12 +7,13 @@ export type Edge = { time: number; level: boolean }
 const key = (p: PadRef) => p.port * 16 + p.pin
 
 export class WiredCore {
-  readonly mcu = new Stm32(STM32F746IG)
+  readonly mcu: Stm32
   private readonly watched = new Map<number, Edge[]>()
   private readonly wires = new Map<number, PadRef[]>()
 
-  constructor(elf: string, options: { watch?: string[]; wires?: [string, string][] } = {}) {
-    this.mcu.load(buffer(example(elf)), elf)
+  constructor(elf: string, options: { chip?: ChipProfile; image?: Buffer; watch?: string[]; wires?: [string, string][] } = {}) {
+    this.mcu = new Stm32(options.chip ?? STM32F746IG)
+    this.mcu.load(buffer(options.image ?? example(elf)), elf)
     for (const name of options.watch ?? []) this.watched.set(key(parsePad(name)!), [])
     for (const [from, to] of options.wires ?? []) {
       const a = key(parsePad(from)!)

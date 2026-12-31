@@ -8,13 +8,13 @@ import { getDef } from "@/schematic/registry"
 import { partKey, pinKey } from "@/schematic/types"
 import { SimLoop, type Snapshot } from "@/sim/loop"
 import { buffer, example } from "./firmware"
+export { patchWord } from "./firmware"
 
 export const JOYSTICK = ["JOY_A", "JOY_B", "JOY_C", "JOY_D", "JOY_CTR"] as const
 export type Joy = (typeof JOYSTICK)[number]
 
 const STRIPS = /^P(18|19|20|21)-\d+$/
 const STRIP_GND = "P18-35"
-const PT_LOAD = 1
 const PRESS_HELD = 0.06
 const RELEASED = 0.06
 const STEP_MS = 1
@@ -25,27 +25,6 @@ export const stripPin = (pad: string) => {
   const pins = board.pins.filter((p) => STRIPS.test(p.id) && p.mcu === pad)
   if (pins.length !== 1) throw new Error(`${pad} reaches ${pins.length} strip contacts`)
   return pins[0].id
-}
-
-export function patchWord(elf: Buffer, symbol: string, value: number): Buffer {
-  const image = Buffer.from(elf)
-  const address = parseElf(buffer(image)).symbols.find((s) => s.name === symbol)?.value
-  if (address === undefined) throw new Error(`no ${symbol}`)
-  const phoff = image.readUInt32LE(28)
-  const phentsize = image.readUInt16LE(42)
-  const phnum = image.readUInt16LE(44)
-  for (let i = 0; i < phnum; i++) {
-    const p = phoff + i * phentsize
-    if (image.readUInt32LE(p) !== PT_LOAD) continue
-    const offset = image.readUInt32LE(p + 4)
-    const paddr = image.readUInt32LE(p + 12)
-    const filesz = image.readUInt32LE(p + 16)
-    if (address >= paddr && address + 4 <= paddr + filesz) {
-      image.writeUInt32LE(value >>> 0, offset + address - paddr)
-      return image
-    }
-  }
-  throw new Error(`${symbol} is in no loaded segment`)
 }
 
 export type Wire = { from: string; to: string }
