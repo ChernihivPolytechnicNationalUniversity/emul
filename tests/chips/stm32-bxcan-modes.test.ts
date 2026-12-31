@@ -153,6 +153,16 @@ describe("STM32 bxCAN modes (RM0410 pp. 80, 190, 1516, 1536–1546, 1552–1555,
     expect.soft([bus.read32(0x40006404) & 18, pending(22)], "SLAKI and SCE").toEqual([18, true])
     bus.write32(0x40006404, 16)
     expect.soft(bus.read32(0x40006404) & 18, "SLAK persists after W1C").toBe(2)
+    const wakeFlag = [false, true].map((recessive) => {
+      const cell = soc(CELLS.find((c) => c.chip === STM32F446RE)!)
+      cell.rxPad(recessive ? 2 : 1)
+      cell.run(1e-6)
+      cell.w(MSR, 8)
+      cell.rxPad(recessive ? 1 : 2)
+      cell.run(1e-6)
+      return cell.r(MSR) & 8
+    })
+    expect.soft(wakeFlag, "a dominant edge wakes a sleeping cell, a recessive one does not").toEqual([8, 0])
     bus.write32(0x40006414, 0)
     bus.write32(0xe000e280, 1 << 22)
     bus.write32(0x40006414, 1 << 16)

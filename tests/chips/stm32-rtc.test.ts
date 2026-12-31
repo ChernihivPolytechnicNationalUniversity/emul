@@ -424,7 +424,9 @@ describe("STM32 RTC", () => {
     expect.soft(f.read(TR), "ADD1H ignored during INIT").toBe(0x123401)
     f.clearFlag(ALRAF)
     expect.soft(f.flag(ALRAF), "clear waits two APB clocks").toBe(true)
-    f.mcu.rtc.tick(2)
+    f.mcu.rtc.tick(1)
+    expect.soft(f.flag(ALRAF), "one APB clock is not enough").toBe(true)
+    f.mcu.rtc.tick(1)
     expect.soft(f.flag(ALRAF), "ALRAF clear").toBe(false)
     f.clearFlag(RSF)
     f.mcu.rtc.tickSeconds(1 / 32768)
@@ -506,6 +508,20 @@ describe("STM32 RTC", () => {
       })
       expect.soft(rtc.reported().filter((what) => what.includes("RTC_PRER")), `${writes} writes to RTC_PRER (RM0390 p. 666)`).toHaveLength(reports)
     }
+    const clock = readyClock(F446)
+    const seconds = () => {
+      clock.clearFlag(RSF)
+      clock.rtcClocks(3)
+      const bcd = clock.read(TR) & 0x7f
+      clock.read(DR)
+      return 10 * (bcd >> 4) + (bcd & 0xf)
+    }
+    const from = seconds()
+    for (let i = 0; i < 32768; i++) {
+      clock.rtcClocks(3)
+      clock.read(ISR)
+    }
+    expect.soft((seconds() - from + 60) % 60, "3 s while polling RTC_ISR every three LSE clocks").toBe(3)
     const stopping = withLse(F446)
     stopping.clear(F446.bdcr, LSEON)
     const ready = (clocks: number) => {

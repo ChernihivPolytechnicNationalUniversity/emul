@@ -69,7 +69,7 @@ describe.each([
     expectEntry(6, HARD_FAULT, 0, VECTTBL, IRQ50_PENDING)
   })
 
-  it("runs the HardFault handler of firmware that recursed below RAM, BFAR kept from the push (PM0214 p. 239)", () => {
+  it("runs the HardFault handler of firmware that recursed below RAM, BFAR kept from the push (PM0253 p. 208)", () => {
     expectEntry(7, HARD_FAULT, BFARVALID | PRECISERR | STKERR, FORCED)
     expect(depth, "calls deep before the stack ran out").toBeGreaterThan(2000)
   })

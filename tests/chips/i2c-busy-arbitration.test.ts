@@ -78,7 +78,7 @@ describe("I2C v1 BUSY", () => {
     expect.soft(b.run(1e-3, () => (b.rd(V1.SR1) & SR1_SB) !== 0), "the waiting START goes once the bus is free").toBe(true)
     expect.soft(b.rd(V1.SR2) & (SR2_BUSY | SR2_MSL), "master now").toBe(SR2_BUSY | SR2_MSL)
 
-    const { mcu, set } = bareStm32(STM32F446RE)
+    const { mcu, set, pending } = bareStm32(STM32F446RE)
     set(0x40023840, 1 << 21)
     const f = bench("v1", mcu.i2c[0])
     f.wr(V1.CR1, 0x101)
@@ -115,7 +115,12 @@ describe("I2C v1 BUSY", () => {
       f.run(1e-3, () => (f.rd(V1.SR1) & 2) !== 0)
       f.rd(V1.SR2)
     }
+    f.wr(V1.CR2, 16 | (1 << 9))
+    expect.soft([pending(31), pending(32)], "ITEVTEN with no event").toEqual([false, false])
     f.wr(V1.CR1, 0x101)
+    f.run(1e-3, () => (f.rd(V1.SR1) & SR1_SB) !== 0)
+    expect.soft([pending(31), pending(32)], "SB asks for I2C1_EV and not for I2C1_ER (RM0390 p. 237)").toEqual([true, false])
+    f.wr(V1.CR2, 16)
     address(0)
     f.wr(V1.DR, 0)
     f.run(100e-6)

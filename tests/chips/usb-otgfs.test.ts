@@ -23,9 +23,9 @@ describe("STM32F446 USB OTG FS registers", () => {
     const put = (offset: number, value: number) => write(fs + offset, value)
     expect.soft(get(0x3c), "AHB2 gate closed").toBe(0)
     write(0x40023834, 1 << 7)
-    const resets = () => [0x0c, 0x3c, 0x5c, 0x804, 0xe00].map(get)
-    const cold = [0x1440, 0x2000, 0x03f40140, 2, 0x200b8000]
-    expect.soft(resets(), "PHY, CID, FIFO configuration, disconnect and power").toEqual(cold)
+    const resets = () => [0x0c, 0x3c, 0x5c, 0x804, 0xe00, 0xb00, 0xb20].map(get)
+    const cold = [0x1440, 0x2000, 0x03f40140, 2, 0x200b8000, 0x8000, 0]
+    expect.soft(resets(), "PHY, CID, FIFO configuration, disconnect, power, OUT endpoints 0 and 1").toEqual(cold)
     expect.soft([0x28, 0x104, 0x108, 0x10c, 0x110, 0x114, 0x118].map(get), "TX FIFO allocation").toEqual([
       0x02000200, 0x02000400, 0x02000600, 0x02000800, 0x02000a00, 0x02000c00, 0,
     ])
