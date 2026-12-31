@@ -659,7 +659,7 @@ const DS11532_REV9_PADS: AfPadTable = {
   UART7: [PADS.UART7, "TX PA15 PB4; RX PA8 PB3 @12"],
 }
 
-const BY_MAP: Record<AfMap, AfPadTable> = { l4: L4_PADS, f40x: PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: PADS, f74x: PADS, f76x: DS11532_REV9_PADS }
+const BY_MAP: Record<AfMap, AfPadTable> = { l4: L4_PADS, f40x: PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: PADS, f446: { ...PADS, USART3: [PADS.USART3, "RX PC5 @7"] }, f74x: PADS, f76x: DS11532_REV9_PADS }
 
 export function usartPads(name: string, map?: AfMap): UsartPad[] {
   return parseAfPads((map ? BY_MAP[map] : PADS)[name], map).map(({ tag, ...pad }) => ({ ...pad, dir: tag === "TX" ? "tx" : "rx" }))

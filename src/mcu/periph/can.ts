@@ -13,7 +13,7 @@
  * unmodelled and its mailbox stays pending.
  */
 import type { AfMap } from "../chip"
-import { bondedF767ZI } from "../pads"
+import { bondedF446RE, bondedF767ZI } from "../pads"
 import { RegBlock, type RegDef } from "./regblock"
 
 export type CanSpec = { name: string; base: number; rccBit: number; filters: number; irqs: { tx: number; rx0: number; rx1: number; sce: number } }
@@ -32,8 +32,8 @@ const CAN_PADS: Record<string, { rx: string[]; tx: string[]; af: number }> = {
 
 export function canPads(name: string, map: AfMap) {
   const pads = CAN_PADS[name]
-  if (map !== "f76x") return pads
-  return { af: pads.af, rx: pads.rx.filter(bondedF767ZI), tx: pads.tx.filter(bondedF767ZI) }
+  const bonded = map === "f446" ? bondedF446RE : map === "f76x" ? bondedF767ZI : null
+  return bonded ? { af: pads.af, rx: pads.rx.filter(bonded), tx: pads.tx.filter(bonded) } : pads
 }
 
 const MCR_INRQ = 1 << 0

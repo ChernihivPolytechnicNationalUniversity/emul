@@ -385,7 +385,7 @@ describe("STM32 power, clock and system registers", () => {
     }
   })
 
-  it("runs the F446 from PLLR with independent audio and USB dividers (RM0390 pp. 66, 96, 111–114, 129–133, 161–169, DS10693 pp. 75–77, 80, 107–109)", () => {
+  it("runs the F446 from PLLR with independent audio and USB dividers (RM0390 pp. 66, 96, 111–114, 129–133, 146–149, 161–169, 826, 857–860, 871–873, DS10693 pp. 75–77, 80, 107–109)", () => {
     const { mcu, read, write, set, run } = bareStm32(STM32F446RE, { busy: true })
     run(2e-3)
     set(RCC, 1 << 18)
@@ -407,6 +407,20 @@ describe("STM32 power, clock and system registers", () => {
     run(301e-6)
     expect.soft([read(RCC + 8) & 12, mcu.clocks.sysclk], "pending switch to R, not P").toEqual([12, 90e6])
     expect.soft([mcu.rcc.i2sHz(1), mcu.rcc.i2sHz(2), mcu.rcc.pll48Hz()], "I2S1, I2S2 and CK48").toEqual([48e6, 90e6, 48e6])
+    set(RCC + 0x40, 3 << 14)
+    set(RCC + 0x44, 3 << 12)
+    for (const [index, base, masterHz] of [[0, 0x40013000, 22.5e6], [1, 0x40003800, 12e6], [2, 0x40003c00, 12e6]]) {
+      const label = `I2S${index + 1}`
+      expect.soft(read(base + 0x20), `${label} reset divider`).toBe(2)
+      write(base + 0x20, 0x202)
+      write(base + 0x1c, 0x1a00)
+      expect.soft(read(base + 0x1c), `${label} ASTREN and master TX`).toBe(0x1a00)
+      set(base + 0x1c, 1 << 10)
+      expect.soft(mcu.spi[index].mckHz(), `${label} master clock`).toBe(masterHz)
+      write(base + 0x1c, 0)
+    }
+    write(0x4001341c, 0x1a00)
+    expect.soft([read(0x40013408), read(0x4001341c), read(0x40013420)], "SPI4 has TXE but no audio registers").toEqual([2, 0, 0])
     expect.soft(read(RCC + 0x90), "CKGATENR").toBe(0x7f)
     write(RCC, 0)
     expect.soft(read(RCC) & 0x1010000, "active PLL and HSE protected").toBe(0x1010000)

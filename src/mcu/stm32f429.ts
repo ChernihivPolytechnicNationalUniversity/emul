@@ -577,10 +577,9 @@ export class Stm32 {
       this.dma.push(d)
       bus.attach(d)
     }
-    const bonded = (p: PadRef) => !chip.gpioMasks || this.hasPad(p)
     for (const spec of (l4 ? L4_TIM_SPECS : TIM_SPECS).filter((t) => blocks.tim.includes(t.name))) {
       const t = new Tim(spec, chip.tim, spec.kind === "advanced" ? systemBreak : undefined, chip.missConsecutiveCompare)
-      const pads = timPads(spec.name, chip.af).filter(bonded)
+      const pads = timPads(spec.name, chip.af)
       const lines = [...pads.filter((p) => !p.complementary).map((p) => ({ ...p, line: p.channel })), ...timAuxPads(spec.name, chip.af).map((p) => ({ ...p, line: TIM_LINE[p.line] }))]
       t.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
       t.onDmaRequest = (event) => this.dmaRequest(`${spec.name}_${event}`)
@@ -617,7 +616,7 @@ export class Stm32 {
     }
     for (const spec of (l4 ? L4_USART_SPECS : USART_SPECS).filter((u) => blocks.usart.includes(u.name))) {
       const u = new Usart(spec, chip.usart, chip.usartWakeFlag)
-      const pads = usartPads(spec.name, chip.af).filter(bonded)
+      const pads = usartPads(spec.name, chip.af)
       u.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
       u.onDmaRequest = (line) => this.dmaRequest(`${spec.name}_${line.toUpperCase()}`)
       u.sync = () => this.sync(u)
@@ -634,8 +633,8 @@ export class Stm32 {
       bus.attach(u)
     }
     for (const spec of SPI_SPECS.filter((x) => blocks.spi.includes(x.name))) {
-      const x = new Spi(spec, chip.spi)
-      const pads = [...spiPads(spec.name, chip.af), ...i2sMckPads(spec.name, chip.af)].filter(bonded)
+      const x = new Spi(spec, chip.spi, f446)
+      const pads = [...spiPads(spec.name, chip.af), ...i2sMckPads(spec.name, chip.af)]
       x.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
       x.onDmaRequest = (line) => this.dmaRequest(`${spec.name}_${line.toUpperCase()}`)
       x.sync = () => this.sync(x)
@@ -657,7 +656,7 @@ export class Stm32 {
     for (const spec of I2C_SPECS.slice(0, chip.i2cCount)) {
       const x = new I2c(spec, chip.i2c, chip.line !== "f40x", chip.i2cAnalogFilterSeconds, chip.i2cTimingLock)
       if (l4) x.onDmaRequest = (line) => this.dmaRequest(spec.name + "_" + line)
-      const pads = i2cPads(spec.name, chip.af).filter(bonded)
+      const pads = i2cPads(spec.name, chip.af)
       x.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
       x.sync = () => this.sync(x)
       x.reschedule = () => this.schedule()
@@ -2301,7 +2300,7 @@ export class Stm32 {
 
   private adcSource(channel: number, adc: number): AdcSource | null {
     const pad = this.chip.line === "l4" ? l4AdcPad(adc, channel) : adcPad(adc, channel)
-    if (!pad) return null
+    if (!pad || (this.chip.gpioMasks && !this.hasPad(pad))) return null
     // RM0351 §8.5. GPIOx_ASCR connects the pad to the analog input multiplexer.
     if (this.chip.line === "l4" && !(this.gpio[pad.port].regs[0x2c / 4] & (1 << pad.pin))) return null
     const dacChannel = DAC_PADS.indexOf(`P${"ABCDEFGHIJK"[pad.port]}${pad.pin}`)

@@ -1521,7 +1521,8 @@ const AUX_PADS: Record<string, string> = {
 }
 
 export function timPads(name: string, map?: AfMap): TimPad[] {
-  return parseAfPads(PADS[name], map).filter((p) => map !== "l4" || p.port <= 2).map(({ tag, port, pin, af }) => {
+  const pads = map === "f446" && name === "TIM2" ? [PADS.TIM2, "CH1 PB8; CH2 PB9; CH4 PB2 @1"] : PADS[name]
+  return parseAfPads(pads, map).filter((p) => map !== "l4" || p.port <= 2).map(({ tag, port, pin, af }) => {
     const m = /^CH(\d)(n?)$/.exec(tag)!
     return { port, pin, af, channel: Number(m[1]) - 1, complementary: m[2] === "n" }
   })
@@ -1538,7 +1539,8 @@ export function timAuxPads(name: string, map: AfMap): TimAuxPad[] {
     }
     return parseAfPads(pads[name]).map(({ tag, port, pin, af }) => ({ port, pin, af, line: tag as TimAuxLine }))
   }
-  return parseAfPads(AUX_PADS[name], map)
+  const pads = map === "f446" && name === "TIM2" ? [AUX_PADS.TIM2, "ETR PB8 @1"] : AUX_PADS[name]
+  return parseAfPads(pads, map)
     .filter(({ tag }) => tag !== "BKIN2" || map === "f74x" || map === "f76x")
     .map(({ tag, port, pin, af }) => ({ port, pin, af, line: tag as TimAuxLine }))
 }

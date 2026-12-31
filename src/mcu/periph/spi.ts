@@ -9,15 +9,6 @@
  * SCK/MOSI and samples MISO on its pins; the slave samples SCK/MOSI/NSS and drives MISO while
  * selected, releasing it otherwise.
  *
- * I²S (RM0090 §28.4, F4 SPI2/SPI3 = I2S2/I2S3 only, §28.2.2): I2SMOD switches the block over,
- * I2SE enables it. Master transmit and master receive; Philips, MSB-justified, LSB-justified and
- * PCM short/long frame (§28.4.3); DATLEN 16/24/32 with CHLEN 16/32 and the two-halfword DR
- * sequence for 24/32-bit data (Figures 265–278); CKPOL. The bit clock comes from I2SxCLK (the
- * PLLI2S R output, read through the SoC's `i2sClock` hook) through I2SDIV/ODD and, with MCKOE, the
- * fixed /8 or /4 stage (§28.4.4, Figure 282). CK (SCK pad), WS (NSS pad) and SD (MOSI pad) are
- * driven edge by edge, each edge one `Clocked` event stamped with its exact time; the receiver
- * samples SD on the CK edge opposite the shifting one. TXE, RXNE, CHSIDE, BSY, OVR with
- * TXEIE/RXNEIE/ERRIE and the TXDMAEN/RXDMAEN request lines (§28.4.7–§28.4.10).
  * The one deliberate deviation: MCK (256 × Fs, §28.4.1) is not toggled — that would be ~12 M
  * events per second — the MCK pad is held high while MCKOE and I2SE are set in master mode, and
  * `mckHz()` gives the frequency it stands for, so a codec model can read its master clock.
@@ -49,7 +40,7 @@ export type SpiSpec = {
 /** SPI lines; in I²S mode CK is SCK, WS is NSS, SD is MOSI (§28.4.1), and MCK is its own pad. */
 export type SpiLine = "SCK" | "MOSI" | "MISO" | "NSS" | "MCK"
 
-const regs = (flavour: SpiFlavour): RegDef[] => [
+const regs = (flavour: SpiFlavour, audioMask: number): RegDef[] => [
   { name: "CR1", offset: 0x00, rw: 0xffff },
   { name: "CR2", offset: 0x04, rw: flavour === "v1" ? 0xf7 : 0x7fff, reset: flavour === "v1" ? 0 : 0x0700 },
   { name: "SR", offset: 0x08, reset: 0x0002, rw: 0 },
@@ -57,8 +48,10 @@ const regs = (flavour: SpiFlavour): RegDef[] => [
   { name: "CRCPR", offset: 0x10, reset: 7, rw: 0xffff },
   { name: "RXCRCR", offset: 0x14, rw: 0 },
   { name: "TXCRCR", offset: 0x18, rw: 0 },
-  { name: "I2SCFGR", offset: 0x1c, rw: 0xfbf },
-  { name: "I2SPR", offset: 0x20, reset: 2, rw: 0x3ff },
+  ...(audioMask ? [
+    { name: "I2SCFGR", offset: 0x1c, rw: audioMask },
+    { name: "I2SPR", offset: 0x20, reset: 2, rw: 0x3ff },
+  ] : []),
 ]
 
 const CR1_CPHA = 1 << 0
@@ -179,8 +172,13 @@ export class Spi extends RegBlock implements Clocked {
   onDmaRequest: (line: "tx" | "rx") => void = () => {}
   private active = false
 
-  constructor(spec: SpiSpec, flavour: SpiFlavour) {
-    super(spec.name, spec.base, 0x400, regs(flavour))
+  private readonly i2sCapable: boolean
+
+  constructor(spec: SpiSpec, flavour: SpiFlavour, rm0390 = false) {
+    const audio = flavour === "v1" && hasI2s(spec.name, rm0390)
+    const audioMask = rm0390 ? (audio ? 0x1fbf : 0) : 0xfbf
+    super(spec.name, spec.base, 0x400, regs(flavour, audioMask))
+    this.i2sCapable = audio
     this.spec = spec
     this.flavour = flavour
   }
@@ -189,7 +187,6 @@ export class Spi extends RegBlock implements Clocked {
     this.pclkHz = pclkHz
     this.hclkHz = hclkHz
   }
-  /** I2SxCLK in Hz (RM0090 §28.4.4, Figure 282): the PLLI2S R output, or 0. Set by the SoC. */
   i2sClock: () => number = () => 0
 
   reset() {
@@ -641,13 +638,9 @@ export class Spi extends RegBlock implements Clocked {
 
   // --- I²S (RM0090 §28.4) ---------------------------------------------------------------------
 
-  /** I²S exists on the F4's SPI2 and SPI3 (I2S2, I2S3, §28.2.2). */
-  private i2sCapable() {
-    return this.flavour === "v1" && (this.spec.name === "SPI2" || this.spec.name === "SPI3")
-  }
   /** I2SMOD set on a block that has I²S. */
   i2sMode() {
-    return this.i2sCapable() && (this.regs[7] & I2SCFGR_I2SMOD) !== 0
+    return this.i2sCapable && (this.regs[7] & I2SCFGR_I2SMOD) !== 0
   }
   private i2sOn() {
     return (this.regs[7] & I2SCFGR_I2SE) !== 0
@@ -699,7 +692,7 @@ export class Spi extends RegBlock implements Clocked {
       this.refreshOutputs()
       return
     }
-    if (!this.i2sCapable()) {
+    if (!this.i2sCapable) {
       if (!(old & I2SCFGR_I2SMOD)) this.onUnsupported(`${this.name} I²S`)
       return
     }
@@ -912,13 +905,21 @@ export const SPI_SPECS: SpiSpec[] = [
 export type SpiPad = { port: number; pin: number; af: number; line: SpiLine }
 
 /** Pads per line (DS9405 Table 12); "PD6@5" marks a pad on a different AF. */
+const SPI2_COMMON = "NSS PB9 PB12 PI0 PB4@7; SCK PB10 PB13 PD3 PI1 PA9; MISO PB14 PC2 PI2; MOSI PB15 PC3 PI3"
+
 const F42X_PADS: Record<string, string> = {
   SPI1: "NSS PA4 PA15 PG10; SCK PA5 PB3 PG11; MISO PA6 PB4 PG9; MOSI PA7 PB5 PD7 @5",
-  SPI2: "NSS PB9 PB12 PI0 PB4@7; SCK PB10 PB13 PD3 PI1 PA9; MISO PB14 PC2 PI2; MOSI PB15 PC3 PI3 PC1 @5",
+  SPI2: `${SPI2_COMMON} PC1 @5`,
   SPI3: "NSS PA4 PA15; SCK PB3 PC10; MISO PB4 PC11; MOSI PB5 PC12 PD6@5 @6",
   SPI4: "NSS PE4 PE11; SCK PE2 PE12; MISO PE5 PE13; MOSI PE6 PE14 @5",
   SPI5: "NSS PF6 PH5; SCK PF7 PH6; MISO PF8 PH7; MOSI PF9 PF11 @5",
   SPI6: "NSS PG8; SCK PG13; MISO PG12; MOSI PG14 @5",
+}
+
+const DS10693_REV11_PADS = {
+  SPI1: F42X_PADS.SPI1,
+  SPI2: `${SPI2_COMMON} PC1@7; SCK PC7 @5`,
+  SPI3: [F42X_PADS.SPI3, "MOSI PB0 PB2 PC1@5 @7"],
 }
 
 const DS10916_REV5_PADS: Record<string, string> = {
@@ -969,7 +970,7 @@ const DS11532_REV9_PADS: AfPadTable = {
   SPI6: [DS10916_REV5_PADS.SPI6, "NSS PA4 PA15@7; SCK PA5 PB3; MISO PA6 PB4; MOSI PA7 PB5 @8"],
 }
 
-const PADS: Record<AfMap, AfPadTable> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f74x: DS10916_REV5_PADS, f76x: DS11532_REV9_PADS }
+const PADS: Record<AfMap, AfPadTable> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f446: DS10693_REV11_PADS, f74x: DS10916_REV5_PADS, f76x: DS11532_REV9_PADS }
 
 export function spiPads(name: string, map: AfMap): SpiPad[] {
   return parseAfPads(PADS[map][name], map).map(({ tag, ...pad }) => ({ ...pad, line: tag as SpiLine }))
@@ -982,10 +983,20 @@ export type I2sPad = { port: number; pin: number; af: number; line: I2sLine }
  * MCK pads: I2S2_MCK PC6 AF5, I2S3_MCK PC7 AF6 (DS8626 Rev 12 Table 9; the same pads and AFs in
  * DS9405 for the F42x). None on the F7 map: I²S is not modelled on the v2 blocks.
  */
+const F42X_MCK: Record<string, SpiPad[]> = {
+  SPI2: [{ port: 2, pin: 6, af: 5, line: "MCK" }],
+  SPI3: [{ port: 2, pin: 7, af: 6, line: "MCK" }],
+}
+
 const I2S_MCK: Record<AfMap, Record<string, SpiPad[]>> = {
   l4: {},
   f40x: { SPI2: [{ port: 2, pin: 6, af: 5, line: "MCK" }], SPI3: [{ port: 2, pin: 7, af: 6, line: "MCK" }] },
-  f42x: { SPI2: [{ port: 2, pin: 6, af: 5, line: "MCK" }], SPI3: [{ port: 2, pin: 7, af: 6, line: "MCK" }] },
+  f42x: F42X_MCK,
+  f446: {
+    ...F42X_MCK,
+    SPI1: [{ port: 2, pin: 4, af: 5, line: "MCK" }],
+    SPI2: [...F42X_MCK.SPI2, { port: 0, pin: 6, af: 6, line: "MCK" }],
+  },
   // DS10086 Rev 5 Table 9: I2S2_MCK and I2S3_MCK only on PC6/PC7, not bonded on the UFQFPN48.
   f401: {},
   // DS10314 Rev 8 Table 9: I2S2_MCK PA3 AF5, PA6 AF6; I2S3_MCK PB10 AF6 (PC6/PC7 are not bonded on the UFQFPN48).
@@ -1005,13 +1016,12 @@ export function i2sMckPads(name: string, map: AfMap): SpiPad[] {
   return I2S_MCK[map][name] ?? []
 }
 
-/**
- * The I²S signals of an SPI block: CK, WS and SD are its SCK, NSS and MOSI pads (RM0090 §28.4.1;
- * DS8626 Table 9 lists them as "SPI2_SCK/I2S2_CK" and so on), plus MCK. Empty where the block has
- * no I²S (SPI1/4/5/6, the F7 map).
- */
+function hasI2s(name: string, rm0390: boolean) {
+  return name === "SPI2" || name === "SPI3" || (rm0390 && name === "SPI1")
+}
+
 export function i2sPads(name: string, map: AfMap): I2sPad[] {
-  if (map === "f74x" || map === "f76x" || (name !== "SPI2" && name !== "SPI3")) return []
+  if (map === "f74x" || map === "f76x" || !hasI2s(name, map === "f446")) return []
   const as: Partial<Record<SpiLine, I2sLine>> = { SCK: "CK", NSS: "WS", MOSI: "SD", MCK: "MCK" }
   return [...spiPads(name, map), ...i2sMckPads(name, map)].filter((p) => as[p.line]).map((p) => ({ port: p.port, pin: p.pin, af: p.af, line: as[p.line]! }))
 }

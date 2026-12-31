@@ -955,11 +955,20 @@ export const I2C_SPECS: I2cSpec[] = [
 export type I2cPad = { port: number; pin: number; af: number; line: I2cLine }
 
 /** Pads per line (DS9405 Table 12), AF4 unless marked. */
+const I2C2_COMMON = "SCL PB10 PF1 PH4; SDA PB11 PF0 PH5"
+const I2C3_COMMON = "SCL PA8 PH7; SDA PC9 PH8"
+
 const F42X_PADS: Record<string, string> = {
   I2C1: "SCL PB6 PB8; SDA PB7 PB9 @4",
-  I2C2: "SCL PB10 PF1 PH4; SDA PB11 PF0 PH5 PB3@9 @4",
-  I2C3: "SCL PA8 PH7; SDA PC9 PH8 PB4@9 @4",
+  I2C2: `${I2C2_COMMON} PB3@9 @4`,
+  I2C3: `${I2C3_COMMON} PB4@9 @4`,
   I2C4: "SCL PD12 PF14 PH11; SDA PD13 PF15 PH12 @4",
+}
+
+const DS10693_REV11_PADS = {
+  I2C1: F42X_PADS.I2C1,
+  I2C2: `${I2C2_COMMON} PB3 PC12 @4`,
+  I2C3: `${I2C3_COMMON} PB4 @4`,
 }
 
 const DS10916_REV5_PADS: Record<string, string> = {
@@ -1001,7 +1010,7 @@ const DS11532_REV9_PADS: AfPadTable = {
   I2C4: [DS10916_REV5_PADS.I2C4, "SCL PB6 PB8@1; SDA PB7 PB9@1 @11"],
 }
 
-const PADS: Record<AfMap, AfPadTable> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f74x: DS10916_REV5_PADS, f76x: DS11532_REV9_PADS }
+const PADS: Record<AfMap, AfPadTable> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f446: DS10693_REV11_PADS, f74x: DS10916_REV5_PADS, f76x: DS11532_REV9_PADS }
 
 export function i2cPads(name: string, map: AfMap): I2cPad[] {
   return parseAfPads(PADS[map][name], map).map(({ tag, ...pad }) => ({ ...pad, line: tag as I2cLine }))

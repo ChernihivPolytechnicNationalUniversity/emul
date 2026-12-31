@@ -8,6 +8,7 @@
  */
 
 import { RM0390_WINDOWS, RM0410_WINDOWS, type BlockWindow } from "./blocks"
+import { F446RE_GPIO_MASKS } from "./pads"
 import { DS8626_SUPPLY, DS11532_SUPPLY, type SupplyTables } from "./supply"
 
 export type MemoryRegion = {
@@ -103,7 +104,7 @@ export type PadClasses = {
   releaseFromHighDrainsAtSpeed: Record<string, number>
 }
 
-export type AfMap = "l4" | "f40x" | "f401" | "f411" | "f42x" | "f74x" | "f76x"
+export type AfMap = "l4" | "f40x" | "f401" | "f411" | "f42x" | "f446" | "f74x" | "f76x"
 
 /**
  * The blocks a die has out of the full F42x/F7 set: GPIO ports by letter, timer/USART/SPI
@@ -1041,7 +1042,7 @@ export const STM32F446RE: ChipProfile = {
   apbLimitsMHz: { normal: [42, 84], overdrive: [45, 90] },
   scaleLimitsMHz: [[168, 180], [144, 168], [120, 120]],
   wakePins: [{ pad: 0, bit: 8 }, { pad: 2 * 16 + 13, bit: 7 }],
-  gpioMasks: [0xffff, 0xf7ff, 0xffff, 4, 0, 0, 0, 3],
+  gpioMasks: F446RE_GPIO_MASKS,
   exti: { lines: 23, triggers: 0x77ffff, irqs: { 20: 76 } },
   dma: "rm0390",
   windows: RM0390_WINDOWS,
@@ -1059,7 +1060,7 @@ export const STM32F446RE: ChipProfile = {
   i2c: "v1",
   pwr: "v1",
   tim: "v1",
-  af: "f42x",
+  af: "f446",
   rtcBackupRegisters: 20,
   backupSram: BACKUP_SRAM_4KB,
   adc: RM0090_ADC_TRIGGERS,

@@ -38,7 +38,7 @@ panel says which blocks the program touched that are missing**, so it is never a
 
 **STM32F446RE** (STM32F446RET6, RM0390 Rev 9, DS10693 Rev 11, PM0214 Rev 10, ES0298 Rev 8)
 
-The chip profile is available by ID `stm32f446re`. The checks below are in `tests/chips/stm32-registers.test.ts` unless another file is named. This stage uses the F42x alternate functions on the bonded pins and the F429 current estimates. The board and final pin and electrical models are separate work.
+The chip profile is available by ID `stm32f446re`. The checks below are in `tests/chips/stm32-registers.test.ts` unless another file is named. Current draw still uses F429 estimates pending the electrical model.
 
 | Block | Coverage and evidence |
 |---|---|
@@ -54,6 +54,8 @@ The chip profile is available by ID `stm32f446re`. The checks below are in `test
 | SYSCFG and EXTI | MEMRMP, three ADC DC2 bits, EXTICR1–4, voltage-qualified CMPCR and FM+ CFGR. Trigger masks omit line 19, while the other four registers retain it. Software line 20 routes to IRQ76. No HS wake producer, pulse-width filter or simultaneous edge/write timing. The inspector reports FM+ drive, ADC noise controls and flash stop in Run. RM pp. 193–199, 239–246 and `stm32f746-lptim.test.ts`. |
 | DMA | Two gated eight-stream controllers with word registers, three-bit selectors and RM p. 204 Tables 28–29. DMA1 serves APB1, DMA2 also copies memory. PL then stream index arbitrate transfers. Direct mode uses PSIZE and prefetches the first transmit item. Live configuration protection, delayed disable during a transfer, PINCOS, W1C flags and late interrupt enables follow RM pp. 205–230. APB writes replicate narrow data. Byte DMA transmit leaves a waiting USART receive byte intact on both F446 and F429. |
 | DMA limits | FIFO mode, packing, bursts, double buffering and peripheral flow control are reported. No FIFO occupancy or flush, FEIF/DMEIF fault timing, bus contention or simultaneous port timing. Transfer scheduling uses the shared DMA model. RM pp. 53–55, 206–221. |
+| Pad routing | 50 GPIOs on A, B (except PB11), C, PD2 and PH0/1. All A–H register windows remain. DS10693 Tables 10–11 pp. 46–65 give the bonded timer, serial, SPI, I²S, I²C, CAN and OTG FS routes checked by `stm32-pad-tables.test.ts`. PC1 selects SPI3 on AF5 and SPI2 on AF7. PB3 and PB4 select SDA on AF4. No ADC3 inputs on unbonded PF pads. No fixed IDR level is assumed for unbonded pins. |
+| SPI and audio | Four SPI controllers. SPI4 has registers and no bonded pads. SPI1–3 support simplex I²S master operation with ASTREN readback, APB2 and APB1 kernel selection and no extension blocks. The clock test checks the three MCK rates. MCK holds a level without a waveform. Slave audio, external CKIN, CRC, TI framing and single-wire SPI remain unsupported. RM pp. 166, 825–826, 857–860, 871–873. |
 | Peripheral windows | The inspector names FMPI2C1, SPDIFRX, CEC, SAI1, QUADSPI registers and mapped memory, DCMI, SDIO and USB OTG HS. FMC and SAI2 are unavailable on RE. Reserved addresses have no F429 Ethernet, RNG, LTDC, DMA2D, I²S extension or extra serial-port labels. DS pp. 14–15, 67–70. |
 
 **STM32F767ZI** (RM0410 Rev 5, DS11532 Rev 9, PM0253 Rev 6)
