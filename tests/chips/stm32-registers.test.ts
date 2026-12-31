@@ -667,6 +667,29 @@ describe("STM32 power, clock and system registers", () => {
 })
 
 describe("STM32 DMA request tables", () => {
+  it("keeps RXNE set during a byte DMA transmit on USART2 (RM0390 pp. 55, 204, 809–815)", () => {
+    const { mcu, set, write, read, run } = bareStm32(STM32F429ZI)
+    const usart = 0x40004400
+    const stream = 0x400260a0
+    set(RCC + 0x30, 1 << 21)
+    set(RCC + 0x40, 1 << 17)
+    write(usart + 8, 160)
+    write(usart + 12, 0x200c)
+    const rx = mcu.usart[1]
+    for (const bit of [0, 1, 0, 1, 0, 0, 1, 0, 1, 1]) {
+      rx.rxEdge(!!bit)
+      run(10e-6)
+    }
+    write(usart + 20, 1 << 7)
+    write(stream + 4, 1)
+    write(stream + 8, usart + 4)
+    write(stream + 12, 0x20000000)
+    write(stream, (4 << 25) | (1 << 6) | 1)
+    run(10e-6)
+    expect.soft(read(stream + 4), "DMA1 stream 6 sent its byte").toBe(0)
+    expect.soft([read(usart) & 32, read(usart + 4)], "received byte still available").toEqual([32, 0xa5])
+  })
+
   it("checks F767 DMA ports and SPI TX routing (RM0410 pp. 72, 75, 77, 252–253, 268, 271, 273, 1348–1352)", () => {
     const spi2 = 0x40003800
     const spi4 = 0x40013400

@@ -92,7 +92,7 @@ export abstract class WordPeripheral implements Peripheral {
     const aligned = offset & ~3
     const shift = (offset & 3) * 8
     const mask = (size === 1 ? 0xff : 0xffff) << shift
-    const word = this.readWord(aligned) >>> 0
+    const word = this.peekWord(aligned) >>> 0
     this.writeWord(aligned, ((word & ~mask) | ((value << shift) & mask)) >>> 0)
   }
 }
