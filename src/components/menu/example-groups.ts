@@ -9,7 +9,7 @@ export type ExampleItem = { example: Example; /** Every board comes programmed: 
 export type ExampleGroup = { title: string; items: ExampleItem[] }
 
 /** The menu's sections, by the chip the example's firmware is for, in this order; circuits without code last. */
-const SECTIONS: { title: string; targets: readonly (Target | "stm32f446re" | null)[] }[] = [
+const SECTIONS: { title: string; targets: readonly (Target | null)[] }[] = [
   { title: "ESP8266 · NodeMCU, D1 mini, ESP-01", targets: ["esp8266ex"] },
   { title: "STM32 · Nucleo-F429ZI", targets: ["stm32f429zi"] },
   { title: "STM32 · Nucleo-F767ZI", targets: ["stm32f767zi"] },

@@ -9,12 +9,14 @@ type Program = Pick<Starter, "name" | "about" | "files">
 type Pin = `${"A" | "B" | "C" | "D"}${number}`
 type Stm32Facts = { part?: string; board: string; led: Pin; button?: { pin: Pin; pressed: "high" | "low"; pullUp?: boolean }; clock?: { hse: number; bypass?: boolean; sysclk: number }; serial?: { usart: number; tx: Pin; rx: Pin } }
 
+const NUCLEO_64 = { led: "A5", button: { pin: "C13", pressed: "low" }, serial: { usart: 2, tx: "A2", rx: "A3" } } as const
 const NUCLEO_144 = { led: "B0", button: { pin: "C13", pressed: "high" }, serial: { usart: 3, tx: "D8", rx: "D9" } } as const
 const BLACK_PILL = { led: "C13", button: { pin: "A0", pressed: "low", pullUp: true } } as const
 const STM32: Record<Stm32Target, Stm32Facts> = {
   stm32f429zi: { part: "nucleo-f429zi", board: "Nucleo-F429ZI", ...NUCLEO_144, clock: { hse: 8, bypass: true, sysclk: 180 } },
   stm32f767zi: { part: "nucleo-f767zi", board: "Nucleo-F767ZI", ...NUCLEO_144 },
-  stm32l476rg: { part: "nucleo-l476rg", board: "Nucleo-L476RG", led: "A5", button: { pin: "C13", pressed: "low" }, serial: { usart: 2, tx: "A2", rx: "A3" } },
+  stm32f446re: { part: "nucleo-f446re", board: "Nucleo-F446RE", ...NUCLEO_64, clock: { hse: 8, bypass: true, sysclk: 180 } },
+  stm32l476rg: { part: "nucleo-l476rg", board: "Nucleo-L476RG", ...NUCLEO_64 },
   stm32f746ig: { part: "open746i-c", board: "Open746I-C", led: "B6" },
   stm32f407vg: { part: "stm32f4-discovery", board: "STM32F4-Discovery", led: "D12", button: { pin: "A0", pressed: "high" }, clock: { hse: 8, sysclk: 168 } },
   stm32f407zg: { part: "olimex-stm32-e407", board: "Olimex STM32-E407", led: "C13", button: { pin: "A0", pressed: "high" }, clock: { hse: 12, sysclk: 168 } },

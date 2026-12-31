@@ -54,7 +54,7 @@ export const nucleoF446re = nucleo64({
       { what: "L1 frequency response" },
       { what: "C31/C32 loading (4.3 pF each)", cite: { doc: "st-mb1136-c04-sch", page: 3, at: "X2" } },
       { what: "Clock waveforms and drift" },
-      { what: "SD card and SDIO" },
+      { what: "SDIO" },
       { what: "USB host mode" },
     ],
   },
