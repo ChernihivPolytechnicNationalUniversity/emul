@@ -32,7 +32,7 @@
   "tests/boards/netduino.test.ts": ["ground","logic-state","netduino-plus-2"],
   "tests/boards/nodemcu.test.ts": ["capacitor","ground","led","led-stick-8","nodemcu-devkit","resistor","supply"],
   "tests/boards/nucleo-adc.test.ts": ["ground","led","nucleo-f429zi","potentiometer","resistor"],
-  "tests/boards/nucleo-blink.test.ts": ["ground","led","nucleo-f429zi","nucleo-f446re","nucleo-f767zi","resistor"],
+  "tests/boards/nucleo-blink.test.ts": ["ground","led","nucleo-f429zi","nucleo-f446re","nucleo-f767zi","nucleo-l476rg","resistor"],
   "tests/boards/nucleo-encoder.test.ts": ["ky-040","nucleo-f429zi","serial-terminal"],
   "tests/boards/nucleo-i2c.test.ts": ["eeprom-24c","ground","nucleo-f429zi","resistor","supply","switch"],
   "tests/boards/nucleo-keypad.test.ts": ["keypad-4x4","nucleo-f429zi","serial-terminal"],
