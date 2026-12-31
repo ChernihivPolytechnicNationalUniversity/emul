@@ -603,7 +603,7 @@ export class Stm32 {
       const lines = [...pads.filter((p) => !p.complementary).map((p) => ({ ...p, line: p.channel })), ...timAuxPads(spec.name, chip.af).map((p) => ({ ...p, line: TIM_LINE[p.line] }))]
       t.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
       t.onDmaRequest = (event) => this.dmaRequest(`${spec.name}_${event}`)
-      t.onEvent = (event) => this.timerEvent(`${spec.name}_${event}`, event === "TRGO" ? 1 : 3)
+      t.onEvent = (event) => this.timerEvent(`${spec.name}_${event}`, event === "TRGO" ? 1 : 3, this.cpu.cycles - Math.round(t.eventLag * this.sliceHz))
       if (f446) t.listen("TRGO", (level) => {
         if (!level) this.timerEvent(`${spec.name}_TRGO`, 2)
       })
@@ -721,7 +721,7 @@ export class Stm32 {
     this.dac.onUnsupported = (what) => this.unmodelled.feature(what)
     this.dac.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
     this.dac.sync = () => this.sync(this.dac)
-    this.dac.onDmaRequest = (ch) => this.dmaRequest(`DAC${ch + 1}`)
+    this.dac.onDmaRequest = (ch) => this.dmaRequest(`DAC${ch + 1}`, this.dacTriggerCycle ?? undefined)
     this.dac.onOutput = (ch, volts) => {
       const pad = parsePad(DAC_PADS[ch])!
       const key = pad.port * 16 + pad.pin
@@ -1996,22 +1996,18 @@ export class Stm32 {
 
   /** Advance an active peripheral to the present core cycle. */
   private sync(c: Clocked) {
-    const at = this.synced.get(c)
-    if (at === undefined) return
-    const now = this.cpu.cycles
-    if (now > at) {
-      this.synced.set(c, now)
-      c.tick(now - at)
-    }
+    this.advance(c, this.cpu.cycles)
+  }
+  private advance(c: Clocked, toCycle: number) {
+    const caughtUpTo = this.synced.get(c)
+    if (caughtUpTo === undefined || toCycle <= caughtUpTo) return
+    this.synced.set(c, toCycle)
+    c.tick(toCycle - caughtUpTo)
   }
   private syncAtEdge(c: Clocked, applyEdge: () => void) {
     const lateSeconds = this.eventTime === null ? 0 : Math.max(0, this.now - this.eventTime)
     const edgeCycle = this.cpu.cycles - Math.round(lateSeconds * this.sliceHz)
-    const caughtUpTo = this.synced.get(c)
-    if (caughtUpTo !== undefined && edgeCycle > caughtUpTo) {
-      this.synced.set(c, edgeCycle)
-      c.tick(edgeCycle - caughtUpTo)
-    }
+    this.advance(c, edgeCycle)
     const wasActive = this.synced.has(c)
     applyEdge()
     if (!wasActive && this.synced.has(c)) this.synced.set(c, edgeCycle)
@@ -2049,16 +2045,18 @@ export class Stm32 {
   // --- DMA requests ----------------------------------------------------------------------
 
   /** A peripheral's request line fired (or turned on): every stream routed to it gets one. */
-  private dmaRequest(source: string) {
+  private dmaRequest(source: string, atCycle = this.cpu.cycles) {
     for (const d of this.dma) {
-      this.sync(d)
+      this.advance(d, atCycle)
+      const wasActive = this.synced.has(d)
       d.request(source)
+      if (!wasActive && this.synced.has(d)) this.synced.set(d, atCycle)
     }
     this.schedule()
   }
 
   /** A timer event by name ("TIM3_UP", "TIM2_TRGO", "TIM1_CH2"): the ADC and DAC triggers that name it. */
-  private timerEvent(name: string, edge: number) {
+  private timerEvent(name: string, edge: number, atCycle = this.cpu.cycles) {
     for (const a of this.adc) {
       if (a instanceof Adc && a.busEnabled && !a.busEnabled()) continue
       if (a.regularTrigger !== name && a.injectedTrigger !== name) continue
@@ -2066,12 +2064,18 @@ export class Stm32 {
       if (a instanceof Adc) a.trigger(name, edge)
       else a.trigger(name)
     }
-    if (edge & 1) this.dacEvent(name)
+    if (edge & 1) this.dacEvent(name, atCycle)
     this.schedule()
   }
-  private dacEvent(name: string) {
-    if ((!this.dac.busEnabled || this.dac.busEnabled()) && (this.dac.triggerOf(0) === name || this.dac.triggerOf(1) === name)) this.dac.trigger(name)
+  private dacEvent(name: string, atCycle = this.cpu.cycles) {
+    if (this.dac.busEnabled && !this.dac.busEnabled()) return
+    if (this.dac.triggerOf(0) !== name && this.dac.triggerOf(1) !== name) return
+    for (const d of this.dma) this.advance(d, atCycle)
+    this.dacTriggerCycle = atCycle
+    this.dac.trigger(name)
+    this.dacTriggerCycle = null
   }
+  private dacTriggerCycle: number | null = null
 
   /** Current level of a level-type request line; null for pulse sources (timers) and the unmodelled. */
   private dmaLevel(source: string): boolean | null {

@@ -206,5 +206,34 @@ describe("STM32 DAC", () => {
       expect.soft(read(stream + 4), `${profile.name} requests again after an RCC reset`).toBe(0)
     }
   })
-})
 
+  it("takes a sample by DMA at a trigger each 20 HCLK while the core executes 33-cycle loads (RM0390 p. 400; AN4566 Rev 6 Table 2: 11.25 MS/s, a sample each 16 HCLK)", () => {
+    const TIM2 = 0x40000000
+    const stream = 0x40026088
+    const underrunAfter = (timerPeriodCycles: number) => {
+      const { mcu, read, write, set } = bareStm32(STM32F446RE)
+      mcu.run(2e-3)
+      const vldmiaR0S0ToS31 = [0xec90, 0x0a20]
+      const branchBack = 0xe7fc
+      ;[...vldmiaR0S0ToS31, branchBack].forEach((half, i) => mcu.bus.write16(0x20001000 + 2 * i, half))
+      write(0xe000ed88, 0x00f00000)
+      set(0x40023830, 1 << 21)
+      set(RCC_APB1ENR, 1 | (1 << 29))
+      write(TIM2 + 0x2c, timerPeriodCycles - 1)
+      write(TIM2 + 4, 2 << 4)
+      write(stream + 4, 256)
+      write(stream + 8, DAC.DHR12R1)
+      write(stream + 12, 0x20000000)
+      write(stream, (7 << 25) | (1 << 13) | (1 << 11) | (1 << 10) | (1 << 8) | (1 << 6) | 1)
+      write(DAC.CR, 1 | (1 << 2) | (4 << 3) | (1 << 12))
+      mcu.cpu.r[0] = 0x20000000
+      mcu.cpu.sleeping = false
+      mcu.cpu.pc = 0x20001000
+      write(TIM2, 1)
+      mcu.run((200 * timerPeriodCycles) / 16e6)
+      return [read(DAC.CR + 0x34), Math.abs(256 - read(stream + 4) - 200) <= 2]
+    }
+    expect.soft(underrunAfter(20), "a trigger each 20 HCLK: DAC_SR, 200 samples").toEqual([0, true])
+    expect.soft(underrunAfter(2), "a trigger each 2 HCLK, faster than a transfer").toEqual([1 << 13, false])
+  })
+})
