@@ -1716,7 +1716,7 @@ export class Stm32 {
     if (cause === "por") {
       this.resets = 0
       this.lastReset = null
-      this.backupKept = !!opts.backup
+      if (!opts.supplyKept) this.backupKept = !!opts.backup
     } else {
       this.resets++
       this.lastReset = cause
