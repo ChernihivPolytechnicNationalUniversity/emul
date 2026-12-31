@@ -182,6 +182,8 @@ export function rainMaxOhms(samplingCycles: number, adcHz: number, bits: number,
 
 type MultiKind = "independent" | "regular+injected" | "regular+alternate" | "injected" | "regular" | "interleaved" | "alternate"
 
+const FULL_SCALE_CODES = 4096
+
 const MULTI_KINDS: Record<number, MultiKind> = { 0: "independent", 1: "regular+injected", 2: "regular+alternate", 5: "injected", 6: "regular", 7: "interleaved", 9: "alternate" }
 
 export class Adc extends RegBlock implements Clocked {
@@ -540,7 +542,7 @@ export class Adc extends RegBlock implements Clocked {
     if (limits) {
       const max = this.vdda <= limits.lowThroughVolts ? limits.lowHz : limits.highHz
       if (this.adcHz() < limits.minHz || this.adcHz() > max) this.report(`ADC${this.index} clock outside ${limits.minHz / 1e6}–${max / 1e6} MHz (${source})`)
-      if (channel < 16 && (src.volts < 0 || src.volts > this.vref)) this.report(`ADC${this.index} IN${channel} outside VSSA–VREF+`)
+      if (channel < 16 && Math.max(-src.volts, src.volts - this.vref) > this.vref / FULL_SCALE_CODES) this.report(`ADC${this.index} IN${channel} outside VSSA–VREF+`)
     }
     if (hold?.maxSourceOhms && channel < 16 && this.resolutionBits() === 12 && src.ohms > rainMaxOhms(this.samplingCycles(channel), this.adcHz(), 12, hold))
       this.report(`ADC${this.index} IN${channel} exceeds the source impedance limit for 1/4 LSB settling (${source})`)

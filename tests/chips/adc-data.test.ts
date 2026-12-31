@@ -14,6 +14,8 @@ const STREAM0 = { CR: DMA2 + 0x10, NDTR: DMA2 + 0x14, PAR: DMA2 + 0x18, M0AR: DM
 const GPIOA = { MODER: 0x40020000, PUPDR: 0x4002000c, ODR: 0x40020014 }
 const DAC = { CR: 0x40007400, DHR12R1: 0x40007408 }
 const RAM = 0x20008000
+const RCC_APB2ENR = 0x40023844
+const ADC1EN = 1 << 8
 const ADON = 1 << 0
 const CONT = 1 << 1
 const DMA = 1 << 8
@@ -122,6 +124,19 @@ describe("ADC pad alone on its net", () => {
     const chip = wired({ PA1: VDD / 2 }, STM32F746IG)
     padA(chip, PA1_CHANNEL, MODE.output, PULL.none, true)
     expect(medianCode(chip, PA1_CHANNEL)).toBeNear(FULL / 2, LONE_PAD_SPREAD_LSB)
+    for (const [what, volts, reported] of [
+      ["VREF+ itself", VDD, false],
+      ["half a code over VREF+", VDD * (1 + 0.5 / FULL), false],
+      ["half a code under VSSA", -VDD * (0.5 / FULL), false],
+      ["0.1 V over VREF+", VDD + 0.1, true],
+      ["0.1 V under VSSA", -0.1, true],
+    ] as const) {
+      const pad = wired({ PA1: volts }, STM32F446RE)
+      pad.w(RCC_APB2ENR, ADC1EN)
+      medianCode(pad, PA1_CHANNEL)
+      const notes = pad.mcu.unmodelled.summary().map((s) => s.block)
+      expect.soft(notes.includes("ADC1 IN1 outside VSSA–VREF+"), `${what} (DS10693 Table 74, VAIN)`).toBe(reported)
+    }
   })
 
   it("reads the DAC on the unwired PA4 of an Open746I-C", async () => {
