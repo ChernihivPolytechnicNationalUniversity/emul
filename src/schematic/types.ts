@@ -453,6 +453,7 @@ export type Element =
       node: NodeRef
       /** Supply the driver and pulls switch to: a rail node (follows the real supply), else a fixed voltage. */
       vddNode?: NodeRef
+      ratingNode?: NodeRef
       vdd?: number
       gndNode?: NodeRef
       drive?: CmosDrive
@@ -473,7 +474,7 @@ export type Element =
    * `discharge`: shut down by `en`, it pulls OUT to GND through `ohms` while IN is above `above`.
    * `thermal`: its junction heads for 25 °C + P · `rja` with time constant `tau`; off at `tsd` °C, back on at `tsdOff`.
    */
-  | { kind: "REG"; in: NodeRef; out: NodeRef; gnd: NodeRef; value: Value; dropout?: Value; rdrop?: Value; imax?: Value; en?: NodeRef; enOn?: Value; enOff?: Value; gq?: Value; gqOff?: Value; discharge?: { ohms: Value; above: Value }; thermal?: { rja: Value; tsd: Value; tsdOff: Value; tau: Value }; limits?: Limits }
+  | { kind: "REG"; live?: string; in: NodeRef; out: NodeRef; gnd: NodeRef; value: Value; dropout?: Value; rdrop?: Value; imax?: Value; en?: NodeRef; enOn?: Value; enOff?: Value; gq?: Value; gqOff?: Value; discharge?: { ohms: Value; above: Value }; thermal?: { rja: Value; tsd: Value; tsdOff: Value; tau: Value }; limits?: Limits }
   | { kind: "CHG"; in: NodeRef; bat: NodeRef; gnd: NodeRef; prog: NodeRef; chrg?: NodeRef; stdby?: NodeRef; ce?: NodeRef; temp?: NodeRef; value?: Value; limits?: Limits }
   | { kind: "PROT"; vdd: NodeRef; vss: NodeRef; cs: NodeRef; od: NodeRef; oc: NodeRef; chip: ProtChip; limits?: Limits }
   | { kind: "BOOST"; in: NodeRef; out?: NodeRef; gnd: NodeRef; fb: NodeRef; vcc?: NodeRef; en?: NodeRef; vref?: Value; eff?: Value; ilim?: Value; uvlo?: Value; iq?: Value; limits?: Limits }
@@ -636,7 +637,7 @@ export type ComponentDef = {
    * gives it a port. The controller is the board's digital part (`DigitalPart.ethernet`), or, with
    * `pads`, the MCU's own MAC with a LAN8742A on those RMII pads.
    */
-  ethernet?: { part: string; pads?: RmiiPads; phy?: PhyModel }
+  ethernet?: { part: string; pads?: RmiiPads; phy?: PhyModel; phySupply?: { node: NodeRef; min: number } }
   /** Pin whose voltage powers the on-board MCU; the core holds in reset while it is low. */
   mcuPower?: string
   /** Pin that is the MCU's NRST; the core holds in reset while it is low. */
@@ -658,7 +659,7 @@ export type ComponentDef = {
    * Clock sources a board carries for its MCU (null: the pins are free). A bare chip omits this
    * and gets its HSE/LSE from crystals or oscillators wired to its OSC pins on the field.
    */
-  mcuClocks?: { hse: ClockSource | null; lse: ClockSource | null }
+  mcuClocks?: { hse: ClockSource | null; hsePower?: NodeRef; lse: ClockSource | null }
   /**
    * Memory a board hangs on the MCU's external bus (an SDRAM on the FMC): mapped into the
    * core's address space, reachable once the firmware has set the controller up.

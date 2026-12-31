@@ -69,8 +69,7 @@ const LONG_PACKET_BYTES = 32
 export const AHB_MIN_HZ = 14.2e6
 /** D+ above this reads as a full-speed device's J state to the host's receiver (USB 2.0 Table 7-7, VIH). */
 export const DP_ATTACH_VOLTS = 2.0
-/** Idle bus for 3 ms: suspend (USB 2.0 §7.1.7.6). */
-const SUSPEND_IDLE_S = 3e-3
+const SUSPEND_STAGE_S = 3e-3
 
 // GINTSTS
 const CMOD = 1 << 0
@@ -200,6 +199,7 @@ export class OtgFs extends RegBlock {
   /** The address DCFG had before SET_ADDRESS wrote the new one: the status stage still answers to it. */
   private oldAddress: number | null = null
   private suspended = false
+  private earlySuspend = false
   /** When the bus went quiet with the device still pulled up (the host gone without VBUS sensing to tell). */
   private idleSince: number | null = null
   private lastSofSeen = -1
@@ -695,11 +695,13 @@ export class OtgFs extends RegBlock {
     if (powered !== this.wasPowered) {
       this.wasPowered = powered
       if (!powered) {
-        // The cable left: with VBUS sensing, a session end (SEDET); without, the bus just goes quiet and the core suspends after 3 ms.
         if (this.sensing()) {
           this.gotgint |= SEDET
           this.enumerated = false
-        } else if (this.wasPulledUp) this.idleSince = this.now()
+        } else if (this.wasPulledUp) {
+          this.idleSince = this.now()
+          this.earlySuspend = false
+        }
       } else {
         if (this.sensing()) this.gintsts |= SRQINT
         this.idleSince = null
@@ -929,6 +931,7 @@ export class OtgFs extends RegBlock {
   }
 
   private wakeFromSuspend() {
+    this.idleSince = null
     if (!this.suspended) return
     this.suspended = false
     this.gintsts |= WKUINT
@@ -963,10 +966,17 @@ export class OtgFs extends RegBlock {
 
   tick(_cycles: number) {
     const now = this.now()
-    if (this.idleSince !== null && !this.suspended && now - this.idleSince >= SUSPEND_IDLE_S - 1e-12) {
-      this.suspended = true
-      this.gintsts |= ESUSP | USBSUSP
-      this.enumerated = false
+    if (this.idleSince !== null && !this.suspended) {
+      const idle = now - this.idleSince + 1e-12
+      if (!this.earlySuspend && idle >= SUSPEND_STAGE_S) {
+        this.earlySuspend = true
+        this.gintsts |= ESUSP
+      }
+      if (idle >= 2 * SUSPEND_STAGE_S) {
+        this.suspended = true
+        this.gintsts |= USBSUSP
+        this.enumerated = false
+      }
     }
     this.catchUpSof()
     this.updateIrq()
@@ -976,7 +986,7 @@ export class OtgFs extends RegBlock {
   secondsUntilEvent(): number {
     const now = this.now()
     let next = Infinity
-    if (this.idleSince !== null && !this.suspended) next = Math.min(next, Math.max(0, this.idleSince + SUSPEND_IDLE_S - now))
+    if (this.idleSince !== null && !this.suspended) next = Math.max(0, this.idleSince + (this.earlySuspend ? 2 : 1) * SUSPEND_STAGE_S - now)
     const epoch = this.peer?.sofEpoch ?? null
     if (epoch !== null && this.regs[0x18 >>> 2] & SOF && this.regs[0x08 >>> 2] & GINT) {
       const k = Math.floor((now - epoch) / 1e-3) + 1

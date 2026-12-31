@@ -1,6 +1,6 @@
 /** The F4's core-coupled memory hangs on the CPU's data bus alone (RM0090 §2.1, §2.3.1): no fetch, no DMA, no display. */
 import { describe, expect, it } from "vitest"
-import { STM32F405RG, STM32F407VG, STM32F429ZI, type ChipProfile } from "@/mcu/chip"
+import { STM32F405RG, STM32F407VG, STM32F429ZI, STM32F746IG, STM32F767ZI, type ChipProfile } from "@/mcu/chip"
 import { Bus } from "@/mcu/bus"
 import { Dma2d } from "@/mcu/periph/dma2d"
 import { bareStm32 } from "../lib/bare-stm32"
@@ -39,10 +39,21 @@ function dmaCopy(chip: ChipProfile, from: number, to: number) {
 }
 
 describe("STM32F4 CCM and the CPU", () => {
-  it("copies SRAM by DMA, and ends a transfer from or into the CCM with an error and nothing moved", () => {
-    for (const chip of CHIPS) {
-      expect.soft(dmaCopy(chip, SRAM_SCRATCH, SRAM_TARGET), `${chip.name}: SRAM to SRAM`).toEqual({ flags: TCIF0, left: 0, enabled: false, destination: 0x12345678 })
-      for (const [from, to] of [[CCM, SRAM_TARGET], [SRAM_SCRATCH, CCM + 0x100]])
+  it("distinguishes DMA2 completion, software stop and CCM/ITCM errors (RM0410 pp. 74–75, 81, 265, 270, 317, RM0090 pp. 322, 376, 380)", () => {
+    for (const [chip, cpuOnly, target] of [
+      ...CHIPS.map((chip) => [chip, CCM, SRAM_TARGET] as const),
+      [STM32F767ZI, 0, 0x2007fffc],
+    ] as const) {
+      const { set, write, read, clear, pending } = bareStm32(chip)
+      set(RCC_AHB1ENR, DMA2EN)
+      write(S0PAR, SRAM_SCRATCH)
+      write(S0M0AR, target)
+      write(S0NDTR, 7)
+      write(S0CR, MEMORY_TO_MEMORY_WORDS | (1 << 4) | EN)
+      clear(S0CR, EN)
+      expect.soft([read(S0CR) & EN, read(S0NDTR), read(LISR), pending(56)], `${chip.name}: interrupted copy`).toEqual([0, 7, TCIF0, true])
+      expect.soft(dmaCopy(chip, SRAM_SCRATCH, target), `${chip.name}: RAM to RAM`).toEqual({ flags: TCIF0, left: 0, enabled: false, destination: 0x12345678 })
+      for (const [from, to] of [[cpuOnly, target], [SRAM_SCRATCH, cpuOnly + 0x100]])
         expect.soft(dmaCopy(chip, from, to), `${chip.name}: 0x${from.toString(16)} to 0x${to.toString(16)}`).toEqual({ flags: TEIF0, left: 1, enabled: false, destination: 0xcafef00d })
     }
   })
@@ -133,16 +144,16 @@ describe("STM32F429 LTDC and the CCM (RM0090 §2.3.1)", () => {
   })
 })
 
-describe("STM32F429 DMA2D and the CCM (RM0090 §11.3.14)", () => {
+describe("STM32 DMA2D memory transfers (RM0090 §11.3.14, RM0410 §9.3)", () => {
   const DMA2D = 0x4002b000
   const DMA2DEN = 1 << 23
-  const R = { CR: 0x00, ISR: 0x04, FGMAR: 0x0c, FGPFCCR: 0x1c, FGCMAR: 0x2c, OPFCCR: 0x34, OCOLR: 0x38, OMAR: 0x3c, NLR: 0x44 }
+  const R = { CR: 0x00, ISR: 0x04, FGMAR: 0x0c, BGMAR: 0x14, FGPFCCR: 0x1c, FGCOLR: 0x20, BGPFCCR: 0x24, FGCMAR: 0x2c, OPFCCR: 0x34, OCOLR: 0x38, OMAR: 0x3c, NLR: 0x44 }
   const TEIF = 1
   const TCIF = 2
   const CTCIF = 1 << 4
   const RED_RGB565 = 0xf800
-  function dma2d() {
-    const { mcu, write: w, read: r } = bareStm32(STM32F429ZI)
+  function dma2d(chip = STM32F429ZI) {
+    const { mcu, write: w, read: r } = bareStm32(chip)
     w(RCC_AHB1ENR, DMA2DEN)
     const reg = (name: keyof typeof R, value?: number) => (value === undefined ? r(DMA2D + R[name]) : w(DMA2D + R[name], value))
     return { mcu, reg }
@@ -161,6 +172,43 @@ describe("STM32F429 DMA2D and the CCM (RM0090 §11.3.14)", () => {
   it("fills a pixel in SRAM, and refuses one in the CCM with TEIF", () => {
     expect.soft(fill(SRAM_SCRATCH), "SRAM").toEqual({ flags: TCIF, pixel: RED_RGB565 })
     expect.soft(fill(CCM), "CCM").toEqual({ flags: TEIF, pixel: 0 })
+  })
+
+  it("applies alpha inversion and red/blue swap at the selected stage (RM0410 pp. 286–293, 296–308, RM0385 pp. 277–283)", () => {
+    const ai = 1 << 20
+    const swap = 1 << 21
+    const both = ai | swap
+    const pixel = 0x40123456
+    for (const [what, chip, mode, fg, bg, output, source, expected] of [
+      ["reserved on F746", STM32F746IG, 1, both, 0, 0, pixel, 0x40123456],
+      ["foreground", STM32F767ZI, 1, both, 0, 0, pixel, 0xbf563412],
+      ["constant alpha", STM32F767ZI, 1, ai | 0x20010000, 0, 0, pixel, 0xdf123456],
+      ["A8 with FGCOLR", STM32F767ZI, 1, both | 9, 0, 0, 0x40, 0xbf563412],
+      ["indexed CLUT", STM32F767ZI, 1, both | 0x25, 0, 0, 0, 0xbf563412],
+      ["background under transparent FG", STM32F767ZI, 2, 0, both, 0, 0, 0xbf563412],
+      ["output", STM32F767ZI, 1, 0, 0, both, pixel, 0xbf563412],
+      ["raw copy bypasses PFC", STM32F767ZI, 0, both | 0x20010000, 0, swap | 2, pixel, 0x40123456],
+      ["ARGB8888 fill", STM32F767ZI, 3, 0, 0, both, pixel, 0xbf563412],
+      ["RGB565 fill", STM32F767ZI, 3, 0, 0, swap | 2, 0xf800, 0x001f],
+      ["ARGB1555 fill", STM32F767ZI, 3, 0, 0, both | 3, 0xfc00, 0x001f],
+      ["ARGB4444 fill", STM32F767ZI, 3, 0, 0, both | 4, 0x4123, 0xb321],
+    ] as const) {
+      const { mcu, reg } = dma2d(chip)
+      mcu.bus.write32(SRAM_SCRATCH, source)
+      mcu.bus.write32(SRAM_SCRATCH + 4, pixel)
+      reg("FGMAR", SRAM_SCRATCH)
+      reg("BGMAR", SRAM_SCRATCH + 4)
+      reg("FGCMAR", SRAM_SCRATCH + 4)
+      reg("FGCOLR", 0x123456)
+      reg("FGPFCCR", fg)
+      reg("BGPFCCR", bg)
+      reg("OPFCCR", output)
+      reg("OCOLR", source)
+      reg("OMAR", SRAM_TARGET)
+      reg("NLR", 0x00010001)
+      reg("CR", (mode << 16) | 1)
+      expect.soft(mcu.bus.read32(SRAM_TARGET) >>> 0, what).toBe(expected)
+    }
   })
 
   it("refuses a copy out of the CCM into SRAM, and leaves SRAM untouched", () => {

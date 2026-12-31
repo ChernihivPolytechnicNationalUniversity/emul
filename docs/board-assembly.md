@@ -8,7 +8,7 @@ Each example opens a local schematic with one object. Try its buttons, joystick,
 
 ## Operating the board
 
-Click, tap or use Space or Enter on a solder bridge, zero-ohm link or selector. The [controls](../src/schematic/boards/controls.ts) read the schematic defaults. On [Nucleo-F429ZI](../src/schematic/components/nucleo-f429zi.ts), SB2, SB3, SB5, SB6 and SB12 start fitted. SB10, SB11, SB14 and SB15 start open. [Reserved links](../src/schematic/boards/nucleo-f429zi.ts) marked Soon have no controls. On [Nucleo-L476RG](../src/schematic/components/nucleo-l476rg.ts), SB2 starts fitted and SB1 open. On [Open746I-C](../src/schematic/components/open746i-c.ts), R9 starts empty and H6–H12 start on pads 2–3. JMP1 is a fixed chip resistor. Panning, rotating, changing detail and zooming keep the current choices.
+Click, tap or use Space or Enter on a solder bridge, zero-ohm link or selector. The [controls](../src/schematic/boards/controls.ts) read the schematic defaults. On [Nucleo-F429ZI](../src/schematic/components/nucleo-f429zi.ts) and [Nucleo-F767ZI](../src/schematic/components/nucleo-f767zi.ts), SB2, SB3, SB5, SB6 and SB12 start fitted. SB10, SB11, SB14 and SB15 start open. [Reserved links](../src/schematic/boards/nucleo-f429zi.ts) marked Soon have no controls. On [Nucleo-L476RG](../src/schematic/components/nucleo-l476rg.ts), SB2 starts fitted and SB1 open. On [Open746I-C](../src/schematic/components/open746i-c.ts), R9 starts empty and H6–H12 start on pads 2–3. JMP1 is a fixed chip resistor. Panning, rotating, changing detail and zooming keep the current choices.
 
 The closest neighbouring link limits the expansion of a hit target. The preview computes those distances once per layout. SB5 and SB6 have only 1.5 mm between centres. An unconstrained 24 px target could cover several links at Fit.
 
@@ -24,7 +24,7 @@ The [index](../src/schematic/boards/layouts.ts) maps every active board model to
 | [Arduino Nano](../src/schematic/boards/arduino-nano.ts) | 1 |
 | [WeAct Black Pill](../src/schematic/boards/weact-blackpill.ts) | 3 |
 | [STM32F4 Discovery](../src/schematic/boards/stm32f4-discovery.ts) | 1 |
-| [Nucleo-F429ZI](../src/schematic/boards/nucleo-f429zi.ts) | 1 |
+| [Nucleo-144](../src/schematic/boards/nucleo-f429zi.ts) (F429ZI and F767ZI) | 2 |
 | [Nucleo-L476RG](../src/schematic/boards/nucleo-l476rg.ts) | 1 |
 | [Olimex STM32-H405](../src/schematic/boards/olimex-stm32-h405.ts) | 1 |
 | [Olimex STM32-E407](../src/schematic/boards/olimex-stm32-e407.ts) | 1 |
@@ -66,9 +66,9 @@ SmdLed, BicolourLed and AddressableLed keep full detail down to five pixels per 
 
 ## Working contours
 
-The [PCB library](../src/schematic/boards/pcb-examples.ts) supplies the corner radii and shield steps to both mechanical profiles and assembled previews. [Working profiles](../src/schematic/boards/profile.ts) adapt the straight sections and openings to the pitch grid. Open746I-C retains 12.7 mm corners on a working outline of 187.96 × 139.7 mm. Its physical profile is 185 × 135 mm. Core746I retains its separate 57.5 × 83 mm profile. The Open name keeps its place on the photograph. It clears the plugged Micro-B cable and both lower headers. An unplugged cable may cover it, as on the real board. Both Nucleo boards have four breaks along the ST-LINK line. The outer two slots run through the edges.
+The [PCB library](../src/schematic/boards/pcb-examples.ts) supplies the corner radii and shield steps to both mechanical profiles and assembled previews. [Working profiles](../src/schematic/boards/profile.ts) adapt the straight sections and openings to the pitch grid. Open746I-C retains 12.7 mm corners on a working outline of 187.96 × 139.7 mm. Its physical profile is 185 × 135 mm. Core746I retains its separate 57.5 × 83 mm profile. The Open name keeps its place on the photograph. It clears the plugged Micro-B cable and both lower headers. An unplugged cable may cover it, as on the real board. Both Nucleo layouts have four breaks along the ST-LINK line. The outer two slots run through the edges.
 
-The Black Pill V3.1 board drawing (BS31) puts the two banks 15.2 mm apart. The working layout uses seven pitches (17.78 mm), labels on the outer faces, and the SWD pads near the end of the rows. Six pitches leave five positions between the banks, so four pads cannot stand in the middle. Seven leave six. The physical outline is 52.81 × 20.78 mm. The working outline is 55.88 × 27.94 mm to keep names inside the edge. Nano, Nucleo-F429ZI and Nucleo-L476RG use 25.4, 86.36 and 83.82 mm of working width respectively. The physical dimensions remain available in PCB with Show assembly cleared.
+The Black Pill V3.1 board drawing (BS31) puts the two banks 15.2 mm apart. The working layout uses seven pitches (17.78 mm), labels on the outer faces, and the SWD pads near the end of the rows. Six pitches leave five positions between the banks, so four pads cannot stand in the middle. Seven leave six. The physical outline is 52.81 × 20.78 mm. The working outline is 55.88 × 27.94 mm to keep names inside the edge. Nano, Nucleo-144 and Nucleo-L476RG use 25.4, 86.36 and 83.82 mm of working width respectively. The physical dimensions remain available in PCB with Show assembly cleared.
 
 ## Shared previews and performance
 

@@ -8,7 +8,7 @@
  */
 import type { AfMap } from "@/mcu/chip"
 import type { PadRef, Stm32 } from "@/mcu/stm32f429"
-import { parsePad } from "@/mcu/pads"
+import { bondedF767ZI, parsePad } from "@/mcu/pads"
 import type { PanelSignal, PanelSpec } from "@/schematic/types"
 
 /** LTDC pads on the F4 (DS9405 alternate-function table): signal → pads with their AF. */
@@ -74,10 +74,23 @@ const DS10916_REV5_LTDC_PADS: Record<PanelSignal, string[]> = {
   DE: ["PE13/14", "PF10/14", "PK7/14"],
 }
 
+const DS11532_REV9_LTDC_PADS = { ...DS10916_REV5_LTDC_PADS }
+for (const signal of Object.keys(DS11532_REV9_LTDC_PADS) as PanelSignal[])
+  DS11532_REV9_LTDC_PADS[signal] = DS10916_REV5_LTDC_PADS[signal].filter(bondedF767ZI)
+DS11532_REV9_LTDC_PADS.R5.push("PA9/14")
+DS11532_REV9_LTDC_PADS.G0.push("PB1/14")
+DS11532_REV9_LTDC_PADS.G1.push("PB0/14")
+DS11532_REV9_LTDC_PADS.G3.push("PC9/10")
+DS11532_REV9_LTDC_PADS.G7.push("PB5/14", "PG8/14")
+DS11532_REV9_LTDC_PADS.B1.push("PA10/14")
+DS11532_REV9_LTDC_PADS.B2.push("PA3/9", "PC9/14")
+DS11532_REV9_LTDC_PADS.B3.push("PA8/13")
+DS11532_REV9_LTDC_PADS.B4.push("PA10/9")
+
 /** The F405/F407 has no LTDC (RM0090 §16: "only STM32F429xx/439xx"). */
 const NO_LTDC_PADS = Object.fromEntries(Object.keys(F42X_LTDC_PADS).map((k) => [k, []])) as unknown as Record<PanelSignal, string[]>
 
-export const LTDC_PADS: Record<AfMap, Record<PanelSignal, string[]>> = { l4: NO_LTDC_PADS, f40x: NO_LTDC_PADS, f401: NO_LTDC_PADS, f411: NO_LTDC_PADS, f42x: F42X_LTDC_PADS, f74x: DS10916_REV5_LTDC_PADS }
+export const LTDC_PADS: Record<AfMap, Record<PanelSignal, string[]>> = { l4: NO_LTDC_PADS, f40x: NO_LTDC_PADS, f401: NO_LTDC_PADS, f411: NO_LTDC_PADS, f42x: F42X_LTDC_PADS, f74x: DS10916_REV5_LTDC_PADS, f76x: DS11532_REV9_LTDC_PADS }
 
 function padsBySignal(table: Record<PanelSignal, string[]>) {
   const byPad = new Map<number, { signal: PanelSignal; af: number }[]>()
@@ -93,7 +106,7 @@ function padsBySignal(table: Record<PanelSignal, string[]>) {
 }
 
 /** Pad key (port*16+pin) → the LTDC signals it can carry, by AF. */
-const BY_PAD: Record<AfMap, Map<number, { signal: PanelSignal; af: number }[]>> = { l4: padsBySignal(NO_LTDC_PADS), f40x: padsBySignal(NO_LTDC_PADS), f401: padsBySignal(NO_LTDC_PADS), f411: padsBySignal(NO_LTDC_PADS), f42x: padsBySignal(F42X_LTDC_PADS), f74x: padsBySignal(DS10916_REV5_LTDC_PADS) }
+const BY_PAD: Record<AfMap, Map<number, { signal: PanelSignal; af: number }[]>> = { l4: padsBySignal(NO_LTDC_PADS), f40x: padsBySignal(NO_LTDC_PADS), f401: padsBySignal(NO_LTDC_PADS), f411: padsBySignal(NO_LTDC_PADS), f42x: padsBySignal(F42X_LTDC_PADS), f74x: padsBySignal(DS10916_REV5_LTDC_PADS), f76x: padsBySignal(DS11532_REV9_LTDC_PADS) }
 
 /** Bit index of a colour signal in a 24-bit RGB word (R7 is bit 23, B0 bit 0). */
 function colourBit(signal: PanelSignal): number {

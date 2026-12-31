@@ -2,8 +2,11 @@ import { readLayout, type BoardLayout } from "./layout"
 
 export default readLayout({
   version: 1,
-  models: ["nucleo-f429zi"],
+  models: ["nucleo-f429zi", "nucleo-f767zi"],
   main: "U8",
+  modelPrint: {
+    "nucleo-f767zi": { U8: { first: "STM32F767ZIT6" } },
+  },
   width: 86.36,
   height: 137.16,
   mounts: [[13.1, 27.4], [72.39, 28.5], [52.25, 80.9], [13.97, 105], [72.39, 105]],
@@ -97,6 +100,7 @@ export default readLayout({
     { ref: "D4", kind: "ChipDiode", x: 55.75, y: 19.35, angle: 180, width: 2.5, height: 1.25 },
     { ref: "D5", kind: "ChipDiode", x: 55.75, y: 21.35, angle: 180, width: 2.5, height: 1.25 },
     { ref: "D6", kind: "IcPackage", x: 29.05, y: 127.35, angle: 270, width: 2.9, height: 2.8, layout: "Two sides", pins: 6 },
+    { ref: "JP3", kind: "Jumper", x: 57.25, y: 35, pattern: "Power block", links: ["JP3-E5V", "JP3-U5V", "JP3-VIN"], postLabels: ["E5V", "U5V", "VIN-5V"], postLabelSize: 1, label: { text: "JP3", side: "left", size: 1.4 } },
     { ref: "L1", kind: "FerriteBead", x: 54.35, y: 85.95, angle: 90, width: 1.6, height: 0.8 },
     { ref: "L2", kind: "FerriteBead", x: 36, y: 102.35, width: 1.6, height: 0.8 },
     { ref: "R9", kind: "ChipResistor", x: 55.05, y: 10.3, angle: 90, width: 1.6, height: 0.8 },
@@ -175,6 +179,7 @@ export default readLayout({
     { ref: "LD1", kind: "SmdLed", x: 44.55, y: 28.5, bind: "LD1", color: "green", length: 1.6, label: { text: "LD1", side: "right", angle: 90, size: 1.65 } },
     { ref: "LD2", kind: "SmdLed", x: 41.38, y: 28.5, bind: "LD2", color: "blue", length: 1.6, label: { text: "LD2", side: "right", angle: 90, size: 1.65 } },
     { ref: "LD3", kind: "SmdLed", x: 38.13, y: 28.5, bind: "LD3", color: "red", length: 1.6, label: { text: "LD3", side: "right", angle: 90, size: 1.65 } },
+    { ref: "LD6", kind: "SmdLed", x: 55.91, y: 28.5, bind: "LD6", color: "green", length: 1.6, label: { text: "LD6", side: "right", angle: 90, size: 1.65 } },
     { ref: "LD7", kind: "SmdLed", x: 25.2, y: 123.05, bind: "LD7", color: "red", length: 1.6, label: { text: "LD7", side: "top", size: 1.6 } },
     { ref: "LD8", kind: "SmdLed", x: 37.31, y: 123.05, bind: "LD8", color: "green", length: 1.6, label: { text: "LD8", side: "top", size: 1.6 } },
   ],
@@ -183,7 +188,6 @@ export default readLayout({
     { ref: "LD4", name: "LD4 COM", x: 71.23, y: 13.6, width: 10.5, height: 22.6 },
     { ref: "CN11", name: "CN11 ST morpho", x: 3.81, y: 77.47, width: 5.08, height: 91.44 },
     { ref: "CN12", name: "CN12 ST morpho", x: 82.55, y: 77.47, width: 5.08, height: 91.44 },
-    { ref: "JP3", name: "JP3 power source and LD6", x: 57.4, y: 32.4, width: 10.2, height: 11.1 },
     { ref: "JP5", name: "JP5 IDD", x: 43.25, y: 40.5, width: 6.9, height: 3.9 },
     { ref: "JP4", name: "JP4 OTG", x: 35.56, y: 40.54, width: 5.08, height: 2.54 },
     { ref: "JP6", name: "JP6", x: 54.75, y: 89.1, width: 5.08, height: 2.54 },

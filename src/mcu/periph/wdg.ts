@@ -1,6 +1,4 @@
 /**
- * The two watchdogs (RM0090 §20, §21; identical on the F7).
- *
  * IWDG: a 12-bit down-counter on LSI (32 kHz) through PR; once started by the 0xCCCC key it
  * cannot be stopped, and reaching 0 resets the chip. The 0x5555 key opens PR/RLR, 0xAAAA
  * reloads. Debug freeze (DBGMCU) is not honoured: a halted core lets the dog bite.
@@ -15,6 +13,9 @@ import { RegBlock, type RegDef } from "./regblock"
 const LSI_HZ = 32000
 
 export class Iwdg extends RegBlock implements Clocked {
+  private readonly windowed: boolean
+  private readonly updates: { index: number; value: number; flag: number; due: number }[] = []
+  onStart?: () => void
   private started = false
   private unlocked = false
   private counter = 0xfff
@@ -28,16 +29,22 @@ export class Iwdg extends RegBlock implements Clocked {
   /** The counter hit zero: reset the chip. */
   onReset: () => void = () => {}
 
-  constructor() {
+  constructor(windowed = false) {
     super("IWDG", 0x40003000, 0x400, [
       { name: "KR", offset: 0x00, rw: 0 },
       { name: "PR", offset: 0x04, rw: 7 },
       { name: "RLR", offset: 0x08, reset: 0xfff, rw: 0xfff },
       { name: "SR", offset: 0x0c, rw: 0 },
+      ...(windowed ? [{ name: "WINR", offset: 0x10, reset: 0xfff, rw: 0xfff }] : []),
     ])
+    this.windowed = windowed
   }
 
   setClock(hclkHz: number) {
+    if (this.windowed) {
+      this.due *= hclkHz / this.hclkHz
+      for (const update of this.updates) update.due *= hclkHz / this.hclkHz
+    }
     this.hclkHz = hclkHz
   }
 
@@ -45,6 +52,7 @@ export class Iwdg extends RegBlock implements Clocked {
     super.reset()
     if (this.counter === undefined) return
     this.started = this.unlocked = false
+    this.updates.length = 0
     this.counter = 0xfff
     this.due = Infinity
     this.setActive(false)
@@ -78,13 +86,18 @@ export class Iwdg extends RegBlock implements Clocked {
             this.unlocked = true
             break
           case 0xaaaa:
+            if (this.windowed && this.started && this.counter > this.regs[4]) {
+              this.onReset()
+              break
+            }
             this.counter = this.regs[2] & 0xfff
             if (this.started) this.due = this.tickCycles()
             break
           case 0xcccc:
             if (!this.started) {
               this.started = true
-              this.counter = this.regs[2] & 0xfff
+              this.onStart?.()
+              this.counter = this.windowed ? 0xfff : this.regs[2] & 0xfff
               this.due = this.tickCycles()
               this.setActive(true)
             }
@@ -95,8 +108,17 @@ export class Iwdg extends RegBlock implements Clocked {
         return 0
       case "PR":
       case "RLR":
-        // Writable only after the access key; the update flags (SR) clear at once here.
-        return this.unlocked ? next : _old
+      case "WINR": {
+        if (!this.unlocked) return _old
+        if (!this.windowed) return next
+        const index = d.offset >>> 2
+        const flag = d.name === "WINR" ? 4 : index
+        if (!(this.regs[3] & flag) && next !== _old) {
+          this.regs[3] |= flag
+          this.updates.push({ index, value: next, flag, due: 5 * this.hclkHz / LSI_HZ })
+        }
+        return _old
+      }
     }
   }
 
@@ -120,10 +142,20 @@ export class Iwdg extends RegBlock implements Clocked {
       this.counter--
       this.due += this.tickCycles()
     }
+    for (const update of this.updates) update.due -= cycles
+    while (this.updates.length && this.updates[0].due <= 0) {
+      const { index, value, flag } = this.updates.shift()!
+      this.regs[index] = value
+      this.regs[3] &= ~flag
+      if (index === 4) {
+        this.counter = this.regs[2]
+        this.due = this.tickCycles()
+      }
+    }
   }
 
   cyclesUntilEvent(): number {
-    return this.started ? Math.max(1, Math.ceil(this.due)) : Infinity
+    return this.started ? Math.max(1, Math.ceil(Math.min(this.due, this.updates[0]?.due ?? Infinity))) : Infinity
   }
 }
 
@@ -147,8 +179,17 @@ export class Wwdg extends RegBlock implements Clocked {
   }
 
   setClock(pclk1Hz: number, hclkHz: number) {
+    this.sync()
+    const previous = this.tickCycles()
     this.pclk1Hz = pclk1Hz
     this.hclkHz = hclkHz
+    if (this.due !== Infinity) this.due *= this.tickCycles() / previous
+  }
+
+  clockEnabled(enabled: boolean) {
+    this.sync()
+    if (enabled && this.due === Infinity) this.due = this.tickCycles()
+    this.setActive(enabled)
   }
 
   reset() {
@@ -161,8 +202,14 @@ export class Wwdg extends RegBlock implements Clocked {
   private running() {
     return (this.regs[0] & 0x80) !== 0
   }
-  private tickCycles() {
-    return ((4096 << ((this.regs[1] >>> 7) & 3)) * this.hclkHz) / this.pclk1Hz
+  private tickCycles(cfr = this.regs[1]) {
+    return ((4096 << ((cfr >>> 7) & 3)) * this.hclkHz) / this.pclk1Hz
+  }
+
+  protected onRead(d: RegDef, current: number) {
+    if (d.name !== "CR") return current
+    this.sync()
+    return this.regs[0]
   }
 
   write(offset: number, value: number, size: 1 | 2 | 4): void {
@@ -177,15 +224,18 @@ export class Wwdg extends RegBlock implements Clocked {
         // WDGA sticks once set. A refresh above the window is a reset.
         const v = (next | (old & 0x80)) >>> 0
         if (v & 0x80) {
-          if (old & 0x80 && (old & 0x7f) > (this.regs[1] & 0x7f)) {
+          if (!(v & 0x40) || (old & 0x80 && (old & 0x7f) > (this.regs[1] & 0x7f))) {
             this.onReset()
             return old
           }
-          if (!(old & 0x80)) this.due = this.tickCycles()
+          if (this.due === Infinity) this.due = this.tickCycles()
           this.setActive(true)
         }
         return v
       }
+      case "CFR":
+        this.due *= this.tickCycles(next) / this.tickCycles(old)
+        return
       case "SR":
         // EWIF is write-zero-to-clear.
         return (old & written) >>> 0
@@ -199,8 +249,15 @@ export class Wwdg extends RegBlock implements Clocked {
   }
 
   tick(cycles: number) {
-    if (!this.running()) return
     this.due -= cycles
+    if (!this.running()) {
+      if (this.due > 0) return
+      const period = this.tickCycles()
+      const ticks = 1 + Math.floor(-this.due / period)
+      this.regs[0] = (this.regs[0] - ticks) & 0x7f
+      this.due += ticks * period
+      return
+    }
     while (this.due <= 0) {
       const t = ((this.regs[0] & 0x7f) - 1) & 0x7f
       this.regs[0] = (this.regs[0] & ~0x7f) | t

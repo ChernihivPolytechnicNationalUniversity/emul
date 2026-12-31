@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from "vitest"
 import { STM32F411CE, STM32F746IG } from "@/mcu/chip"
+import { OtgFs, OTG_FS_F7 } from "@/mcu/periph/otgfs"
 import { usbDevice } from "../lib/usb-device"
 
 const blackPill = (image: string, plugged = true) => usbDevice(STM32F411CE, 25e6, `${image}.elf`, plugged)
@@ -71,7 +72,24 @@ describe("USB OTG FS device under ST's CDC library", () => {
     }
   })
 
-  it("is seen to go when unplugged, and enumerates again when plugged back, power-on reset or not", () => {
+  it("suspends in two stages on unplug and enumerates again on reconnect (RM0410 p. 1572)", () => {
+    const usb = new OtgFs(OTG_FS_F7)
+    let ms = 0
+    usb.now = () => ms / 1000
+    usb.peer = { wake() {}, sofEpoch: null, powered: true }
+    usb.writeWord(0, 0xc0)
+    usb.writeWord(0x38, 1 << 16)
+    usb.writeWord(0x804, 0)
+    usb.lineChanged()
+    usb.peer.powered = false
+    usb.lineChanged()
+    for (const [at, flags, suspended] of [[2, 0, 0], [3, 0x400, 0], [5, 0, 0], [6, 0x800, 1]]) {
+      ms = at
+      usb.tick(0)
+      expect.soft([usb.readWord(0x14) & 0xc00, usb.readWord(0x808) & 1], `${at} ms idle`).toEqual([flags, suspended])
+      usb.writeWord(0x14, flags)
+    }
+
     const b = blackPill("usb-cdc")
     b.run(0.4)
     expect(b.mcu.usbHost.state).toBe("configured")

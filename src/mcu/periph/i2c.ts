@@ -16,8 +16,9 @@
  * back in through `pinEdge`, which also lets it see a slave holding SDA low for ACK.
  */
 import type { AfMap } from "../chip"
+import { parseAfPads, type AfPadTable } from "../pads"
 import type { Clocked } from "./clocked"
-import { RegBlock, type RegDef } from "./regblock"
+import { keepBits, RegBlock, type RegDef } from "./regblock"
 
 export type I2cFlavour = "v1" | "v2"
 
@@ -173,14 +174,16 @@ export class I2c extends RegBlock implements Clocked {
   onActive: (on: boolean) => void = () => {}
   onUnsupported: (what: string) => void = () => {}
   private active = false
+  private readonly timingLock: boolean
   private readonly analogFilterSeconds: readonly [min: number, max: number]
 
   /** `noiseFilter` false: no I2C_FLTR, as on F405/F407 (RM0090 §27.6.10: "F42xxx and F43xxx only"). */
-  constructor(spec: I2cSpec, flavour: I2cFlavour, noiseFilter = true, analogFilterSeconds: readonly [min: number, max: number] = [0, 0]) {
+  constructor(spec: I2cSpec, flavour: I2cFlavour, noiseFilter = true, analogFilterSeconds: readonly [min: number, max: number] = [0, 0], timingLock = false) {
     super(spec.name, spec.base, 0x400, flavour === "v2" ? V2_REGS : noiseFilter ? V1_REGS : V1_REGS.filter((d) => d.name !== "FLTR"))
     this.spec = spec
     this.flavour = flavour
     this.analogFilterSeconds = analogFilterSeconds
+    this.timingLock = timingLock
   }
 
   setClock(pclkHz: number, hclkHz: number) {
@@ -468,7 +471,10 @@ export class I2c extends RegBlock implements Clocked {
 
   private v2Write(d: RegDef, next: number, old: number, written: number): number | void {
     switch (d.name) {
+      case "TIMINGR":
+        return this.timingLock && this.enabled() ? old : next
       case "CR1":
+        if (this.timingLock && old & V2_CR1_PE) next = keepBits(next, old, V2_CR1_ANFOFF | (15 << 8))
         if (!this.onDmaRequest && next & V2_CR1_DMA && !(old & V2_CR1_DMA)) this.onUnsupported(`${this.name} DMA`)
         if (next & V2_CR1_SMBUS && !(old & V2_CR1_SMBUS)) this.onUnsupported(`${this.name} SMBus`)
         this.regs[0] = next
@@ -477,16 +483,16 @@ export class I2c extends RegBlock implements Clocked {
           this.isr = ISR_TXE
         }
         this.v2CheckIrq()
-        return
+        return next
       case "CR2": {
         if (next & V2_CR2_ADD10 && !(old & V2_CR2_ADD10)) this.onUnsupported(`${this.name} 10-bit addressing`)
         if (next & V2_CR2_PECBYTE) this.onUnsupported(`${this.name} PEC`)
         this.regs[1] = (next & ~(V2_CR2_START | V2_CR2_STOP)) >>> 0
         if (!this.enabled()) return this.regs[1]
-        // NBYTES written while TCR is up: the transfer goes on with the new count.
-        if (this.isr & ISR_TCR && !(written & V2_CR2_START) && ((next >>> 16) & 0xff) !== ((old >>> 16) & 0xff)) this.v2Reload((next >>> 16) & 0xff)
+        const nbytes = (written >>> 16) & 0xff
+        if (this.isr & ISR_TCR && nbytes && !(written & (V2_CR2_START | V2_CR2_STOP))) this.v2Reload(nbytes)
         if (written & V2_CR2_START) {
-          this.nbytesLeft = (next >>> 16) & 0xff
+          this.nbytesLeft = nbytes
           this.transmitter = (next & V2_CR2_RD_WRN) === 0
           this.isr &= ~(ISR_TC | ISR_TCR)
           this.pendingStart = true
@@ -986,21 +992,13 @@ const L4_PADS: Record<string, string> = {
   I2C3: "SCL PC0; SDA PC1 @4",
 }
 
-const PADS: Record<AfMap, Record<string, string>> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f74x: DS10916_REV5_PADS }
+const DS11532_REV9_PADS: AfPadTable = {
+  ...DS10916_REV5_PADS,
+  I2C4: [DS10916_REV5_PADS.I2C4, "SCL PB6 PB8@1; SDA PB7 PB9@1 @11"],
+}
+
+const PADS: Record<AfMap, AfPadTable> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f74x: DS10916_REV5_PADS, f76x: DS11532_REV9_PADS }
 
 export function i2cPads(name: string, map: AfMap): I2cPad[] {
-  const spec = PADS[map][name]
-  if (!spec) return []
-  const at = spec.lastIndexOf("@")
-  const body = spec.slice(0, at)
-  const af = Number(spec.slice(at + 1))
-  const out: I2cPad[] = []
-  for (const group of body.split(";")) {
-    const [tag, ...pads] = group.trim().split(/\s+/)
-    for (const p of pads) {
-      const pm = /^P([A-K])(\d+)(?:@(\d+))?$/.exec(p)!
-      out.push({ port: "ABCDEFGHIJK".indexOf(pm[1]), pin: Number(pm[2]), af: pm[3] ? Number(pm[3]) : af, line: tag as I2cLine })
-    }
-  }
-  return out
+  return parseAfPads(PADS[map][name], map).map(({ tag, ...pad }) => ({ ...pad, line: tag as I2cLine }))
 }

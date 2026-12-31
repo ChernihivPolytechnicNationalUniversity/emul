@@ -1,0 +1,11 @@
+---
+title: "Nucleo-144"
+description: "根据 Nucleo-144 主芯片的丝印，在 εmul 中选择 F429ZI 或 F767ZI 作为编译目标。"
+family: nucleo-144
+---
+
+import Family from "~/components/Family.astro"
+
+两款开发板上都印着 MB1137，绿色[发光二极管](part:led)也都接在 PB0 上。选择编译目标时，请看板上 U8 位置那颗大芯片的丝印。印着 [STM32F429ZIT6](part:stm32f429zi) 就选 [Nucleo-F429ZI](part:nucleo-f429zi)，印着 [STM32F767ZIT6](part:stm32f767zi) 就选 [Nucleo-F767ZI](part:nucleo-f767zi)。两款板与芯片的对应关系见 [UM1974 表 1](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=7)。
+
+<Family id="nucleo-144" />

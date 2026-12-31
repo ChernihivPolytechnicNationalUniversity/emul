@@ -5,14 +5,16 @@
  */
 import { describe, expect, it } from "vitest"
 import { I2c, I2C_SPECS } from "@/mcu/periph/i2c"
+import { STM32F767ZI } from "@/mcu/chip"
+import { bareStm32 } from "../lib/bare-stm32"
 import { Eeprom24 } from "@/sim/digital"
 
 const HCLK = 216e6
 const PCLK = 54e6
 
 const R = { CR1: 0x00, CR2: 0x04, TIMINGR: 0x10, ISR: 0x18, ICR: 0x1c, RXDR: 0x24, TXDR: 0x28 }
-const ISR = { TXIS: 1 << 1, RXNE: 1 << 2, NACKF: 1 << 4, STOPF: 1 << 5, TC: 1 << 6, BUSY: 1 << 15 }
-const CR2 = { RD_WRN: 1 << 10, START: 1 << 13, STOP: 1 << 14, AUTOEND: 1 << 25 }
+const ISR = { TXIS: 1 << 1, RXNE: 1 << 2, NACKF: 1 << 4, STOPF: 1 << 5, TC: 1 << 6, TCR: 1 << 7, BUSY: 1 << 15 }
+const CR2 = { RD_WRN: 1 << 10, START: 1 << 13, STOP: 1 << 14, RELOAD: 1 << 24, AUTOEND: 1 << 25 }
 const sadd = (addr7: number) => addr7 << 1
 const nbytes = (n: number) => n << 16
 
@@ -97,14 +99,37 @@ function bus() {
 }
 
 describe("I2C v2 register map against a 24C02", () => {
-  it("writes a word address + 2 bytes with AUTOEND", () => {
+  it("writes with AUTOEND, including equal-length RELOAD chunks (RM0410 p. 1227)", () => {
     const { writeAB, pages } = bus()
     writeAB()
-    expect(pages(), "EEPROM took 'A','B' at 0x10").toBe("AB")
+    expect.soft(pages(), "EEPROM took 'A','B' at 0x10").toBe("AB")
+
+    const single = bus()
+    single.wr(R.CR2, sadd(0x50) | nbytes(1) | CR2.RELOAD | CR2.START)
+    expect.soft(single.flag(ISR.TXIS), "word address").toBe(true)
+    single.wr(R.TXDR, 0x10)
+    expect.soft(single.flag(ISR.TCR), "address sent").toBe(true)
+    single.wr(R.CR2, sadd(0x50) | nbytes(1) | CR2.AUTOEND)
+    expect.soft(single.flag(ISR.TXIS), "one more byte").toBe(true)
+    single.wr(R.TXDR, 0x41)
+    expect.soft(single.flag(ISR.STOPF), "AUTOEND after reload").toBe(true)
+    expect.soft(single.pages()[0], "single-byte write at 0x10").toBe("A")
   })
 
-  it("clocks SCL from TIMINGR", () => {
+  it("clocks SCL from TIMINGR and locks timing with PE on F767 (RM0410 pp. 1218–1219, 1224)", () => {
     const { writeAB, sclRises } = bus()
+    const { set, write, read } = bareStm32(STM32F767ZI)
+    const i2c = 0x40005400
+    set(0x40023840, 1 << 21)
+    write(i2c + R.TIMINGR, 0x00303d5b)
+    write(i2c + R.CR1, 1)
+    write(i2c + R.TIMINGR, 0x00300102)
+    write(i2c + R.CR1, 0x1f03)
+    expect.soft(read(i2c + R.TIMINGR), "TIMINGR locked").toBe(0x00303d5b)
+    expect.soft(read(i2c + R.CR1), "ANFOFF and DNF locked, TXIE writable").toBe(3)
+    write(i2c + R.CR1, 0)
+    write(i2c + R.CR1, 0x1f00)
+    expect.soft(read(i2c + R.CR1), "filters writable with PE clear").toBe(0x1f00)
     writeAB()
     const period = sclRises.length > 12 ? (sclRises[11] - sclRises[2]) / 9 : 0
     expect(period * 1e6, "(SCLL+1 + SCLH+1) × 222 ns and three I2CCLK periods to see each edge").toBeNear(8 + 6 / 54, 0.02)

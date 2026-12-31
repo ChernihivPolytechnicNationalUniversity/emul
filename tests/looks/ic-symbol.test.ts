@@ -56,7 +56,7 @@ describe("shared package layout", () => {
 
   it("uses one orientation dot in each MCU header and supports it in plain packages", () => {
     const chips = packages.filter(d => d.chip)
-    expect(chips).toHaveLength(25)
+    expect(chips).toHaveLength(26)
     for (const { body } of [...chips, icSymbol({ title: "Example", orientationDot: true })]) {
       expect(body.filter(s => s.type === "circle")).toEqual([
         expect.objectContaining({ cx: expect.any(Number), r: IC_STYLE.dot.radius, fill: "foreground" }),

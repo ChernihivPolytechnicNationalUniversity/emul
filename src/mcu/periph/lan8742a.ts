@@ -25,6 +25,7 @@ export const NEGOTIATION_S = 1.5
 export type LinkMode = { mbps: 10 | 100; full: boolean }
 
 export class Lan8742a {
+  powered = true
   private readonly regs = new Uint16Array(32)
   private partner: LinkPartner | null = null
   private upAt = Infinity
@@ -81,7 +82,7 @@ export class Lan8742a {
     this.shown = null
     this.dropped = true
     const bcr = this.regs[BCR]
-    const mayLink = this.partner && !(bcr & (POWER_DOWN | ISOLATE)) && this.agreed()
+    const mayLink = this.powered && this.partner && !(bcr & (POWER_DOWN | ISOLATE)) && this.agreed()
     this.upAt = mayLink ? now + (bcr & AUTO ? NEGOTIATION_S : 0) : Infinity
     this.onChange()
   }

@@ -64,6 +64,8 @@ function stepped(ref: keyof typeof netduinoRows, depths: number[], caption: stri
 }
 
 const blackPill: Legends = { P1: "P1", P2: "P2", P3: "SWD" }
+const nucleo144: Legends = { CN7: "CN7", CN8: "CN8", CN9: "CN9", CN10: "CN10" }
+const nucleo144Print = { "CN8-5": "NRST", "CN8-7": "3V3", "CN8-9": "5V", "CN7-6": "AVDD" }
 
 const gasPins = { J1: "J1", J2: "J2" }
 
@@ -98,7 +100,7 @@ export const legends: Record<string, Legends> = {
   "arduino-nano": { J1: "J1", J2: "J2", J4: "ICSP" },
   "weact-blackpill-f411": blackPill, "weact-blackpill-f401ce": blackPill, "weact-blackpill-f401cc": blackPill,
   "stm32f4-discovery": { P1: "P1", P2: "P2" },
-  "nucleo-f429zi": { CN7: "CN7", CN8: "CN8", CN9: "CN9", CN10: "CN10" },
+  "nucleo-f429zi": nucleo144, "nucleo-f767zi": nucleo144,
   "nucleo-l476rg": {
     CN5: "CN5", CN6: { name: "POWER", layout: "individual", span: [4,8] }, CN8: "AIN", CN9: "CN9",
     CN7: { name: "CN7", layout: "individual", table: { side: "Right" } },
@@ -144,7 +146,7 @@ const printedNames: Record<string, Record<string, string>> = {
   "arduino-nano": { "J1-1": "TX1→", "J1-2": "RX0←", "J2-14": "3.3V" },
   "arduino-uno": { "POWER-8": "Vin" },
   "us-100": { VCC: "Vcc", TRIG: "Trig/Tx", ECHO: "Echo/Rx" },
-  "nucleo-f429zi": { "CN8-5": "NRST", "CN8-7": "3V3", "CN8-9": "5V", "CN7-6": "AVDD" },
+  "nucleo-f429zi": nucleo144Print, "nucleo-f767zi": nucleo144Print,
   "nucleo-l476rg": {
     "CN5-10": "SCL/D15", "CN5-9": "SDA/D14", "CN5-8": "AVDD", "CN5-6": "SCK/D13", "CN5-5": "MISO/D12",
     "CN5-4": "PWM/MOSI/D11", "CN5-3": "PWM/CS/D10", "CN5-2": "PWM/D9",

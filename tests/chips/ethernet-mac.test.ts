@@ -146,8 +146,8 @@ describe("Ethernet MAC and its PHY", () => {
     expect(link()).toEqual([0, 4, 0x1004])
     expect(b.links().filter((m) => m !== null)).toEqual([100, 10])
   })
-  it("is on the F429, F746 and F407, not on the F405", () => {
-    expect(Object.entries(chips).filter(([, c]) => typeof c === "object" && "ethernet" in c && c.ethernet).map(([name]) => name).sort()).toEqual(["STM32F407VG", "STM32F407ZG", "STM32F429ZI", "STM32F746IG"])
+  it("is on the F407, F429, F746 and F767 (DS11532 Table 2), not on the F405", () => {
+    expect(Object.entries(chips).filter(([, c]) => typeof c === "object" && "ethernet" in c && c.ethernet).map(([name]) => name).sort()).toEqual(["STM32F407VG", "STM32F407ZG", "STM32F429ZI", "STM32F746IG", "STM32F767ZI"])
   })
 })
 

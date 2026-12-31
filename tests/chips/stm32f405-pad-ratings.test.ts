@@ -14,22 +14,29 @@ const TTA_PA4 = "EXT2-11"
 
 const BOARD_UP_MS = 20
 
-function bench(volts: number, pin: string, ohms = 0, usb = true, applied: "once the board is up" | "from the start" = "once the board is up") {
+function bench(volts: number, pin: string, ohms = 0, { usb = true, fromStart = false, vdd }: { usb?: boolean; fromStart?: boolean; vdd?: number } = {}) {
   const { place, wire, doc } = builder(GRID)
-  const u = place("olimex-stm32-h405", 0, 0)
+  const u = place(vdd === undefined ? "olimex-stm32-h405" : "stm32f767zi", 0, 0)
   const supply = place("dc-source", 40, 30, { value: `${volts} V` })
   const sw = place("switch", 37, 30)
   const gnd = place("ground", 40, 40)
   wire(supply, "-", gnd, "GND")
-  wire(gnd, "GND", u, "EXT1-6")
+  if (vdd === undefined) {
+    wire(gnd, "GND", u, "EXT1-6")
+    doc.parts[partKey(u.id, "USB")] = { on: usb }
+  } else {
+    const rail = place("supply", -10, 0, { voltage: `${vdd} V` })
+    wire(rail, "V", u, "VDD")
+    wire(rail, "V", u, "VDDA")
+    wire(gnd, "GND", u, "VSS")
+  }
   wire(supply, "+", sw, "1")
   if (ohms > 0) {
     const r = place("resistor", 34, 30, { value: `${ohms} Ω`, power: "1" })
     wire(sw, "2", r, "1")
     wire(r, "2", u, pin)
   } else wire(sw, "2", u, pin)
-  doc.parts[partKey(u.id, "USB")] = { on: usb }
-  doc.parts[partKey(sw.id, "SW")] = { on: applied === "from the start" }
+  doc.parts[partKey(sw.id, "SW")] = { on: fromStart }
   const loop = new SimLoop()
   loop.setDoc(doc)
   loop.setParts(doc.parts)
@@ -57,15 +64,22 @@ describe("STM32F405 pad ratings (DS8626 Rev 12)", () => {
   })
 })
 
-describe("STM32F405 pads on an STM32-H405 without firmware", () => {
-  it("takes 5 V on FT PB6: no positive clamp, inside VDD + 4 V", () => {
-    const got = bench(5, FT_PB6)
-    expect.soft(got.damage).toBeUndefined()
-    expect.soft(got.volts).toBeNear(5, 0.05)
+describe("STM32 pads without firmware", () => {
+  it.each([
+    { pin: FT_PB6, vdd: undefined, input: 5, expected: { damage: undefined, volts: expect.closeTo(5, 1) }, source: "DS8626 Table 11" },
+    { pin: "PB6", vdd: 3.3, input: 5.4, expected: { damage: undefined, volts: expect.closeTo(5.4, 1) }, source: "DS11532 p. 107" },
+    { pin: "PB6", vdd: 3.3, input: 5.6, expected: { damage: expect.stringContaining("5.50 V rating") }, source: "DS11532 p. 107" },
+    { pin: "PB6", vdd: 0, input: 3.7, expected: { damage: expect.stringContaining("3.60 V rating") }, source: "DS11532 p. 107" },
+    { pin: "PA4", vdd: 3.3, input: 4.1, expected: { damage: expect.stringContaining("4.00 V rating") }, source: "DS11532 pp. 107–108" },
+    { pin: "NRST", vdd: 3.3, input: 4.1, expected: { damage: expect.stringContaining("4.00 V rating") }, source: "DS11532 p. 107" },
+    { pin: "BOOT0", vdd: 3.3, input: 9.1, expected: { damage: expect.stringContaining("9.00 V rating") }, source: "DS11532 p. 107" },
+  ])("checks $pin at $input V against its stress limit ($source)", ({ pin, vdd, input, expected }) => {
+    const got = bench(input, pin, 0, { vdd })
+    expect.soft(got, pin).toMatchObject(expected)
   })
 
   it("burns at 5 V on FT PB6 applied before the board's rail is up (DS8626 Table 11 note 2)", () => {
-    expect(bench(5, FT_PB6, 0, true, "from the start").damage).toMatch(/^voltage 5(\.0+)? V exceeds the 4\.\d+ V rating$/)
+    expect(bench(5, FT_PB6, 0, { fromStart: true }).damage).toMatch(/^voltage 5(\.0+)? V exceeds the 4\.\d+ V rating$/)
   })
 
   it("burns at 7.5 V on FT PB6, past the regulator's 3.3 V + 4 V", () => {
@@ -73,14 +87,17 @@ describe("STM32F405 pads on an STM32-H405 without firmware", () => {
   })
 
   it("burns at 5 V on FT PB6 with USB out: VDD + 4 V is 4 V on a dead supply", () => {
-    expect(bench(5, FT_PB6, 0, false).damage).toMatch(/^voltage 5(\.0+)? V exceeds the 4(\.0+)? V rating$/)
+    expect(bench(5, FT_PB6, 0, { usb: false }).damage).toMatch(/^voltage 5(\.0+)? V exceeds the 4(\.0+)? V rating$/)
   })
 
-  it("burns at 5 V straight onto TTa PA4, and takes it through 10 kΩ, clamped under 4 V", () => {
-    expect.soft(bench(5, TTA_PA4).damage).toBeTruthy()
-    const through = bench(5, TTA_PA4, 10e3)
-    expect.soft(through.damage).toBeUndefined()
-    expect.soft(through.volts).toBeLessThan(pads.tta.voltageMax)
+  it.each([
+    { pin: TTA_PA4, vdd: undefined, source: "DS8626 Tables 11–12" },
+    { pin: "PA5", vdd: 3.3, source: "DS11532 pp. 107–108" },
+  ])("burns with 5 V on TTa $pin and clamps under 4 V through 10 kΩ ($source)", ({ pin, vdd }) => {
+    expect.soft(bench(5, pin, 0, { vdd }).damage, "direct").toBeTruthy()
+    const through = bench(5, pin, 10e3, { vdd })
+    expect.soft(through.damage, "through 10 kΩ").toBeUndefined()
+    expect.soft(through.volts, "clamped").toBeLessThan(4)
   })
 })
 

@@ -94,7 +94,7 @@ describe("board layouts", () => {
     const strip = (bank: number, n: number) => Object.fromEntries(Array.from({ length: n },(_,i) =>
       [`base:JMP${bank}.${2*i+1}-${2*i+2}`, [`JMP${bank}_${i+1}`]]))
     expect(Object.fromEntries(bindings)).toEqual({
-      JP1: ["JP1"], JP5: ["JP5","JP5"], JP6: ["JP6"], B0: ["B0","B0"], B1: ["B1","B1"], "PWR_SEL.1": ["PWR_DC"], "PWR_SEL.3": ["PWR_JTAG"], "PWR_SEL.5": ["PWR_OTG2"], "PWR_SEL.7": ["PWR_OTG1"], ...strip(2,4), ...strip(3,4), ...strip(4,5),
+      JP1: ["JP1"], JP3: ["JP3-E5V","JP3-U5V","JP3-VIN"], JP5: ["JP5","JP5"], JP6: ["JP6"], B0: ["B0","B0"], B1: ["B1","B1"], "PWR_SEL.1": ["PWR_DC"], "PWR_SEL.3": ["PWR_JTAG"], "PWR_SEL.5": ["PWR_OTG2"], "PWR_SEL.7": ["PWR_OTG1"], ...strip(2,4), ...strip(3,4), ...strip(4,5),
       "base:JMP5": ["JMP5_A5_PB8","JMP5_A5","JMP5_A4_PB9","JMP5_A4"], "base:JMP6.1-2": ["JMP6"],
       "core:POWER JMP": ["VBATJ","VREFJ"], "core:USB.P1.1-2": ["OTG_PWR"],
       "core:USB.P2.1-2": ["OTG_FLG"], "core:USB.P3.1-2": ["OTG_VBUS"],

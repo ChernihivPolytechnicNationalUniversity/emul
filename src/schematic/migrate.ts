@@ -3,6 +3,7 @@ import { partsOnTheLattice, uprightOnTheLattice } from "./migrate-lattice"
 import { boardsAsLaidOut, underFormerParts } from "./migrate-boards"
 import { BOARD_IN_1_28, RENUMBERED_SINCE_1_28 } from "./migrate-open746i-c"
 import { contactsOfEarlierReleases, pinsAsTheyAreNow, retiredPinContactsAsWires, retiredPinsInLegacy } from "./migrate-pins"
+import { powerJumperWhereTheSupplyIs } from "./migrate-power-jumper"
 import { wiresAsSegments } from "./migrate-wires"
 import { eachPartWithItsOwnId } from "./own-ids"
 import { inNormalForm } from "./wire-edits"
@@ -91,6 +92,12 @@ const asNumber = (at: number) => (typeof at === "string" && Number.isFinite(Numb
 const placedByNumbers = (o: PlacedObject): PlacedObject => (typeof o.x === "string" || typeof o.y === "string" ? { ...o, x: asNumber(o.x), y: asNumber(o.y) } : o)
 
 export function upgraded(saved: SavedSchematic | Schematic): Upgrade {
+  const upgrade = inThisVersion(saved)
+  const { doc, notes } = withLibrary(upgrade.doc.library, () => powerJumperWhereTheSupplyIs(upgrade.doc))
+  return { ...upgrade, doc, notes: [...upgrade.notes, ...notes] }
+}
+
+function inThisVersion(saved: SavedSchematic | Schematic): Upgrade {
   const from = versionOf(saved)
   if (from > SCHEMATIC_VERSION) throw new NewerSchematicError(from)
   if (from === SCHEMATIC_VERSION) return { doc: withLibrary(saved.library, () => inNormalForm(eachPartWithItsOwnId(saved as Schematic))), notes: [], rewired: [], setOut: [] }

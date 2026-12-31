@@ -12,19 +12,28 @@
  * Frames are not transmitted, received or filtered yet: a transmit request is reported as
  * unmodelled and its mailbox stays pending.
  */
+import type { AfMap } from "../chip"
+import { bondedF767ZI } from "../pads"
 import { RegBlock, type RegDef } from "./regblock"
 
-export type CanSpec = { name: string; base: number; rccBit: number; irqs: { tx: number; rx0: number; rx1: number; sce: number } }
+export type CanSpec = { name: string; base: number; rccBit: number; filters: number; irqs: { tx: number; rx0: number; rx1: number; sce: number } }
 
 export const CAN_SPECS: CanSpec[] = [
-  { name: "CAN1", base: 0x40006400, rccBit: 25, irqs: { tx: 19, rx0: 20, rx1: 21, sce: 22 } },
-  { name: "CAN2", base: 0x40006800, rccBit: 26, irqs: { tx: 63, rx0: 64, rx1: 65, sce: 66 } },
+  { name: "CAN1", base: 0x40006400, rccBit: 25, filters: 28, irqs: { tx: 19, rx0: 20, rx1: 21, sce: 22 } },
+  { name: "CAN2", base: 0x40006800, rccBit: 26, filters: 0, irqs: { tx: 63, rx0: 64, rx1: 65, sce: 66 } },
+  { name: "CAN3", base: 0x40003400, rccBit: 13, filters: 14, irqs: { tx: 104, rx0: 105, rx1: 106, sce: 107 } },
 ]
 
-/** CANRX/CANTX pads, AF9 (DS8626 Table 9 / DS9405 Table 12 / DS10916 Table 12). */
-export const CAN_PADS: Record<string, { rx: string[]; tx: string[]; af: number }> = {
+const CAN_PADS: Record<string, { rx: string[]; tx: string[]; af: number }> = {
   CAN1: { rx: ["PA11", "PB8", "PD0", "PI9"], tx: ["PA12", "PB9", "PD1", "PH13"], af: 9 },
   CAN2: { rx: ["PB5", "PB12"], tx: ["PB6", "PB13"], af: 9 },
+  CAN3: { rx: ["PA8", "PB3"], tx: ["PA15", "PB4"], af: 11 },
+}
+
+export function canPads(name: string, map: AfMap) {
+  const pads = CAN_PADS[name]
+  if (map !== "f76x") return pads
+  return { af: pads.af, rx: pads.rx.filter(bondedF767ZI), tx: pads.tx.filter(bondedF767ZI) }
 }
 
 const MCR_INRQ = 1 << 0
@@ -45,7 +54,7 @@ export class BxCan extends RegBlock {
   /** MSR as the hardware keeps it (INAK, SLAK; the rest reads fixed). */
   private msr = MSR_SLAK
 
-  constructor(spec: CanSpec, filters: boolean) {
+  constructor(spec: CanSpec) {
     const defs: RegDef[] = [
       { name: "MCR", offset: 0x000, reset: 0x00010002, rw: 0x000180ff },
       { name: "MSR", offset: 0x004, reset: 0x00000c02, rw: 0, w1c: 0x1c },
@@ -64,16 +73,17 @@ export class BxCan extends RegBlock {
       const at = 0x1b0 + f * 0x10
       defs.push({ name: `RI${f}R`, offset: at, rw: 0 }, { name: `RDT${f}R`, offset: at + 4, rw: 0 }, { name: `RDL${f}R`, offset: at + 8, rw: 0 }, { name: `RDH${f}R`, offset: at + 12, rw: 0 })
     }
-    if (filters) {
-      // The 28 filter banks live in CAN1 only; CAN2's offsets are reserved (§32.9.4).
+    if (spec.filters) {
+      const mask = (1 << spec.filters) - 1
+      const shared = spec.filters === 28
       defs.push(
-        { name: "FMR", offset: 0x200, reset: 0x2a1c0e01, rw: 0x00003f01 },
-        { name: "FM1R", offset: 0x204, rw: 0x0fffffff },
-        { name: "FS1R", offset: 0x20c, rw: 0x0fffffff },
-        { name: "FFA1R", offset: 0x214, rw: 0x0fffffff },
-        { name: "FA1R", offset: 0x21c, rw: 0x0fffffff },
+        { name: "FMR", offset: 0x200, reset: shared ? 0x2a1c0e01 : 1, rw: shared ? 0x3f01 : 1 },
+        { name: "FM1R", offset: 0x204, rw: mask },
+        { name: "FS1R", offset: 0x20c, rw: mask },
+        { name: "FFA1R", offset: 0x214, rw: mask },
+        { name: "FA1R", offset: 0x21c, rw: mask },
       )
-      for (let b = 0; b < 28; b++) defs.push({ name: `F${b}R1`, offset: 0x240 + b * 8 }, { name: `F${b}R2`, offset: 0x244 + b * 8 })
+      for (let b = 0; b < spec.filters; b++) defs.push({ name: `F${b}R1`, offset: 0x240 + b * 8 }, { name: `F${b}R2`, offset: 0x244 + b * 8 })
     }
     super(spec.name, spec.base, 0x400, defs)
     this.spec = spec

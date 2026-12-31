@@ -367,7 +367,7 @@ type Pad = Extract<Resolved, { kind: "GPIO" }>
 const NONLINEAR_KINDS = new Set<Resolved["kind"]>(["D", "Q", "REG", "CHG", "BOOST", "TMR", "M", "OPAMP"])
 const isPulse = (el: Resolved) => el.kind === "V" && el.amplitude > 0 && el.shape === "pulse"
 const switchesMask = (el: Resolved) =>
-  isPulse(el) || el.kind === "SW" || el.kind === "GPIO" || (el.kind === "R" && (el.live || el.ptc)) || (el.kind === "REG" && el.thermal !== undefined) || el.kind === "BAT" || el.kind === "CHG" || el.kind === "PROT" || el.kind === "TMR"
+  isPulse(el) || el.kind === "SW" || el.kind === "GPIO" || (el.kind === "R" && (el.live || el.ptc)) || (el.kind === "REG" && (el.thermal !== undefined || !!el.live)) || el.kind === "BAT" || el.kind === "CHG" || el.kind === "PROT" || el.kind === "TMR"
 const SURGE = 20
 /** Averaging window for RMS readings in AC circuits: at least this long, and a few periods of the slowest source. */
 const RMS_MIN_TAU = 0.05
@@ -865,6 +865,7 @@ export class Engine {
   private luValid = false
 
   // --- adaptive timing (`setPrecision`); all of it idle while the bench steps at a fixed DT ---
+  private readonly liveRegulatorOutputs = new Set<number>()
   /** The tolerances the step control holds each step to; null: the caller's steps, as given. */
   private precision: Precision | null = null
   /** The step the error estimate allows next (s); Infinity while nothing stored is moving. */
@@ -990,7 +991,7 @@ export class Engine {
     this.tau = this.ac ? Math.max(RMS_MIN_TAU, RMS_PERIODS / minFreq) : 0
     this.linear = linear
     this.partKeys = net.elements.map((el) => (el.kind === "SW" ? partKey(el.object, el.part) : ""))
-    this.padElements = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "GPIO" || (el.kind === "R" && el.live) ? [i] : [])))
+    this.padElements = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "GPIO" || ((el.kind === "R" || el.kind === "REG") && el.live) ? [i] : [])))
     this.diodeElements = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "D" && el.part ? [i] : [])))
     this.overstressElements = Int32Array.from(net.elements.flatMap((el, i) => (el.limits?.overstress ? [i] : [])))
     this.limitsOf = net.elements.map((el) => el.limits)
@@ -1005,7 +1006,7 @@ export class Engine {
     this.pulseElements = Int32Array.from(net.elements.flatMap((el, i) => (isPulse(el) ? [i] : [])))
     this.maskElements = Int32Array.from(net.elements.flatMap((el, i) => (switchesMask(el) && el.kind !== "GPIO" ? [i] : [])))
     this.maskPads = Int32Array.from(net.elements.flatMap((el, i) => (switchesMask(el) && el.kind === "GPIO" ? [i] : [])))
-    this.liveElements = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "GPIO" || (el.kind === "R" && el.live) || (el.kind === "V" && el.amplitude > 0) ? [i] : [])))
+    this.liveElements = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "GPIO" || ((el.kind === "R" || el.kind === "REG") && el.live) || (el.kind === "V" && el.amplitude > 0) ? [i] : [])))
     this.stateless = !net.elements.some((el) => el.kind === "C" || el.kind === "L" || el.kind === "BAT" || el.kind === "CHG" || el.kind === "PROT" || el.kind === "TMR" || el.kind === "OPAMP")
     this.drifting = net.elements.some((el) => el.kind === "BAT" || el.kind === "CHG" || el.kind === "PROT")
     this.leafElements = findLeaves(net)
@@ -1956,7 +1957,10 @@ export class Engine {
     if (p === this.precision) return
     const toggled = (p === null) !== (this.precision === null)
     this.precision = p
-    this.net.elements.forEach((el, i) => (this.resolve[i] = (p?.resolve ?? 0) * (el.kind === "C" && el.quick ? QUICK_RESOLVE : 1)))
+    this.net.elements.forEach((el, i) => {
+      this.resolve[i] = (p?.resolve ?? 0) * (el.kind === "C" && el.quick ? QUICK_RESOLVE : 1)
+      if (p && el.kind === "REG" && el.live && el.out !== GROUND) this.liveRegulatorOutputs.add(el.out)
+    })
     this.lteDt = 0
     this.proposedDt = Infinity
     this.lost = 0
@@ -3111,8 +3115,10 @@ export class Engine {
     let moving = false
     for (let i = 0; i < elements.length; i++) {
       const el = elements[i]
-      if (el.kind === "C" && Math.abs(this.capI[i]) > this.storage[i] * SETTLED_DRIFT) moving = true
-      else if (el.kind === "L" && Math.abs(this.indV[i]) > el.value * SETTLED_DRIFT) return false
+      if (el.kind === "C" && Math.abs(this.capI[i]) > this.storage[i] * SETTLED_DRIFT) {
+        if (this.liveRegulatorOutputs.has(el.aPin ?? el.a) || this.liveRegulatorOutputs.has(el.b)) return false
+        moving = true
+      } else if (el.kind === "L" && Math.abs(this.indV[i]) > el.value * SETTLED_DRIFT) return false
       else if (el.kind === "OPAMP" && this.capG[i] !== 0) {
         if (this.rRegion[i] !== OA_LINEAR || this.oaLoop[i] > 0) return false
         if (Math.abs(this.capI[i]) > this.storage[i] * SETTLED_DRIFT) moving = true
@@ -3180,7 +3186,7 @@ export class Engine {
       } else if (el.kind === "R" && el.ptc) t = this.ptcTripped[i] ? (Math.round(this.ohms[i] * 1e3) | 0) + 1 : 0
       else if (el.kind === "BAT") t = this.batStep[i]
       else if (el.kind === "CHG" || el.kind === "PROT" || el.kind === "TMR") t = this.ctl[i]
-      else if (el.kind === "REG") t = this.regHot[i]
+      else if (el.kind === "REG") t = this.regHot[i] + (el.live ? Math.round(this.gpioVolts[i] * 1000) << 1 : 0)
       else if (el.kind === "V") t = pulseHigh(this.stepEnd, el) ? 1 : 0
       maskA = mixA(maskA, t)
       maskB = mixB(maskB, t)
@@ -3473,6 +3479,14 @@ export class Engine {
             this.padMaskStale = true
           }
           this.gpioState[i] = code
+        }
+      } else if (el.kind === "REG" && el.live) {
+        const setpoint = pins(i, el.object, el.live)
+        const volts = typeof setpoint === "number" ? setpoint : el.value
+        if (volts !== this.gpioVolts[i]) {
+          this.gpioVolts[i] = volts
+          disturbed = true
+          breaks.push(el.in, el.out)
         }
       } else if (el.kind === "R" && el.live) {
         const r = pins(i, el.object, el.live)
@@ -4661,8 +4675,13 @@ export class Engine {
           const gr = (Q_IS / VT) * er
           this.stampTransistor(el, vbe, vbc, iF - iR - iR / Q_BR, iF / el.beta + iR / Q_BR, gf, -gr * (1 + 1 / Q_BR), gf / el.beta, gr / Q_BR)
         } else if (el.kind === "REG") {
-          const on = this.regEnabled(el, i, g(el.en ?? GROUND) - g(el.gnd)) && !this.regHot[i]
-          if (this.regulator(i, el.in, el.out, el.gnd, n + el.index, el.value, el.dropout, el.imax, on, el.rdrop, el.en, el.enOff)) clamped = true
+          const volts = el.live ? this.gpioVolts[i] : el.value
+          const on = volts > 0 && this.regEnabled(el, i, g(el.en ?? GROUND) - g(el.gnd)) && !this.regHot[i]
+          if (this.regulator(i, el.in, el.out, el.gnd, n + el.index, volts, el.dropout, el.imax, on, el.rdrop, el.en, el.enOff)) clamped = true
+          if (el.live && on && g(el.out) - g(el.gnd) > volts) {
+            this.addG(el.out, el.gnd, 1 / R_REG)
+            this.addI(el.gnd, el.out, volts / R_REG)
+          }
           const gq = on ? el.gq : el.gqOff
           if (gq > 0) {
             this.addTerm(el.in, el.in, el.gnd, gq)
@@ -5397,7 +5416,7 @@ export class Engine {
   private liveValue(i: number): number {
     const el = this.net.elements[i]
     if (el.kind === "V") return this.sourceOver(el, this.solveDt)
-    return el.kind === "GPIO" ? this.gpioVolts[i] : this.ohms[i]
+    return el.kind === "GPIO" || el.kind === "REG" ? this.gpioVolts[i] : this.ohms[i]
   }
 
   /**
@@ -5796,7 +5815,8 @@ export class Engine {
           const vout = this.vol(el.out, this.v) - this.vol(el.gnd, this.v)
           const ven = el.en === undefined ? 0 : this.vol(el.en, this.v) - this.vol(el.gnd, this.v)
           const own = (this.regEnabled(el, i, ven) ? el.gq : el.gqOff) * vin
-          const bleed = this.regBleed(el, i, ven, vin) * vout
+          const discharge = el.live && this.gpioVolts[i] > 0 ? Math.max(0, vout - this.gpioVolts[i]) / R_REG : 0
+          const bleed = this.regBleed(el, i, ven, vin) * vout + discharge
           tc[this.termOf[base]] += cur + own
           tc[this.termOf[base + 1]] -= cur - bleed
           tc[this.termOf[base + 2]] -= own + bleed
@@ -6174,8 +6194,10 @@ export class Engine {
   private padVoltageMax(el: Pad, v: Float64Array): number | undefined {
     const lim = el.limits
     if (lim?.aboveSupply === undefined) return lim?.voltage
-    const supply = el.vddNet === undefined ? el.vdd : this.vol(el.vddNet, v) - this.vol(el.gndNet, v)
-    return Math.min(lim.voltage ?? Infinity, Math.max(0, supply) + lim.aboveSupply)
+    const gnd = this.vol(el.gndNet, v)
+    const supply = el.vddNet === undefined ? el.vdd : this.vol(el.vddNet, v) - gnd
+    const lowest = el.ratingNet === undefined ? supply : Math.min(supply, this.vol(el.ratingNet, v) - gnd)
+    return Math.min(lim.voltage ?? Infinity, Math.max(0, lowest) + lim.aboveSupply)
   }
 
   private record(el: Resolved, i: number, dt: number, cur: number, v: number, p: number, ratedV = v, voltageMax = this.limitsOf[i]?.voltage) {
@@ -6211,7 +6233,7 @@ export class Engine {
     let load = lim.current !== undefined ? iLoad / lim.current : 0
     if (lim.power !== undefined && pLoad / lim.power > load) load = pLoad / lim.power
     if (voltageMax !== undefined && Math.abs(ratedV) / voltageMax > load) load = Math.abs(ratedV) / voltageMax
-    if (lim.reverse !== undefined && -ratedV / lim.reverse > load) load = -ratedV / lim.reverse
+    if (lim.reverse && -ratedV / lim.reverse > load) load = -ratedV / lim.reverse
     this.rLoad[i] = load
 
     const os = lim.overstress

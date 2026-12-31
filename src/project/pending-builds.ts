@@ -1,6 +1,6 @@
 import type { BuildRecord } from "@/debug/sources"
 
-export type PendingBuild = { job: string; record: BuildRecord; at: number }
+export type PendingBuild = { job: string; record: BuildRecord & { chip: string }; at: number }
 
 const KEY = "emul.builds.pending"
 const LIFE_MS = 60 * 60 * 1000

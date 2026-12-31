@@ -147,7 +147,7 @@ export class MixtureNoise {
   }
 }
 
-export type SampleHold = { switchOhms: number; farads: number }
+export type SampleHold = NonNullable<AdcProfile["sampleHold"]>
 
 export function heldVolts(previous: number, source: { volts: number; ohms: number; farads: number }, hold: SampleHold, seconds: number): number {
   const error = previous - source.volts
@@ -176,7 +176,8 @@ export function heldVolts(previous: number, source: { volts: number; ohms: numbe
 }
 
 export function rainMaxOhms(samplingCycles: number, adcHz: number, bits: number, hold: SampleHold): number {
-  return (samplingCycles - SAMPLING_WINDOW_LOSS_CYCLES) / (adcHz * hold.farads * Math.log(2 ** (bits + 2))) - hold.switchOhms
+  const settling = (samplingCycles - SAMPLING_WINDOW_LOSS_CYCLES) / (adcHz * hold.farads * Math.log(2 ** (bits + 2))) - hold.switchOhms
+  return Math.min(hold.maxSourceOhms ?? Infinity, settling)
 }
 
 type MultiKind = "independent" | "regular+injected" | "regular+alternate" | "injected" | "regular" | "interleaved" | "alternate"
@@ -189,6 +190,7 @@ export class Adc extends RegBlock implements Clocked {
   private readonly profile: AdcProfile
   private regNext = 0
   private regBusy = false
+  private softwareStarted = false
   private regInterrupted = false
   private due = Infinity
   private injPos = -1
@@ -216,6 +218,7 @@ export class Adc extends RegBlock implements Clocked {
   dmaTransfersLeft: () => number = () => Infinity
   readSource: (channel: number) => AdcSource | null = () => null
   vref = 3.3
+  vdda = 3.3
   internal = { vrefint: 1.21, temperature: 0.76 }
   vbat = 3.3
 
@@ -365,10 +368,24 @@ export class Adc extends RegBlock implements Clocked {
           if (old & CR2_ADON) this.stopAll()
           return v
         }
-        if (written & CR2_SWSTART) this.startRegular()
+        if (written & CR2_SWSTART) this.startRegular("software")
         if (written & CR2_JSWSTART) this.startInjected()
         return v
       }
+      case "SQR1":
+      case "SQR2":
+      case "SQR3":
+      case "JSQR":
+        if (this.profile.abortSoftwareOnSequenceChange && this.regBusy && next !== old) {
+          this.regNext = 0
+          this.regBusy = false
+          this.regInterrupted = false
+          this.due = Infinity
+          this.regs[d.offset >>> 2] = next
+          if (!this.softwareStarted) this.beginRegular()
+          else if (this.injPos < 0) this.setActive(false)
+        }
+        return
       case "CR1":
         this.regs[1] = next
         this.checkIrq()
@@ -401,17 +418,18 @@ export class Adc extends RegBlock implements Clocked {
 
   trigger(source: string) {
     if (!(this.cr2() & CR2_ADON)) return
-    if (this.regularTrigger === source) this.startRegular()
+    if (this.regularTrigger === source) this.startRegular("hardware")
     if (this.injectedTrigger === source) this.startInjected()
   }
 
-  private startRegular() {
-    this.beginRegular()
+  private startRegular(source: "software" | "hardware") {
+    this.beginRegular(source)
     if (this.index === 1) this.common.masterStartedRegular(this)
   }
 
-  beginRegular() {
+  beginRegular(source: "software" | "hardware" = "hardware") {
     if (this.regBusy || !(this.cr2() & CR2_ADON) || this.overrunFlagged) return
+    this.softwareStarted = source === "software"
     this.flag(SR_STRT)
     const seq = this.regularSequence()
     if (this.regNext >= seq.length) this.regNext = 0
@@ -477,6 +495,14 @@ export class Adc extends RegBlock implements Clocked {
   private sample(channel: number): number {
     const src = this.source(channel)
     const hold = this.profile.sampleHold
+    const limits = this.profile.clockLimits
+    if (limits) {
+      const max = this.vdda <= limits.lowThroughVolts ? limits.lowHz : limits.highHz
+      if (this.adcHz() < limits.minHz || this.adcHz() > max) this.report(`ADC${this.index} clock outside ${limits.minHz / 1e6}–${max / 1e6} MHz (DS11532 Table 72)`)
+      if (channel < 16 && (src.volts < 0 || src.volts > this.vref)) this.report(`ADC${this.index} IN${channel} outside VSSA–VREF+`)
+    }
+    if (hold?.maxSourceOhms && channel < 16 && this.resolutionBits() === 12 && src.ohms > rainMaxOhms(this.samplingCycles(channel), this.adcHz(), 12, hold))
+      this.report(`ADC${this.index} IN${channel} exceeds the source impedance limit for 1/4 LSB settling (DS11532 Table 72)`)
     const settled = hold ? heldVolts(this.held, src, hold, (this.samplingCycles(channel) - SAMPLING_WINDOW_LOSS_CYCLES) / this.adcHz()) : src.volts
     this.held = settled
     const noise = this.profile.noise
@@ -890,7 +916,7 @@ const DAC_REGS: RegDef[] = [
   { name: "DHR8RD", offset: 0x28, rw: 0xffff },
   { name: "DOR1", offset: 0x2c, rw: 0 },
   { name: "DOR2", offset: 0x30, rw: 0 },
-  { name: "SR", offset: 0x34, rw: 0 },
+  { name: "SR", offset: 0x34, rw: 0, w1c: 0x20002000 },
 ]
 export const DAC_TRIGGERS = ["TIM6_TRGO", "TIM8_TRGO", "TIM7_TRGO", "TIM5_TRGO", "TIM2_TRGO", "TIM4_TRGO", "EXTI9", "SWTRIG"]
 export const DAC_PADS = ["PA4", "PA5"]
@@ -906,6 +932,8 @@ export function lfsrNext(lfsr: number): number {
 }
 
 export class Dac extends RegBlock {
+  private dmaPending = [false, false]
+  raiseIrq: (irq: number) => void = () => {}
   private dhr = [0, 0]
   private dor = [0, 0]
   private lfsr = [DAC_LFSR_PRELOAD, DAC_LFSR_PRELOAD]
@@ -914,6 +942,7 @@ export class Dac extends RegBlock {
   private readonly profile: DacProfile
   private readonly reported = new Set<string>()
   vref = 3.3
+  vdda = 3.3
   onOutput: (channel: number, volts: number | null) => void = () => {}
   onDmaRequest: (channel: number) => void = () => {}
   onUnsupported: (what: string) => void = () => {}
@@ -928,6 +957,7 @@ export class Dac extends RegBlock {
   reset() {
     super.reset()
     if (this.dor === undefined) return
+    this.dmaPending.fill(false)
     this.dhr = [0, 0]
     this.dor = [0, 0]
     this.resetWave(0)
@@ -974,7 +1004,8 @@ export class Dac extends RegBlock {
     const reference = Math.max(0, this.vref)
     if (!fit || !this.buffered(ch)) return (this.dor[ch] / DAC_FULL) * reference
     const linear = ((fit.gain * this.dor[ch] + fit.offsetCodes) / DAC_FULL) * reference
-    return Math.max(fit.floorVolts, Math.min(reference - fit.headroomVolts, linear))
+    const rail = fit.fromVdda ? this.vdda : reference
+    return Math.max(fit.floorVolts, Math.min(rail - fit.headroomVolts, linear))
   }
   setVref(volts: number) {
     this.vref = volts
@@ -1081,12 +1112,30 @@ export class Dac extends RegBlock {
     return Math.min(DAC_FULL, this.dhr[ch] + this.triangle[ch])
   }
 
+  dmaLevel(ch: number) {
+    return this.profile.continueOnUnderrun ? this.dmaPending[ch] : null
+  }
+
+  acknowledgeDma(ch: number) {
+    this.dmaPending[ch] = false
+  }
+
+  private requestDma(ch: number) {
+    if (this.dmaPending[ch]) {
+      this.regs[0x34 >>> 2] |= 1 << (ch * 16 + 13)
+      if (this.field(ch) & (1 << 13)) this.raiseIrq(54)
+      return
+    }
+    if (this.profile.continueOnUnderrun) this.dmaPending[ch] = true
+    this.onDmaRequest(ch)
+  }
+
   trigger(source: string, only?: number) {
     for (let ch = 0; ch < 2; ch++) {
       if (only !== undefined && only !== ch) continue
       if (this.triggerOf(ch) !== source) continue
       this.show(ch, this.waveCode(ch))
-      if (this.regs[0] & (1 << (ch * 16 + 12))) this.onDmaRequest(ch)
+      if (source !== "SWTRIG" && this.field(ch) & (1 << 12)) this.requestDma(ch)
     }
   }
 }

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest"
-import { STM32F746IG } from "@/mcu/chip"
+import { STM32F746IG, STM32F767ZI } from "@/mcu/chip"
 import { heldVolts, rainMaxOhms } from "@/mcu/periph/adc"
 import { pinKey } from "@/schematic/types"
 import type { Snapshot } from "@/sim/loop"
@@ -35,6 +35,18 @@ function integrate(previous: number, source: { volts: number; ohms: number; fara
   return cap
 }
 
+describe("STM32 ADC source impedance", () => {
+  it.each([
+    { chip: STM32F746IG, source: "DS10916 Table 63", long: 451521 },
+    { chip: STM32F767ZI, source: "DS11532 pp. 164–165", long: 50000 },
+  ])("limits $chip.name source resistance for 1/4 LSB at 27 MHz ($source)", ({ chip, long }) => {
+    const hold = chip.adc.sampleHold!
+    expect.soft(rainMaxOhms(3, 27e6, 12, hold), "three cycles cannot settle").toBeLessThan(0)
+    expect.soft(rainMaxOhms(15, 27e6, 12, hold), "15 cycles").toBeNear(7835, 1)
+    expect.soft(rainMaxOhms(480, 27e6, 12, hold), "480 cycles").toBeNear(long, 1)
+  })
+})
+
 describe("STM32F746 sample-and-hold (DS10916 Table 63, Equation 1)", () => {
   it("settles a full-scale step to exactly 1/4 LSB at Equation 1's largest source", () => {
     const settling = SAMPLE_CYCLES.filter((k) => rainMaxOhms(k, ADC_HZ, 12, HOLD) > 0)
@@ -43,11 +55,6 @@ describe("STM32F746 sample-and-hold (DS10916 Table 63, Equation 1)", () => {
       const held = heldVolts(3.3, { volts: 0, ohms: rainMaxOhms(k, ADC_HZ, 12, HOLD), farads: 0 }, HOLD, window(k))
       expect.soft((held / 3.3) * (FULL + 1), `error in LSB, ${k} cycles`).toBeNear(QUARTER_LSB, 1e-9)
     }
-  })
-
-  it("settles to 1/4 LSB through no source in 3 cycles at 27 MHz, through 7.8 kΩ in 15", () => {
-    expect(rainMaxOhms(3, ADC_HZ, 12, HOLD)).toBeLessThan(0)
-    expect(rainMaxOhms(15, ADC_HZ, 12, HOLD)).toBeNear(7835, 1)
   })
 
   it("charges as a numerical integration does, with the pad's own capacitance", () => {

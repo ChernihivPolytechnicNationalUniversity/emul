@@ -12,6 +12,7 @@ export type ExampleGroup = { title: string; items: ExampleItem[] }
 const SECTIONS: { title: string; targets: readonly (Target | null)[] }[] = [
   { title: "ESP8266 · NodeMCU, D1 mini, ESP-01", targets: ["esp8266ex"] },
   { title: "STM32 · Nucleo-F429ZI", targets: ["stm32f429zi"] },
+  { title: "STM32 · Nucleo-F767ZI", targets: ["stm32f767zi"] },
   { title: "STM32 · Nucleo-L476RG", targets: ["stm32l476rg"] },
   { title: "STM32 · F746 stand", targets: ["stm32f746ig"] },
   { title: "STM32 · Olimex E407", targets: ["stm32f407zg"] },

@@ -13,7 +13,7 @@ export const readingRules = {
 }
 
 const netduinoSchematic = (at: string) => textIn("secretlabs-cw0034",at)
-const um1974 = textIn("st-um1974","table 17",undefined,53)
+const um1974 = noted(textIn("st-um1974","table 17",undefined,53),"Same Zio names on the NUCLEO-F767ZI",textIn("st-um1974","table 19",undefined,61))
 const olimexManual = (page: number) => textIn("olimex-h405-um","connector table",undefined,page)
 const e407Sch = (at: string) => textIn("olimex-e407-sch",at,undefined,1)
 const e407Silk = printIn("olimex-e407-brd","layers 21 and 25",1)

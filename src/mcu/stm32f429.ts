@@ -3,11 +3,11 @@
  * the pad interface the board model plugs into. Which part it is (F429, F746, ...) comes from
  * the chip profile: memory map, core identity, device id.
  */
-import { blockName } from "./blocks"
+import { blockName, windowAt } from "./blocks"
 import { Bus, type Peripheral } from "./bus"
 import type { Clocked } from "./periph/clocked"
 import { blocksOf, internalChannelVolts, STM32F429ZI, type ChipProfile, type MemoryRegion } from "./chip"
-import { BACKUP_LSE, BACKUP_REGULATOR, backupDomainAmps, bondedEnables, flashProgramEraseAmps, PSIZE_X64, runAmps, sleepAmps, standbyAmps, stopAmps, type EnableRegisters, type SupplyState, type SupplyTables } from "./supply"
+import { BACKUP_DRIVE_SHIFT, BACKUP_LSE, BACKUP_REGULATOR, backupDomainAmps, bondedEnables, flashProgramEraseAmps, PSIZE_X64, runAmps, sleepAmps, standbyAmps, stopAmps, type EnableRegisters, type SupplyState, type SupplyTables } from "./supply"
 import { Cpu } from "./cpu"
 import { CoreDebugger } from "./debugger"
 import { parseFirmware, type Firmware } from "./elf"
@@ -18,10 +18,10 @@ import { Lptim } from "./periph/lptim"
 import { Exti, f4ExtiMap, Gpio, GPIO_PORTS, L4_EXTI_MAP, type PadDrive } from "./periph/gpio"
 import { parsePad, type PadRef } from "./pads"
 import { FlashIf } from "./periph/flash"
-import { Dbgmcu, Dwt, Pwr, Syscfg } from "./periph/misc"
+import { Dbgmcu, Dwt, F76xSyscfg, Pwr, Syscfg } from "./periph/misc"
 import { L4Syscfg } from "./periph/syscfg-l4"
 import { Crc } from "./periph/crc"
-import { BxCan, CAN_PADS, CAN_SPECS } from "./periph/can"
+import { BxCan, canPads, CAN_SPECS } from "./periph/can"
 import { L4Rcc } from "./periph/rcc-l4"
 import { Rcc, type ClockSource, type ClockTree } from "./periph/rcc"
 import { Rtc } from "./periph/rtc"
@@ -30,7 +30,7 @@ import { L4AdcBlock, l4AdcPad, type L4Adc } from "./periph/adc-l4"
 import { L4Dma, L4_DMA_SPECS } from "./periph/dma-l4"
 import { AdcBlock, adcPad, Dac, DAC_PADS, type Adc, type AdcSource } from "./periph/adc"
 import { BackupSram } from "./periph/bkpsram"
-import { Dma, DMA_SPECS, DMA1_REQUESTS, DMA2_REQUESTS, F401_DMA1_REQUESTS, F401_DMA2_REQUESTS, F411_DMA1_REQUESTS, F411_DMA2_REQUESTS } from "./periph/dma"
+import { Dma, DMA_SPECS, RM0410_REQUESTS, DMA1_REQUESTS, DMA2_REQUESTS, F401_DMA1_REQUESTS, F401_DMA2_REQUESTS, F411_DMA1_REQUESTS, F411_DMA2_REQUESTS } from "./periph/dma"
 import { Dma2d } from "./periph/dma2d"
 import { Eth, type EthCommand, type EthEvent, type RmiiPads } from "./periph/eth"
 import { Lan8742a } from "./periph/lan8742a"
@@ -61,9 +61,13 @@ class Unmodelled implements Peripheral {
   readonly name = "unmodelled"
   readonly base = 0x40000000
   readonly size = 0x20000000
+  windows?: ChipProfile["windows"]
+  covers(addr: number) {
+    return !!windowAt(addr, this.windows)
+  }
   readonly hits = new Map<number, { reads: number; writes: number }>()
   private note(addr: number, write: boolean) {
-    const block = addr & ~0x3ff
+    const block = (addr & ~0x3ff) >>> 0
     const h = this.hits.get(block) ?? { reads: 0, writes: 0 }
     if (write) h.writes++
     else h.reads++
@@ -90,7 +94,7 @@ class Unmodelled implements Peripheral {
     const byBlock = new Map<string, { block: string; reads: number; writes: number }>()
     for (const [what, n] of this.features) byBlock.set(what, { block: what, reads: 0, writes: n })
     for (const [addr, h] of this.hits) {
-      const block = blockName(addr)
+      const block = blockName(addr, this.windows)
       const b = byBlock.get(block) ?? { block, reads: 0, writes: 0 }
       b.reads += h.reads
       b.writes += h.writes
@@ -103,6 +107,7 @@ class Unmodelled implements Peripheral {
 const AMBIENT_CELSIUS = 25
 const PVD_EXTI_LINE = 16
 const LPTIM_EXTI_LINE = 23
+const F4_F7_USART_BITS: Record<string, number> = { USART1: 4, USART2: 17, USART3: 18, UART4: 19, UART5: 20, USART6: 5, UART7: 30, UART8: 31 }
 const F4_RTC_EXTI = { alarm: 17, tamper: 21, wakeup: 22 }
 const L4_RTC_EXTI = { alarm: 18, tamper: 19, wakeup: 20 }
 const L4_SRAM2_BASE = 0x10000000
@@ -117,14 +122,9 @@ const AF_ETH = 11
 const VDDA_RESOLUTION = 1e-4
 const INTERNAL_PULL_OHMS = 40e3
 const FLOATING_NODE_LEAK_OHMS = 1e10
-const DMA_STREAM_CR = 0x10
-const DMA_STREAM_NDTR = 0x14
-const DMA_STREAM_STRIDE = 0x18
-const DMA_SxCR_EN = 1
-const DMA_SxCR_CHSEL_SHIFT = 25
-
 export { padName, parsePad, type PadRef } from "./pads"
-export type ResetCause = "por" | "system" | "iwdg" | "wwdg" | "standby"
+const SYSTEM_RESET_FLAGS = { por: 0, system: 1 << 28, iwdg: 1 << 29, wwdg: 1 << 30, "low-power": 1 << 31 }
+export type ResetCause = keyof typeof SYSTEM_RESET_FLAGS | "standby"
 export type PowerMode = "run" | "sleep" | "stop" | "standby"
 export type ClockStatus = {
   source: ClockTree["source"]
@@ -174,13 +174,13 @@ export class Stm32 {
   readonly bkpsram: BackupSram | null
   readonly fmc: Fmc
   readonly ltdc = new Ltdc()
-  readonly dma2d = new Dma2d()
+  readonly dma2d: Dma2d
   /** The Ethernet MAC, on the chips that have one, and what is on its wire. */
   readonly eth = new Eth()
   private ethPads: { [K in keyof RmiiPads]: PadRef } | null = null
   private ethEvents: EthEvent[] = []
   private ethLights = ""
-  readonly iwdg = new Iwdg()
+  readonly iwdg: Iwdg
   readonly wwdg = new Wwdg()
   /** The USB OTG FS core in device mode, and the PC at the other end of its cable. */
   readonly otg: OtgFs
@@ -195,10 +195,6 @@ export class Stm32 {
   lastReset: Exclude<ResetCause, "por"> | null = null
   /** The last power-on kept the backup domain: VBAT held it through the cut. */
   backupKept = false
-  /**
-   * Deep sleep in progress (SLEEPDEEP + WFI/WFE): Stop, or Standby with PDDS. The 1.2 V
-   * domain's clocks are frozen; only the LSI/LSE-clocked RTC and IWDG keep running.
-   */
   lowPower: "stop" | "standby" | null = null
   private lptimInterruptHeldInStop = false
   /** Clocked peripherals taken off the schedule for the deep sleep, put back on wake-up. */
@@ -290,9 +286,9 @@ export class Stm32 {
     const f40x = chip.line === "f40x" || chip.line === "f411" || chip.line === "f401"
     const l4 = chip.line === "l4"
     const blocks = blocksOf(chip)
-    this.syscfg = l4 ? new L4Syscfg() : new Syscfg(chip.line)
+    this.syscfg = l4 ? new L4Syscfg() : chip.flash.bankSelect ? new F76xSyscfg() : new Syscfg(chip.line)
     this.fmc = new Fmc(blocks.fmc === "sdram")
-    this.rcc = l4 ? new L4Rcc(chip.lptim) : new Rcc(chip.lptim, chip.rccResets, !f40x, chip.line === "f411" || chip.line === "f401", chip.line === "f411", chip.line === "f7")
+    this.rcc = l4 ? new L4Rcc(chip.lptim) : new Rcc(chip.lptim, chip.rccResets, !f40x, chip.line === "f411" || chip.line === "f401", chip.line === "f411", chip.line === "f7", { masks: chip.rccMasks })
     this.rtc = new Rtc(chip.rtcBackupRegisters, l4 ? "l4" : chip.line === "f7" ? "f7" : "f4")
     this.lptim = chip.lptim ? new Lptim(chip.lptim) : null
     this.lowPowerTimers = this.lptim ? [this.lptim] : []
@@ -300,48 +296,72 @@ export class Stm32 {
     this.vdda = chip.electrical.vdd
     this.bus = new Bus([...chip.memory, ...external], chip.core.bitBand)
     this.cpu = new Cpu(this.bus, chip.core)
+    this.dma2d = new Dma2d(chip.dma2dTransforms)
     this.dbgmcu = new Dbgmcu(chip.idcode)
-    this.pwr = new Pwr(chip.pwr, chip.electrical.pvd ?? null, chip.electrical.vdd, !f40x, chip.line === "f411" ? "f411" : chip.line === "f401" ? "f401" : null)
+    this.pwr = new Pwr(chip.pwr, chip.electrical.pvd ?? null, chip.electrical.vdd, !f40x, chip.line === "f411" ? "f411" : chip.line === "f401" ? "f401" : null, chip.backupRegulatorEiwup)
+    if (chip.scaleLimitsMHz) {
+      this.pwr.pllState = () => this.rcc.clocks().source === "PLL" ? "system" : this.rcc.regs[0] & (1 << 24) ? "on" : "off"
+      this.rcc.sleeping = () => this.cpu.sleeping && !this.cpu.deep
+    }
     const bus = this.bus
     const flashRegion = chip.memory.find((m) => m.kind === "flash")!
     this.flash = new FlashIf(chip.flash.map, chip.flash, flashRegion.base, chip.line === "f40x" ? "f40x" : chip.line === "f411" || chip.line === "f401" ? "f411" : "full")
     this.flash.bus = bus
+    this.flash.onUnsupported = (what) => this.unmodelled.feature(what)
+    this.flash.onActive = (on) => this.setActive(this.flash, on)
+    this.flash.sync = () => this.sync(this.flash)
+    this.flash.onStall = (seconds) => {
+      this.stallPending = Math.max(this.stallPending, seconds)
+      this.cpu.stop = true
+    }
     bus.flashWriter = (addr, value, size) => this.flash.programWrite(addr, value, size)
     this.bonded = chip.electrical.supply ? bondedEnables(chip.electrical.supply, chip.notBonded ?? []) : null
     this.flash.onBusy = (seconds, psize) => {
       const t = chip.electrical.supply
-      if (t && psize === PSIZE_X64) this.unmodelled.feature("flash program/erase current at x64 parallelism (DS8626 Table 39 gives none: x64 needs VPP); taken as x32's")
-      const amps = t ? flashProgramEraseAmps(t, psize) : 0
+      const limits = chip.flash.programLimits
+      if (limits && this.clocks.hclk < limits.minHclk) this.unmodelled.feature("FLASH program/erase below 1 MHz HCLK (RM0410 p. 93)")
+      const minVolts = limits?.minVolts[psize]
+      if (minVolts !== undefined && this.vdda < minVolts) this.unmodelled.feature(`FLASH x${8 << psize} requires at least ${minVolts} V (DS11532 Table 18)`)
+      if (t && psize === PSIZE_X64) this.unmodelled.feature(chip.flash.bankSelect ? "FLASH x64 current estimated at x32 (DS11532 Table 55)" : "flash program/erase current at x64 parallelism (DS8626 Table 39 gives none: x64 needs VPP); taken as x32's")
+      const draw = t ? flashProgramEraseAmps(t, psize) : 0
+      if (chip.flash.bankSelect) {
+        this.flash.onBusyCycles = (cycles) => { this.flashCharge += cycles * draw }
+        if (this.flash.busyAt(this.cpu.pc)) this.flash.onStall(seconds)
+        return
+      }
       const now = this.time + (this.cpu.cycles - this.sliceStart) / this.sliceHz
       const within = Math.max(0, Math.min(seconds, this.runEnd - now))
       const stall = Math.round(within * this.sliceHz)
       this.cpu.cycles += stall
-      this.flashCharge += stall * amps
+      this.flashCharge += stall * draw
       this.stallPending += seconds - within
-      this.stallPendingCharge += (seconds - within) * amps
+      this.stallPendingCharge += (seconds - within) * draw
     }
     this.flash.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
     // Wait states: the core pays ACR.LATENCY per new flash line unless the prefetch buffer
     // (sequential code) or the ART / instruction cache has it; data reads likewise (DCEN).
-    this.cpu.flashRanges = [flashRegion.base, ...(flashRegion.aliases ?? [])].map((b) => [b, b + flashRegion.size])
+    this.cpu.flashRanges = [flashRegion.base, ...(flashRegion.aliases ?? [])].map((b) => [b, b + flashRegion.size, !!chip.flash.bankSelect && b === flashRegion.base])
     this.flash.onAcr = (acr, resetCaches) => {
       const v1 = chip.flash.map !== "v2"
+      const narrow = v1 || this.flash.dualBank
       this.cpu.flashTiming = {
         latency: acr & ((1 << chip.flash.latencyBits) - 1),
         prefetch: (acr & (1 << 8)) !== 0,
         cache: (acr & (1 << 9)) !== 0,
-        lineBytes: v1 ? 16 : 32,
+        lineBytes: narrow ? 16 : 32,
         dataLines: v1 ? (acr & (1 << 10) ? 8 : 0) : acr & (1 << 9) ? 64 : 0,
       }
-      this.cpu.lineShift = v1 ? 4 : 5
+      this.cpu.lineShift = narrow ? 4 : 5
       if (resetCaches) this.cpu.resetFlashCaches()
     }
     bus.onFlashRead = (addr) => this.cpu.dataPenalty(addr)
     this.installBootloaderStub()
     this.installFactoryBytes()
+    this.rcc.startup = chip.electrical.clockStartup
     this.rcc.now = () => this.now
     this.rcc.onChange = () => {
-      for (const c of [...this.lowPowerTimers, this.rtc]) this.sync(c)
+      for (const c of [...this.lowPowerTimers, this.rtc, this.flash]) this.sync(c)
+      this.refreshOscillatorPins()
       this.clockDirty = true
       this.cpu.stop = true
     }
@@ -351,7 +371,11 @@ export class Stm32 {
     this.rcc.onUnsupported = (what) => this.unmodelled.feature(what)
     this.rcc.backupDomainWritable = () => this.pwr.backupDomainWritable()
     this.rcc.onBackupDomainReset = () => this.resetBackupDomain()
-    this.pwr.onPvdOutput = (vddBelow) => this.exti.edge(PVD_EXTI_LINE, vddBelow)
+    this.pwr.wakePinHigh = (pad) => this.gpio[pad >>> 4].inputLevel(pad & 15)
+    this.pwr.onPvdOutput = (vddBelow) => {
+      this.exti.edge(PVD_EXTI_LINE, vddBelow)
+      if (this.syscfg instanceof F76xSyscfg) this.syscfg.onBreakChange()
+    }
     this.bkpsram = chip.backupSram ? new BackupSram(chip.backupSram.base, chip.backupSram.size) : null
     if (this.bkpsram) {
       this.bkpsram.interfaceClocked = () => this.rcc.enabled("AHB1ENR", AHB1ENR_BKPSRAMEN)
@@ -368,37 +392,61 @@ export class Stm32 {
       this.syscfg.onUnsupported = (what) => this.unmodelled.feature(what)
       this.syscfg.onSram2Erase = () => bus.memoryAt(L4_SRAM2_BASE)!.bytes.fill(0)
     }
+    let systemBreak: (() => boolean) | undefined
+    if (this.syscfg instanceof F76xSyscfg) {
+      const syscfg = this.syscfg
+      syscfg.voltage = this.vdda
+      syscfg.onUnsupported = (what) => this.unmodelled.feature(what)
+      syscfg.onSwap = (swap) => {
+        const swapped = swap && this.flash.dualBank
+        if (swapped === !!bus.flash.bankXor) return
+        bus.swapFlashBanks(swapped)
+        this.cpu.resetFlashCaches()
+        this.cpu.stop = true
+      }
+      this.flash.onOptions = () => syscfg.onSwap(!!(syscfg.get("MEMRMP") & 0x100))
+      this.pwr.pvdLocked = () => !!(syscfg.get("CBR") & 4)
+      systemBreak = () => {
+        const cbr = syscfg.get("CBR")
+        return !!(cbr & 1 && this.cpu.halted?.reason === "lockup") || !!(cbr & 4 && this.pwr.get("CSR1") & 4)
+      }
+      syscfg.onBreakChange = () => {
+        for (const timer of this.tim) timer.systemBreakChanged()
+      }
+      this.cpu.onLockup = syscfg.onBreakChange
+    }
     bus.attach(this.syscfg)
     this.crc = new Crc(l4 || chip.line === "f7")
     this.crc.clocked = () => this.rcc.enabled("AHB1ENR", AHB1ENR_CRCEN)
     bus.attach(this.crc)
     if (chip.line !== "f401" && chip.line !== "f411") {
-      for (const spec of l4 ? CAN_SPECS.slice(0, 1) : CAN_SPECS) {
-        const c = new BxCan(spec, spec.name === "CAN1")
-        const pads = CAN_PADS[spec.name]
+      for (const spec of CAN_SPECS.slice(0, chip.canCount ?? (l4 ? 1 : 2))) {
+        const c = new BxCan(spec)
+        const pads = canPads(spec.name, chip.af)
         const rx = pads.rx.map((n) => ({ port: n.charCodeAt(1) - 65, pin: Number(n.slice(2)) })).filter((p) => blocks.gpio.includes(String.fromCharCode(65 + p.port)))
         c.rxLevel = () => {
           for (const p of rx) if (this.padHasAf(p.port, p.pin, pads.af)) return this.gpio[p.port].inputLevel(p.pin)
           return null
         }
         c.clocked = () => this.rcc.apbClockOn(1, spec.rccBit)
+        if (chip.canCount) this.rcc.apbGated[1] |= 1 << spec.rccBit
         c.onUnsupported = (what) => this.unmodelled.feature(what)
         this.can.push(c)
         bus.attach(c)
       }
     }
-    this.exti = new Exti(this.syscfg, (irq) => this.cpu.scs.raiseIrq(irq), l4 ? L4_EXTI_MAP : f4ExtiMap(chip.lptim ? LPTIM_EXTI_LINE + 1 : LPTIM_EXTI_LINE))
+    const lines = chip.exti?.lines ?? (chip.lptim ? LPTIM_EXTI_LINE + 1 : LPTIM_EXTI_LINE)
+    this.exti = new Exti(this.syscfg, (irq) => this.cpu.scs.raiseIrq(irq), l4 ? L4_EXTI_MAP : f4ExtiMap(lines, chip.exti?.irqs))
     this.exti.onEvent = () => {
       this.cpu.eventRegister = true
     }
     this.exti.onLine = (line) => this.timerEvent(`EXTI${line}`)
     const rtcExti = l4 ? L4_RTC_EXTI : F4_RTC_EXTI
-    const wakesFromStandby = l4 ? Object.values(rtcExti) : [17, 18, 19, 20, 21, 22, 23]
     this.exti.onWake = (line) => {
-      if (this.lowPower === "standby" && wakesFromStandby.includes(line)) this.wakeFromStandby(-1)
       if (this.lowPower === "stop" && line === LPTIM_EXTI_LINE) this.releaseLptimInterrupt()
     }
     bus.attach(this.exti)
+    this.cpu.sleepWakeCycles = chip.electrical.wakeup.sleepCycles ?? 0
     this.cpu.onDeepSleep = () => this.enterDeepSleep()
     this.cpu.onDeepWake = () => this.leaveDeepSleep()
     this.cpu.onUnsupported = (what) => this.unmodelled.feature(what)
@@ -410,12 +458,10 @@ export class Stm32 {
       const drainSpeed: number[] = []
       for (const { ref, speed } of drainSpeeds) if (ref.port === i) drainSpeed[ref.pin] = speed
       const g = new Gpio(i, drainSpeed, l4)
-      const rcc = this.rcc
-      if (rcc instanceof L4Rcc) g.clocked = () => rcc.gate(0x4c, i)
       g.onPad = (port, pin, level) => {
         if (this.lowPower !== "standby") return
         const wkup = this.pwr.wakeupPin(port, pin, level)
-        if (wkup >= 0) this.wakeFromStandby(wkup)
+        if (wkup >= 0) this.wakeFromStandby(wkup, !level)
       }
       g.onInput = (port, pin, level) => {
         this.exti.onPinChange(port, pin, level)
@@ -465,8 +511,8 @@ export class Stm32 {
       if (blocks.gpio.includes(String.fromCharCode(65 + i))) bus.attach(g)
     }
     for (const [i, spec] of (l4 ? L4_DMA_SPECS : DMA_SPECS).entries()) {
-      const tables = chip.line === "f411" ? [F411_DMA1_REQUESTS, F411_DMA2_REQUESTS] : chip.line === "f401" ? [F401_DMA1_REQUESTS, F401_DMA2_REQUESTS] : [DMA1_REQUESTS, DMA2_REQUESTS]
-      const d = l4 ? new L4Dma(spec, i) : new Dma(spec, tables[i])
+      const tables = chip.dma === "rm0410" ? RM0410_REQUESTS : chip.line === "f411" ? [F411_DMA1_REQUESTS, F411_DMA2_REQUESTS] : chip.line === "f401" ? [F401_DMA1_REQUESTS, F401_DMA2_REQUESTS] : [DMA1_REQUESTS, DMA2_REQUESTS]
+      const d = l4 ? new L4Dma(spec, i) : new Dma(spec, tables[i], chip.dma === "rm0410")
       d.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
       d.sync = () => this.sync(d)
       d.reschedule = () => this.schedule()
@@ -479,7 +525,7 @@ export class Stm32 {
       bus.attach(d)
     }
     for (const spec of (l4 ? L4_TIM_SPECS : TIM_SPECS).filter((t) => blocks.tim.includes(t.name))) {
-      const t = new Tim(spec, chip.tim)
+      const t = new Tim(spec, chip.tim, spec.kind === "advanced" ? systemBreak : undefined, chip.missConsecutiveCompare)
       const pads = timPads(spec.name, chip.af)
       const lines = [...pads.filter((p) => !p.complementary).map((p) => ({ ...p, line: p.channel })), ...timAuxPads(spec.name, chip.af).map((p) => ({ ...p, line: TIM_LINE[p.line] }))]
       t.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
@@ -505,6 +551,7 @@ export class Stm32 {
     }
     connectTimers(this.tim)
     this.rcc.onApbChange = (apb, changed, asserted) => {
+      if (apb === 1 && chip.canCount) for (const c of this.can) if (asserted & (1 << c.spec.rccBit)) c.reset()
       for (const t of this.tim) {
         const bit = 1 << t.spec.rccBit
         if (t.spec.apb !== apb || !(changed & bit)) continue
@@ -515,7 +562,7 @@ export class Stm32 {
       this.schedule()
     }
     for (const spec of (l4 ? L4_USART_SPECS : USART_SPECS).filter((u) => blocks.usart.includes(u.name))) {
-      const u = new Usart(spec, chip.usart)
+      const u = new Usart(spec, chip.usart, chip.usartWakeFlag)
       const pads = usartPads(spec.name, chip.af)
       u.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
       u.onDmaRequest = (line) => this.dmaRequest(`${spec.name}_${line.toUpperCase()}`)
@@ -554,7 +601,7 @@ export class Stm32 {
       bus.attach(x)
     }
     for (const spec of I2C_SPECS.slice(0, chip.i2cCount)) {
-      const x = new I2c(spec, chip.i2c, chip.line !== "f40x", chip.i2cAnalogFilterSeconds)
+      const x = new I2c(spec, chip.i2c, chip.line !== "f40x", chip.i2cAnalogFilterSeconds, chip.i2cTimingLock)
       if (l4) x.onDmaRequest = (line) => this.dmaRequest(spec.name + "_" + line)
       const pads = i2cPads(spec.name, chip.af)
       x.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
@@ -592,6 +639,13 @@ export class Stm32 {
     if (blocks.adcs) bus.attach(this.adcBlock)
     this.dac.vref = chip.electrical.vdd
     this.dac.onUnsupported = (what) => this.unmodelled.feature(what)
+    this.dac.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
+    const dma1 = this.dma[0]
+    if (chip.dac.continueOnUnderrun && dma1 instanceof Dma) {
+      dma1.acknowledge = (source) => {
+        if (source === "DAC1" || source === "DAC2") this.dac.acknowledgeDma(source === "DAC1" ? 0 : 1)
+      }
+    }
     this.dac.onDmaRequest = (ch) => this.dmaRequest(`DAC${ch + 1}`)
     this.dac.onOutput = (ch, volts) => {
       const pad = parsePad(DAC_PADS[ch])!
@@ -601,6 +655,11 @@ export class Stm32 {
       this.gpio[pad.port].version++
     }
     if (blocks.dac) bus.attach(this.dac)
+    this.iwdg = new Iwdg(chip.iwdgWindow)
+    if (chip.iwdgWindow) {
+      this.rcc.watchdogNeedsLsi = () => this.iwdg.running
+      this.iwdg.onStart = () => this.rcc.writeWord(0x74, this.rcc.get("CSR") | 1)
+    }
     for (const w of [this.iwdg, this.wwdg]) {
       w.sync = () => this.sync(w)
       w.reschedule = () => this.schedule()
@@ -643,15 +702,20 @@ export class Stm32 {
     this.rtc.reschedule = () => this.schedule()
     this.rtc.onActive = (on) => this.setActive(this.rtc, on)
     this.rtc.onUnsupported = (what) => this.unmodelled.feature(what)
-    this.rtc.onLine = (line, level) => this.exti.edge(rtcExti[line], level)
+    this.rtc.onLine = (line, level) => {
+      if (this.lowPower !== "standby") this.exti.edge(rtcExti[line], level)
+      else if (level && !this.pwr.rtcWakeBlocked) this.wakeFromStandby(-1)
+    }
     this.rtc.clockHz = () => this.rcc.rtcHz()
     this.rtc.backupDomainWritable = () => this.pwr.backupDomainWritable()
     this.rtc.shadowRegistersClocked = () => this.lowPower === null
+    const rtcApb = chip.rtcApbBit
+    if (rtcApb !== undefined) this.rtc.busEnabled = () => this.rcc.apbClockOn(1, rtcApb)
     bus.attach(this.rtc)
-    if (this.rcc instanceof L4Rcc) {
-      this.connectL4Clocks(this.rcc)
-      this.connectL4Gates(this.rcc)
-    }
+    this.rcc.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
+    if (this.rcc instanceof L4Rcc) this.rcc.watchdogNeedsLsi = () => this.iwdg.running
+    this.connectGates(this.rcc)
+    this.connectOscillators(this.rcc)
     this.cpu.onEvent = () => {
       for (const c of this.synced.keys()) this.sync(c)
       if (this.padQueue.length) this.drainPadQueue()
@@ -688,7 +752,7 @@ export class Stm32 {
       eth.clocks = () => ({ mac: clock(AHB1ENR_ETHMACEN), tx: clock(AHB1ENR_ETHMACTXEN), rx: clock(AHB1ENR_ETHMACRXEN) })
       eth.routed = () => {
         const pads = this.ethPads
-        if (!pads) return { ref: false, mdio: false, tx: false, rx: false }
+        if (!pads || !eth.phy?.powered) return { ref: false, mdio: false, tx: false, rx: false }
         const on = (...names: (keyof RmiiPads)[]) => names.every((n) => this.padHasAf(pads[n].port, pads[n].pin, AF_ETH))
         const ref = (this.syscfg.get("PMC") & PMC_RMII) !== 0 && on("refClk")
         return { ref, mdio: on("mdio", "mdc"), tx: ref && on("txEn", "txd0", "txd1"), rx: ref && on("crsDv", "rxd0", "rxd1") }
@@ -738,6 +802,7 @@ export class Stm32 {
     this.dwt = new Dwt(() => this.cpu.cycles)
     bus.attach(this.dwt)
     bus.attach(this.dbgmcu)
+    this.unmodelled.windows = chip.windows
     bus.fallback = this.unmodelled
   }
 
@@ -986,9 +1051,13 @@ export class Stm32 {
     this.pwr.resetBackupRegulator()
   }
 
-  private connectL4Clocks(rcc: L4Rcc) {
-    rcc.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
-    rcc.watchdogNeedsLsi = () => this.iwdg.running
+  private refreshOscillatorPins() {
+    const count = (control: number) => !(control & 1) ? 0 : this.chip.bypassOutputGpio && control & 4 ? 1 : 2
+    this.gpio[7].reserveOscillatorPins(0, count(this.rcc.get("CR") >>> 16))
+    this.gpio[2].reserveOscillatorPins(14, count(this.rcc.get("BDCR")))
+  }
+
+  private connectOscillators(rcc: Rcc) {
     this.oscillators = {
       tick: () => rcc.settle(),
       cyclesUntilEvent: () => {
@@ -998,13 +1067,13 @@ export class Stm32 {
     }
   }
 
-  /** RM0351 RCC enable/reset pairs. APB timers already track their gates via onApbChange. */
-  private connectL4Gates(rcc: L4Rcc) {
-    // Keep the internal state of a paused shifter. The AHB/APB reset bits,
-    // unlike the enable bits, discard a transfer in progress.
+  private connectGates(rcc: Rcc) {
+    const gate = (bank: number, bit: number) => rcc instanceof L4Rcc || this.chip.gateGpioUsart
+      ? () => rcc.gate(bank, bit)
+      : () => rcc.outOfReset(bank, bit)
     const gates: { bank: number; mask: number; update: (reset: boolean) => void }[] = []
     const add = (block: RegBlock, bank: number, bit: number) => {
-      const enabled = () => rcc.gate(bank, bit)
+      const enabled = gate(bank, bit)
       block.busEnabled = enabled
       const shifter = block instanceof Usart || block instanceof Spi || block instanceof I2c ? block : null
       let active = false
@@ -1020,6 +1089,34 @@ export class Stm32 {
         }
       } })
     }
+    const adc = this.adcBlock
+    const gpioBank = rcc instanceof L4Rcc ? 0x4c : 0x30
+    const wwdgBank = rcc instanceof L4Rcc ? 0x58 : 0x40
+    for (const g of this.gpio) g.clocked = gate(gpioBank, g.index)
+    rcc.onGate = (bank, changed, asserted) => {
+      for (const g of gates) if (g.bank === bank && (changed & g.mask)) g.update(!!(asserted & g.mask))
+      if (bank === wwdgBank && (changed & (1 << 11))) this.wwdg.clockEnabled(rcc.gate(bank, 11))
+      if (bank === gpioBank && asserted) for (const g of this.gpio) if (asserted & (1 << g.index)) {
+        g.reset()
+        this.watchGpio(g.index)
+      }
+      if (!(adc instanceof L4AdcBlock)) return
+      if (bank === 0x4c) {
+        if (asserted & (1 << 13)) adc.reset()
+        if (changed & (1 << 13)) for (const a of adc.adcs) a.refresh()
+      }
+      if (bank === 0x48) this.dma.forEach((d, i) => {
+        if (asserted & (1 << i)) d.reset()
+        if ((changed & (1 << i)) && d instanceof L4Dma) d.refresh()
+      })
+      if (bank === 0x58 && (asserted & (1 << 31))) this.lptim?.reset()
+      if (bank === 0x5c && (asserted & (1 << 5))) this.lowPowerTimers[1]?.reset()
+      if (bank === 0x58 && (asserted & (1 << 25))) this.can[0].reset()
+    }
+    if (!(rcc instanceof L4Rcc)) {
+      for (const u of this.usart) add(u, u.spec.apb === 1 ? 0x40 : 0x44, F4_F7_USART_BITS[u.name])
+      return
+    }
     const serial: Record<string, [number, number]> = {
       USART1: [0x60, 14], USART2: [0x58, 17], USART3: [0x58, 18],
       UART4: [0x58, 19], UART5: [0x58, 20], LPUART1: [0x5c, 0],
@@ -1032,27 +1129,11 @@ export class Stm32 {
     add(this.crc, 0x48, 12)
     add(this.syscfg, 0x60, 0)
     add(this.pwr, 0x58, 28)
-    const adc = this.adcBlock
     if (!(adc instanceof L4AdcBlock)) return
     adc.clocked = () => rcc.gate(0x4c, 13)
     this.dma.forEach((d, i) => {
       if (d instanceof L4Dma) d.clocked = () => rcc.gate(0x48, i)
     })
-    rcc.onGate = (bank, changed, asserted) => {
-      for (const g of gates) if (g.bank === bank && (changed & g.mask)) g.update(!!(asserted & g.mask))
-      if (bank === 0x4c) {
-        for (const g of this.gpio) if (asserted & (1 << g.index)) g.reset()
-        if (asserted & (1 << 13)) adc.reset()
-        if (changed & (1 << 13)) for (const a of adc.adcs) a.refresh()
-      }
-      if (bank === 0x48) this.dma.forEach((d, i) => {
-        if (asserted & (1 << i)) d.reset()
-        if ((changed & (1 << i)) && d instanceof L4Dma) d.refresh()
-      })
-      if (bank === 0x58 && (asserted & (1 << 31))) this.lptim?.reset()
-      if (bank === 0x5c && (asserted & (1 << 5))) this.lowPowerTimers[1]?.reset()
-      if (bank === 0x58 && (asserted & (1 << 25))) this.can[0].reset()
-    }
   }
 
   private installUid(words: readonly number[]) {
@@ -1083,6 +1164,7 @@ export class Stm32 {
     }
     const otp = this.bus.bytesAt(factory.otp.base)!
     otp.bytes.fill(0xff, otp.offset, otp.offset + factory.otp.size)
+    if (factory.otp.lockBytes) this.bus.memoryAt(factory.otp.base + factory.otp.size)!.bytes.fill(0xff, 0, factory.otp.lockBytes)
     this.installUid(factory.uid.words)
     for (const half of [factory.flashSizeKb, factory.vrefintCal, factory.tsCal1, factory.tsCal2, factory.packageData]) if (half) viewAt(half.at).setUint16(0, half.value, true)
   }
@@ -1096,16 +1178,11 @@ export class Stm32 {
 
   // --- low-power modes (RM0090 §5.3) -----------------------------------------------------
 
-  /**
-   * WFI/WFE with SLEEPDEEP: Stop, or Standby when PWR selects it. Everything clocked from the
-   * 1.2 V domain freezes (timers, serial blocks, SysTick, WWDG); the RTC and IWDG run on. HSE
-   * and the PLLs go off, so the wake-up runs on HSI. In Standby the I/Os float as well.
-   */
   private enterDeepSleep() {
     const standby = this.pwr.standby()
     // The nRST_STOP / nRST_STDBY option bytes turn the mode into a reset.
     if (standby ? this.flash.resetOnStandby() : this.flash.resetOnStop()) {
-      this.requestReset("system")
+      this.requestReset("low-power")
       return
     }
     for (const c of [...this.lowPowerTimers, this.rtc]) this.sync(c)
@@ -1113,7 +1190,7 @@ export class Stm32 {
     this.refreshLptimClock()
     for (const c of [...this.synced.keys()]) {
       this.sync(c)
-      if (c === this.rtc || c === this.iwdg || c === this.oscillators || (c instanceof Lptim && !standby)) continue
+      if (c === this.rtc || (c === this.iwdg && this.flash.iwdgRunsInSleep(standby)) || c === this.oscillators || (c instanceof Lptim && !standby)) continue
       this.frozen.add(c)
       this.synced.delete(c)
     }
@@ -1123,6 +1200,7 @@ export class Stm32 {
       for (const g of this.gpio) g.powerDown()
     }
     this.rcc.enterStop()
+    this.pwr.enterStop()
     this.schedule()
   }
 
@@ -1130,8 +1208,9 @@ export class Stm32 {
   private leaveDeepSleep() {
     if (!this.lowPower) return
     this.sync(this.rtc)
-    const kind = this.lowPower === "standby" ? "standby" : this.pwr.stopKind()
-    this.cpu.cycles += Math.round((this.chip.electrical.wakeup[kind] ?? this.chip.electrical.wakeup.stopLp) * this.sliceHz)
+    const wake = this.chip.electrical.wakeup
+    const seconds = this.lowPower === "standby" ? wake.standby : this.pwr.leaveStop(wake)
+    this.cpu.cycles += Math.round(seconds * this.sliceHz)
     for (const c of this.frozen) this.synced.set(c, this.cpu.cycles)
     this.frozen.clear()
     this.lowPower = null
@@ -1148,9 +1227,10 @@ export class Stm32 {
   }
 
   /** Standby ends in a reset after the regulator's wake-up time; PWR remembers it was one (SBF) and which WKUP pin did it. */
-  private wakeFromStandby(pin: number) {
+  private wakeFromStandby(pin: number, falling = false) {
     this.standbyWakePin = pin
-    this.cpu.cycles += Math.round(this.chip.electrical.wakeup.standby * this.sliceHz)
+    const wake = this.chip.electrical.wakeup
+    this.cpu.cycles += Math.round((falling ? wake.standbyFalling ?? wake.standby : wake.standby) * this.sliceHz)
     this.requestReset("standby")
   }
 
@@ -1168,11 +1248,40 @@ export class Stm32 {
   /** The system clock source and its rate, plus what is wrong with HSE/LSE if firmware waits on one. */
   clockStatus(): ClockStatus {
     const c = this.clocks
-    return { source: c.source, pllSource: this.rcc.pllSource(), sysclk: c.sysclk, hse: this.rcc.hse, lse: this.rcc.lse, problems: this.rcc.clockProblems() }
+    const problems = this.rcc.clockProblems()
+    const overdrive = this.pwr.overdriveActive()
+    const apb = this.chip.apbLimitsMHz
+    const [max1, max2] = overdrive && apb.overdrive ? apb.overdrive : apb.normal
+    if (c.pclk1 > max1 * 1e6) problems.push(`PCLK1 exceeds ${max1} MHz`)
+    if (c.pclk2 > max2 * 1e6) problems.push(`PCLK2 exceeds ${max2} MHz`)
+    const maxSck = this.chip.electrical.spi1Pa5MaxHz
+    if (maxSck && this.padHasAf(0, 5, 5) && this.spi[0].fullDuplexMasterHz > maxSck) problems.push(`SPI1 SCK on PA5 exceeds ${maxSck / 1e6} MHz in full duplex`)
+    const limits = this.chip.scaleLimitsMHz
+    if (limits) {
+      const scale = this.pwr.voltageScale()
+      const maximum = limits[scale - 1][overdrive ? 1 : 0]
+      if (c.hclk > maximum * 1e6) problems.push(`PWR voltage scale ${scale} limits HCLK to ${maximum} MHz`)
+    }
+    const rate = this.chip.flash.waitStates?.find(([min]) => this.vdda >= min)
+    if (rate && this.bus.memoryAt(this.cpu.pc)?.isFlash) {
+      const minimum = Math.ceil(c.hclk / (rate[1] * 1e6)) - 1
+      if (this.cpu.flashTiming.latency < minimum) problems.push(`FLASH needs ${minimum} wait states at ${c.hclk / 1e6} MHz and ${this.vdda} V`)
+    }
+    return { source: c.source, pllSource: this.rcc.pllSource(), sysclk: c.sysclk, hse: this.rcc.hse, lse: this.rcc.lse, problems }
   }
 
   get porThreshold() {
-    return this.flash.borThreshold()
+    return this.chip.electrical.bor?.falling[this.flash.borLevel] ?? this.flash.borThreshold()
+  }
+
+  get porRelease() {
+    return this.chip.electrical.bor?.rising[this.flash.borLevel] ?? this.porThreshold
+  }
+
+  get coreVoltage() {
+    const regulator = this.chip.electrical.coreRegulator
+    if (!regulator || this.lowPower === "standby") return 0
+    return regulator.byScale?.[this.pwr.voltageScale() - 1] ?? regulator.volts
   }
 
   /** Where the core is, power-wise: running, in Sleep after WFI/WFE, or in a deep sleep. */
@@ -1182,6 +1291,7 @@ export class Stm32 {
   }
 
   private meterShares(meter: { cycles: number; sleep: number; flashCharge: number; flashAmps: number }) {
+    if (this.flash.onBusyCycles) this.sync(this.flash)
     const dc = this.cpu.cycles - meter.cycles
     const ds = this.cpu.sleepCycles - meter.sleep
     const dq = this.flashCharge - meter.flashCharge
@@ -1213,8 +1323,23 @@ export class Stm32 {
     const state = this.supplyState(t)
     if (this.lowPower === "standby") return standbyAmps(t, state, this.vdda)
     const pwrCr = this.pwr.regs[0]
-    if (this.lowPower === "stop") return stopAmps(t, state, (pwrCr & 1) !== 0, (pwrCr & (1 << 9)) !== 0, this.vdda)
+    if (this.lowPower === "stop") return stopAmps(t, state, (pwrCr & 1) !== 0, (pwrCr & (1 << 9)) !== 0, this.vdda, this.pwr.stopKind() === "stopUd")
     return this.supplyRunAmps * (1 - asleep) + this.supplySleepAmps * asleep + flashAmps
+  }
+
+  private runPath(t: SupplyTables): SupplyState["runPath"] {
+    const pc = this.cpu.pc
+    const art = (this.flash.regs[0] & (1 << 9)) !== 0
+    const axiFlash = pc >= FLASH_BASE && pc < FLASH_END
+    const memory = axiFlash ? this.bus.flash : this.bus.memoryAt(pc)
+    if (!t.runPaths) return art || memory?.kind === "ram" ? "runFromCacheOrRam" : "runUncached"
+    if (memory?.name === "ITCM") return "itcmRam"
+    if (memory?.isFlash && !axiFlash) {
+      if (art) return "runFromCacheOrRam"
+      return this.flash.dualBank ? "dualItcm" : "runUncached"
+    }
+    if (this.cpu.scs.ccr & (1 << 17)) return "runFromCacheOrRam"
+    return axiFlash && this.flash.dualBank ? "dualAxi" : "axi"
   }
 
   private supplyState(t: SupplyTables): SupplyState {
@@ -1226,8 +1351,7 @@ export class Stm32 {
     }
     let i2s = 0
     for (let i = 0; i < this.spi.length; i++) if (this.spi[i].regs[0x1c >>> 2] & (1 << 11)) i2s |= 1 << i
-    const pc = this.cpu.pc
-    const fromRam = pc >= FLASH_BASE && pc < FLASH_END ? 0 : this.bus.memoryAt(pc)?.kind === "ram" ? 1 : 0
+    const path = this.runPath(t)
     const hclk = this.clocks.hclk
     const k = this.supplyKey
     const fresh =
@@ -1242,10 +1366,10 @@ export class Stm32 {
       k[7] === adcOn &&
       k[8] === converting &&
       k[9] === i2s &&
-      k[10] === fromRam &&
-      k[11] === hclk &&
-      k[12] === this.vdda &&
-      k[13] === (this.rcc.hse?.hz ?? 0)
+      this.supplyNow.runPath === path &&
+      k[10] === hclk &&
+      k[11] === this.vdda &&
+      k[12] === (this.rcc.hse?.hz ?? 0)
     if (fresh) return this.supplyNow!
     k[0] = this.rcc.changes
     k[1] = this.rcc.version
@@ -1257,18 +1381,17 @@ export class Stm32 {
     k[7] = adcOn
     k[8] = converting
     k[9] = i2s
-    k[10] = fromRam
-    k[11] = hclk
-    k[12] = this.vdda
-    k[13] = this.rcc.hse?.hz ?? 0
-    const state = this.readSupplyState(adcOn, converting, fromRam === 1)
+    k[10] = hclk
+    k[11] = this.vdda
+    k[12] = this.rcc.hse?.hz ?? 0
+    const state = this.readSupplyState(t, adcOn, converting, path)
     this.supplyNow = state
     this.supplyRunAmps = runAmps(t, state, this.vdda)
     this.supplySleepAmps = sleepAmps(t, state, this.vdda)
     return state
   }
 
-  private readSupplyState(adcOn: number, converting: number, fromRam: boolean): SupplyState {
+  private readSupplyState(t: SupplyTables, adcOn: number, converting: number, runPath: SupplyState["runPath"]): SupplyState {
     const r = this.rcc.regs
     const cr = r[0]
     const bdcr = r[0x70 >>> 2]
@@ -1288,16 +1411,18 @@ export class Stm32 {
       pclk2: c.pclk2,
       enabled: { AHB1ENR: reg(0x30) & bonded.AHB1ENR, AHB2ENR: reg(0x34) & bonded.AHB2ENR, AHB3ENR: reg(0x38) & bonded.AHB3ENR, APB1ENR: reg(0x40) & bonded.APB1ENR, APB2ENR: reg(0x44) & bonded.APB2ENR },
       enabledInSleep: { AHB1ENR: reg(0x50), AHB2ENR: reg(0x54), AHB3ENR: reg(0x58), APB1ENR: reg(0x60), APB2ENR: reg(0x64) },
-      scale1: (this.pwr.regs[0] & (1 << 14)) !== 0,
-      instructionCacheOrRam: fromRam || (this.flash.regs[0] & (1 << 9)) !== 0,
+      scale: this.chip.scaleLimitsMHz ? this.pwr.voltageScale() : this.pwr.regs[0] & (1 << 14) ? 1 : 2,
+      runPath,
       hsi: (cr & 1) !== 0,
-      hseCrystal: (cr & (1 << 16)) !== 0 && (cr & (1 << 18)) === 0,
+      hseCrystal: (cr & (1 << 16)) !== 0 && (cr & (1 << 18)) === 0 && (!t.analog.hseHz || this.rcc.hse?.hz === t.analog.hseHz),
       lsi: (reg(0x74) & 1) !== 0,
       lse: (bdcr & 1) !== 0 && (bdcr & (1 << 2)) === 0,
+      lseDrive: (bdcr >>> 3) & 3,
       backupRegulator: this.pwr.backupRegulatorOn(),
       pllVco: cr & (1 << 24) ? this.rcc.pllVcoHz() : null,
       pllDrivesHclk: c.source === "PLL",
       plli2sVco: cr & (1 << 26) ? this.rcc.plli2sVcoHz() : null,
+      pllsaiVco: cr & (1 << 28) ? this.rcc.pllsaiVcoHz() : null,
       i2sMode: { 2: i2sMode("SPI2"), 3: i2sMode("SPI3") },
       adcsOn: count(adcOn),
       adcsConverting: count(converting),
@@ -1308,7 +1433,8 @@ export class Stm32 {
 
   backupDomainState(): number {
     const bdcr = this.rcc.regs[0x70 >>> 2]
-    return (this.pwr.backupRegulatorOn() ? BACKUP_REGULATOR : 0) | ((bdcr & 1) !== 0 && (bdcr & (1 << 2)) === 0 ? BACKUP_LSE : 0)
+    const lse = (bdcr & 1) && !(bdcr & (1 << 2)) ? BACKUP_LSE | (((bdcr >>> 3) & 3) << BACKUP_DRIVE_SHIFT) : 0
+    return (this.pwr.backupRegulatorOn() ? BACKUP_REGULATOR : 0) | lse
   }
 
   backupDomainCurrent(vbat: number): number {
@@ -1366,6 +1492,8 @@ export class Stm32 {
     const vddCameUp = cause === "por" && !opts.supplyKept
     this.rcc.resetKind = cause === "standby" ? "standby" : vddCameUp ? "power" : "system"
     this.pwr.powerOn = vddCameUp
+    this.pwr.resetPin = cause === "por"
+    this.dbgmcu.retain = !!this.chip.core.retainDebug && !vddCameUp
     this.pwr.backupDomainReset = cause === "por" && !opts.backup
     if (cause === "por") {
       this.resets = 0
@@ -1380,13 +1508,14 @@ export class Stm32 {
     this.bus.clearRam()
     if (this.firmware) for (const seg of this.firmware.segments) if (this.bus.memoryAt(seg.addr)?.kind === "ram") this.bus.load(seg.addr, seg.data)
     this.bus.resetPeripherals()
-    if (!backupSramKept) this.bkpsram?.loseContents()
-    // CSR reset flags: PIN for every reset; POR/BOR only for power-on; the watchdogs and SFTRST by cause.
-    if (cause === "standby") this.pwr.flagStandbyExit(this.standbyWakePin)
-    else {
-      const flag = vddCameUp ? (1 << 27) | (1 << 25) : cause === "por" ? 0 : cause === "iwdg" ? 1 << 29 : cause === "wwdg" ? 1 << 30 : 1 << 28
-      this.rcc.flagReset((1 << 26) | flag)
+    this.refreshOscillatorPins()
+    if (this.syscfg instanceof F76xSyscfg) {
+      this.bus.swapFlashBanks(false)
+      this.syscfg.set("MEMRMP", Number(this.flash.selectAdd1(this.boot0)))
     }
+    if (!backupSramKept) this.bkpsram?.loseContents()
+    if (cause === "standby") this.pwr.flagStandbyExit(this.standbyWakePin)
+    else this.rcc.flagReset((1 << 26) | SYSTEM_RESET_FLAGS[cause])
     this.synced.clear()
     this.frozen.clear()
     this.lowPower = null
@@ -1414,8 +1543,10 @@ export class Stm32 {
         this.syscfg.bootedFrom(booted)
       }
       this.cpu.reset(vector)
-      if (vector === this.chip.flash.system.base) this.unmodelled.feature("system bootloader (BOOT0 high)")
+      if (this.chip.flash.bankSelect && this.bus.memoryAt(vector)?.name === "SYSTEM") this.unmodelled.feature("system bootloader and dual-bank image selection")
+      else if (vector === this.chip.flash.system.base) this.unmodelled.feature("system bootloader (BOOT0 high)")
       if (this.flash.iwdgHardware()) this.iwdg.hardwareStart()
+      if (this.flash.wwdgHardware()) this.wwdg.writeWord(0, 0xff)
     } else this.cpu.halted = new CpuHalt("fault", "no firmware loaded", 0)
     this.cpu.dbg?.onReset()
     // The PC on the USB cable lives on through the reset: back on the schedule from the core's new cycle 0.
@@ -1426,7 +1557,6 @@ export class Stm32 {
       this.synced.set(this.eth, this.cpu.cycles)
     }
     if (this.rtc.running) this.synced.set(this.rtc, this.cpu.cycles)
-    if (this.oscillators) this.synced.set(this.oscillators, this.cpu.cycles)
     // VBUS on PA9 and what the board holds D+ at are read afresh: a worker core is sent a pad's voltage
     // only when it changes, and a board's RTS or DISC pull-up can hold D+ at the same level through the
     // power cycle. The host looks at the line itself, whatever the core last told it.
@@ -1469,18 +1599,19 @@ export class Stm32 {
       const l4 = this.rcc instanceof L4Rcc ? this.rcc : null
       for (const [i, u] of this.usart.entries()) {
         const pclk = u.spec.apb === 1 ? c.pclk1 : c.pclk2
-        u.setClock(l4 ? l4.kernelHz(2 * i, c, pclk) : pclk, c.hclk)
+        u.setClock(this.rcc.kernelHz(2 * i, c, pclk), c.hclk)
       }
       for (const x of this.spi) x.setClock(x.spec.apb === 1 ? c.pclk1 : c.pclk2, c.hclk)
-      for (const [i, x] of this.i2c.entries()) x.setClock(l4 ? l4.kernelHz(12 + 2 * i, c, c.pclk1, true) : c.pclk1, c.hclk)
+      for (const [i, x] of this.i2c.entries()) x.setClock(this.rcc.kernelHz((l4 ? 12 : 16) + 2 * i, c, c.pclk1, true), c.hclk)
       for (const a of this.adc) a.setClock(l4 ? l4.adcHz(c.sysclk) : c.pclk2, c.hclk)
       this.iwdg.setClock(c.hclk)
+      this.flash.setClock(c.hclk)
       this.wwdg.setClock(c.pclk1, c.hclk)
       this.rtc.setClock(c.hclk)
       this.rtc.refreshClock()
       this.refreshLptimClock(c.hclk)
       this.ltdc.setClock(c.hclk)
-      if (this.oscillators) this.schedule()
+      if (this.oscillators) this.setActive(this.oscillators, this.rcc.secondsUntilOscillatorReady() !== Infinity)
     }
     return this.clocksCache
   }
@@ -1540,7 +1671,7 @@ export class Stm32 {
         if (this.cpu.stop) {
           this.cpu.stop = false
           // A clock change: the slice ended so the next one runs at the new rate.
-          if (this.clockDirty) {
+          if (this.clockDirty || this.stallPending > 0) {
             this.clockDirty = false
             continue
           }
@@ -1568,6 +1699,7 @@ export class Stm32 {
     if (this.stallPending < 0.5 / hz) this.stallPending = this.stallPendingCharge = 0
     this.time += cycles / hz
     this.sliceStart = this.cpu.cycles
+    this.sync(this.flash)
   }
 
   /**
@@ -1663,6 +1795,7 @@ export class Stm32 {
 
   /** Current level of a level-type request line; null for pulse sources (timers) and the unmodelled. */
   private dmaLevel(source: string): boolean | null {
+    if (source === "DAC1" || source === "DAC2") return this.dac.dmaLevel(source === "DAC1" ? 0 : 1)
     const m = /^((?:USART|UART|LPUART)\d)_(TX|RX)$/.exec(source)
     if (m) {
       const u = this.usart.find((x) => x.spec.name === m[1])
@@ -1796,6 +1929,12 @@ export class Stm32 {
         }
         break
       }
+      case "power":
+        if (eth.phy) {
+          eth.phy.powered = cmd.on
+          eth.phy.reset(this.now)
+        }
+        break
       case "link":
         eth.phy?.plug(cmd.partner, this.now)
         break
@@ -2020,7 +2159,7 @@ export class Stm32 {
     // RM0351 §8.5. GPIOx_ASCR connects the pad to the analog input multiplexer.
     if (this.chip.line === "l4" && !(this.gpio[pad.port].regs[0x2c / 4] & (1 << pad.pin))) return null
     const dacChannel = DAC_PADS.indexOf(`P${"ABCDEFGHIJK"[pad.port]}${pad.pin}`)
-    const throughDacBuffer = dacChannel >= 0 && this.dacOut.has(pad.port * 16 + pad.pin) && this.gpio[pad.port].mode(pad.pin) === 3 && this.dac.buffered(dacChannel)
+    const throughDacBuffer = dacChannel >= 0 && this.dacDrive(pad) !== undefined && this.dac.buffered(dacChannel)
     const volts = this.padVolts(pad)
     if (volts === null) return { ...this.loneNetSource(pad), throughDacBuffer }
     const source = this.analogSource(pad)
@@ -2072,19 +2211,10 @@ export class Stm32 {
 
   private dmaTransfersLeft(source: string): number {
     let left = 0
-    this.dma.forEach((d, i) => {
+    for (const d of this.dma) {
       this.sync(d)
-      if (d instanceof L4Dma) {
-        left = Math.max(left, d.transfersLeft(source))
-        return
-      }
-      const routes = i === 0 ? DMA1_REQUESTS : DMA2_REQUESTS
-      routes.forEach((channels, stream) => {
-        const cr = d.peekWord(DMA_STREAM_CR + DMA_STREAM_STRIDE * stream)
-        const routed = (channels[(cr >>> DMA_SxCR_CHSEL_SHIFT) & 7] ?? "").split("/").includes(source)
-        if (cr & DMA_SxCR_EN && routed) left = Math.max(left, d.peekWord(DMA_STREAM_NDTR + DMA_STREAM_STRIDE * stream))
-      })
-    })
+      left = Math.max(left, d.transfersLeft(source))
+    }
     return left
   }
 
@@ -2097,9 +2227,15 @@ export class Stm32 {
 
   private vdda: number
   private vrefPlus: number | null = null
-  setSupply(volts: number) {
+  setSupply(volts: number, analog = volts) {
+    if (this.chip.electrical.reference && Math.abs(analog - this.dac.vdda) >= VDDA_RESOLUTION) {
+      this.dac.vdda = analog
+      for (const a of this.adc) if ("vdda" in a) a.vdda = analog
+      this.dac.setVref(this.dac.vref)
+    }
     if (Math.abs(volts - this.vdda) < VDDA_RESOLUTION) return
     this.vdda = volts
+    if (this.syscfg instanceof F76xSyscfg) this.syscfg.voltage = volts
     this.pwr.setVdd(volts)
     if (this.vrefPlus === null) this.referTo(volts)
   }
@@ -2113,11 +2249,14 @@ export class Stm32 {
     this.dac.setVref(volts)
   }
 
+  private dacDrive(p: PadRef) {
+    const volts = this.dacOut.get(p.port * 16 + p.pin)
+    if (volts !== undefined && this.chip.line === "l4" && this.gpio[p.port].mode(p.pin) !== 3) return undefined
+    return volts
+  }
+
   padDrive(p: PadRef): PadDrive {
-    // A DAC output overrides the pad while its channel is on (the pin is in analog mode then).
-    const dac = this.dacOut.get(p.port * 16 + p.pin)
-    if (dac !== undefined && this.gpio[p.port].mode(p.pin) === 3) return dac
-    return this.gpio[p.port].padDrive(p.pin)
+    return this.dacDrive(p) ?? this.gpio[p.port].padDrive(p.pin)
   }
   setPad(p: PadRef, level: boolean, sampledUnder?: PadDrive) {
     if (!this.hasPad(p)) return

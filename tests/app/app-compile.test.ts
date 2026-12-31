@@ -24,7 +24,7 @@ describe("Compile in the built app", () => {
 
   const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true })
   const simulated = async () => parseFloat((await page.getByText(/^\d+\.\d{3} s$/).textContent())!)
-  const light = (led: string) => page.locator(`[data-led=${led}] .led-core`).evaluate((lens) => Number(getComputedStyle(lens).opacity))
+  const light = (led: string) => page.locator(`[data-led=${led}]`).evaluate((lamp) => Math.round(255 * Number(getComputedStyle(lamp).getPropertyValue("--led-level"))))
 
   /** What the build service makes of the project from now on. */
   async function builds(example: string) {

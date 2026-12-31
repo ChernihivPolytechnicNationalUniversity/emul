@@ -4,6 +4,7 @@ import type { LoadProfile } from "./load-profile"
 import { LOGIC_UNKNOWN } from "./logic-codes"
 import { partKey, pinKey, type ComponentDef, type Damage, type PadDiode, type PartState, type Schematic, type SwitchContact } from "@/schematic/types"
 import { circuitIn, type Circuit, type FlowGraph } from "@/schematic/circuit"
+import type { ChipElectrical } from "@/mcu/chip"
 import { parsePad, type PadRef } from "@/mcu/stm32f429"
 import { rcFrequency } from "@/mcu/pic/chip"
 import type { ClockSource } from "@/mcu/periph/rcc"
@@ -53,7 +54,7 @@ function quadrature(p: number): { a: boolean; b: boolean } {
 }
 /** STM32 power-on reset threshold (DS9405/DS10916 VPOR/PDR ≈ 1.7 V); below it the core is held in reset. */
 const VDD_POR = 1.7
-/** NRST input low threshold: the reset pin is a Schmitt input like any other (VIL 0.3 VDD). */
+const UNPOWERED_CHIP_OHMS = 1e8
 /** How far one lockstepped core may run ahead of another (seconds). */
 const LOCKSTEP_LEAD = 1e-6
 const NRST_LOW = 0.3 * 3.3
@@ -389,7 +390,7 @@ const ESP_BOOT_PINS = [0, 2, 15]
 const ESP_BOOT_PINS_AFTER = 100e-6
 
 export type ReferenceWiring = { grounded: boolean; wired: boolean }
-export type ReferenceRules = { minVolts: number; minSource: string; vddaSource: string }
+export type ReferenceRules = { minVolts: number; maxVolts?: number; minSource: string; vddaSource: string }
 
 export const DS10916_REFERENCE: ReferenceRules = { minVolts: 1.7, minSource: "DS10916 Tables 63 and 74", vddaSource: "DS10916 Table 63" }
 export const DS8626_REFERENCE: ReferenceRules = { minVolts: 1.8, minSource: "DS8626 Table 67", vddaSource: "DS8626 Table 67 and Table 14 note 4" }
@@ -399,6 +400,7 @@ export function referenceProblem(volts: number, vdda: number, { grounded, wired 
   if (grounded) return "VREF+ grounded: no ADC/DAC reference"
   if (!wired && volts < rules.minVolts) return "VREF+ floating: no ADC/DAC reference"
   if (volts < rules.minVolts) return `VREF+ at ${at(volts)}: under the ${rules.minVolts} V the ADC and DAC need (${rules.minSource})`
+  if (rules.maxVolts && Math.max(volts, vdda) > rules.maxVolts) return `VDDA or VREF+ above ${rules.maxVolts} V (${rules.minSource})`
   if (!(vdda > 0)) return null
   if (volts > vdda + VREF_OVER_VDDA_TOLERANCE_VOLTS) return `VREF+ at ${at(volts)}: above VDDA (${at(vdda)}), which ${rules.vddaSource} does not allow`
   if (vdda - volts >= VREF_UNDER_VDDA_MAX_VOLTS) return `VREF+ at ${at(volts)}: ${VREF_UNDER_VDDA_MAX_VOLTS} V or more under VDDA (${at(vdda)}), outside ${rules.vddaSource}`
@@ -490,6 +492,7 @@ class McuInstance {
     this.digitalPads.clear()
     const def = getDef(this.defId)
     this.mcu = makeCore(def?.chip, def?.mcuMemory, spawn)
+    this.phyPowered = true
     this.resets++
     this.applyDebug()
     if (this.data) this.mcu.load(this.data.slice(0), this.name)
@@ -518,6 +521,7 @@ class McuInstance {
   /** What the pads last read as, for the engine to skip its scan while nothing changed. */
   padVersion = -1
   idd = 0
+  coreVoltage: number | undefined
   padsLive = false
   /** Net of the pin that powers the MCU (undefined: unsolved, treated as powered), and whether it is up. */
   powerNet: number | undefined = undefined
@@ -529,6 +533,8 @@ class McuInstance {
   boot0Net: number | undefined = undefined
   /** Net of VBAT (undefined: unsolved or absent, treated as VDD: nothing survives an outage). */
   vbatNet: number | undefined = undefined
+  phySupply?: { net: number; min: number }
+  phyPowered = true
   vddaNet: number | undefined = undefined
   vbatOhms: number | null = null
   vddDown = true
@@ -568,6 +574,17 @@ class McuInstance {
     }
   }
 
+  get thresholdsOfVdd(): ChipElectrical["inputThresholdsOfVdd"] {
+    return this.mcu.chip.electrical.inputThresholdsOfVdd
+  }
+
+  resetAsserted(nrst: number, vdd: number) {
+    const { rising, falling, designOffsets } = this.thresholdsOfVdd
+    if (designOffsets) return this.powered ? nrst <= vdd * falling + designOffsets.falling : nrst < vdd * rising + designOffsets.rising
+    if (this.mcu.chip.family === "avr") return nrst < AVR_RESET_FRACTION * (Number.isFinite(vdd) ? vdd : 5)
+    return nrst < NRST_LOW
+  }
+
   volts(engine: Engine, net: number, v = engine.v): number {
     return engine.vol(net, v) - engine.vol(this.groundNet, v)
   }
@@ -576,14 +593,19 @@ class McuInstance {
     return this.powerNet === undefined ? this.mcu.chip.electrical.vdd : this.volts(engine, this.powerNet, v)
   }
 
+  padSupply(engine: Engine, { gpio }: PadInput, v = engine.v): number {
+    return gpio.vddNet === undefined ? this.supply(engine, v) : this.volts(engine, gpio.vddNet, v)
+  }
+
   inputThresholds(pad: PadRef, supply: number): { high: number; low: number } {
-    const { rising, falling } = this.mcu.chip.electrical.inputThresholdsOfVdd
-    return this.mcu.inputThresholds?.(pad, supply) ?? { high: rising * supply, low: falling * supply }
+    const { rising, falling, designOffsets } = this.thresholdsOfVdd
+    return this.mcu.inputThresholds?.(pad, supply) ?? { high: rising * supply + (designOffsets?.rising ?? 0), low: falling * supply + (designOffsets?.falling ?? 0) }
   }
 
   status(): McuStatus {
     const wiring = { grounded: this.vrefNet === this.groundNet, wired: this.vrefWired }
-    const rules = "line" in this.mcu.chip && this.mcu.chip.line === "f40x" ? DS8626_REFERENCE : DS10916_REFERENCE
+    const chip = this.mcu.chip
+    const rules = "line" in chip ? chip.electrical.reference ?? (chip.line === "f40x" ? DS8626_REFERENCE : DS10916_REFERENCE) : DS10916_REFERENCE
     const reference = this.vref === undefined || this.vrefNet === undefined || this.vddDown || this.vddaDown ? null : this.mcu.referenceProblem ? this.mcu.referenceProblem(this.vref, wiring) : referenceProblem(this.vref, this.vdda, wiring, rules)
     const analogSupply = this.vddaDown && !this.vddDown ? `VDDA is at ${this.vdda.toFixed(2)} V` : null
     return { ...this.mcu.status(), firmware: this.name, powered: this.powered, reference, analogSupply, ...(this.weakBootPins.length ? { weakBootPins: this.weakBootPins } : {}) }
@@ -1325,6 +1347,11 @@ export class SimLoop {
     for (const id of [...this.ports.keys()]) if (!portIds.has(id)) this.ports.delete(id)
   }
 
+  private dropMcu(inst: McuInstance) {
+    inst.mcu.dispose()
+    this.mcus.delete(inst.object)
+  }
+
   /**
    * Boards carry their firmware in props (name + base64 image). Create an emulated MCU for each
    * one, load it when the image changes, and drop MCUs whose board left the document.
@@ -1336,7 +1363,12 @@ export class SimLoop {
       const data = obj.props?.firmwareData
       if (!data) continue
       seen.add(obj.id)
+      const def = getDef(obj.def)
       let inst = this.mcus.get(obj.id)
+      if (inst && inst.mcu.chip.id !== def?.chip) {
+        this.dropMcu(inst)
+        inst = undefined
+      }
       const reflash = !!inst && inst.loadedFrom !== ""
       if (!inst) {
         inst = new McuInstance(obj.id, obj.def, this.coreSpawner)
@@ -1371,7 +1403,7 @@ export class SimLoop {
           this.mapInputs()
         }
       }
-      inst.settings = { ...getDef(obj.def)?.defaults, ...obj.props, ...(this.observed && { [EXACT_PROP]: "1" }), ...("factory" in inst.mcu.chip && { [OBJECT_PROP]: obj.id }), ...(this.air && inst.mcu.chip.family === "esp8266" && { [AIR_PROP]: this.air, [OBJECT_PROP]: obj.id }) }
+      inst.settings = { ...def?.defaults, ...obj.props, ...(this.observed && { [EXACT_PROP]: "1" }), ...("factory" in inst.mcu.chip && { [OBJECT_PROP]: obj.id }), ...(this.air && inst.mcu.chip.family === "esp8266" && { [AIR_PROP]: this.air, [OBJECT_PROP]: obj.id }) }
       const ranFor = inst.mcu.time
       inst.mcu.configure?.(inst.settings)
       if (inst.mcu.time < ranFor) {
@@ -1379,11 +1411,7 @@ export class SimLoop {
         inst.digitalPads.clear()
       }
     }
-    for (const id of [...this.mcus.keys()])
-      if (!seen.has(id)) {
-        this.mcus.get(id)!.mcu.dispose()
-        this.mcus.delete(id)
-      }
+    for (const inst of this.mcus.values()) if (!seen.has(inst.object)) this.dropMcu(inst)
     this.syncWires()
   }
 
@@ -1445,11 +1473,6 @@ export class SimLoop {
     inst.mcu.setRcNetwork(...inst.rc)
   }
 
-  private boot0High(inst: McuInstance) {
-    const engine = this.engine
-    return !!engine && inst.boot0Net !== undefined && inst.volts(engine, inst.boot0Net) > BOOT_HIGH
-  }
-
   /** Bind each MCU pad to the matrix node of its GPIO element, if that node is solved. */
   private mapInputs(relink = false) {
     const engine = this.engine
@@ -1470,6 +1493,8 @@ export class SimLoop {
       inst.enableNet = def?.mcuEnable ? netOf(def.mcuEnable) : undefined
       inst.boot0Net = def?.mcuBoot0 ? netOf(def.mcuBoot0) : undefined
       inst.vbatNet = def?.mcuVbat ? netOf(def.mcuVbat) : undefined
+      const phy = def?.ethernet?.phySupply
+      inst.phySupply = phy && { net: netOf(phy.node) ?? GROUND, min: phy.min }
       inst.vddaNet = def?.mcuVdda ? netOf(def.mcuVdda) : undefined
       const vrefPin = def?.mcuVref ? pinKey(inst.object, def.mcuVref) : undefined
       inst.vrefNet = vrefPin ? engine.net.pinNet.get(vrefPin) : undefined
@@ -1479,7 +1504,9 @@ export class SimLoop {
         // OSC1/OSC2 (RA7/RA6) and T1OSI/T1OSO (RB7/RB6) on a PIC.
         const family = inst.mcu.chip.family
         const [hseIn, hseOut] = family === "avr" ? ["PB6", "PB7"] : family === "pic" ? ["RA7", "RA6"] : ["PH0", "PH1"]
-        inst.hse = def.mcuClocks ? { source: def.mcuClocks.hse } : family === "esp8266" ? { source: null } : this.oscillatorFeed(inst.object, def, hseIn, hseOut)
+        inst.hse = def.mcuClocks
+          ? { source: def.mcuClocks.hse, vccNet: def.mcuClocks.hsePower ? netOf(def.mcuClocks.hsePower) ?? GROUND : undefined }
+          : family === "esp8266" ? { source: null } : this.oscillatorFeed(inst.object, def, hseIn, hseOut)
         inst.lse = def.mcuClocks
           ? { source: def.mcuClocks.lse }
           : family === "avr" || family === "esp8266"
@@ -2535,7 +2562,7 @@ export class SimLoop {
     }
     for (const { inst, pad } of net.pads) {
       const key = pad.port * 16 + pad.pin
-      const { low, high } = inst.inputThresholds(pad, inst.supply(engine, v))
+      const { low, high } = inst.inputThresholds(pad, inst.padSupply(engine, inst.inputByPad.get(key)!, v))
       const level = hears(`${inst.object}/${key}`, inst.padNode.get(key)!, inst.groundNet, low, high)
       if (level !== null) inst.drive(pad, level, time - inst.base)
     }
@@ -3343,10 +3370,11 @@ export class SimLoop {
     }
     const inst = this.mcus.get(object)
     // A board's own chips (not its MCU's pads) answer below, as any digital part does.
-    if (inst?.mcu.loaded && (node === "$idd" || node === "$vbat" || inst.pads.has(node) || !this.digitalParts.has(object))) {
+    if (inst?.mcu.loaded && (node === "$idd" || node === "$vbat" || node === "$vcap" || inst.pads.has(node) || !this.digitalParts.has(object))) {
       // The supply load follows the power mode: the resistance that draws the mode's current.
-      if (node === "$idd") return () => (inst.mcu.loaded ? inst.mcu.chip.electrical.vdd / inst.idd : null)
+      if (node === "$idd") return () => (!inst.mcu.loaded ? null : inst.idd > 0 ? inst.mcu.chip.electrical.vdd / inst.idd : UNPOWERED_CHIP_OHMS)
       if (node === "$vbat") return () => inst.vbatOhms
+      if (node === "$vcap") return () => inst.coreVoltage ?? null
       const pad = inst.pads.get(node)
       if (!pad) return () => null
       const padKey = pad.port * 16 + pad.pin
@@ -3439,8 +3467,14 @@ export class SimLoop {
   private sampleInputs(engine: Engine) {
     for (const inst of this.mcus.values()) {
       if (!inst.mcu.loaded) continue
-      const { rising, falling } = inst.mcu.chip.electrical.inputThresholdsOfVdd
+      const { rising, falling, designOffsets } = inst.thresholdsOfVdd
       const supply = inst.supply(engine)
+      const boot = inst.boot0Net === undefined ? 0 : inst.volts(engine, inst.boot0Net)
+      const levels = "line" in inst.mcu.chip ? inst.mcu.chip.electrical.bootThresholds : undefined
+      if (levels) {
+        const [fraction, offset] = inst.mcu.boot0 ? levels.falling : levels.rising
+        inst.mcu.boot0 = boot > supply * fraction + offset
+      } else inst.mcu.boot0 = boot > BOOT_HIGH
       if (inst.bootPinsAt !== null && engine.time >= inst.bootPinsAt) {
         inst.bootPinsAt = null
         inst.weakBootPins = inst.inputs.flatMap(({ pad, node }) => {
@@ -3448,9 +3482,10 @@ export class SimLoop {
           return pad.port === 0 && ESP_BOOT_PINS.includes(pad.pin) && v > falling * supply && v < rising * supply ? [`GPIO${pad.pin} at ${v.toFixed(2)} V`] : []
         })
       }
-      for (const { pad, node, digital, key } of inst.inputs) {
+      for (const input of inst.inputs) {
+        const { pad, node, digital, key } = input
         const v = inst.volts(engine, node)
-        const { high, low } = inst.inputThresholds(pad, supply)
+        const { high, low } = inst.inputThresholds(pad, inst.padSupply(engine, input))
         // The ADC samples the pad's net as the last solve left it (a step old at most).
         inst.mcu.setAnalog(pad, v)
         const padKey = pad.port * 16 + pad.pin
@@ -3460,18 +3495,20 @@ export class SimLoop {
           if (!net?.padsReadCircuit()) continue
           net.sampled = true
         }
+        const above = designOffsets ? v >= high : v > high
+        const below = designOffsets ? v <= low : v < low
+        const level = above ? true : below ? false : null
         const release = inst.release[padKey]
         let under: GpioState | undefined
         if (release) {
           under = (inst.sampled.size && inst.sampled.get(key)) || inst.solvedDrive[padKey]
           const kind = releaseKind(under)
-          if (kind && release.observe(kind, v, high, low)) {
+          if (kind && release.observe(kind, level)) {
             inst.readback.set(padKey, release.code)
             inst.mcu.setReadback(pad, release.code)
           }
         }
-        if (v > high) inst.mcu.setPad(pad, true, under)
-        else if (v < low) inst.mcu.setPad(pad, false, under)
+        if (level !== null) inst.mcu.setPad(pad, level, under)
       }
       for (const a of inst.exactAnalog) this.feedLevels(inst, engine, a)
     }
@@ -3951,6 +3988,7 @@ export class SimLoop {
     for (const inst of this.mcus.values()) {
       inst.burnt = false
       inst.powered = false
+      inst.vddDown = true
       inst.everPowered = false
       inst.heldByResetPin = false
       inst.reset(0)
@@ -4296,6 +4334,14 @@ export class SimLoop {
         inst.base = engine.time
         continue
       }
+      const phy = inst.phySupply
+      if (phy) {
+        const on = inst.volts(engine, phy.net) >= phy.min
+        if (on !== inst.phyPowered) {
+          inst.phyPowered = on
+          inst.mcu.ethCommand?.({ kind: "power", on })
+        }
+      }
       // Reset is held while VDD is below the POR threshold or NRST is pulled low; the core
       // starts from the vector table when both are released.
       const vdd = inst.powerNet === undefined ? Infinity : inst.volts(engine, inst.powerNet)
@@ -4304,14 +4350,16 @@ export class SimLoop {
       // The backup domain lives on VBAT: with it up through an outage the RTC keeps counting.
       const vbatUp = inst.vbatNet !== undefined && inst.volts(engine, inst.vbatNet) > VBAT_MIN
       // An AVR has its own power-on threshold (VPOT) and brown-out detector, handled in its model.
-      const vddDown = vdd < (inst.mcu.chip.family === "avr" || inst.mcu.chip.family === "pic" || inst.mcu.chip.family === "esp8266" ? inst.mcu.porThreshold : Math.max(VDD_POR, inst.mcu.porThreshold))
+      const bor = "line" in inst.mcu.chip ? inst.mcu.chip.electrical.bor : undefined
+      const threshold = bor && inst.vddDown ? inst.mcu.porRelease ?? inst.mcu.porThreshold : inst.mcu.porThreshold
+      const vddDown = vdd < ("line" in inst.mcu.chip && !bor ? Math.max(VDD_POR, threshold) : threshold)
+      const analogThreshold = bor ? (inst.vddaDown || inst.vddDown ? bor.rising[3] : bor.falling[3]) : VDD_POR
       inst.vdda = inst.vddaNet === undefined ? vdd : inst.volts(engine, inst.vddaNet)
       inst.vddDown = vddDown
-      inst.vddaDown = inst.vdda < VDD_POR && inst.vddaNet !== undefined
+      inst.vddaDown = inst.vdda < analogThreshold && inst.vddaNet !== undefined
       const outage = vddDown || inst.vddaDown
       const backupKept = vbatUp || !vddDown
-      const resetLow = inst.mcu.chip.family === "avr" ? AVR_RESET_FRACTION * (Number.isFinite(vdd) ? vdd : 5) : NRST_LOW
-      if (outage || nrst < resetLow) {
+      if (outage || inst.resetAsserted(nrst, vdd)) {
         if (inst.powered) {
           inst.powered = false
           if (outage) this.mark(inst.object, "power-off", `${this.refOf(inst.object)} lost power`)
@@ -4338,8 +4386,7 @@ export class SimLoop {
         // Back from an outage (not the first power-up, which is the run itself; nor a reset pin let go, marked as it went low).
         if (inst.everPowered && !inst.heldByResetPin) this.mark(inst.object, "power-on", `${this.refOf(inst.object)} powered up`)
         inst.everPowered = true
-        // The boot pins are sampled as reset is released.
-        inst.mcu.boot0 = !inst.go && this.boot0High(inst)
+        if (inst.go) inst.mcu.boot0 = false
         inst.go = false
         if (inst.offAt !== null) inst.mcu.runOnBattery(engine.time - inst.offAt)
         inst.reset(engine.time, inst.heldByResetPin ? { backup: true, supplyKept: true } : { backup: inst.offAt !== null })
@@ -4349,7 +4396,7 @@ export class SimLoop {
         inst.weakBootPins = []
         this.resyncResetPads(inst, restart || inst.mcu.chip.family === "esp8266")
       }
-      if (Number.isFinite(vdd)) inst.mcu.setSupply(vdd)
+      if (Number.isFinite(vdd)) inst.mcu.setSupply(vdd, inst.vdda)
       // A part that reads its reset pin itself (a PIC's MCLR/VPP) gets the voltage on it.
       if (inst.mcu.setResetVoltage && inst.resetNet !== undefined) inst.mcu.setResetVoltage(inst.volts(engine, inst.resetNet))
       if (inst.vbatNet !== undefined) inst.mcu.setBattery(inst.volts(engine, inst.vbatNet))
@@ -4381,6 +4428,11 @@ export class SimLoop {
       const live = !inst.burnt && inst.powered
       if (live !== inst.padsLive) refresh = true
       inst.padsLive = live
+      if ("line" in inst.mcu.chip && inst.mcu.chip.electrical.coreRegulator?.byScale) {
+        const volts = live ? inst.mcu.coreVoltage : undefined
+        if (volts !== inst.coreVoltage) refresh = true
+        inst.coreVoltage = volts
+      }
       if (inst.held) continue
       // A core held in reset still has pads (floating, or as the reset left them).
       const version = inst.mcu.padVersion()
@@ -4619,7 +4671,7 @@ export class SimLoop {
       const part = this.digitalParts.get(obj.id)
       if (part && (part.combinational || this.freshParts.has(part))) continue
       for (const el of getDef(obj.def)?.model ?? []) {
-        const node = el.kind === "GPIO" ? el.node : el.kind === "R" ? el.live : undefined
+        const node = el.kind === "GPIO" ? el.node : el.kind === "R" || el.kind === "REG" ? el.live : undefined
         if (node !== undefined) pins[pinKey(obj.id, node)] = this.resolvePin(obj.id, node)()
       }
     }

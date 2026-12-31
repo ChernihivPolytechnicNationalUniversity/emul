@@ -8,11 +8,13 @@
 import { describe, expect, it } from "vitest"
 import { GRID } from "@/schematic/geometry"
 import { builder, connect, connections, rewire } from "@/schematic/builder"
-import { lab1Stand, nucleoBlink } from "@/schematic/examples"
+import { lab1Stand } from "@/schematic/examples"
 import { partKey, type Schematic } from "@/schematic/types"
 import { SimLoop, type McuStatus } from "@/sim/loop"
 import { coreOn } from "../lib/core-on"
 import { exampleBase64 } from "../lib/firmware"
+import { registerScript } from "../lib/register-script"
+import { grounded } from "../lib/supply-bench"
 
 /** A loop over a document, with the core of the one MCU on it and a tick-by-tick runner. */
 function start(doc: Schematic, mcuId: string) {
@@ -116,7 +118,6 @@ describe("clock sources", () => {
       wire(g, "OUT", dd, "PH0")
       wire(g, "GND", gnd, "GND")
       if (vccWired) wire(v33, "V", g, "VCC")
-      // LD1 as on the board: PB0 → 510 Ω → LED → ground.
       const r = place("resistor", 20, 20, { value: "510 Ω" })
       const led = place("led", 26, 20, { value: "green" })
       wire(dd, "PB0", r, "1")
@@ -149,24 +150,40 @@ describe("clock sources", () => {
     })
   })
 
-  it("the Nucleo's 32.768 kHz crystal X2 takes 2 s to start", () => {
-    const doc = nucleoBlink.build(GRID)
-    const u = doc.objects.find((o) => o.def === "nucleo-f429zi")!
-    u.props = { ...u.props, firmware: "nucleo-blink.elf", firmwareData: exampleBase64("nucleo-blink.elf") }
-    const { core, run } = start(doc, u.id)
+  it.each(["nucleo-f429zi", "nucleo-f767zi"])("%s takes 8 MHz from powered ST-LINK and starts X2 in 2 s (UM1974 pp. 23–24, 26–27, MB1137 pp. 1–3, 6, DS11532 pp. 137–138, RM0410 pp. 164–165)", (id) => {
+    const { doc, place, wire } = builder(GRID)
+    const hseBypass = registerScript([[0x40023800, (1 << 18) | (1 << 16) | 1]])
+    const u = place(id, 0, 0, { firmware: "bypass.elf", firmwareData: hseBypass.toString("base64") })
+    const { core, run, loop } = start(doc, u.id)
     run(0.02)
-    // PWREN, DBP, then LSEON with the RTC on it (RM0090: RCC_APB1ENR, PWR_CR, RCC_BDCR).
+    expect.soft(core.clockStatus().hse, "ST-LINK MCO on PH0").toMatchObject({ hz: 8e6, kind: "clock" })
+    expect.soft(core.rcc.hseHz(), "HSE ready in bypass mode").toBe(8e6)
     const set = (address: number, bits: number) => core.bus.write32(address, core.bus.read32(address) | bits)
     set(0x40023840, 1 << 28)
     set(0x40007000, 1 << 8)
     set(0x40023870, (1 << 15) | (1 << 8) | 1)
     // The board has told the core about its crystal: the core goes on alone, without the solver.
     const onAt = core.time
-    while (core.time < onAt + 2.1 && !(core.bus.read32(0x40023870) & 2)) core.runUntil(core.time + 0.005)
+    for (let t = 0; t < 2.1 && !(core.bus.read32(0x40023870) & 2); t += 0.005) core.runUntil(core.time + 0.005)
     expect.soft(core.time - onAt, "LSERDY 2 s after LSEON (s)").toBeNear(2, 0.02)
     const clock = core.clockStatus()
     expect.soft(clock.lse, "LSE source").toMatchObject({ hz: 32768, kind: "crystal" })
     expect.soft(clock.problems, "no clock problem once it runs").toEqual([])
     expect.soft(core.rcc.rtcHz(), "RTC clocked from LSE").toBe(32768)
+    loop.dispose()
+
+    doc.parts[partKey(u.id, "USB")] = { on: false }
+    doc.parts[partKey(u.id, "SB3")] = { on: false }
+    wire(place("supply", -15, 5, { voltage: "3.3 V" }), "V", u, "CN8-7")
+    grounded({ place, wire }, u)
+    const external = start(doc, u.id)
+    external.run(0.02)
+    expect.soft(external.status().powered, "external 3.3 V powers U8").toBe(true)
+    expect.soft(external.core.rcc.hseHz(), "U2 has no supply").toBe(0)
+    wire(place("supply", -15, 15, { voltage: "10 V" }), "V", u, "CN8-15")
+    external.loop.setDoc(doc)
+    external.run(0.02)
+    expect.soft(external.core.rcc.hseHz(), "VIN powers U2 through D4").toBe(8e6)
+    external.loop.dispose()
   })
 })

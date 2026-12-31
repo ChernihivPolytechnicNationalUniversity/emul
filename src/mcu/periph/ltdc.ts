@@ -419,7 +419,7 @@ export class Ltdc extends RegBlock implements Clocked {
   // --- composition ---------------------------------------------------------------------------
 
   private refuseCpuOnlyFramebuffer(layer: number, framebuffer: number, line: number) {
-    const why = this.bus?.onTheCpuDataBusOnly(line)
+    const why = this.bus?.cpuOnlyReason(line)
     if (why) this.onUnsupported?.(`LTDC layer ${layer + 1} framebuffer at 0x${(framebuffer >>> 0).toString(16)}: ${why}, out of the LTDC's reach (RM0090 §2.3.1); drawn as the layer's default colour, the transfer error (TERRIF) not modelled`)
     return why !== null
   }

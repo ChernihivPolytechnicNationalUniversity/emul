@@ -1,8 +1,4 @@
 /**
- * DMA1/DMA2 (RM0090 §10, RM0385 §8 — the same controller): 8 streams each, 8 request
- * channels per stream, peripheral↔memory and memory↔memory, increments, data sizes,
- * circular mode, half/complete flags and interrupts.
- *
  * Requests: a peripheral whose request line is level-type (USART TXE/RXNE, SPI TXE/RXNE)
  * is asked for its level when the stream starts and after every transfer; pulse-type sources
  * (timer update/compare events) count requests. One transfer every few AHB cycles, so a
@@ -56,6 +52,7 @@ type Stream = {
 export class Dma extends RegBlock implements Clocked {
   readonly spec: DmaSpec
   private readonly table: DmaRequestTable
+  private readonly apb1Only: boolean
   private readonly streams: Stream[] = []
   private isr = [0, 0]
 
@@ -67,11 +64,13 @@ export class Dma extends RegBlock implements Clocked {
   /** Bus access for the transfers. */
   readBus: (addr: number, size: 1 | 2 | 4) => number = () => 0
   writeBus: (addr: number, value: number, size: 1 | 2 | 4) => void = () => {}
+  acknowledge?: (source: string) => void
   /** Whether a level-type source is asserting its request right now (null: a pulse source or unknown). */
   levelOf: (source: string) => boolean | null = () => null
   private active = false
 
-  constructor(spec: DmaSpec, table: DmaRequestTable) {
+  constructor(spec: DmaSpec, table: DmaRequestTable, extended = false) {
+    const streamMask = extended ? 0x1fefffff : 0x0fefffff
     const defs: RegDef[] = [
       { name: "LISR", offset: 0x00, rw: 0 },
       { name: "HISR", offset: 0x04, rw: 0 },
@@ -80,11 +79,12 @@ export class Dma extends RegBlock implements Clocked {
     ]
     for (let s = 0; s < 8; s++) {
       const b = 0x10 + 0x18 * s
-      defs.push({ name: `S${s}CR`, offset: b, rw: 0x0fefffff }, { name: `S${s}NDTR`, offset: b + 4, rw: 0xffff }, { name: `S${s}PAR`, offset: b + 8 }, { name: `S${s}M0AR`, offset: b + 12 }, { name: `S${s}M1AR`, offset: b + 16 }, { name: `S${s}FCR`, offset: b + 20, reset: 0x21, rw: 0x87 })
+      defs.push({ name: `S${s}CR`, offset: b, rw: streamMask }, { name: `S${s}NDTR`, offset: b + 4, rw: 0xffff }, { name: `S${s}PAR`, offset: b + 8 }, { name: `S${s}M0AR`, offset: b + 12 }, { name: `S${s}M1AR`, offset: b + 16 }, { name: `S${s}FCR`, offset: b + 20, reset: 0x21, rw: 0x87 })
     }
     super(spec.name, spec.base, 0x400, defs)
     this.spec = spec
     this.table = table
+    this.apb1Only = extended && spec.name === "DMA1"
     for (let s = 0; s < 8; s++) this.streams.push({ index: s, ndtr0: 0, par0: 0, m0ar0: 0, par: 0, m0ar: 0, ndtr: 0, requests: 0, source: "" })
   }
 
@@ -151,7 +151,11 @@ export class Dma extends RegBlock implements Clocked {
       if (next & ((3 << 21) | (3 << 23)) && !(old & ((3 << 21) | (3 << 23)))) this.onUnsupported(`${this.name} bursts`)
     }
     if (next & CR_EN && !(old & CR_EN)) return this.start(s, next)
-    if (!(next & CR_EN)) s.requests = 0
+    if (old & CR_EN && !(next & CR_EN)) {
+      s.requests = 0
+      this.regs[d.offset >>> 2] = next
+      this.flag(s, F_TCIF, CR_TCIE)
+    }
     return
   }
 
@@ -161,13 +165,22 @@ export class Dma extends RegBlock implements Clocked {
     s.ndtr0 = s.ndtr = this.regs[b + 1] & 0xffff
     s.par0 = s.par = this.regs[b + 2]
     s.m0ar0 = s.m0ar = this.regs[b + 3]
-    s.source = this.table[s.index]?.[(cr >>> 25) & 7] ?? ""
+    s.source = this.table[s.index][cr >>> 25] ?? ""
     s.requests = 0
     if (s.ndtr === 0) return cr & ~CR_EN
     this.regs[b] = cr
     this.poll(s)
     this.setActive(true)
     return cr
+  }
+
+  transfersLeft(source: string): number {
+    let left = 0
+    for (const s of this.streams) {
+      const cr = this.cr(s.index)
+      if (cr & CR_EN && this.table[s.index][cr >>> 25]?.split("/").includes(source)) left = Math.max(left, s.ndtr)
+    }
+    return left
   }
 
   /** Refresh a level-type source's request. */
@@ -215,6 +228,10 @@ export class Dma extends RegBlock implements Clocked {
     const dir = (cr >>> 6) & 3
     const psize = (1 << ((cr >>> 11) & 3)) as 1 | 2 | 4
     const msize = (1 << ((cr >>> 13) & 3)) as 1 | 2 | 4
+    if (this.apb1Only) {
+      if (dir === 2 || s.par < 0x40000000 || s.par >= 0x40010000) return this.transferError(s, b)
+      if (s.m0ar >= 0x40000000 && s.m0ar < 0x60000000) return this.transferError(s, b)
+    }
     try {
       if (dir === 0) {
         // Peripheral → memory.
@@ -230,11 +247,9 @@ export class Dma extends RegBlock implements Clocked {
       }
     } catch {
       // An address nothing answers: transfer error, stream disabled.
-      this.flag(s, F_TEIF, CR_TEIE)
-      this.regs[b] &= ~CR_EN
-      s.requests = 0
-      return
+      return this.transferError(s, b)
     }
+    if (dir !== 2) this.acknowledge?.(s.source)
     if (cr & CR_PINC) s.par += psize
     if (cr & CR_MINC) s.m0ar += msize
     s.ndtr--
@@ -254,6 +269,12 @@ export class Dma extends RegBlock implements Clocked {
       }
     }
     this.poll(s)
+  }
+
+  private transferError(s: Stream, crIndex: number) {
+    this.flag(s, F_TEIF, CR_TEIE)
+    this.regs[crIndex] &= ~CR_EN
+    s.requests = 0
   }
 
   private flag(s: Stream, bit: number, enable: number) {
@@ -325,6 +346,29 @@ export const DMA2_REQUESTS: DmaRequestTable = [
   ["", "SPI6_TX", "CRYP_OUT", "SPI1_TX", "USART1_RX", "", "TIM1_UP", "SPI5_RX"],
   ["TIM1_CH1/TIM1_CH2/TIM1_CH3", "SPI6_RX", "CRYP_IN", "", "SDIO", "USART6_TX", "TIM1_CH3", "SPI5_TX"],
   ["", "DCMI", "HASH_IN", "", "USART1_TX", "USART6_TX", "", "TIM8_CH4/TIM8_TRIG/TIM8_COM"],
+]
+
+export const RM0410_REQUESTS: DmaRequestTable[] = [
+  [
+    ["SPI3_RX", "I2C1_RX", "TIM4_CH1", "", "UART5_RX", "UART8_TX", "TIM5_CH3/TIM5_UP", "", "I2C3_TX", ""],
+    ["SPDIFRX_DT", "I2C3_RX", "", "TIM2_UP/TIM2_CH3", "USART3_RX", "UART7_TX", "TIM5_CH4/TIM5_TRIG", "TIM6_UP", "I2C4_RX", "SPI2_RX"],
+    ["SPI3_RX", "TIM7_UP", "I2C4_RX", "I2C3_RX", "UART4_RX", "TIM3_CH4/TIM3_UP", "TIM5_CH1", "I2C2_RX", "", ""],
+    ["SPI2_RX", "", "TIM4_CH2", "", "USART3_TX", "UART7_RX", "TIM5_CH4/TIM5_TRIG", "I2C2_RX", "", ""],
+    ["SPI2_TX", "TIM7_UP", "", "I2C3_TX", "UART4_TX", "TIM3_CH1/TIM3_TRIG", "TIM5_CH2", "USART3_TX", "I2C2_TX", ""],
+    ["SPI3_TX", "I2C1_RX", "I2C4_TX", "TIM2_CH1", "USART2_RX", "TIM3_CH2", "", "DAC1", "", ""],
+    ["SPDIFRX_CS", "I2C1_TX", "TIM4_UP", "TIM2_CH2/TIM2_CH4", "USART2_TX", "UART8_RX", "TIM5_UP", "DAC2", "I2C4_TX", "SPI2_TX"],
+    ["SPI3_TX", "I2C1_TX", "TIM4_CH3", "TIM2_UP/TIM2_CH4", "UART5_TX", "TIM3_CH3", "", "I2C2_TX", "", ""],
+  ],
+  [
+    ["ADC1", "", "ADC3", "SPI1_RX", "SPI4_RX", "", "TIM1_TRIG", "", "DFSDM1_FLT0", "JPEG_IN", "SAI1_B", "SDMMC2"],
+    ["SAI1_A", "DCMI", "ADC3", "", "SPI4_TX", "USART6_RX", "TIM1_CH1", "TIM8_UP", "DFSDM1_FLT1", "JPEG_OUT", "SAI2_B", ""],
+    ["TIM8_CH1/TIM8_CH2/TIM8_CH3", "ADC2", "", "SPI1_RX", "USART1_RX", "USART6_RX", "TIM1_CH2", "TIM8_CH1", "DFSDM1_FLT2", "SPI4_TX", "SAI2_A", "QUADSPI"],
+    ["SAI1_A", "ADC2", "SPI5_RX", "SPI1_TX", "SDMMC1", "SPI4_RX", "TIM1_CH1", "TIM8_CH2", "DFSDM1_FLT3", "JPEG_IN", "", ""],
+    ["ADC1", "SAI1_B", "SPI5_TX", "SAI2_A", "", "SPI4_TX", "TIM1_CH4/TIM1_TRIG/TIM1_COM", "TIM8_CH3", "DFSDM1_FLT0", "JPEG_OUT", "", ""],
+    ["SAI1_B", "SPI6_TX", "", "SPI1_TX", "USART1_RX", "", "TIM1_UP", "SPI5_RX", "DFSDM1_FLT1", "SPI5_RX", "", "SDMMC2"],
+    ["TIM1_CH1/TIM1_CH2/TIM1_CH3", "SPI6_RX", "", "SAI2_B", "SDMMC1", "USART6_TX", "TIM1_CH3", "SPI5_TX", "DFSDM1_FLT2", "", "SAI1_A", ""],
+    ["SAI2_B", "DCMI", "", "QUADSPI", "USART1_TX", "USART6_TX", "", "TIM8_CH4/TIM8_TRIG/TIM8_COM", "DFSDM1_FLT3", "", "", ""],
+  ],
 ]
 
 /** STM32F411xC/E, RM0383 Rev 3 Table 27 (DMA1) and Table 28 (DMA2): [stream][channel]. */

@@ -3,7 +3,14 @@
  * RM0383 Rev 4 (F411), RM0385 Rev 9 (F746). The L476 has its own tables in stm32l476-registers.test.ts.
  */
 import { describe, expect, it } from "vitest"
-import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F407ZG, STM32F411CE, STM32F429ZI, STM32F746IG, type ChipProfile } from "@/mcu/chip"
+import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F407ZG, STM32F411CE, STM32F429ZI, STM32F746IG, STM32F767ZI, type ChipProfile } from "@/mcu/chip"
+import { LocalCore, makeCore } from "@/sim/core-host"
+import { builder } from "@/schematic/builder"
+import { GRID } from "@/schematic/geometry"
+import { partKey } from "@/schematic/types"
+import { coreOn } from "../lib/core-on"
+import { registerScript } from "../lib/register-script"
+import { started } from "../lib/run-bench"
 import { F401_DMA1_REQUESTS, F401_DMA2_REQUESTS, F411_DMA1_REQUESTS, F411_DMA2_REQUESTS } from "@/mcu/periph/dma"
 import { bareStm32, type BareStm32 } from "../lib/bare-stm32"
 
@@ -38,13 +45,42 @@ describe("STM32 identity and memory", () => {
     })
   })
 
-  it("has the NVIC lines of its vector table and none after the last", () => {
+  it("boots the F767 and reads core IDs and TCM sizes (RM0410 pp. 81, 314, 1898, 1925–26, PM0253 pp. 30, 194, 220, 245–247)", () => {
+    const core = makeCore("stm32f767zi", undefined, null)
+    if (!(core instanceof LocalCore)) throw new Error("expected a local STM32")
+    const loadIdAddressThenRead = 0x68004801
+    const waitForInterrupt = 0xe7fdbf30
+    core.load(new Uint32Array([0x20080000, 0x08000009, loadIdAddressThenRead, waitForInterrupt, IDCODE]).buffer, "identify.bin")
+    core.runUntil(1e-5)
+    const { cpu, bus } = core.mcu
+    expect.soft(cpu.r[0] & 0xfff, "DEV_ID in R0").toBe(0x451)
+    expect.soft(cpu.r[0] >>> 16, "REV_ID in R0").toBe(0x1001)
+    expect.soft(bus.read16(0x1ff0f442), "flash KiB").toBe(2048)
+    expect.soft(bus.read16(0x1ff0f7e0) & 0x700, "LQFP144").toBe(0x200)
+    expect.soft(bus.read32(0xe000ed00), "M7 r1p0").toBe(0x411fc270)
+    expect.soft(bus.read32(0xe000e01c), "SysTick calibration").toBe(18750)
+    for (const [address, size] of [[0xe000ef90, 5], [0xe000ef94, 8]]) {
+      const tcm = address === 0xe000ef90 ? "ITCM" : "DTCM"
+      expect.soft(bus.read32(address) >>> 3, tcm).toBe(size)
+      bus.write32(address, 1)
+      expect.soft(bus.read32(address), `${tcm} enabled`).toBe((size << 3) | 1)
+      bus.write32(address, 0)
+      expect.soft(bus.read32(address), `${tcm} disabled`).toBe(size << 3)
+    }
+    for (const [select, id] of [[0, 0xf00fe019], [1, 0xf01fe009]]) {
+      bus.write32(0xe000ed84, select)
+      expect.soft(bus.read32(0xe000ed80), select ? "I-cache" : "D-cache").toBe(id)
+    }
+  })
+
+  it("has the NVIC lines of its vector table and none after the last (RM0410 p. 319)", () => {
     each([
       { chips: F40X, last: 81 }, // FPU, RM0090 Table 62
       { chips: [STM32F429ZI], last: 90 }, // DMA2D, RM0090 §12.1.2
       { chips: F401, last: 84 }, // SPI4, RM0368 Table 38
       { chips: [STM32F411CE], last: 85 }, // SPI5, RM0383 Table 37
       { chips: [STM32F746IG], last: 97 }, // SPDIFRX, RM0385 Table 44
+      { chips: [STM32F767ZI], last: 109 },
     ], (chip, { last }, name) => {
       for (const irq of [last, last + 1]) {
         chip.write(STIR, irq)
@@ -54,24 +90,27 @@ describe("STM32 identity and memory", () => {
     })
   })
 
-  it("has its own SRAM, CCM and flash sectors", () => {
+  it("has its own SRAM, CCM and flash sectors (RM0410 pp. 81, 88)", () => {
     const flash = (big: number) => [16, 16, 16, 16, 64, ...Array<number>(big).fill(128)]
     each([
       { chips: F40X, ram: [[0x20000000, 128], [0x10000000, 64]], sectors: flash(7) }, // §2.3.1, Tables 3, 5
       { chips: [STM32F401CC], ram: [[0x20000000, 64]], sectors: flash(1) }, // RM0368 Tables 3, 5
       { chips: [STM32F401CE], ram: [[0x20000000, 96]], sectors: flash(3) }, // RM0368 Tables 4, 5
       { chips: [STM32F411CE], ram: [[0x20000000, 128]], sectors: flash(3) }, // RM0383 §2.3.1, Table 4
+      { chips: [STM32F767ZI], ram: [[0x20000000, 128], [0x20020000, 368], [0x2007c000, 16], [0, 16]], sectors: [32, 32, 32, 32, 128, 256, 256, 256, 256, 256, 256, 256] },
     ], ({ read, write }, { ram, sectors }, name, { memory, flash }) => {
       expect.soft(memory.filter((m) => m.kind === "ram").map((m) => [m.base, m.size / KB]), name).toEqual(ram)
       expect.soft([flash.banks, flash.sectors.map((s) => s / KB)], name).toEqual([1, sectors])
       expect.soft(memory.find((m) => m.kind === "flash")!.size / KB, name).toBe(sectors.reduce((a, b) => a + b))
-      const last = ram[0][0] + ram[0][1] * KB - 4
-      write(last, 0x12345678)
-      expect.soft(read(last), `${name}: the last word of SRAM`).toBe(0x12345678)
+      for (const [base, size] of ram) {
+        const last = base + size * KB - 4
+        write(last, 0x12345678)
+        expect.soft(read(last), `${name}: last word at 0x${last.toString(16)}`).toBe(0x12345678)
+      }
     })
   })
 
-  it("has the USARTs, SPIs, I²Cs and timers of its memory map", () => {
+  it("has the USARTs, SPIs, I²Cs and timers of its memory map (RM0410 pp. 79–80)", () => {
     const numbers = (name: string, ...n: number[]) => n.map((i) => `${name}${i}`)
     const six = ["USART1", "USART2", "USART3", "UART4", "UART5", "USART6"]
     const small = { usart: numbers("USART", 1, 2, 6), i2c: numbers("I2C", 1, 2, 3), tim: numbers("TIM", 1, 2, 3, 4, 5, 9, 10, 11) }
@@ -81,6 +120,7 @@ describe("STM32 identity and memory", () => {
       { chips: F401, spi: numbers("SPI", 1, 2, 3, 4), ...small }, // RM0368 Table 1
       { chips: [STM32F411CE], spi: numbers("SPI", 1, 2, 3, 4, 5), ...small }, // RM0383 Table 1
       { chips: [STM32F746IG], i2c: numbers("I2C", 1, 2, 3, 4) }, // RM0385 Table 1
+      { chips: [STM32F767ZI], usart: [...six, "UART7", "UART8"], spi: numbers("SPI", 1, 2, 3, 4, 5, 6), i2c: numbers("I2C", 1, 2, 3, 4), tim: numbers("TIM", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14) },
     ], ({ mcu }, { chips: _, ...want }, name) => {
       const have = { usart: mcu.usart.map((x) => x.name), spi: mcu.spi.map((x) => x.name), i2c: mcu.i2c.map((x) => x.name), tim: mcu.tim.map((x) => x.spec.name) }
       expect.soft(have, name).toMatchObject(want)
@@ -88,7 +128,7 @@ describe("STM32 identity and memory", () => {
     expect(bareStm32(STM32F411CE).mcu.adc).toHaveLength(1)
   })
 
-  it("has no ports, displays, DAC or memories the line lacks", () => {
+  it("distinguishes absent blocks from unmodelled peripheral windows (RM0410 pp. 77–80)", () => {
     const at = ({ mcu }: BareStm32) => (addr: number) => mcu.bus.peripheralAt(addr)?.name ?? ""
     each([{ chips: F40X }], (chip, _, name) => {
       expect.soft(chip.mcu.gpio, `${name}: GPIOA–I`).toHaveLength(9)
@@ -100,6 +140,14 @@ describe("STM32 identity and memory", () => {
     for (const port of [0, 1, 2, 3, 4, 7]) expect.soft(at(f411)(0x40020000 + 0x400 * port), `F411 port ${port}`).toMatch(/GPIO/)
     expect.soft([0x40021400, 0x40021800, 0x40007400, 0xa0000000, 0x40024000, 0x40016800, 0x4002b000].map(at(f411)).join(), "F411").not.toMatch(/GPIO|DAC|FMC|FSMC|BKPSRAM|LTDC|DMA2D/)
     expect.soft(f411.mcu.bkpsram, "F411").toBeNull()
+    const f767 = bareStm32(STM32F767ZI)
+    for (const [address, block] of [
+      [0x40011c00, "SDMMC2"], [0x40017400, "DFSDM1"], [0x40017800, "MDIOS"],
+      [0x50051ffc, "JPEG"], [0xa0001000, "QUADSPI"], [0x90000000, "QUADSPI memory"],
+    ] as const) {
+      f767.read(address)
+      expect.soft(f767.reported(), `0x${address.toString(16)} in the inspector`).toContain(block)
+    }
   })
 })
 
@@ -111,8 +159,8 @@ describe("STM32 flash interface", () => {
     })
   })
 
-  it("answers an erase of a sector it does not have with WRPERR, not PGSERR (RM0090 §3.7.4, RM0383 §3.6.4)", () => {
-    each([{ chips: [...F40X, STM32F429ZI], sector: 12 }, { chips: [STM32F411CE], sector: 8 }], ({ read, write }, { sector }, name) => {
+  it("sets WRPERR for an invalid sector (RM0090 §3.7.4, RM0383 §3.6.4, RM0410 p. 106)", () => {
+    each([{ chips: [...F40X, STM32F429ZI, STM32F767ZI], sector: 12 }, { chips: [STM32F411CE], sector: 8 }], ({ read, write }, { sector }, name) => {
       write(FLASH + 0x04, 0x45670123)
       write(FLASH + 0x04, 0xcdef89ab)
       const erase = (1 << 1) | (sector << 3) | (2 << 8)
@@ -120,6 +168,61 @@ describe("STM32 flash interface", () => {
       write(FLASH + 0x10, erase | (1 << 16))
       expect.soft(read(FLASH + 0x0c) & ((1 << 4) | (1 << 7)), name).toBe(1 << 4)
     })
+  })
+
+  it("swaps F767 views and serializes writes during bank erase (RM0410 pp. 88–89, 93, 98–114, 241, DS11532 pp. 151–152)", () => {
+    const { read, write, set, reset, run, reported } = bareStm32(STM32F767ZI)
+    const cr = FLASH + 0x10
+    const options = FLASH + 0x14
+    const start = 1 << 16
+    const word = 2 << 8
+    const bank1 = 0x08004000
+    const bank2 = 0x08104000
+    const programOptions = (value: number) => {
+      write(FLASH + 8, 0x08192a3b)
+      write(FLASH + 8, 0x4c5d6e7f)
+      write(options, (value & ~1) | 2)
+    }
+    expect.soft(read(options), "factory OPTCR").toBe(0xffffaafd)
+    expect.soft(read(0x1fff0000), "stored option and complement").toBe(0x5500aaff)
+    programOptions(read(options) & ~(1 << 29))
+    expect.soft(reported(), "undefined data after bank change").toContainEqual(expect.stringMatching(/nDBANK/))
+    reset("system")
+    write(FLASH + 4, 0x45670123)
+    write(FLASH + 4, 0xcdef89ab)
+    write(cr, word | 1)
+    write(bank1, 0x11111111)
+    run(20e-6)
+    write(bank2, 0x22222222)
+    run(20e-6)
+    set(RCC + 0x44, 1 << 14)
+    const views = () => [bank1, bank2, 0x00204000, 0x00304000].map(read)
+    write(SYSCFG, 1 << 8)
+    expect.soft(views(), "SWP_FB exchanges AXIM and ITCM together").toEqual([0x22222222, 0x11111111, 0x22222222, 0x11111111])
+    const dual = read(options)
+    programOptions(dual & ~(1 << 22))
+    write(cr, word | (0x11 << 3) | 2 | start)
+    expect.soft(read(FLASH + 12) & 0x10, "nWRP6 protects bank 2 sectors 0 and 1").toBe(0x10)
+    write(FLASH + 12, 0x10)
+    programOptions(dual)
+    write(cr, word | (1 << 15) | start)
+    run(7.999)
+    expect.soft(read(FLASH + 12) & 0x10000, "x32 bank erase still busy").toBe(0x10000)
+    run(0.00101)
+    expect.soft(read(FLASH + 12) & 0x10000, "x32 bank erase takes 8 s").toBe(0)
+    expect.soft(views(), "MER2 while swapped").toEqual([0xffffffff, 0x11111111, 0xffffffff, 0x11111111])
+    write(SYSCFG, 0)
+    expect.soft(views(), "bank 1 survives").toEqual([0x11111111, 0xffffffff, 0x11111111, 0xffffffff])
+    write(cr, word | (1 << 15) | start)
+    run(0.0001)
+    write(cr, word | 1)
+    write(bank2, 0xbeef)
+    run(0.0001)
+    expect.soft([read(cr), read(FLASH + 12), read(bank2)], "MER2 still owns the controller").toEqual([0x8200, 0x10000, 0xffffffff])
+    run(7.99981)
+    expect.soft(read(FLASH + 12), "program starts after the 8 s erase").toBe(0x10000)
+    run(10e-6)
+    expect.soft([read(cr), read(FLASH + 12), read(bank2)], "stalled stores resume in order").toEqual([0x201, 0, 0xbeef])
   })
 
   it("has RDERR and SPRMOD on the F401 and F411 (RM0383 §3.8.4, §3.8.6), OPTCR1 only on the F42x", () => {
@@ -134,14 +237,276 @@ describe("STM32 flash interface", () => {
 })
 
 describe("STM32 power, clock and system registers", () => {
-  it("resets RCC's LPENR and PLLI2SCFGR and PWR_CR to the manual's values", () => {
+  it("checks RCC resets and peripheral clocks (RM0410 pp. 74, 114, 142–145, 151, 163, 176, 180, 186–208, 231, 233, 1166, 1287)", () => {
     each<{ chips: ChipProfile[]; resets: [addr: number, value: number][] }>([
       { chips: F40X, resets: [[RCC + 0x50, 0x7e6791ff], [RCC + 0x60, 0x36fec9ff], [RCC + 0x64, 0x00075f33], [RCC + 0x84, 0x20003000], [PWR, 0x4000]] }, // RM0090 §7.3, §5.4.1
       { chips: [STM32F429ZI], resets: [[RCC + 0x50, 0x7eef97ff]] }, // RM0090 §6.3.15
+      { chips: [STM32F767ZI], resets: [[RCC + 0x40, 0x400], [RCC + 0x50, 0x7ef7b7ff], [RCC + 0x58, 3], [RCC + 0x60, 0xffffefff], [PWR, 0xc000]] },
       { chips: [...F401, STM32F411CE], resets: [[RCC + 0x50, 0x0061900f], [RCC + 0x60, 0x10e2c80f], [RCC + 0x64, 0x00077930], [RCC + 0x84, 0x24003000], [PWR, 0x8000]] }, // RM0383 §6.3.13–20, §5.4.1
     ], ({ read }, { resets }, name) => {
       expect.soft(hex(resets.map(([addr]) => read(addr))), name).toEqual(hex(resets.map(([, value]) => value)))
     })
+    const { read, write, set, clear, reset } = bareStm32(STM32F767ZI)
+    const csr = RCC + 0x74
+    reset("system")
+    expect.soft(read(csr), "POR then software reset").toBe(0x1e000000)
+    reset("iwdg")
+    expect.soft(read(csr), "IWDG keeps both earlier causes").toBe(0x3e000000)
+    write(csr, 1 << 24)
+    reset("wwdg")
+    expect.soft(read(csr), "WWDG after RMVF").toBe(0x44000000)
+    reset("por")
+    expect.soft(read(csr), "power reset clears history").toBe(0x0e000000)
+    expect.soft(read(RCC + 0x54) & ~0x30, "AHB2 without CRYP and HASH").toBe(0xc3)
+    expect.soft(read(RCC + 0x64) & ~(1 << 25), "APB2 without reserved bit 25").toBe(0x04f77fb3)
+    set(RCC + 0x40, 1 << 28)
+    set(PWR, 1 << 8)
+    const gpioB = 0x40020400
+    const brr = 0x4000480c
+    const program = () => {
+      write(gpioB, 1)
+      write(gpioB + 24, 1)
+      write(brr, 139)
+    }
+    const settings = () => [read(gpioB), read(gpioB + 20), read(brr)]
+    program()
+    expect.soft(settings(), "clock gates closed").toEqual([0, 0, 0])
+    set(RCC + 0x30, 2)
+    set(RCC + 0x40, 1 << 18)
+    expect.soft(settings(), "unclocked writes ignored").toEqual([0x280, 0, 0])
+    program()
+    expect.soft(settings(), "clocked GPIOB and USART3").toEqual([1, 1, 139])
+    write(RCC + 0x10, 2)
+    write(RCC + 0x20, 1 << 18)
+    write(RCC + 0x10, 0)
+    write(RCC + 0x20, 0)
+    expect.soft(settings(), "GPIOBRST and USART3RST").toEqual([0x280, 0, 0])
+    const backup = 0x400028cc
+    write(backup, 123)
+    clear(RCC + 0x40, 1 << 10)
+    write(backup, 456)
+    expect.soft(read(backup), "RTCAPBEN off").toBe(0)
+    set(RCC + 0x40, 1 << 10)
+    expect.soft(read(backup), "BKP31R retained while the APB interface was gated").toBe(123)
+    for (const [option, mode] of [[6, "Stop"], [7, "Standby"]] as const) {
+      const chip = bareStm32(STM32F767ZI)
+      chip.write(FLASH + 8, 0x08192a3b)
+      chip.write(FLASH + 8, 0x4c5d6e7f)
+      chip.write(FLASH + 20, (chip.read(FLASH + 20) & ~((1 << option) | 1)) | 2)
+      chip.reset("system")
+      chip.write(csr, 1 << 24)
+      chip.set(RCC + 0x40, 1 << 28)
+      chip.write(PWR, mode === "Stop" ? 0 : 2)
+      chip.write(0xe000ed10, 4)
+      chip.run(0.001)
+      expect.soft(chip.read(csr), `reset on ${mode} entry`).toBe(0x84000000)
+    }
+  })
+
+  it("checks F767 clock switching, APB limits, voltage scale, flash latency and PA5 SCK (RM0410 pp. 91, 123–125, 143, 165–166, 172–174, 206, 230, 315, DS11532 pp. 109–110, 139, 141, 175–176)", () => {
+    for (const [vos, warnings] of [
+      [1, [expect.stringContaining("144 MHz")]],
+      [2, [expect.stringContaining("180 MHz")]],
+      [3, []],
+    ] as const) {
+      const { read, write, set, mcu, pending } = bareStm32(STM32F767ZI)
+      set(RCC + 0x40, 1 << 28)
+      write(PWR, vos << 14)
+      write(RCC + 12, 1 << 12)
+      write(RCC + 4, (9 << 24) | (216 << 6) | 8)
+      set(RCC, 1 << 24)
+      mcu.run(299e-6)
+      expect.soft(read(RCC) & (1 << 25), "432 MHz VCO still locking").toBe(0)
+      expect.soft(pending(5), "no RCC interrupt before lock").toBe(false)
+      mcu.run(2e-6)
+      expect.soft(pending(5), "PLL ready wakes WFI").toBe(true)
+      expect.soft(read(RCC + 12), "PLLRDYIE and PLLRDYF").toBe(0x1010)
+      write(RCC + 12, 1 << 20)
+      expect.soft(read(RCC + 12), "PLLRDYC clears the flag and reads zero").toBe(0)
+      expect.soft(read(RCC) & (1 << 25), "PLL ready at the 300 µs bound").toBe(1 << 25)
+      write(RCC + 8, 2)
+      const apbWarnings = () => mcu.clockStatus().problems.filter((message) => message.includes("PCLK"))
+      expect.soft(apbWarnings(), "without overdrive").toEqual([expect.stringMatching(/PCLK1.*45 MHz/), expect.stringMatching(/PCLK2.*90 MHz/)])
+      write(RCC + 8, 0)
+      set(PWR, 1 << 16)
+      set(PWR, 1 << 17)
+      write(RCC + 8, 2)
+      expect.soft(apbWarnings(), "with overdrive").toEqual([expect.stringMatching(/PCLK1.*54 MHz/), expect.stringMatching(/PCLK2.*108 MHz/)])
+      write(FLASH, 6)
+      write(RCC + 8, (4 << 13) | (5 << 10) | 2)
+      expect.soft(mcu.clocks.hclk, "PLL SYSCLK").toBe(216e6)
+      set(PWR, 3 << 14)
+      expect.soft((read(PWR) >>> 14) & 3, "PLL locks VOS").toBe(vos)
+      expect.soft(mcu.clockStatus().problems.join(), "six WS ends at 210 MHz").toContain("7 wait states")
+      write(FLASH, 7)
+      expect.soft(mcu.clockStatus().problems, `VOS ${vos}`).toEqual(warnings)
+      set(RCC + 0x30, 1)
+      set(RCC + 0x44, 1 << 12)
+      write(0x40020020, 5 << 20)
+      set(0x40020000, 2 << 10)
+      write(0x40013000, 0x344)
+      expect.soft(mcu.clockStatus().problems, "54 MHz on PA5").toContainEqual(expect.stringMatching(/SPI1.*PA5.*40 MHz/))
+      write(0x40013000, 0x34c)
+      expect.soft(mcu.clockStatus().problems, "27 MHz on PA5").toEqual(warnings)
+      write(RCC, read(RCC) & ~((1 << 24) | 1))
+      expect.soft(read(RCC) & 0x3000003, "PLL SYSCLK protects PLL and HSI").toBe(0x3000003)
+      set(RCC, 1 << 16)
+      write(RCC + 8, 1)
+      write(RCC, read(RCC) & ~(1 << 16))
+      expect.soft(read(RCC) & 0x30000, "HSE SYSCLK protects HSE").toBe(0x30000)
+      write(RCC, read(RCC) & ~((1 << 24) | 1))
+      set(RCC, 1)
+      mcu.run(2e-6)
+      expect.soft(read(RCC) & 2, "HSI still starting").toBe(0)
+      mcu.run(0.5e-6)
+      expect.soft(read(RCC) & 2, "HSI ready after 2.2 µs").toBe(2)
+    }
+    const { mcu, set, write } = bareStm32(STM32F767ZI)
+    set(RCC + 0x30, 0x84)
+    set(RCC + 0x40, 1 << 28)
+    set(PWR, 1 << 8)
+    for (const [port, first, control, enable] of [[7, 0, RCC, 1 << 16], [2, 14, RCC + 0x70, 1]] as const) {
+      const gpio = 0x40020000 + port * 0x400
+      const drive = () => [first, first + 1].map((pin) => mcu.padDrive({ port, pin }))
+      set(control, enable)
+      write(gpio, 5 << (first * 2))
+      write(gpio + 24, 3 << first)
+      expect.soft(drive(), "crystal owns both pins").toEqual([null, null])
+      write(control, control === RCC ? 1 : 0)
+      expect.soft(drive(), "GPIO resumes").toEqual(["high", "high"])
+      set(control, enable | (enable << 2))
+      expect.soft(drive(), "bypass owns only the input").toEqual([null, "high"])
+    }
+  })
+
+  it("wakes the F767 from Sleep, Stop and Standby (DS11532 p. 133, RM0410 pp. 82, 139–149, 1149, ES0334 pp. 2, 6)", () => {
+    for (const [mode, cr, cycles] of [
+      ["Sleep", 0, 13],
+      ["Stop", 0, 14 * 16],
+      ["Stop", 1 << 9, 104.1 * 16],
+      ["Stop", 1, 21.4 * 16],
+      ["Stop", (1 << 9) | 1, 111.5 * 16],
+      ["Stop", 0xc0800, 107.4 * 16],
+      ["Stop", 0xc0401, 112.7 * 16],
+    ] as const) {
+      const { write, set, mcu } = bareStm32(STM32F767ZI, { busy: true })
+      set(RCC + 0x40, 1 << 28)
+      write(PWR, cr)
+      write(0xe000ed10, mode === "Stop" ? 4 : 0)
+      mcu.cpu.pc = 0x08000200
+      mcu.cpu.waitForEvent()
+      mcu.cpu.eventRegister = true
+      expect.soft(mcu.cpu.step() - 1, `${mode} CR1=0x${cr.toString(16)}, cycles before NOP`).toBe(Math.round(cycles))
+    }
+    const rtc = 0x40002800
+    for (const [mode, control, regulator, wake] of [
+      ["stop", 0x4403, 0, false],
+      ["standby", 0x403, 0, false],
+      ["standby", 0x4403, 0, true],
+      ["standby", 0x4403, 0x200, false],
+      ["standby", 0x4403, 0x300, true],
+    ] as const) {
+      const { mcu, set, write, read, run } = bareStm32(STM32F767ZI)
+      set(RCC + 0x40, 1 << 28)
+      write(PWR, 0x100 | (mode === "standby" ? 2 : 0))
+      if (regulator) {
+        write(PWR + 4, regulator)
+        set(0x40013c00, 1 << 22)
+        set(0x40013c08, 1 << 22)
+      }
+      expect.soft(read(PWR + 4) & 0x300, "BRE and EIWUP").toBe(regulator)
+      set(RCC + 0x70, 1)
+      set(RCC + 0x70, 0x8100)
+      run(0.001)
+      write(rtc + 0x24, 0xca)
+      write(rtc + 0x24, 0x53)
+      write(rtc + 0x14, 15)
+      write(rtc + 8, control)
+      write(0xe000ed10, 4)
+      mcu.cpu.waitForInterrupt()
+      run(0.005)
+      expect.soft(read(rtc + 12) & 0x400, "WUTF").toBe(0x400)
+      expect.soft(mcu.powerMode, `${mode}, RTC_CR=${control}, CSR1=${regulator}`).toBe(wake ? "run" : mode)
+      expect.soft(mcu.lastReset, "RTC Standby exit").toBe(wake ? "standby" : null)
+    }
+    for (const [pin, flag, falling, us] of [["PC13", 8, false, 308], ["PA0", 1, true, 307]] as const) {
+      const { set, write, pad, mcu, run, read } = bareStm32(STM32F767ZI, { busy: true })
+      set(RCC + 0x40, 1 << 28)
+      write(PWR, 2)
+      write(PWR + 8, falling ? flag << 8 : 0)
+      write(PWR + 12, flag << 8)
+      write(0xe000ed10, 4)
+      pad(pin, falling)
+      mcu.cpu.waitForEvent()
+      const before = mcu.cpu.cycles
+      pad(pin, !falling)
+      expect.soft(mcu.cpu.cycles - before, pin).toBe(us * 16)
+      run(0.001)
+      set(RCC + 0x40, 1 << 28)
+      expect.soft(read(PWR + 12), `${pin} keeps only WUPF`).toBe(flag)
+      write(PWR + 8, flag)
+      write(PWR + 12, flag << 8)
+      expect.soft(read(PWR + 12), `enable while ${pin} held`).toBe((flag << 8) | (falling ? 0 : flag))
+    }
+    for (const [falling, us] of [[false, 308], [true, 307]] as const) {
+      const { doc, place, wire } = builder(GRID)
+      const image = registerScript([[RCC + 0x40, 1 << 28], [PWR, 2], [PWR + 8, falling ? 1 << 8 : 0], [PWR + 12, 1 << 8], [0xe000ed10, 4]])
+      const chip = place("stm32f767zi", 0, 0, { firmware: "standby.elf", firmwareData: image.toString("base64") })
+      const supply = place("supply", -10, 0, { voltage: "3.3 V" })
+      const boot = place("switch", -10, 8)
+      for (const pin of ["VDD", "VDDA"]) wire(supply, "V", chip, pin)
+      wire(chip, "VSS", place("ground", -10, 20), "GND")
+      wire(supply, "V", boot, "1")
+      wire(boot, "2", chip, "BOOT0")
+      const { loop, run } = started(doc)
+      run(0.001)
+      const mcu = coreOn(loop, chip.id)
+      const wake = { port: 0, pin: 0 }
+      mcu.setPad(wake, falling)
+      mcu.cpu.waitForEvent()
+      loop.setParts({ [partKey(boot.id, "SW")]: { on: true } })
+      expect(run(0.001).mcus[chip.id].power.mode).toBe("standby")
+      const before = mcu.cpu.cycles
+      mcu.setPad(wake, !falling)
+      expect.soft(mcu.cpu.cycles - before, falling ? "WKUP1 falling" : "WKUP1 rising").toBe(us * 16)
+      expect(run(0.001).mcus[chip.id].lastReset).toBe("standby")
+      expect.soft(mcu.cpu.scs.vtor, "BOOT_ADD1 on Standby exit").toBe(0x00100000)
+      loop.dispose()
+    }
+  })
+
+  it("resets the F767 on early IWDG refresh or WDGA with T6 clear (RM0410 pp. 190, 207–208, 1110–1116, 1119–1122, DS11532 p. 140)", () => {
+    const wwdg = 0x40002c00
+    const chip = bareStm32(STM32F767ZI, { busy: true })
+    chip.set(RCC + 0x40, 1 << 11)
+    chip.run(0.001)
+    expect.soft(chip.read(wwdg), "three 4096-cycle ticks with WDGA clear").toBe(0x7c)
+    chip.write(wwdg, 0x80)
+    chip.run(1e-6)
+    expect.soft(chip.read(RCC + 0x74) & (1 << 30), "WWDGRSTF before another tick").toBe(1 << 30)
+    const key = 0x40003000
+    const window = key + 0x10
+    for (const [elapsed, reset] of [[0.0002, true], [0.0015, false]] as const) {
+      const { write, read, run, clear } = bareStm32(STM32F767ZI)
+      write(window, 8)
+      expect.soft(read(window), "window locked and disabled at reset").toBe(0xfff)
+      write(key, 0xcccc)
+      clear(RCC + 0x74, 1)
+      run(14e-6)
+      expect.soft(read(RCC + 0x74) & 3, "LSI starting").toBe(1)
+      run(2e-6)
+      expect.soft(read(RCC + 0x74) & 3, "watchdog keeps LSI running").toBe(3)
+      write(key, 0x5555)
+      write(key + 8, 16)
+      run(0.0002)
+      write(window, 8)
+      expect.soft(read(key + 12) & 4, "WVU during the window update").toBe(4)
+      run(elapsed)
+      expect.soft([read(window), read(key + 12)], "window in effect").toEqual([8, 0])
+      write(key, 0xaaaa)
+      run(0.001)
+      expect.soft(!!(read(RCC + 0x74) & (1 << 29)), `IWDGRSTF after ${elapsed} s`).toBe(reset)
+    }
   })
 
   it("has no over-drive in PWR below the F42x, and FMSSR and FISSR on the F411 alone (§5.4.1)", () => {
@@ -192,7 +557,7 @@ describe("STM32 power, clock and system registers", () => {
     })
   })
 
-  it("keeps MEM_MODE[1:0] in SYSCFG_MEMRMP, and in PMC only what the line has", () => {
+  it("latches F767 system breaks through SYSCFG (RM0410 pp. 79, 144, 194, 241–246, 316, 893, 922–923, 940, DS11532 p. 113, PM0253 pp. 195–197)", () => {
     each([
       { chips: F40X, pmc: 1 << 23 }, // MII_RMII_SEL, RM0090 §9.2.2
       { chips: [STM32F411CE], pmc: 1 << 16 }, // ADC1DC2, RM0383 §7.2.2
@@ -203,6 +568,74 @@ describe("STM32 power, clock and system registers", () => {
       write(SYSCFG + 4, 0xffffffff)
       expect.soft(read(SYSCFG + 4), `${name}: PMC`).toBe(pmc)
     })
+    const { mcu, set, write, read, run, reset, pending } = bareStm32(STM32F767ZI)
+    const tim1 = 0x40010000
+    const tim8 = 0x40010400
+    const moe = 1 << 15
+    const bke = 1 << 12
+    const sbif = 1 << 13
+    const bif = 1 << 7
+    set(RCC + 0x44, (1 << 14) | 3)
+    set(RCC + 0x40, 1 << 28)
+    write(tim1 + 0x60, 0)
+    write(tim1 + 0x44, moe | bke | (1 << 14))
+    write(tim8 + 0x44, moe)
+    write(PWR, 0xb0)
+    mcu.setSupply(2.7)
+    expect.soft(read(tim1 + 0x10), "PVD disconnected").toBe(0)
+    write(SYSCFG + 0x1c, 5)
+    write(SYSCFG + 0x1c, 0)
+    write(PWR, 0)
+    expect.soft([read(SYSCFG + 0x1c), read(PWR) & 0xf0], "sticky CLL and PVDL protect PVDE and PLS").toEqual([5, 0xb0])
+    write(tim1 + 0x10, 0)
+    write(tim1 + 0x14, 1)
+    expect.soft([read(tim1 + 0x10) & (sbif | bif), read(tim1 + 0x44) & moe], "active PVD holds the break").toEqual([sbif | bif, 0])
+    expect.soft([read(tim8 + 0x10), read(tim8 + 0x44) & moe], "SBIF precedes the BKE gate").toEqual([sbif, moe])
+    write(tim8 + 0x0c, 1 << 7)
+    expect.soft(pending(43), "BIE sees the pending TIM8 system break").toBe(true)
+    mcu.setSupply(3.3)
+    write(tim1 + 0x14, 1)
+    expect.soft(read(tim1 + 0x44) & moe, "SBIF must clear before PWM restarts").toBe(0)
+    write(tim1 + 0x10, 0)
+    write(tim1 + 0x14, 1)
+    expect.soft(read(tim1 + 0x44) & moe, "AOE restores PWM after PVD clears").toBe(moe)
+    write(0xe000ed08, 0x30000000)
+    write(0xe000ed04, 1 << 28)
+    run(1e-5)
+    expect.soft(mcu.cpu.halted?.reason, "unmapped HardFault vector").toBe("lockup")
+    expect.soft([read(tim1 + 0x10) & (sbif | bif), read(tim1 + 0x44) & moe], "CLL breaks TIM1").toEqual([sbif | bif, 0])
+    reset("system")
+    set(RCC + 0x44, 1 << 14)
+    expect.soft(read(SYSCFG + 0x1c), "system reset releases the lock").toBe(0)
+  })
+
+  it.each([
+    { name: "TIM1", line: "BKIN", base: 0x40010000, gate: 0, irq: 24, gpio: 0x40021000, pin: 15, af: 1, select: 0x60, enable: 1 << 12, flag: 1 << 7 },
+    { name: "TIM8", line: "BKIN2", base: 0x40010400, gate: 1, irq: 43, gpio: 0x40020000, pin: 8, af: 3, select: 0x64, enable: 1 << 24, flag: 1 << 8 },
+  ])("gates, inverts and locks F767 $name $line (RM0410 pp. 78–79, 194, 231–236, 316, 893, 922–923, 940–947, DS11532 pp. 89, 95)", ({ name, base, gate, irq, gpio, pin, af, select, enable, flag }) => {
+    const { write, read, set, pending, reported } = bareStm32(STM32F767ZI)
+    const moe = 1 << 15
+    set(RCC + 0x30, 0x11)
+    set(RCC + 0x44, 1 << gate)
+    write(gpio + 0x24, af << (4 * (pin - 8)))
+    write(gpio, 2 << (2 * pin))
+    expect.soft([read(base + 0x60), read(base + 0x64)], "pad sources after reset").toEqual([1, 1])
+    write(base + select, 0)
+    write(base + 0x0c, 1 << 7)
+    write(base + 0x44, moe | enable | (enable << 1))
+    write(gpio + 0x0c, 1 << (2 * pin))
+    expect.soft(read(base + 0x44) & moe, "disabled input").toBe(moe)
+    write(base + select, 0xffffffff)
+    expect.soft(reported(), "DFSDM has no break signal").toContain(`${name} DFSDM1 break input`)
+    expect.soft(read(base + 0x44) & moe, "high after inversion").toBe(moe)
+    write(gpio + 0x0c, 2 << (2 * pin))
+    expect.soft([read(base + 0x10), read(base + 0x44) & moe, pending(irq)], "active low break").toEqual([flag, 0, true])
+    set(RCC + 0x24, 1 << gate)
+    write(RCC + 0x24, 0)
+    write(base + select, 0xffffffff)
+    write(base + 0x44, 1 << 8)
+    write(base + select, 0)
+    expect.soft(read(base + select), "LOCK level 1 protects all three fields").toBe(0x301)
   })
 
   it("has I2C_FLTR on the F411 (RM0383 §18.6.10) and not on the F40x (RM0090 §27.6.10)", () => {
@@ -233,7 +666,35 @@ describe("STM32 power, clock and system registers", () => {
   })
 })
 
-describe("STM32F401 and F411 request tables", () => {
+describe("STM32 DMA request tables", () => {
+  it("checks F767 DMA ports and SPI TX routing (RM0410 pp. 72, 75, 77, 252–253, 268, 271, 273, 1348–1352)", () => {
+    const spi2 = 0x40003800
+    const spi4 = 0x40013400
+    for (const [dma, stream, channel, spi, left, memory = 0x20000000, error = 0] of [
+      [0x40026000, 4, 0, spi2, 0],
+      [0x40026000, 4, 0, spi2, 1, 0x40020014, 8],
+      [0x40026000, 4, 8, spi2, 1],
+      [0x40026000, 6, 9, spi2, 0],
+      [0x40026400, 2, 9, spi4, 0],
+      [0x40026400, 1, 12, spi4, 1],
+    ]) {
+      const { read, write, run, set } = bareStm32(STM32F767ZI)
+      const cr = dma + 0x10 + stream * 0x18
+      set(RCC + 0x30, (1 << 21) | (1 << 22))
+      set(RCC + 0x40, 1 << 14)
+      set(RCC + 0x44, 1 << 13)
+      write(spi + 4, (7 << 8) | 2)
+      write(spi, (1 << 9) | (1 << 8) | (1 << 6) | (1 << 2))
+      write(cr + 4, 1)
+      write(cr + 8, spi + 12)
+      write(cr + 12, memory)
+      write(cr, (channel << 25) | (1 << 6) | 1)
+      run(1e-5)
+      expect.soft(read(dma + 4) & 8, "TEIF4 for GPIO on the DMA1 memory port").toBe(error)
+      expect.soft([read(cr) >>> 25, read(cr + 4)], `DMA 0x${dma.toString(16)} stream ${stream} channel ${channel}`).toEqual([channel, left])
+    }
+  })
+
   it("maps the F411's DMA requests as RM0383 Tables 27 and 28", () => {
     expect(F411_DMA1_REQUESTS[0][0]).toBe("SPI3_RX")
     expect(F411_DMA1_REQUESTS[6][4]).toBe("USART2_TX")

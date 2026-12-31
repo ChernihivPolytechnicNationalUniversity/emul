@@ -166,6 +166,17 @@ export const blackpillF401ceBlink = example({
   },
 })
 
+export const nucleoF767Blink = example({
+  id: "nucleo-f767zi-blink",
+  name: "Nucleo-F767ZI blink",
+  description: "LD1, LD2 and LD3 light in turn. Hold B1 to speed up. The virtual COM port prints each LED name at 115200 baud.",
+  icon: CpuIcon,
+  projects: [{ ref: "U1", load: async () => template("stm32f767zi") }],
+  circuit(c) {
+    c.part("nucleo-f767zi", { at: [0, 0] })
+  },
+})
+
 export const nucleoL476Blink = example({
   id: "nucleo-l476rg-blink",
   name: "Nucleo-L476RG blink",

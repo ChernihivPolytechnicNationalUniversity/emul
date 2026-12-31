@@ -33,6 +33,7 @@
  * slave only moves when a pin it listens to changes.
  */
 import type { AfMap } from "../chip"
+import { parseAfPads, type AfPadTable } from "../pads"
 import type { Clocked } from "./clocked"
 import { RegBlock, type RegDef } from "./regblock"
 
@@ -222,6 +223,10 @@ export class Spi extends RegBlock implements Clocked {
   /** SPE set in SPI mode (not I²S): the block owns the pads switched to it (B11). NSS is its own only when SSM is clear. */
   get spiOn() {
     return !this.i2sMode() && this.enabled()
+  }
+  get fullDuplexMasterHz() {
+    if (!this.spiOn || !this.master() || this.cr1() & (CR1_BIDIMODE | CR1_RXONLY)) return 0
+    return this.hclkHz / (2 * this.halfCycles())
   }
   get softNss() {
     return (this.cr1() & CR1_SSM) !== 0
@@ -432,7 +437,7 @@ export class Spi extends RegBlock implements Clocked {
   private pump() {
     if (!this.enabled()) return
     if (this.master()) {
-      if (this.frame) return
+      if (this.frame || this.due !== Infinity) return
       const rxonly = (this.cr1() & CR1_RXONLY) !== 0
       if (!this.txFifo.length && !rxonly) return
       const tx = this.txFifo.length ? this.txFifo.shift()! : 0
@@ -455,7 +460,8 @@ export class Spi extends RegBlock implements Clocked {
 
   /** Master: one SCK edge. */
   private masterEdge() {
-    const f = this.frame!
+    const f = this.frame
+    if (!f) return this.nextMasterFrame()
     f.edge++
     const leading = (f.edge & 1) === 1
     const sample = this.cpha() ? !leading : leading
@@ -467,16 +473,24 @@ export class Spi extends RegBlock implements Clocked {
       const k = this.cpha() ? (f.edge - 1) >> 1 : f.edge >> 1
       if (k < f.bits) this.drive("MOSI", this.bitOf(f.tx, k, f.bits))
     }
-    if (f.edge === 2 * f.bits) {
-      this.frame = null
-      this.receive(f.rx)
-      this.pump()
-      if (!this.frame) {
-        this.due = Infinity
-        this.drive("NSS", this.nssOut())
-        this.setActive(false)
-      }
+    if (f.edge < 2 * f.bits) {
+      this.due += this.halfCycles()
+      return
     }
+    this.frame = null
+    this.receive(f.rx)
+    if (this.nssOut()) {
+      this.drive("NSS", true)
+      this.due += 2 * this.halfCycles()
+    } else this.nextMasterFrame()
+  }
+
+  private nextMasterFrame() {
+    const remaining = this.due
+    this.due = Infinity
+    this.pump()
+    if (this.frame) this.due += remaining
+    else this.setActive(false)
   }
 
   /** Slave: the master's SCK moved. */
@@ -528,7 +542,7 @@ export class Spi extends RegBlock implements Clocked {
     const cr1 = this.cr1()
     if (!(cr1 & CR1_SPE) || !(cr1 & CR1_MSTR) || cr1 & CR1_SSM || !(this.cr2() & CR2_SSOE)) return null
     // NSS output: low while enabled, or pulsed high between words with NSSP (v2).
-    return this.flavour === "v2" && this.cr2() & CR2_NSSP ? this.frame === null : false
+    return this.flavour === "v2" && !this.cpha() && (this.cr2() & (CR2_NSSP | CR2_FRF)) === CR2_NSSP && this.frame === null
   }
 
   private drive(line: SpiLine, level: boolean | null) {
@@ -863,7 +877,7 @@ export class Spi extends RegBlock implements Clocked {
       this.lag = 0
       return
     }
-    if (!this.frame || !this.master()) return
+    if (this.due === Infinity || !this.master()) return
     this.due -= cycles
     if (this.due > 0) return
     // One edge at a time: an instruction may outlast half a bit, and what is on the bus answers each
@@ -871,12 +885,11 @@ export class Spi extends RegBlock implements Clocked {
     this.lag = -this.due / this.hclkHz
     this.masterEdge()
     this.lag = 0
-    if (this.frame) this.due += this.halfCycles()
   }
 
   cyclesUntilEvent(): number {
     if (this.i2s) return Math.max(1, Math.ceil(this.due))
-    return this.frame && this.master() ? Math.max(1, Math.ceil(this.due)) : Infinity
+    return this.master() ? Math.max(1, Math.ceil(this.due)) : Infinity
   }
 }
 
@@ -944,23 +957,17 @@ const L4_PADS: Record<string, string> = {
   SPI3: "NSS PA4 PA15; SCK PB3 PC10; MISO PB4 PC11; MOSI PB5 PC12 @6",
 }
 
-const PADS: Record<AfMap, Record<string, string>> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f74x: DS10916_REV5_PADS }
+const DS11532_REV9_PADS: AfPadTable = {
+  ...DS10916_REV5_PADS,
+  SPI1: [DS10916_REV5_PADS.SPI1, "NSS PG10; SCK PG11; MISO PG9; MOSI PD7 @5"],
+  SPI2: [DS10916_REV5_PADS.SPI2, "NSS PA11; SCK PA12 @5"],
+  SPI6: [DS10916_REV5_PADS.SPI6, "NSS PA4 PA15@7; SCK PA5 PB3; MISO PA6 PB4; MOSI PA7 PB5 @8"],
+}
+
+const PADS: Record<AfMap, AfPadTable> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f74x: DS10916_REV5_PADS, f76x: DS11532_REV9_PADS }
 
 export function spiPads(name: string, map: AfMap): SpiPad[] {
-  const spec = PADS[map][name]
-  if (!spec) return []
-  const at = spec.lastIndexOf("@")
-  const body = spec.slice(0, at)
-  const af = Number(spec.slice(at + 1))
-  const out: SpiPad[] = []
-  for (const group of body.split(";")) {
-    const [tag, ...pads] = group.trim().split(/\s+/)
-    for (const p of pads) {
-      const pm = /^P([A-K])(\d+)(?:@(\d+))?$/.exec(p)!
-      out.push({ port: "ABCDEFGHIJK".indexOf(pm[1]), pin: Number(pm[2]), af: pm[3] ? Number(pm[3]) : af, line: tag as SpiLine })
-    }
-  }
-  return out
+  return parseAfPads(PADS[map][name], map).map(({ tag, ...pad }) => ({ ...pad, line: tag as SpiLine }))
 }
 
 export type I2sLine = "CK" | "WS" | "SD" | "MCK"
@@ -985,6 +992,7 @@ const I2S_MCK: Record<AfMap, Record<string, SpiPad[]>> = {
     SPI3: [{ port: 1, pin: 10, af: 6, line: "MCK" }],
   },
   f74x: {},
+  f76x: {},
 }
 
 /** Pads the SoC wires to an SPI beyond `spiPads`: the I²S master clock. */
@@ -998,7 +1006,7 @@ export function i2sMckPads(name: string, map: AfMap): SpiPad[] {
  * no I²S (SPI1/4/5/6, the F7 map).
  */
 export function i2sPads(name: string, map: AfMap): I2sPad[] {
-  if (map === "f74x" || (name !== "SPI2" && name !== "SPI3")) return []
+  if (map === "f74x" || map === "f76x" || (name !== "SPI2" && name !== "SPI3")) return []
   const as: Partial<Record<SpiLine, I2sLine>> = { SCK: "CK", NSS: "WS", MOSI: "SD", MCK: "MCK" }
   return [...spiPads(name, map), ...i2sMckPads(name, map)].filter((p) => as[p.line]).map((p) => ({ port: p.port, pin: p.pin, af: p.af, line: as[p.line]! }))
 }

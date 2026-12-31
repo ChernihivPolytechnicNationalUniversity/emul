@@ -59,6 +59,7 @@ const PROGRAMS: [chip: string, image: string, volts: number][] = [
   ["stm32f411", "prebuilt/blackpill-blink.U1.elf", 3.3],
   ["stm32f429", "examples/nucleo-blink.elf", 3.3],
   ["stm32f746", "examples/lab1-f746.elf", 3.3],
+  ["stm32f767", "prebuilt/nucleo-f767zi-blink.U1.elf", 3.3],
 ]
 
 function ranOn(def: ComponentDef, feed: Feed): string {
@@ -66,7 +67,7 @@ function ranOn(def: ComponentDef, feed: Feed): string {
   const b = builder(GRID)
   const internalClock: Record<string, string> = def.id.startsWith("atmega") ? { fuseLow: "0x62" } : {}
   const chip = b.place(def.id, 0, 0, { ...internalClock, firmware: image, firmwareData: readFileSync(join(FIRMWARE, image)).toString("base64") })
-  const pins = (kind: string) => def.pins.filter((p) => p.kind === kind).map((p) => p.id)
+  const pins = (kind: string) => def.pins.filter((p) => p.kind === kind && !/^(VCAP|VBAT)/.test(p.id)).map((p) => p.id)
   const high = [def.mcuReset, def.mcuEnable].filter((pin) => pin !== undefined)
   const low = def.pins.filter((p) => p.id === "IO15").map((p) => p.id)
   fed(b, chip, { plus: [...new Set([...pins("power"), ...high])], minus: [...pins("gnd"), ...low], volts }, feed)

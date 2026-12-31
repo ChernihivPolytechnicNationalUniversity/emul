@@ -21,7 +21,7 @@ export class BusFault extends Error {
   }
 }
 
-const onTheCpuDataBusOnly = (mem: Memory) => `${mem.name} is on the CPU's data bus only`
+const cpuOnlyReason = (mem: Memory) => mem.cpuDataOnly ? `${mem.name} is on the CPU's data bus only` : `${mem.name} is accessible only to the CPU`
 
 export interface MemoryPort {
   slow: boolean
@@ -108,6 +108,8 @@ export class Memory {
   readonly kind: MemoryRegion["kind"]
   readonly external: MemoryRegion["external"]
   readonly cpuDataOnly: boolean
+  readonly cpuOnly: boolean
+  bankXor = 0
   /**
    * An external memory answers only once its controller has set it up (FMC SDRAM init
    * sequence): before that reads are whatever floats on the bus and writes are lost.
@@ -159,11 +161,12 @@ export class Memory {
     this.kind = r.kind
     this.external = r.external
     this.cpuDataOnly = r.cpuDataOnly === true
+    this.cpuOnly = this.cpuDataOnly || r.cpuOnly === true
     this.enabled = !r.external
   }
   /** Byte offset of `addr` in this block through any of its aliases, or -1. */
   offsetOf(addr: number): number {
-    for (const b of this.bases) if (addr >= b && addr < b + this.bytes.length) return addr - b
+    for (const b of this.bases) if (addr >= b && addr < b + this.bytes.length) return (addr - b) ^ this.bankXor
     return -1
   }
 }
@@ -198,7 +201,7 @@ export class Bus {
    * Answers accesses in the peripheral window that no model claims, so firmware touching an
    * unmodelled block reads zeros instead of faulting. Null makes such accesses BusFaults.
    */
-  fallback: Peripheral | null = null
+  fallback: (Peripheral & { covers?: (addr: number) => boolean }) | null = null
   /** Set on any flash write so the CPU can drop its decoded-instruction cache. */
   flashDirty = false
   /**
@@ -248,7 +251,8 @@ export class Bus {
         for (let p = first; p <= last; p++) {
           if (this.pageMem[p] !== null) this.pageMixed[p] = 1
           this.pageMem[p] = m
-          this.pageBase[p] = b
+          const offset = (p - first) << PAGE_SHIFT
+          this.pageBase[p] = b + offset - (offset ^ m.bankXor)
         }
       }
     this.onLayoutChange?.()
@@ -300,6 +304,7 @@ export class Bus {
     if (addr >= PERIPH_BASE && addr < PERIPH_END) return this.periph[(addr - PERIPH_BASE) >>> PERIPH_GRAIN] ?? this.fallback ?? undefined
     if (addr >= PPB_BASE && addr < PPB_END) return this.ppb[(addr - PPB_BASE) >>> PERIPH_GRAIN]
     for (const p of this.others) if (addr >= p.base && addr < p.base + p.size) return p
+    if (this.fallback?.covers?.(addr)) return this.fallback
     return undefined
   }
 
@@ -425,17 +430,17 @@ export class Bus {
     return null
   }
 
-  onTheCpuDataBusOnly(addr: number): string | null {
+  cpuOnlyReason(addr: number): string | null {
     const mem = this.memoryAt(addr)
-    return mem?.cpuDataOnly ? onTheCpuDataBusOnly(mem) : null
+    return mem?.cpuOnly ? cpuOnlyReason(mem) : null
   }
 
-  cpuDataOnlyWithin(from: number, to: number): boolean {
-    if (to - from >= 0xffffffff) return this.memories.some((m) => m.cpuDataOnly)
+  cpuOnlyWithin(from: number, to: number): boolean {
+    if (to - from >= 0xffffffff) return this.memories.some((m) => m.cpuOnly)
     const start = from >>> 0
     const end = to >>> 0
     for (const mem of this.memories) {
-      if (!mem.cpuDataOnly) continue
+      if (!mem.cpuOnly) continue
       for (const base of mem.bases) {
         const last = base + mem.bytes.length - 1
         if (start <= end ? start <= last && end >= base : end >= base || start <= last) return true
@@ -451,7 +456,7 @@ export class Bus {
    */
   frameBytes(addr: number, length: number): { bytes: Uint8Array; offset: number } | null {
     const mem = this.memoryAt(addr)
-    if (!mem || !mem.enabled || mem.cpuDataOnly) return null
+    if (!mem || !mem.enabled || mem.cpuOnly) return null
     const off = mem.offsetOf(addr)
     if (off + length > mem.bytes.length) return null
     mem.shown = true
@@ -466,7 +471,7 @@ export class Bus {
    */
   span(addr: number, length: number, write: boolean): { bytes: Uint8Array; offset: number } | null {
     const mem = this.locate(addr >>> 0)
-    if (!mem || !mem.plain || mem.cpuDataOnly) return null
+    if (!mem || !mem.plain || mem.cpuOnly) return null
     const off = locOff
     if (off + length > mem.bytes.length) return null
     if (write && mem.watch) {
@@ -602,7 +607,7 @@ export class Bus {
   fetch16(addr: number): number {
     const mem = this.locate(addr >>> 0)
     if (!mem) throw new BusFault(addr, false, 2)
-    if (mem.cpuDataOnly) throw new BusFault(addr, false, 2, onTheCpuDataBusOnly(mem))
+    if (mem.cpuDataOnly) throw new BusFault(addr, false, 2, cpuOnlyReason(mem))
     const off = locOff
     if (off + 2 > mem.bytes.length) throw new BusFault(addr, false, 2)
     return mem.view.getUint16(off, true)
@@ -620,7 +625,7 @@ export class Bus {
 
   private refuseMaster(addr: number, write: boolean, size: 1 | 2 | 4) {
     const mem = this.locate(addr >>> 0)
-    if (mem?.cpuDataOnly) throw new BusFault(addr, write, size, onTheCpuDataBusOnly(mem))
+    if (mem?.cpuOnly) throw new BusFault(addr, write, size, cpuOnlyReason(mem))
   }
 
   /** Copy a blob into memory (used by the loader); silently clips to the region. */
@@ -628,14 +633,24 @@ export class Bus {
     const mem = this.memoryAt(addr)
     if (!mem) throw new Error(`cannot load ${data.length} bytes at 0x${addr.toString(16)}: no memory there`)
     const off = mem.offsetOf(addr)
-    mem.bytes.set(data.subarray(0, Math.max(0, Math.min(data.length, mem.bytes.length - off))), off)
+    const capacity = mem.bytes.length - off
+    mem.bytes.set(data.subarray(0, capacity), off)
+    if (data.length > capacity && mem.kind === "ram" && this.memoryAt(addr + capacity)?.kind === "ram") this.load(addr + capacity, data.subarray(capacity))
     if (mem.isFlash) this.flashDirty = true
   }
 
   /** Erased flash reads 0xFF; RAM comes up zeroed (real RAM is random, zero is the kinder lie). ROM is left alone. */
   clearMemories() {
+    this.swapFlashBanks(false)
     for (const m of this.memories) if (m.kind !== "rom") m.bytes.fill(m.isFlash ? 0xff : 0)
     this.flashDirty = true
+  }
+  swapFlashBanks(swapped: boolean) {
+    const xor = swapped ? this.flash.bytes.length / 2 : 0
+    if (this.flash.bankXor === xor) return
+    this.flash.bankXor = xor
+    this.flashDirty = true
+    this.index()
   }
   /**
    * What address 0 aliases (RM0090 §2.4, SYSCFG MEMRMP): the boot pins pick flash, system

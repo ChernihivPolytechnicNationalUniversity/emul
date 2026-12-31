@@ -1,19 +1,8 @@
 /**
  * FLASH interface (RM0090 §3, RM0385 §3): the access-control bits, and the controller that
  * programs and erases the flash and the option bytes.
- *
- * Programming and erasing take their datasheet time by stalling the core (code runs from the
- * same flash, so that is what the hardware does too); BSY therefore always reads clear and
- * EOP is already set when the store instruction retires. Programming clears bits only, erase
- * sets a sector to 0xFF; a store into flash with the controller locked or PG clear is a
- * sequence error, a size other than PSIZE a parallelism error, a write-protected sector a
- * WRP error. Option bytes are non-volatile: they survive resets and are only restored to the
- * factory values when new firmware is loaded (a fresh part). RDP is stored, never enforced.
- *
- * "v1" is the F4 register map (WDG_SW, nRST_STOP/STDBY, nWRP for two banks, boot by the
- * BOOT0/BOOT1 pins), "v2" the F7 one (IWDG/WWDG_SW, BOOT_ADD0/1 in OPTCR1, single bank).
  */
-import type { Bus } from "../bus"
+import { BusFault, type Bus } from "../bus"
 import type { ChipProfile } from "../chip"
 import { RegBlock, type RegDef } from "./regblock"
 
@@ -25,13 +14,14 @@ const OPTKEY2 = 0x4c5d6e7f
 const CR_PG = 1 << 0
 const CR_SER = 1 << 1
 const CR_MER = 1 << 2
-const CR_MER1 = 1 << 15
+const CR_ERASE_BANK2 = 1 << 15
 const CR_STRT = 1 << 16
 const CR_EOPIE = 1 << 24
 const CR_ERRIE = 1 << 25
 const CR_LOCK = 1 << 31
 
 const SR_EOP = 1 << 0
+const SR_BSY = 1 << 16
 const SR_OPERR = 1 << 1
 const SR_WRPERR = 1 << 4
 const SR_PGAERR = 1 << 5
@@ -41,11 +31,19 @@ const SR_ERRORS = SR_OPERR | SR_WRPERR | SR_PGAERR | SR_PGPERR | SR_PGSERR
 
 const OPT_LOCK = 1 << 0
 const OPT_STRT = 1 << 1
+const OPT_NDBANK = 1 << 29
+const OPT_NDBOOT = 1 << 28
 
 /** Datasheet typical times (DS9405 §6.3.15, DS10916 §6.3.15) for a x32 parallelism. */
 const T_PROGRAM = 16e-6
 const eraseTime = (size: number) => (size <= 32 * 1024 ? 0.25 : size <= 64 * 1024 ? 0.55 : size <= 128 * 1024 ? 1.0 : 2.0)
 const T_MASS_ERASE = 8
+const DS11532_ERASE_SECONDS = {
+  small: [0.4, 0.25, 0.2, 0.18],
+  medium: [1.1, 0.8, 0.5, 0.45],
+  large: [2.1, 1.5, 1, 0.9],
+  mass: [16, 11, 8, 6.9],
+}
 
 export type FlashSector = { snb: number; bank: number; start: number; size: number }
 
@@ -55,11 +53,20 @@ export class FlashIf extends RegBlock {
   readonly flashBase: number
   readonly sectors: FlashSector[] = []
   bus: Bus | null = null
-  /** The core stalls for this long: a program or erase in progress. */
+  onBusyCycles?: (cycles: number) => void
   onBusy: (seconds: number, psize: number) => void = () => {}
   raiseIrq: (irq: number) => void = () => {}
   /** The option bytes changed (BOR level, watchdog mode): the SoC re-reads what it cares about. */
   onOptions: () => void = () => {}
+  onUnsupported: (what: string) => void = () => {}
+  onActive: (on: boolean) => void = () => {}
+  sync: () => void = () => {}
+  onStall: (seconds: number) => void = () => {}
+  private readonly stalledWrites: (() => void)[] = []
+  private remaining = 0
+  private busyBanks = 0
+  private hclk = 16e6
+  private operationCr = 0
   /** ACR changed: wait states, prefetch, the instruction/data caches (and their reset bits). */
   onAcr: (acr: number, reset: boolean) => void = () => {}
   private keyStage = 0
@@ -68,6 +75,7 @@ export class FlashIf extends RegBlock {
   /** The programmed option bytes, kept across resets. */
   private optcr: number
   private optcr1: number
+  private watchdogOptions = 0
   private readonly optcrReset: number
   private readonly optcr1Reset: number
 
@@ -81,17 +89,19 @@ export class FlashIf extends RegBlock {
 
   constructor(map: ChipProfile["flash"]["map"], geometry: ChipProfile["flash"], flashBase: number, variant: "full" | "f40x" | "f411" = "full") {
     const f40x = variant !== "full"
+    const selectable = geometry.bankSelect
+    const optcrReset = selectable?.optcr ?? (map === "v1" ? 0x0fffaaed : 0xc0ffaafd)
     const regs: RegDef[] = [
-      { name: "ACR", offset: 0x00, reset: map === "l4" ? 0x600 : 0, rw: 0x00001f00 | ((1 << geometry.latencyBits) - 1) },
+      { name: "ACR", offset: 0x00, reset: map === "l4" ? 0x600 : 0, rw: (selectable ? 0xb00 : 0x1f00) | ((1 << geometry.latencyBits) - 1) },
       { name: "KEYR", offset: 0x04 },
       { name: "OPTKEYR", offset: 0x08 },
-      { name: "SR", offset: 0x0c, reset: 0, w1c: SR_ERRORS | SR_EOP | (variant === "f40x" ? 0 : 1 << 8) },
-      { name: "CR", offset: 0x10, reset: CR_LOCK },
+      { name: "SR", offset: 0x0c, reset: 0, rw: selectable ? 0 : undefined, w1c: SR_ERRORS | SR_EOP | (variant === "f40x" || selectable ? 0 : 1 << 8) },
+      { name: "CR", offset: 0x10, reset: CR_LOCK, rw: selectable ? 0x830183ff : undefined },
       variant === "f411"
         ? { name: "OPTCR", offset: 0x14, reset: 0x0fffaaed, rw: 0x80ffffef }
         : f40x
         ? { name: "OPTCR", offset: 0x14, reset: 0x0fffaaed, rw: 0x0fffffef }
-        : { name: "OPTCR", offset: 0x14, reset: map === "v1" ? 0x0fffaaed : 0xc0ffaafd },
+        : { name: "OPTCR", offset: 0x14, reset: optcrReset },
     ]
     if (!f40x) regs.push({ name: "OPTCR1", offset: 0x18, reset: map === "v1" ? 0x0fff0000 : 0x00400080 })
     // RM0351 §3.7. The option configuration stays at the default dual-bank setting.
@@ -110,23 +120,38 @@ export class FlashIf extends RegBlock {
     this.map = map
     this.geometry = geometry
     this.flashBase = flashBase
-    this.optcrReset = map === "v1" ? 0x0fffaaed : 0xc0ffaafd
+    this.optcrReset = optcrReset
     this.optcr1Reset = map === "v1" ? 0x0fff0000 : 0x00400080
     this.optcr = this.optcrReset
     this.optcr1 = this.optcr1Reset
+    this.layoutSectors()
+    this.reset()
+  }
+
+  get dualBank() {
+    return !!this.geometry.bankSelect && !(this.optcr & OPT_NDBANK)
+  }
+
+  private layoutSectors() {
+    const { bankSelect, sectors, banks } = this.geometry
+    const sizes = bankSelect && this.dualBank ? bankSelect.dualSectors : sectors
+    const count = this.dualBank ? 2 : banks
+    this.sectors.length = 0
     let offset = 0
-    for (let bank = 0; bank < geometry.banks; bank++)
-      geometry.sectors.forEach((size, i) => {
-        this.sectors.push({ snb: bank * (map === "l4" ? geometry.sectors.length : 16) + i, bank, start: offset, size })
+    for (let bank = 0; bank < count; bank++)
+      sizes.forEach((size, i) => {
+        this.sectors.push({ snb: bank * (this.map === "l4" ? sizes.length : 16) + i, bank, start: offset, size })
         offset += size
       })
-    this.reset()
   }
 
   reset() {
     super.reset()
     if (this.optcr === undefined) return
+    this.stalledWrites.length = 0
+    this.watchdogOptions = this.optcr
     this.keyStage = this.optKeyStage = 0
+    this.remaining = this.busyBanks = 0
     this.firstWord = null
     this.onAcr(this.regs[0], true)
     if (this.map === "l4") return
@@ -136,10 +161,58 @@ export class FlashIf extends RegBlock {
     this.publishOptions()
   }
 
+  setClock(hclk: number) {
+    this.hclk = hclk
+  }
+
+  cyclesUntilEvent() {
+    return this.remaining > 0 ? Math.max(1, Math.round(this.remaining * this.hclk)) : Infinity
+  }
+
+  tick(cycles: number) {
+    this.onBusyCycles?.(Math.min(cycles, this.remaining * this.hclk))
+    this.remaining -= cycles / this.hclk
+    if (this.remaining * this.hclk > 0.5) return
+    this.remaining = this.busyBanks = 0
+    this.regs[3] &= ~SR_BSY
+    this.onActive(false)
+    this.finish(SR_EOP, this.operationCr)
+    while (!this.remaining && this.stalledWrites.length) this.stalledWrites.shift()!()
+    if (this.stalledWrites.length) this.onStall(this.remaining)
+  }
+
+  private waitForIdle(write: () => void) {
+    this.sync()
+    if (!this.remaining) return false
+    this.stalledWrites.push(write)
+    this.onStall(this.remaining)
+    return true
+  }
+
+  busyAt(addr: number) {
+    if (!this.busyBanks) return false
+    const offset = this.bus!.flash.offsetOf(addr)
+    const bank = this.dualBank && offset >= this.bus!.flash.bytes.length / 2 ? 1 : 0
+    return offset >= 0 && !!(this.busyBanks & (1 << bank))
+  }
+
+  private startOperation(seconds: number, cr: number, banks: number) {
+    if (this.geometry.bankSelect) {
+      this.remaining = seconds
+      this.busyBanks = banks
+      this.operationCr = cr
+      this.regs[3] |= SR_BSY
+      this.onActive(true)
+    }
+    this.onBusy(seconds, (cr >>> 8) & 3)
+    if (!this.geometry.bankSelect) this.finish(SR_EOP)
+  }
+
   /** New firmware loaded: a fresh part, factory option bytes. */
   restoreOptions() {
     this.optcr = this.optcrReset
     this.optcr1 = this.optcr1Reset
+    if (this.geometry.bankSelect) this.layoutSectors()
     this.reset()
   }
 
@@ -148,15 +221,32 @@ export class FlashIf extends RegBlock {
   /** BOOT0 (and BOOT1 = PB2 on the F4) → the vector table the core boots from. */
   bootAddress(boot0: boolean, boot1: boolean): number {
     if (this.map === "v2") {
-      const add = boot0 ? (this.optcr1 >>> 16) & 0xffff : this.optcr1 & 0xffff
-      return (add << 14) >>> 0
+      const add = this.selectAdd1(boot0) ? this.optcr1 >>> 16 : this.optcr1 & 0xffff
+      const address = add << 14
+      if (!this.geometry.bankSelect) return address
+      const memory = this.bus?.memoryAt(address)
+      if (!memory || memory.external || (memory.kind === "rom" && memory.name !== "SYSTEM")) return this.selectAdd1(boot0) ? 0 : 0x00200000
+      if (this.dualBoot() && memory.isFlash) return this.geometry.system.base
+      return address
     }
     if (!boot0) return this.flashBase
     return boot1 && this.map !== "l4" ? 0x20000000 : this.geometry.system.base
   }
+  private dualBoot() {
+    return this.dualBank && !(this.optcr & OPT_NDBOOT)
+  }
+  selectAdd1(boot0: boolean) {
+    return boot0 && !this.dualBoot()
+  }
   /** WDG_SW (F4) / IWDG_SW (F7) clear: the independent watchdog runs from reset. */
   iwdgHardware() {
     return (this.optcr & (1 << 5)) === 0
+  }
+  wwdgHardware() {
+    return !!this.geometry.bankSelect && !(this.watchdogOptions & (1 << 4))
+  }
+  iwdgRunsInSleep(standby: boolean) {
+    return !this.geometry.bankSelect || !!(this.watchdogOptions & (1 << (standby ? 30 : 31)))
   }
   /** nRST_STOP / nRST_STDBY clear: entering the mode resets the chip instead. */
   resetOnStop() {
@@ -165,9 +255,13 @@ export class FlashIf extends RegBlock {
   resetOnStandby() {
     return (this.optcr & (1 << 7)) === 0
   }
+  get borLevel() {
+    return (this.optcr >>> 2) & 3
+  }
+
   /** BOR_LEV as the VDD the chip is held in reset below (V); "off" is the bare POR threshold. */
   borThreshold(): number {
-    return [2.7, 2.4, 2.1, 1.7][(this.optcr >>> 2) & 3]
+    return [2.7, 2.4, 2.1, 1.7][this.borLevel]
   }
   /** RDP level (0, 1, or 2 when 0xCC) — stored for the firmware to read, not enforced. */
   rdpLevel(): 0 | 1 | 2 {
@@ -176,11 +270,12 @@ export class FlashIf extends RegBlock {
   }
 
   sectorOf(addr: number): FlashSector | null {
-    const off = addr - this.flashBase
+    const off = (addr - this.flashBase) ^ (this.bus?.flash.bankXor ?? 0)
     for (const s of this.sectors) if (off >= s.start && off < s.start + s.size) return s
     return null
   }
   private writeProtected(s: FlashSector) {
+    if (this.dualBank) return !(this.optcr & (1 << (16 + (this.sectors.indexOf(s) >>> 1))))
     const nwrp = s.bank === 0 ? this.optcr : this.optcr1
     return (nwrp & (1 << (16 + (s.snb & 15)))) === 0
   }
@@ -204,7 +299,7 @@ export class FlashIf extends RegBlock {
     if (this.map === "l4" && d.name === "OPTKEYR") return 0
     switch (d.name) {
       case "ACR":
-        this.onAcr(next, (written & 0x1800) !== 0)
+        this.onAcr(next, this.geometry.bankSelect ? (next & 0xa00) === 0x800 : (written & 0x1800) !== 0)
         return
       case "KEYR":
         if (this.keyStage === 0 && written === KEY1) this.keyStage = 1
@@ -221,9 +316,11 @@ export class FlashIf extends RegBlock {
         } else this.optKeyStage = 0
         return 0
       case "CR": {
+        if (this.remaining && this.waitForIdle(() => this.writeWord(d.offset, written))) return old
         // Locked: nothing but the interrupt enables can change; LOCK itself can only be set.
         if (old & CR_LOCK) return ((old & ~(CR_EOPIE | CR_ERRIE)) | (next & (CR_EOPIE | CR_ERRIE))) >>> 0
         let v = next
+        if (this.geometry.bankSelect && !this.dualBank) v &= ~CR_ERASE_BANK2
         if (v & CR_STRT) {
           v &= ~CR_STRT
           this.erase(v)
@@ -235,8 +332,15 @@ export class FlashIf extends RegBlock {
         let v = next
         if (v & OPT_STRT) {
           v &= ~OPT_STRT
+          const changed = this.optcr ^ v
           this.optcr = v & ~OPT_LOCK
           if (!this.f40x) this.optcr1 = this.regs[0x18 >>> 2]
+          if (this.geometry.bankSelect && changed & OPT_NDBANK) {
+            this.layoutSectors()
+            this.onAcr(this.regs[0], true)
+            this.onUnsupported("FLASH nDBANK changed: contents kept in place, silicon data is undefined until erased")
+          }
+          if (this.geometry.bankSelect && this.rdpLevel()) this.onUnsupported("FLASH read protection (RDP) not enforced")
           this.publishOptions()
           this.onOptions()
         }
@@ -260,7 +364,7 @@ export class FlashIf extends RegBlock {
       half(0, this.optcr & 0xfffc)
       half(8, (this.optcr >>> 16) & 0x0fff)
     } else {
-      half(0, this.optcr & 0xffff)
+      half(0, this.geometry.bankSelect ? this.optcr | 3 : this.optcr)
       half(8, (this.optcr >>> 16) & 0xffff)
       half(16, this.optcr1 & 0xffff)
       half(24, (this.optcr1 >>> 16) & 0xffff)
@@ -269,9 +373,12 @@ export class FlashIf extends RegBlock {
 
   // --- the operations ---------------------------------------------------------------------
 
-  private finish(flags: number) {
+  private finish(flags: number, cr = this.regs[0x10 >>> 2]) {
+    if (this.geometry.bankSelect) {
+      if (!(cr & CR_EOPIE)) flags &= ~SR_EOP
+      if (flags & SR_ERRORS && cr & CR_ERRIE) flags |= SR_OPERR
+    }
     this.regs[0x0c >>> 2] |= flags
-    const cr = this.regs[0x10 >>> 2]
     if ((flags & SR_EOP && cr & CR_EOPIE) || (flags & SR_ERRORS && cr & CR_ERRIE)) this.raiseIrq(4)
   }
 
@@ -282,10 +389,10 @@ export class FlashIf extends RegBlock {
   }
 
   private eraseL4(cr: number) {
-    const mass = cr & (CR_MER | CR_MER1)
+    const mass = cr & (CR_MER | CR_ERASE_BANK2)
     if ((cr & CR_PG) || !!mass === !!(cr & CR_SER)) return this.finishL4(SR_PGSERR)
     const page = (cr >>> 3) & 0x1ff // PNB[7:0] followed by BKER
-    const pages = mass ? this.sectors.filter((s) => cr & (s.bank ? CR_MER1 : CR_MER)) : [this.sectors[page]]
+    const pages = mass ? this.sectors.filter((s) => cr & (s.bank ? CR_ERASE_BANK2 : CR_MER)) : [this.sectors[page]]
     for (const sector of pages) {
       const at = this.bus!.bytesAt(this.flashBase + sector.start)!
       at.bytes.fill(0xff, at.offset, at.offset + sector.size)
@@ -299,7 +406,7 @@ export class FlashIf extends RegBlock {
    * sequence or invalid second address must not leave a half-programmed page. */
   private programL4(addr: number, value: number, size: number) {
     const cr = this.regs[5]
-    if ((cr & (CR_LOCK | CR_PG | CR_SER | CR_MER | CR_MER1)) !== CR_PG) return this.finishL4(SR_PGSERR)
+    if ((cr & (CR_LOCK | CR_PG | CR_SER | CR_MER | CR_ERASE_BANK2)) !== CR_PG) return this.finishL4(SR_PGSERR)
     if (size !== 4) return this.finishL4(1 << 6) // SIZERR
     if (!this.firstWord) {
       if (addr & 7) return this.finishL4(SR_PGAERR)
@@ -321,12 +428,16 @@ export class FlashIf extends RegBlock {
   /** A store into flash (from the bus): programs the word when the sequence is right. */
   programWrite(addr: number, value: number, size: 1 | 2 | 4) {
     if (this.map === "l4") return this.programL4(addr, value, size)
+    if (this.remaining && this.waitForIdle(() => this.programWrite(addr, value, size))) return
+    if (this.geometry.bankSelect && addr < this.flashBase) throw new BusFault(addr, true, size, "read-only ITCM flash")
     const cr = this.regs[0x10 >>> 2]
     if (cr & CR_LOCK || !(cr & CR_PG)) {
       this.finish(SR_PGSERR)
       return
     }
     const psize = 1 << ((cr >>> 8) & 3)
+    if (this.geometry.bankSelect && (addr & 15) + size > 16) return this.finish(SR_PGAERR)
+    if (this.geometry.bankSelect && psize === 8) this.onUnsupported("FLASH x64 programming requires external VPP")
     if (psize !== size) {
       this.finish(SR_PGPERR)
       return
@@ -344,39 +455,45 @@ export class FlashIf extends RegBlock {
     // Programming can only clear bits.
     for (let i = 0; i < size; i++) at.bytes[at.offset + i] &= (value >>> (8 * i)) & 0xff
     this.bus!.flashDirty = true
-    this.onBusy(T_PROGRAM, (cr >>> 8) & 3)
-    this.finish(SR_EOP)
+    this.startOperation(T_PROGRAM, cr, 1 << sector.bank)
   }
 
   /** STRT with SER (one sector) or MER/MER1 (a bank). */
   private erase(cr: number) {
     let targets: FlashSector[] = []
-    if (cr & CR_SER) {
+    const selectable = this.geometry.bankSelect
+    if (cr & CR_SER && !(selectable && cr & (CR_MER | CR_ERASE_BANK2))) {
       const snb = (cr >>> 3) & (this.f40x ? 0xf : 0x1f)
       const s = this.sectors.find((x) => x.snb === snb)
       if (!s) {
         // RM0090 §3.7.4: "a sector erase is requested and the Sector Number SNB field is not valid" → WRPERR.
-        this.finish(this.map === "v1" ? SR_WRPERR : SR_PGSERR)
+        this.finish(this.map === "v1" || selectable ? SR_WRPERR : SR_PGSERR, selectable ? cr : undefined)
         return
       }
       targets = [s]
     }
     if (cr & CR_MER) targets.push(...this.sectors.filter((s) => s.bank === 0))
-    if (this.map === "v1" && !this.f40x && cr & CR_MER1) targets.push(...this.sectors.filter((s) => s.bank === 1))
+    if (((this.map === "v1" && !this.f40x) || this.dualBank) && cr & CR_ERASE_BANK2) targets.push(...this.sectors.filter((s) => s.bank === 1))
     if (!targets.length) {
       this.finish(SR_PGSERR)
       return
     }
     if (targets.some((s) => this.writeProtected(s))) {
-      this.finish(SR_WRPERR)
+      this.finish(SR_WRPERR, selectable ? cr : undefined)
       return
     }
     for (const s of targets) {
-      const at = this.bus?.bytesAt(this.flashBase + s.start)
-      if (at) at.bytes.fill(0xff, at.offset, at.offset + s.size)
+      this.bus?.flash.bytes.fill(0xff, s.start, s.start + s.size)
     }
     this.bus!.flashDirty = true
-    this.onBusy(targets.length === 1 ? eraseTime(targets[0].size) : T_MASS_ERASE, (cr >>> 8) & 3)
-    this.finish(SR_EOP)
+    const psize = (cr >>> 8) & 3
+    let seconds = targets.length === 1 ? eraseTime(targets[0].size) : T_MASS_ERASE
+    if (selectable) {
+      const local = targets[0].snb & 15
+      const kind = targets.length > 1 ? "mass" : local < 4 ? "small" : local === 4 ? "medium" : "large"
+      seconds = DS11532_ERASE_SECONDS[kind][psize]
+      if (psize === 3) this.onUnsupported("FLASH x64 erase assumes external VPP")
+    }
+    this.startOperation(seconds, cr, targets.reduce((banks, s) => banks | (1 << s.bank), 0))
   }
 }

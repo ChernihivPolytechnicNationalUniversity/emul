@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { STM32F429ZI, STM32F746IG, type ChipProfile } from "@/mcu/chip"
+import { STM32F429ZI, STM32F746IG, STM32F767ZI, type ChipProfile } from "@/mcu/chip"
 import { parsePad } from "@/mcu/pads"
 import { bareStm32 } from "../lib/bare-stm32"
 import { coreOn } from "../lib/core-on"
@@ -283,7 +283,7 @@ describe("ADC overrun, DMA and DDS (RM0385 §15.8)", () => {
     expect(requests[1], "DDS = 1").toBeGreaterThan(8)
   })
 
-  it("sets EOC at the end of a conversion, and a read of DR clears it", () => {
+  it("sets EOC only on completion and clears it on a DR read (RM0410 p. 444, ES0334 pp. 2, 9)", () => {
     const chip = wired({ PA1: VDD / 2 })
     chip.w(ADC1 + R.SQR3, PA1_CHANNEL)
     chip.w(ADC1 + R.CR2, ADON)
@@ -292,6 +292,22 @@ describe("ADC overrun, DMA and DDS (RM0385 §15.8)", () => {
     expect(chip.r(ADC1 + R.SR) & EOC).toBeTruthy()
     expect(chip.r(ADC1 + R.DR)).toBeNear(FULL / 2, 1)
     expect(chip.r(ADC1 + R.SR) & EOC).toBe(0)
+
+    for (const reg of [R.SQR3, R.JSQR]) {
+      const { write, set, read, run } = bareStm32(STM32F767ZI)
+      set(0x40023844, 1 << 8)
+      write(ADC1 + R.SMPR2, SMP_480 | (SMP_480 << 3))
+      write(ADC1 + R.CR2, ADON)
+      run(10e-6)
+      write(ADC1 + R.CR2, ADON | SWSTART)
+      run(5e-6)
+      write(ADC1 + reg, reg === R.SQR3 ? PA1_CHANNEL : JSQR_ONE_CHANNEL(PA1_CHANNEL))
+      run(100e-6)
+      expect.soft(read(ADC1 + R.SR) & EOC, `edit at +${reg} aborts SWSTART`).toBe(0)
+      write(ADC1 + R.CR2, ADON | SWSTART)
+      run(100e-6)
+      expect.soft(read(ADC1 + R.SR) & EOC, "fresh SWSTART completes").toBe(EOC)
+    }
   })
 
   it("converts one injected channel a trigger with JDISCEN, and sets JEOC after the last", () => {

@@ -12,6 +12,7 @@ const gallery: Record<string, ProjectLoader> = {
   "nucleo-blink": nucleoApp("main"),
   "nucleo-adc": nucleoApp("adc"),
   "nucleo-serial": nucleoApp("uart"),
+  "nucleo-f767zi-blink": async () => template("stm32f767zi"),
   "discovery-running-light": async () => template("stm32f407vg"),
   "discovery-tilt": discoveryProject("tilt"),
   "discovery-audio": discoveryProject("audio"),

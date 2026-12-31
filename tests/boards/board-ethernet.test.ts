@@ -8,12 +8,14 @@ import { describe, expect, it } from "vitest"
 import { boardEnd, DEFAULT_NETWORK, withCable, without } from "@/net/doc"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
+import { partKey } from "@/schematic/types"
 import { stm32Build } from "../lib/usb-device"
 import { eachBoardWith } from "../lib/board-contract"
 import { networkBench } from "../lib/network-bench"
 
 const BOARDS = {
-  "nucleo-f429zi": { elf: "eth-hello-nucleo.elf", name: "Nucleo-F429ZI" },
+  "nucleo-f429zi": { elf: "eth-hello-nucleo.elf", name: "Nucleo-F429ZI", phySupply: "SB2" },
+  "nucleo-f767zi": { elf: "eth-hello-f767.elf", name: "Nucleo-F767ZI", phySupply: "SB2" },
   "olimex-stm32-e407": { elf: "eth-hello-e407.elf", name: "Olimex STM32-E407" },
   "netduino-plus-2": { elf: "eth-hello-netduino.elf", name: "Netduino Plus 2" },
 }
@@ -26,7 +28,7 @@ function bench(...boards: (keyof typeof BOARDS)[]) {
   return { ...networkBench(b.doc), ids }
 }
 
-async function joinsByCable(id: string, { name }: { name: string }) {
+async function joinsByCable(id: string, { name, phySupply }: { name: string; phySupply?: string }) {
   const t = bench(id as keyof typeof BOARDS)
   const wired = withCable(DEFAULT_NETWORK, { id: "wire", a: "router", b: boardEnd(t.ids[0]) })
   const address = () => t.network.wiredOf(t.ids[0])?.ip
@@ -35,6 +37,12 @@ async function joinsByCable(id: string, { name }: { name: string }) {
   expect(address(), "an address from the router").toMatch(/^192\.168\.1\./)
   await t.advance(0.2)
   expect(await t.page(address()!), "its page").toContain(name)
+  for (const on of phySupply ? [false, true] : []) {
+    const speed = () => t.loop.snapshot()!.parts[partKey(t.ids[0], "CN14-SPEED")]?.on
+    t.loop.setParts({ [partKey(t.ids[0], phySupply!)]: { on } })
+    await t.advance(2, () => speed() === on)
+    expect.soft(speed(), `CN14 speed light with SB2 ${on ? "closed" : "open"} (UM1974 p. 30, MB1137 pp. 1, 5)`).toBe(on)
+  }
   t.set(without(wired, "wire"))
   await t.advance(0.5)
   expect(t.network.wiredOf(t.ids[0]), "off the network without the cable").toBeNull()

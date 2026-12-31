@@ -5,7 +5,10 @@ import { nucleoF429zi } from "@/schematic/components/nucleo-f429zi"
 import { GRID } from "@/schematic/grid"
 import { partKey, pinKey, type PartState } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
+import { coreOn } from "../lib/core-on"
 import { EYE_SETTLED } from "../lib/eye"
+import { registerScript } from "../lib/register-script"
+import { started } from "../lib/run-bench"
 import { grounded } from "../lib/supply-bench"
 
 const headerPin = (mcu: string) => nucleoF429zi.pins.find((pin) => pin.mcu === mcu)!.id
@@ -65,12 +68,36 @@ describe("the Nucleo-144's 0 Ω links and solder bridges (MB1137 sheets 1, 2, 5 
     expect.soft(bench().volts(V3V3), "as shipped").toBeNear(3.3, 0.03)
   })
 
-  it("SB12 off cuts AVDD and AREF from 3.3 V", () => {
+  it("SB12 feeds AREF and SB156 feeds VBAT from VDD (UM1974 pp. 23, 30, 32, MB1137 p. 2, RM0410 pp. 466, 469, RM0090 pp. 416, 418)", () => {
     const shipped = bench()
     for (const pin of [AVDD, AREF]) expect.soft(shipped.volts(pin), pin).toBeNear(3.3, 0.03)
     const cut = bench({ SB12: off })
     expect.soft(cut.volts(V3V3)).toBeNear(3.3, 0.03)
     for (const pin of [AVDD, AREF]) expect.soft(cut.volts(pin), pin).toBeLessThan(3)
+
+    const adc1 = 0x40012000
+    const vbat = registerScript([
+      [0x40023844, 1 << 8],
+      [adc1 + 0x304, 1 << 22],
+      [adc1 + 0x0c, 7 << 24],
+      [adc1 + 0x34, 18],
+      [adc1 + 0x08, 1],
+    ])
+    for (const id of ["nucleo-f429zi", "nucleo-f767zi"]) {
+      const { doc, place, wire } = builder(GRID)
+      const board = place(id, 0, 0, { firmware: "vbat.elf", firmwareData: vbat.toString("base64") })
+      doc.parts[partKey(board.id, "USB")] = off
+      doc.parts[partKey(board.id, "SB3")] = off
+      wire(place("supply", -15, 5, { voltage: "3 V" }), "V", board, V3V3)
+      grounded({ place, wire }, board)
+      const { loop, run } = started(doc)
+      const { bus } = coreOn(loop, board.id)
+      run(0.001)
+      bus.write32(adc1 + 0x08, (1 << 30) | 1)
+      run(0.001)
+      expect.soft(bus.read32(adc1 + 0x4c), `${id} VBAT/4 at 3 V`).toBeNear(1024, 2)
+      loop.dispose()
+    }
   })
 
   it("SB2 off darkens LD8 with the OTG cable in", () => {
