@@ -154,6 +154,8 @@ export class I2c extends RegBlock implements Clocked {
   private drData = 0
   /** Byte received and waiting while DR is still full (SCL stretched). */
   private held = -1
+  private readonly rm0390: boolean
+  private startArmed = false
   private addrArmed = false
   private stopfArmed = false
   /** ACK to send for the next received byte when POS is set. */
@@ -186,6 +188,7 @@ export class I2c extends RegBlock implements Clocked {
     this.flavour = flavour
     this.analogFilterSeconds = analogFilterSeconds
     this.timingLock = timingLock
+    this.rm0390 = rm0390
   }
 
   setClock(pclkHz: number, hclkHz: number) {
@@ -206,7 +209,7 @@ export class I2c extends RegBlock implements Clocked {
     this.sr1 = 0
     this.dr = -1
     this.held = -1
-    this.addrArmed = this.stopfArmed = false
+    this.startArmed = this.addrArmed = this.stopfArmed = false
     this.ackNext = true
     this.pendingStart = this.pendingStop = false
     this.isr = ISR_TXE
@@ -258,6 +261,10 @@ export class I2c extends RegBlock implements Clocked {
 
   // --- register file ------------------------------------------------------------------------
 
+  acceptsSubword(_offset: number, size: 1 | 2) {
+    return size === 2
+  }
+
   read(offset: number, size: 1 | 2 | 4): number {
     this.sync()
     const v = super.read(offset, size)
@@ -292,20 +299,22 @@ export class I2c extends RegBlock implements Clocked {
   protected onRead(d: RegDef, current: number): number {
     switch (d.name) {
       case "SR1":
-        if (this.sr1 & SR1_ADDR) this.addrArmed = true
+        if (this.rm0390 && this.sr1 & SR1_SB) this.startArmed = true
+        if (this.rm0390 || this.sr1 & SR1_ADDR) this.addrArmed = true
         if (this.sr1 & SR1_STOPF) this.stopfArmed = true
         return this.sr1
       case "SR2": {
         if (this.addrArmed && this.sr1 & SR1_ADDR) {
           this.sr1 &= ~SR1_ADDR
-          this.addrArmed = false
           this.afterAddrCleared()
         }
+        this.addrArmed = false
         return this.sr2()
       }
       case "DR": {
         const v = this.drData
         if (this.sr1 & SR1_RXNE) this.v1DrRead()
+        else if (this.rm0390) this.sr1 &= ~SR1_BTF
         return v
       }
       case "ISR":
@@ -321,6 +330,7 @@ export class I2c extends RegBlock implements Clocked {
   }
 
   protected onWrite(d: RegDef, next: number, old: number, written: number): number | void {
+    if (this.rm0390 && this.regs[0] & V1_CR1_SWRST && d.name !== "CR1") return old
     if (this.flavour === "v1") return this.v1Write(d, next, old, written)
     return this.v2Write(d, next, old, written)
   }
@@ -332,7 +342,7 @@ export class I2c extends RegBlock implements Clocked {
       case "CR1": {
         if (written & V1_CR1_SWRST) {
           this.reset()
-          return 0
+          return this.rm0390 ? V1_CR1_SWRST : 0
         }
         if (next & V1_CR1_SMBUS && !(old & V1_CR1_SMBUS)) this.onUnsupported(`${this.name} SMBus`)
         if (next & V1_CR1_ENGC && !(old & V1_CR1_ENGC)) this.onUnsupported(`${this.name} general call`)
@@ -345,6 +355,7 @@ export class I2c extends RegBlock implements Clocked {
         this.regs[0] = value | (this.pendingStart ? V1_CR1_START : 0) | (this.pendingStop ? V1_CR1_STOP : 0)
         if (!(next & V1_CR1_PE)) {
           if (old & V1_CR1_PE) this.abort()
+          if (this.rm0390) this.regs[0] &= ~0x3c00
           return this.regs[0]
         }
         if (written & V1_CR1_START && !this.pendingStart) {
@@ -400,6 +411,8 @@ export class I2c extends RegBlock implements Clocked {
     if (!this.enabled()) return
     this.sr1 &= ~SR1_BTF
     if (this.sr1 & SR1_SB) {
+      if (this.rm0390 && !this.startArmed) return
+      this.startArmed = false
       // Address after START: bit 0 picks the direction.
       this.sr1 &= ~SR1_SB
       this.transmitter = (byte & 1) === 0
@@ -885,6 +898,7 @@ export class I2c extends RegBlock implements Clocked {
     this.pendingStart = this.pendingStop = false
     this.clearRequest(V1_CR1_START | V1_CR1_STOP)
     this.sr1 = 0
+    if (this.rm0390) this.startArmed = this.addrArmed = this.stopfArmed = false
     this.dr = -1
     this.held = -1
     this.drive("SCL", true)

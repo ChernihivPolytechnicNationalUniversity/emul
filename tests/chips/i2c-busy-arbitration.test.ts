@@ -9,6 +9,8 @@
  *    back to slave mode.
  */
 import { describe, expect, it } from "vitest"
+import { STM32F446RE } from "@/mcu/chip"
+import { bareStm32 } from "../lib/bare-stm32"
 import { I2c, I2C_SPECS } from "@/mcu/periph/i2c"
 import { i2cClock } from "../lib/i2c-block"
 
@@ -23,8 +25,7 @@ const ISR_BUSY = 1 << 15
 const ISR_ARLO = 1 << 9
 
 /** The block on a wired-AND bus with one other party whose SDA/SCL drive the test sets. */
-function bench(flavour: "v1" | "v2") {
-  const i2c = new I2c(I2C_SPECS[0], flavour)
+function bench(flavour: "v1" | "v2", i2c = new I2c(I2C_SPECS[0], flavour)) {
   i2c.setClock(HCLK, HCLK)
   const own = { SDA: true, SCL: true }
   const other = { SDA: true, SCL: true }
@@ -62,7 +63,7 @@ function bench(flavour: "v1" | "v2") {
 }
 
 describe("I2C v1 BUSY", () => {
-  it("stays set and holds the START back while a slave holds SDA low, until a STOP", () => {
+  it("stays set and holds the START back while a slave holds SDA low, until a STOP (RM0390 pp. 762–769)", () => {
     const b = bench("v1")
     b.set("SDA", false) // the slave was mid-byte when the MCU reset
     expect.soft(b.rd(V1.SR2) & SR2_BUSY, "BUSY with SDA held low").toBe(SR2_BUSY)
@@ -76,6 +77,35 @@ describe("I2C v1 BUSY", () => {
     b.set("SDA", true)
     expect.soft(b.run(1e-3, () => (b.rd(V1.SR1) & SR1_SB) !== 0), "the waiting START goes once the bus is free").toBe(true)
     expect.soft(b.rd(V1.SR2) & (SR2_BUSY | SR2_MSL), "master now").toBe(SR2_BUSY | SR2_MSL)
+
+    const { mcu, set } = bareStm32(STM32F446RE)
+    set(0x40023840, 1 << 21)
+    const f = bench("v1", mcu.i2c[0])
+    f.wr(V1.CR1, 0x101)
+    f.run(20e-6)
+    f.wr(V1.DR, 0)
+    expect.soft(f.rd(V1.SR1) & 1, "SB requires SR1 before DR").toBe(1)
+    f.wr(V1.DR, 0)
+    f.set("SDA", false)
+    f.rd(V1.SR1)
+    f.run(100e-6)
+    f.rd(V1.SR2)
+    expect.soft(f.rd(V1.SR1) & 0x82, "ACK between SR1 and SR2 clears ADDR and releases TX").toBe(0x80)
+    f.wr(V1.DR, 0)
+    f.run(100e-6)
+    expect.soft(f.rd(V1.SR1) & 4, "TX BTF").toBe(4)
+    f.rd(V1.DR)
+    expect.soft(f.rd(V1.SR1) & 4, "DR read clears TX BTF").toBe(0)
+    f.wr(V1.CR1, 0xc01)
+    f.wr(V1.CR1, 0xc00)
+    expect.soft(f.rd(V1.CR1), "PE clear drops ACK and POS").toBe(0)
+    f.set("SDA", true)
+    f.wr(V1.CR1, 0x8000)
+    f.wr(V1.CCR, 80)
+    expect.soft([f.rd(V1.CR1), f.rd(V1.CCR)], "SWRST holds reset").toEqual([0x8000, 0])
+    f.wr(V1.CR1, 0)
+    f.wr(V1.CCR, 80)
+    expect.soft(f.rd(V1.CCR), "SWRST released").toBe(80)
   })
 
   it("is cleared by a STOP after someone else's transfer", () => {
