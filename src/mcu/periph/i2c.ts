@@ -18,7 +18,7 @@
 import type { AfMap } from "../chip"
 import { parseAfPads, type AfPadTable } from "../pads"
 import type { Clocked } from "./clocked"
-import { keepBits, RegBlock, type RegDef } from "./regblock"
+import { keepBits, RegBlock, type RegDef, withWriteMasks } from "./regblock"
 
 export type I2cFlavour = "v1" | "v2"
 
@@ -43,6 +43,7 @@ const V1_REGS: RegDef[] = [
   { name: "TRISE", offset: 0x20, reset: 2, rw: 0x3f },
   { name: "FLTR", offset: 0x24, rw: 0x1f },
 ]
+const RM0390_REGS = withWriteMasks(V1_REGS, { CR1: 0xbffb, CR2: 0x1f3f, OAR1: 0xc3ff })
 const V2_REGS: RegDef[] = [
   { name: "CR1", offset: 0x00 },
   { name: "CR2", offset: 0x04, rw: 0x07ffffff },
@@ -178,8 +179,9 @@ export class I2c extends RegBlock implements Clocked {
   private readonly analogFilterSeconds: readonly [min: number, max: number]
 
   /** `noiseFilter` false: no I2C_FLTR, as on F405/F407 (RM0090 §27.6.10: "F42xxx and F43xxx only"). */
-  constructor(spec: I2cSpec, flavour: I2cFlavour, noiseFilter = true, analogFilterSeconds: readonly [min: number, max: number] = [0, 0], timingLock = false) {
-    super(spec.name, spec.base, 0x400, flavour === "v2" ? V2_REGS : noiseFilter ? V1_REGS : V1_REGS.filter((d) => d.name !== "FLTR"))
+  constructor(spec: I2cSpec, flavour: I2cFlavour, noiseFilter = true, analogFilterSeconds: readonly [min: number, max: number] = [0, 0], timingLock = false, rm0390 = false) {
+    const regs = flavour === "v2" ? V2_REGS : rm0390 ? RM0390_REGS : V1_REGS
+    super(spec.name, spec.base, 0x400, noiseFilter ? regs : regs.filter((d) => d.name !== "FLTR"))
     this.spec = spec
     this.flavour = flavour
     this.analogFilterSeconds = analogFilterSeconds

@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest"
 import { symbolize } from "@/debug/disasm"
 import { boardFromObject, DebugController } from "@/debug/session"
-import { STM32F407VG, STM32F411CE, STM32F429ZI, STM32F746IG, STM32F767ZI } from "@/mcu/chip"
+import { STM32F407VG, STM32F411CE, STM32F429ZI, STM32F446RE, STM32F746IG, STM32F767ZI } from "@/mcu/chip"
 import { Stm32 } from "@/mcu/stm32f429"
 
 const RCC_AHB1ENR = 0x40023830
@@ -23,7 +23,7 @@ const SLAK = 1 << 1
 const LBKM = 1 << 30
 
 const CELLS = [
-  ...[STM32F407VG, STM32F429ZI, STM32F746IG].map((chip) => ({ chip, name: "CAN1", base: 0x40006400, bit: 25, pin: 11, af: 9, banks: 28, fmr: 0x2a1c0e01, fmrMask: 0xffffffff })),
+  ...[STM32F407VG, STM32F429ZI, STM32F446RE, STM32F746IG].map((chip) => ({ chip, name: "CAN1", base: 0x40006400, bit: 25, pin: 11, af: 9, banks: 28, fmr: 0x2a1c0e01, fmrMask: 0xffffffff })),
   { chip: STM32F767ZI, name: "CAN3", base: 0x40003400, bit: 13, pin: 8, af: 11, banks: 14, fmr: 1, fmrMask: 1 },
 ]
 
@@ -42,7 +42,7 @@ function soc({ chip, base, bit, pin, af }: typeof CELLS[number], clocked = true)
   return { mcu, w: (offset: number, value: number) => bus.write32(base + offset, value), r: (offset: number) => bus.read32(base + offset), rxPad }
 }
 
-describe("STM32 bxCAN modes (RM0410 pp. 80, 190, 1516, 1536–1546, 1552–1555, DS11532 p. 89)", () => {
+describe("STM32 bxCAN modes (RM0410 pp. 80, 190, 1516, 1536–1546, 1552–1555, DS11532 p. 89, RM0390 pp. 139, 146, 1018–1021, 1038–1057, DS10693 p. 58)", () => {
   it("is asleep with its reset values, and enters initialization on INRQ", () => {
     const debug = new DebugController({ setRunning() {}, reveal() {} })
     for (const cell of CELLS) {
@@ -90,12 +90,22 @@ describe("STM32 bxCAN modes (RM0410 pp. 80, 190, 1516, 1536–1546, 1552–1555,
     }
   })
 
-  it("ignores the bus while its APB1 clock is off", () => {
+  it("requires the APB1 clock and the shared CAN1 clock for F446 CAN2 (RM0390 pp. 139, 146, 1018–1020, 1047)", () => {
     for (const cell of CELLS) {
       const { w, r } = soc(cell, false)
       w(MCR, 1)
       expect.soft(r(MSR), cell.chip.name).toBe(0)
     }
+    const { bus } = new Stm32(STM32F446RE)
+    bus.write32(RCC_APB1ENR, 1 << 26)
+    expect.soft(bus.read32(0x4000681c), "CAN2 alone").toBe(0)
+    bus.write32(RCC_APB1ENR, 3 << 25)
+    expect.soft(bus.read32(0x4000681c), "CAN2 with CAN1").toBe(0x01230000)
+    bus.write32(0x40006400, 1)
+    bus.write32(0x40006800, 1)
+    bus.write32(0x40023820, 1 << 26)
+    bus.write32(0x40023820, 0)
+    expect.soft([bus.read32(0x40006404) & 3, bus.read32(0x40006804) & 3], "CAN2RST alone").toEqual([1, 2])
   })
 
   it("is not on the F411", () => {

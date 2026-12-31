@@ -14,6 +14,10 @@ export type RegDef = {
   w1c?: number
 }
 
+export function withWriteMasks(regs: RegDef[], masks: Record<string, number>) {
+  return regs.map((reg) => reg.name in masks ? { ...reg, rw: masks[reg.name] } : reg)
+}
+
 export const keepBits = (next: number, old: number, bits: number) => (next & ~bits) | (old & bits)
 
 export type AccessLog = { offset: number; name: string; value: number; write: boolean; cycles: number }

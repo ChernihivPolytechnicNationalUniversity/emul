@@ -26,7 +26,7 @@
 import type { AfMap } from "../chip"
 import { parseAfPads, type AfPadTable } from "../pads"
 import type { Clocked } from "./clocked"
-import { keepBits, RegBlock, type RegDef } from "./regblock"
+import { keepBits, RegBlock, type RegDef, withWriteMasks } from "./regblock"
 import type { UsartLine } from "@/sim/core-host"
 
 export type UsartFlavour = "v1" | "v2"
@@ -48,6 +48,8 @@ const V1_REGS: RegDef[] = [
   { name: "CR3", offset: 0x14, rw: 0x0fff },
   { name: "GTPR", offset: 0x18, rw: 0xffff },
 ]
+const RM0390_USART = withWriteMasks(V1_REGS, { CR2: 0x7f6f })
+const RM0390_UART = withWriteMasks(V1_REGS, { CR2: 0x706f, CR3: 0x0fcf, GTPR: 0xff })
 const V2_REGS: RegDef[] = [
   { name: "CR1", offset: 0x00, rw: 0x1ffffffd },
   { name: "CR2", offset: 0x04, rw: 0xffffff70 },
@@ -64,7 +66,8 @@ const V2_REGS: RegDef[] = [
 const WAKE_FROM_STOP_BITS: Record<string, number> = { CR1: 0x1fffffff, CR3: 0x00feffff }
 const LPUART_BRR_BITS = 0xfffff
 
-function registersOf(spec: UsartSpec, flavour: UsartFlavour, wakeFlag: boolean): RegDef[] {
+function registersOf(spec: UsartSpec, flavour: UsartFlavour, wakeFlag: boolean, rm0390: boolean): RegDef[] {
+  if (rm0390) return spec.name.startsWith("UART") ? RM0390_UART : RM0390_USART
   if (flavour === "v1") return V1_REGS
   return V2_REGS.map((r) => {
     if (spec.name === "LPUART1" && r.name === "BRR") return { ...r, rw: LPUART_BRR_BITS }
@@ -171,8 +174,8 @@ export class Usart extends RegBlock implements Clocked {
   private active = false
   private txLevel: boolean | null = null
 
-  constructor(spec: UsartSpec, flavour: UsartFlavour, wakeFlag = false) {
-    super(spec.name, spec.base, 0x400, registersOf(spec, flavour, wakeFlag))
+  constructor(spec: UsartSpec, flavour: UsartFlavour, wakeFlag = false, rm0390 = false) {
+    super(spec.name, spec.base, 0x400, registersOf(spec, flavour, wakeFlag, rm0390))
     this.wakeFlag = wakeFlag
     this.spec = spec
     this.flavour = flavour

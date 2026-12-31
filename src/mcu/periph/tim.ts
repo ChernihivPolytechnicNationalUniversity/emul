@@ -1,10 +1,10 @@
-import type { AfMap } from "../chip"
+import type { AfMap, ChipProfile } from "../chip"
 import { parseAfPads } from "../pads"
 import { RegBlock, type RegDef } from "./regblock"
 
 export type TimKind = "advanced" | "gp32" | "gp16" | "gp2" | "gp1" | "basic"
 
-export type TimVersion = "v1" | "v2"
+export type TimVersion = ChipProfile["tim"]
 
 export type TimSpec = {
   name: string
@@ -110,6 +110,21 @@ function deadTimeUnits(dtg: number) {
   return (32 + (dtg & 0x1f)) * 16
 }
 
+const RM0390_COUNTER = { CNT: 0, PSC: 0xffff, ARR: 0xffff, SR: 0 }
+const RM0390_GP = {
+  ...RM0390_COUNTER, CR1: 0x3ff, CR2: 0xf8, SMCR: 0xfff7, DIER: 0x5f5f, EGR: 0x5f,
+  CCMR1: 0xffff, CCMR2: 0xffff, CCER: 0xbbbb, CCR1: 0xffff, CCR2: 0xffff, CCR3: 0xffff, CCR4: 0xffff, DCR: 0x1f1f, DMAR: 0xffff,
+}
+const RM0390_TIM: Record<TimKind, Record<string, number>> = {
+  advanced: { ...RM0390_GP, CR2: 0x7ffd, DIER: 0x7fff, EGR: 0xff, CCER: 0x3fff, RCR: 0xff, BDTR: 0xffff },
+  gp32: { ...RM0390_GP, ARR: 0xffffffff, CCR1: 0xffffffff, CCR2: 0xffffffff, CCR3: 0xffffffff, CCR4: 0xffffffff },
+  gp16: RM0390_GP,
+  gp2: { ...RM0390_COUNTER, CR1: 0x38f, SMCR: 0xf7, DIER: 0x47, EGR: 0x47, CCMR1: 0xffff, CCER: 0xbb, CCR1: 0xffff, CCR2: 0xffff },
+  gp1: { ...RM0390_COUNTER, CR1: 0x387, DIER: 3, EGR: 3, CCMR1: 0xff, CCER: 0xb, CCR1: 0xffff },
+  basic: { ...RM0390_COUNTER, CR1: 0x8f, CR2: 0x70, DIER: 0x101, EGR: 1 },
+}
+const RM0390_REMAP: Record<string, number> = { TIM2: 0xc00, TIM5: 0xc0, TIM11: 3 }
+
 function registersOf(spec: TimSpec, version: TimVersion, routedBreaks: boolean): RegDef[] {
   const extended = version === "v2" && spec.kind === "advanced"
   const defs: RegDef[] = [
@@ -135,6 +150,13 @@ function registersOf(spec: TimSpec, version: TimVersion, routedBreaks: boolean):
     { name: "DMAR", offset: 0x4c },
     { name: "OR", offset: 0x50 },
   ]
+  if (version === "rm0390") {
+    const masks = RM0390_TIM[spec.kind]
+    return defs.flatMap(({ name, offset }) => {
+      const rw = name === "OR" ? RM0390_REMAP[spec.name] : masks[name]
+      return rw === undefined ? [] : [{ name, offset, rw }]
+    })
+  }
   if (extended) defs.push({ name: "CCMR3", offset: 0x54 }, { name: "CCR5", offset: 0x58 }, { name: "CCR6", offset: 0x5c })
   if (routedBreaks) defs.push({ name: "AF1", offset: 0x60, reset: 1, rw: 0x301 }, { name: "AF2", offset: 0x64, reset: 1, rw: 0x301 })
   return defs
@@ -245,11 +267,11 @@ export class Tim extends RegBlock {
   reset() {
     super.reset()
     if (!this.ccrShadow) return
-    this.regs[REG.ARR] = this.mask >>> 0
+    this.regs[REG.ARR] = this.version === "rm0390" ? 0 : this.mask >>> 0
     this.cnt = 0
     this.pscCnt = 0
     this.pscShadow = 0
-    this.arrShadow = this.mask
+    this.arrShadow = this.regs[REG.ARR]
     this.rcrCnt = 0
     this.ccrShadow.fill(0)
     this.ref.fill(false)
@@ -365,7 +387,7 @@ export class Tim extends RegBlock {
         this.checkBreaks()
         return next
       case REG.EGR:
-        this.writeEgr(written)
+        this.writeEgr(this.version === "rm0390" ? next : written)
         return 0
       case REG.CNT:
         this.lastMatches = 0
@@ -385,6 +407,10 @@ export class Tim extends RegBlock {
       case REG.CCMR1:
       case REG.CCMR2:
       case REG.CCMR3: {
+        if (this.version === "rm0390" && this.channels <= 2) {
+          if (!(next & 3)) next &= ~0x80
+          if (!(next & 0x300)) next &= ~0x8000
+        }
         const value = this.lockedCcmr(i, next, old)
         this.regs[i] = value
         this.checkOutputModes(i, value, old)
@@ -419,7 +445,7 @@ export class Tim extends RegBlock {
         this.unsupported("DMA burst (DCR/DMAR)")
         return
       case REG.OR:
-        if (next) this.unsupported("input remap (OR)")
+        if (next && !(this.version === "rm0390" && this.name === "TIM11" && next === 3)) this.unsupported("input remap (OR)")
         return
       case REG.CCR5:
         if (next & CCR5_GROUPING) this.unsupported("combined 3-phase PWM (CCR5 GC5Cx)")

@@ -146,6 +146,7 @@ export type FactoryBytes = {
 export type NoiseMixture = { weights: number[]; sigmasLsb: number[] }
 
 export type AdcProfile = {
+  ccrMask?: number
   /** F40x: temperature sensor on ADC1_IN16 and VBAT/2 on IN18 (RM0090 §13.3.3, §13.11); else both on IN18, VBAT/4. */
   tempOnIn16?: boolean
   regularTriggers: (string | null)[]
@@ -232,7 +233,7 @@ export type ChipProfile = {
   i2cAnalogFilterSeconds?: readonly [min: number, max: number]
   wakePins?: { pad: number; bit: number }[]
   pwr: "v1" | "v2" | "l4"
-  tim: "v1" | "v2"
+  tim: "v1" | "v2" | "rm0390"
   missConsecutiveCompare?: true
   af: AfMap
   rtcBackupRegisters: number
@@ -1059,11 +1060,11 @@ export const STM32F446RE: ChipProfile = {
   spi: "v1",
   i2c: "v1",
   pwr: "v1",
-  tim: "v1",
+  tim: "rm0390",
   af: "f446",
   rtcBackupRegisters: 20,
   backupSram: BACKUP_SRAM_4KB,
-  adc: RM0090_ADC_TRIGGERS,
+  adc: { ...RM0090_ADC_TRIGGERS, ccrMask: 0x00c3ef1f },
   dac: {},
   electrical: {
     vdd: 3.3, vddMax: 4, pinVoltageMax: 5.5, pinCurrentMax: 0.025, pinCapacitance: 5e-12,

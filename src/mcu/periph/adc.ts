@@ -680,6 +680,12 @@ export class Adc extends RegBlock implements Clocked {
 }
 
 export class AdcCommon {
+  private readonly ccrMask: number
+
+  constructor(ccrMask = 0x00c3ff1f) {
+    this.ccrMask = ccrMask
+  }
+
   ccr = 0
   adcs: Adc[] = []
   onUnsupported: (what: string) => void = () => {}
@@ -853,7 +859,7 @@ export class AdcCommon {
       this.simultaneousDone = 0
       this.pairFirst = null
     }
-    this.ccr = value & 0x00c3ff1f
+    this.ccr = value & this.ccrMask
     if (dmaOff) this.dmaPastLastTransfer = false
   }
   reset() {
@@ -874,7 +880,7 @@ export class AdcBlock extends WordPeripheral {
   readonly common: AdcCommon
   constructor(base: number, count: number, profile: AdcProfile) {
     super("ADC", base, 0x400)
-    this.common = new AdcCommon()
+    this.common = new AdcCommon(profile.ccrMask)
     this.adcs = Array.from({ length: count }, (_, i) => new Adc(i + 1, base + i * 0x100, this.common, profile))
     this.common.adcs = this.adcs
   }

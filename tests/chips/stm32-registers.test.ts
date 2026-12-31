@@ -146,7 +146,7 @@ describe("STM32 identity and memory", () => {
     const small = { usart: numbers("USART", 1, 2, 6), i2c: numbers("I2C", 1, 2, 3), tim: numbers("TIM", 1, 2, 3, 4, 5, 9, 10, 11) }
     each<{ chips: ChipProfile[]; usart?: string[]; spi?: string[]; i2c: string[]; tim?: string[] }>([
       { chips: F40X, usart: six, spi: numbers("SPI", 1, 2, 3), i2c: numbers("I2C", 1, 2, 3) }, // RM0090 Table 1
-      { chips: [STM32F446RE], usart: six, spi: numbers("SPI", 1, 2, 3, 4), i2c: numbers("I2C", 1, 2, 3) },
+      { chips: [STM32F446RE], usart: six, spi: numbers("SPI", 1, 2, 3, 4), i2c: numbers("I2C", 1, 2, 3), tim: numbers("TIM", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14) },
       { chips: [STM32F429ZI], i2c: numbers("I2C", 1, 2, 3) }, // RM0090 Table 1
       { chips: F401, spi: numbers("SPI", 1, 2, 3, 4), ...small }, // RM0368 Table 1
       { chips: [STM32F411CE], spi: numbers("SPI", 1, 2, 3, 4, 5), ...small }, // RM0383 Table 1
@@ -606,6 +606,7 @@ describe("STM32 power, clock and system registers", () => {
     const sleep = bareStm32(STM32F446RE)
     sleep.run(2e-3)
     sleep.set(RCC + 0x40, 1)
+    sleep.write(0x4000002c, 0xffff)
     sleep.write(0x40000000, 1)
     sleep.run(10e-6)
     const count = sleep.read(0x40000024)
@@ -854,9 +855,35 @@ describe("STM32 power, clock and system registers", () => {
     expect.soft(read(base + select), "LOCK level 1 protects all three fields").toBe(0x301)
   })
 
-  it("has I2C_FLTR on the F411 (RM0383 §18.6.10) and not on the F40x (RM0090 §27.6.10)", () => {
-    each([{ chips: F40X, has: false }, { chips: [STM32F411CE], has: true }], ({ mcu }, { has }, name) => {
-      expect.soft(mcu.i2c[0].def(0x24) !== undefined, name).toBe(has)
+  it("masks the F446 APB registers and resets them through RCC (RM0390 pp. 58–59, 139–150, 378–392, 484–509, 548–570, 592–617, 624–629, 762–773)", () => {
+    const { read, write, set } = bareStm32(STM32F446RE)
+    const blocks: [string, number, number, number, [offset: number, input: number, masked: number][]][] = [
+      ["TIM1", 0x40010000, 2, 0, [[0x20, 0xffff, 0x3fff], [0x2c, 0xffffffff, 0xffff]]],
+      ["TIM2", 0x40000000, 1, 0, [[0x0c, 0xffff, 0x5f5f], [0x20, 0xffff, 0xbbbb], [0x2c, 0xffffffff, 0xffffffff], [0x50, 0xffff, 0xc00]]],
+      ["TIM3", 0x40000400, 1, 1, [[0x2c, 0xffffffff, 0xffff], [0x30, 0xff, 0], [0x50, 0xffff, 0]]],
+      ["TIM6", 0x40001000, 1, 4, [[0x04, 0xffff, 0x70], [0x0c, 0xffff, 0x101], [0x2c, 0xffff, 0xffff], [0x34, 1, 0]]],
+      ["TIM9", 0x40014000, 2, 16, [[0x04, 0xffff, 0], [0x0c, 0xffff, 0x47], [0x18, 0x8180, 0x8100], [0x20, 0xffff, 0xbb], [0x2c, 0xffff, 0xffff], [0x3c, 1, 0]]],
+      ["TIM11", 0x40014800, 2, 18, [[0x00, 0x78, 0], [0x08, 7, 0], [0x0c, 0xffff, 3], [0x2c, 0xffff, 0xffff], [0x50, 0xffff, 3]]],
+      ["I2C2", 0x40005800, 1, 22, [[0, 0x4005, 1], [4, 0xffff, 0x1f3f], [8, 0xffff, 0xc3ff]]],
+      ["ADC1", 0x40012000, 2, 8, [[8, 0x0f800000, 0x0f000000], [0x304, 0xff00, 0xef00]]],
+    ]
+    for (const [name, base, apb, bit, fields] of blocks) {
+      const enable = RCC + (apb === 1 ? 0x40 : 0x44)
+      const values = () => fields.map(([offset]) => read(base + offset))
+      set(enable, 1 << bit)
+      for (const [offset, input] of fields) write(base + offset, input)
+      expect.soft(hex(values()), `${name} writable fields`).toEqual(hex(fields.map(([, , masked]) => masked)))
+      write(enable - 0x20, 1 << bit)
+      write(enable - 0x20, 0)
+      expect.soft(values(), `${name} after reset`).toEqual(fields.map(() => 0))
+    }
+  })
+
+  it("implements I2C_FLTR where fitted (RM0383 §18.6.10, RM0090 §27.6.10, RM0390 pp. 146, 772)", () => {
+    each([{ chips: F40X, mask: 0 }, { chips: [STM32F411CE, STM32F446RE], mask: 0x1f }], ({ read, write, set }, { mask }, name) => {
+      set(RCC + 0x40, 1 << 21)
+      write(0x40005424, 0xffff)
+      expect.soft(read(0x40005424), name).toBe(mask)
     })
   })
 
