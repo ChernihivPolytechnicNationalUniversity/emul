@@ -40,7 +40,6 @@ export type OtgProfile = {
   /** FIFO RAM in 32-bit words (1.25 KB on both). */
   fifoWords: number
   cid: number
-} & ({ gccfg: "f446" } | {
   /**
    * GSNPSID and GHWCFG1–4, which TinyUSB reads to size the core: register dumps of real chips in
    * TinyUSB's src/portable/synopsys/dwc2/dwc2_info.md ("ST F207/F407/411/429 FS", 2.81a; "ST
@@ -48,12 +47,12 @@ export type OtgProfile = {
    */
   snpsid: number
   hwcfg: [number, number, number, number]
-  gccfg: "f4" | "f7"
-})
+  gccfg: "f4" | "f7" | "f446"
+}
 
 export const OTG_FS_F4: OtgProfile = { base: 0x50000000, irq: 67, endpoints: 4, fifoWords: 320, cid: 0x00001200, snpsid: 0x4f54281a, hwcfg: [0x00000000, 0x229dcd20, 0x020001e8, 0x0ff08030], gccfg: "f4" }
-export const OTG_FS_F446: OtgProfile = { base: 0x50000000, irq: 67, endpoints: 6, fifoWords: 320, cid: 0x2000, gccfg: "f446" }
 export const OTG_FS_F7: OtgProfile = { base: 0x50000000, irq: 67, endpoints: 6, fifoWords: 320, cid: 0x00002000, snpsid: 0x4f54320a, hwcfg: [0x00000000, 0x229ed520, 0x0200d1e8, 0x17f08030], gccfg: "f7" }
+export const OTG_FS_F446: OtgProfile = { ...OTG_FS_F7, gccfg: "f446" }
 
 /** DP/DM on PA12/PA11 in AF10 (DS10314 Table 9, DS8626 Table 9, DS10916 Table 12). */
 export const OTG_FS_PADS = { dp: "PA12", dm: "PA11", vbus: "PA9", af: 10 }
@@ -244,13 +243,12 @@ export class OtgFs extends RegBlock {
       { name: "HNPTXSTS", offset: 0x02c, reset: 0x00080200, rw: 0 },
       { name: "GCCFG", offset: 0x038 },
       { name: "CID", offset: 0x03c, reset: profile.cid },
+      { name: "GSNPSID", offset: 0x040, reset: profile.snpsid, rw: 0 },
+      ...profile.hwcfg.map((reset, i) => ({ name: `GHWCFG${i + 1}`, offset: 0x044 + 4 * i, reset, rw: 0 })),
       ...(rm0390 ? [
         { name: "GLPMCFG", offset: 0x054, rw: 0x11fe1fff },
         { name: "GDFIFOCFG", offset: 0x05c, reset: 0x03f40140 },
-      ] : [
-        { name: "GSNPSID", offset: 0x040, reset: profile.snpsid, rw: 0 },
-        ...profile.hwcfg.map((reset, i) => ({ name: `GHWCFG${i + 1}`, offset: 0x044 + 4 * i, reset, rw: 0 })),
-      ]),
+      ] : []),
       { name: "HPTXFSIZ", offset: 0x100, reset: 0x02000600 },
       // Host mode's registers hold what is written; the host role itself is not modelled.
       { name: "HCFG", offset: 0x400 },
@@ -334,7 +332,6 @@ export class OtgFs extends RegBlock {
   read(offset: number, size: 1 | 2 | 4): number {
     if (!this.clocked()) return 0
     this.sync()
-    if (this.profile.gccfg === "f446" && offset >= 0x40 && offset < 0x54) this.warn("OTG_FS GSNPSID and GHWCFG1–4")
     return super.read(offset, size)
   }
   write(offset: number, value: number, size: 1 | 2 | 4): void {

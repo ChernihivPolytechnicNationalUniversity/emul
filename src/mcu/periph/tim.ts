@@ -267,7 +267,7 @@ export class Tim extends RegBlock {
   reset() {
     super.reset()
     if (!this.ccrShadow) return
-    this.regs[REG.ARR] = this.version === "rm0390" ? 0 : this.mask >>> 0
+    this.regs[REG.ARR] = this.mask >>> 0
     this.cnt = 0
     this.pscCnt = 0
     this.pscShadow = 0

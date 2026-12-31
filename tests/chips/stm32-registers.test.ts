@@ -855,15 +855,16 @@ describe("STM32 power, clock and system registers", () => {
     expect.soft(read(base + select), "LOCK level 1 protects all three fields").toBe(0x301)
   })
 
-  it("masks the F446 APB registers and resets them through RCC (RM0390 pp. 58–59, 139–150, 378–392, 484–509, 548–570, 592–617, 624–629, 762–773)", () => {
+  it("masks the F446 APB registers and resets them through RCC (RM0390 pp. 58–59, 139–150, 378–392, 484–509, 548–570, 592–617, 624–629, 762–773, RM0383 pp. 364–365)", () => {
     const { read, write, set } = bareStm32(STM32F446RE)
-    const blocks: [string, number, number, number, [offset: number, input: number, masked: number][]][] = [
-      ["TIM1", 0x40010000, 2, 0, [[0x20, 0xffff, 0x3fff], [0x2c, 0xffffffff, 0xffff]]],
-      ["TIM2", 0x40000000, 1, 0, [[0x0c, 0xffff, 0x5f5f], [0x20, 0xffff, 0xbbbb], [0x2c, 0xffffffff, 0xffffffff], [0x50, 0xffff, 0xc00]]],
-      ["TIM3", 0x40000400, 1, 1, [[0x2c, 0xffffffff, 0xffff], [0x30, 0xff, 0], [0x50, 0xffff, 0]]],
-      ["TIM6", 0x40001000, 1, 4, [[0x04, 0xffff, 0x70], [0x0c, 0xffff, 0x101], [0x2c, 0xffff, 0xffff], [0x34, 1, 0]]],
-      ["TIM9", 0x40014000, 2, 16, [[0x04, 0xffff, 0], [0x0c, 0xffff, 0x47], [0x18, 0x8180, 0x8100], [0x20, 0xffff, 0xbb], [0x2c, 0xffff, 0xffff], [0x3c, 1, 0]]],
-      ["TIM11", 0x40014800, 2, 18, [[0x00, 0x78, 0], [0x08, 7, 0], [0x0c, 0xffff, 3], [0x2c, 0xffff, 0xffff], [0x50, 0xffff, 3]]],
+    const blocks: [string, number, number, number, [offset: number, input: number, masked: number, reset?: number][]][] = [
+      ["TIM1", 0x40010000, 2, 0, [[0x20, 0xffff, 0x3fff], [0x2c, 0, 0, 0xffff]]],
+      ["TIM2", 0x40000000, 1, 0, [[0x0c, 0xffff, 0x5f5f], [0x20, 0xffff, 0xbbbb], [0x2c, 0, 0, 0xffffffff], [0x50, 0xffff, 0xc00]]],
+      ["TIM3", 0x40000400, 1, 1, [[0x2c, 0, 0, 0xffff], [0x30, 0xff, 0], [0x50, 0xffff, 0]]],
+      ["TIM5", 0x40000c00, 1, 3, [[0x2c, 0, 0, 0xffffffff]]],
+      ["TIM6", 0x40001000, 1, 4, [[0x04, 0xffff, 0x70], [0x0c, 0xffff, 0x101], [0x2c, 0, 0, 0xffff], [0x34, 1, 0]]],
+      ["TIM9", 0x40014000, 2, 16, [[0x04, 0xffff, 0], [0x0c, 0xffff, 0x47], [0x18, 0x8180, 0x8100], [0x20, 0xffff, 0xbb], [0x2c, 0, 0, 0xffff], [0x3c, 1, 0]]],
+      ["TIM11", 0x40014800, 2, 18, [[0x00, 0x78, 0], [0x08, 7, 0], [0x0c, 0xffff, 3], [0x2c, 0, 0, 0xffff], [0x50, 0xffff, 3]]],
       ["I2C2", 0x40005800, 1, 22, [[0, 0x4005, 1], [4, 0xffff, 0x1f3f], [8, 0xffff, 0xc3ff]]],
       ["ADC1", 0x40012000, 2, 8, [[8, 0x0f800000, 0x0f000000], [0x304, 0xff00, 0xef00]]],
     ]
@@ -875,7 +876,7 @@ describe("STM32 power, clock and system registers", () => {
       expect.soft(hex(values()), `${name} writable fields`).toEqual(hex(fields.map(([, , masked]) => masked)))
       write(enable - 0x20, 1 << bit)
       write(enable - 0x20, 0)
-      expect.soft(values(), `${name} after reset`).toEqual(fields.map(() => 0))
+      expect.soft(values(), `${name} after reset`).toEqual(fields.map(([, , , reset = 0]) => reset))
     }
   })
 
