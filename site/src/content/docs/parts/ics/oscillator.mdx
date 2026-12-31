@@ -1,6 +1,6 @@
 ---
 title: "Clock oscillator"
-description: "Clock oscillator in εmul: a powered module whose OUT pin gives a bare MCU a ready-made clock in HSE bypass mode; no clock without supply or without HSEBYP."
+description: "Clock oscillator in εmul: a powered module whose OUT pin gives a bare MCU a ready-made clock in HSE bypass mode; no clock without supply, a warning without HSEBYP."
 part: oscillator
 verified: 2026-12-24
 ---
@@ -34,7 +34,7 @@ The module has three pins and two settings: *Frequency* (8 MHz by default) and *
 - **Where it counts.** A bare chip takes the module as its clock when OUT is wired to its oscillator input: OSC_IN (PH0) for the HSE or OSC32_IN (PC14) for the LSE on an STM32, XTAL1 on an AVR such as the [ATmega328P](part:atmega328p), RA7 on a PIC. A crystal needs both pins, the module only OUT.
 - **Supply.** The clock is there only while the VCC net is above 2.0 V. Open, grounded or below that, the chip sees no clock. The check runs all the time, so removing the supply mid-run stops the clock.
 - **Start-up.** Zero: the clock is ready the moment the firmware asks for it. A crystal takes 2 ms in the model. A real module needs time after power-up as well: the SiT8008B up to 5 ms.
-- **Bypass.** On an STM32 the module drives the HSE only while the firmware has HSEBYP set. With the oscillator on and HSEBYP clear, the chip's inspector shows *No clock* with "HSE in crystal mode, but OSC_IN carries an external clock (needs HSEBYP)". The opposite mistake, bypass with a crystal wired, has its own message.
+- **Bypass.** An STM32 should have HSEBYP set when a module drives the HSE. Without it the clock still runs in εmul, and the chip's inspector shows *Clock warning* with "OSC_IN carries an external clock, but HSEBYP is not set: ST does not guarantee the HSE in this mode". The LSE is stricter: without LSEBYP it never becomes ready. The opposite mistake, bypass with a crystal wired, has its own message.
 - **Supply limit.** Past *Max supply voltage* the module fails as a short circuit. At 5 V on the 4 V default, εmul reports it broken and the clock is gone.
 - **Boards.** The [Nucleo-F429ZI](part:nucleo-f429zi) carries its own 8 MHz clock for HSE bypass, and its starting program sets `RCC_HSE_BYPASS`. The [WeAct Black Pill](part:weact-blackpill-f411) carries a crystal, and its starting program does not set bypass. A module is for bare chips.
 
@@ -55,5 +55,5 @@ The same circuit and program, but VCC of the oscillator is wired to nothing. OUT
 </Example>
 
 <Example id="oscillator-crystal-mode" title="A module on OSC_IN while the firmware is in crystal mode">
-The oscillator is powered and wired correctly, but the firmware asks for the HSE with `RCC_HSE_ON`, the crystal setting, instead of `RCC_HSE_BYPASS`. This single line of the program is the only difference from the first lesson. The chip never reports the oscillator ready, so the program stays on the 16 MHz internal oscillator and stops in its error handler, and the LED stays dark. The *No clock* card says: "HSE in crystal mode, but OSC_IN carries an external clock (needs HSEBYP)". εmul is strict here; a real chip may start all the same, but the reference manual asks for HSEBYP with an external clock (RM0383, section 6.2.1). The wiring and the firmware must agree on the mode.
+The oscillator is powered and wired correctly, but the firmware asks for the HSE with `RCC_HSE_ON`, the crystal setting, instead of `RCC_HSE_BYPASS`. This single line of the program is the only difference from the first lesson. The chip still runs at 100 MHz and the LED blinks, but the inspector shows a *Clock warning*: "OSC_IN carries an external clock, but HSEBYP is not set: ST does not guarantee the HSE in this mode". People report that F1, F3, F4 and F7 boards start this way. The reference manual still asks for HSEBYP with an external clock (RM0383, section 6.2.1), and an STM32L152 was [measured](https://stackoverflow.com/questions/51826283/stm32l152-uart-baudrate-halfes-using-hse) at half speed without it. Set the bit, and the program does not depend on luck.
 </Example>

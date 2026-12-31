@@ -132,8 +132,8 @@ export type ClockStatus = {
   sysclk: number
   hse: ClockSource | null
   lse: ClockSource | null
-  /** "HSE on: no crystal on OSC_IN/OSC_OUT" while firmware waits for an oscillator that cannot come. */
   problems: string[]
+  waiting: boolean
 }
 
 export type PowerStatus = { mode: PowerMode; asleep: number; current: number; regulator: "main" | "low-power" | "under-drive" }
@@ -1464,7 +1464,7 @@ export class Stm32 {
       const minimum = Math.ceil(hz / (rate[1] * 1e6)) - 1
       if (this.cpu.flashTiming.latency < minimum) problems.push(`FLASH needs ${minimum} wait states at ${hz / 1e6} MHz and ${this.vdda} V`)
     }
-    return { source: c.source, pllSource: this.rcc.pllSource(), sysclk: c.sysclk, hse: this.rcc.hse, lse: this.rcc.lse, problems }
+    return { source: c.source, pllSource: this.rcc.pllSource(), sysclk: c.sysclk, hse: this.rcc.hse, lse: this.rcc.lse, problems, waiting: this.rcc.waitsForClock() }
   }
 
   get porThreshold() {

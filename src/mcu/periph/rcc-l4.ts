@@ -231,9 +231,17 @@ export class L4Rcc extends Rcc {
 
   // --- readiness -----------------------------------------------------------------------------
 
-  clockProblems(): string[] {
+  private unlockedPlls() {
     const cr = this.regs[CR]
-    const unlocked = PLLS.filter((pll) => cr & pll.on && !(cr & pll.ready)).map((pll) => {
+    return PLLS.filter((pll) => cr & pll.on && !(cr & pll.ready))
+  }
+
+  waitsForClock() {
+    return super.waitsForClock() || this.unlockedPlls().length > 0
+  }
+
+  clockProblems(): string[] {
+    const unlocked = this.unlockedPlls().map((pll) => {
       const source = PLL_SOURCES[this.regs[PLLCFGR] & 3]
       if (source === null) return `${pll.name} on without an input clock (PLLSRC = 0)`
       if (!this.pllInputReady()) return `${pll.name} on, but its input ${source === "HSI" ? "HSI16" : source} is not ready`

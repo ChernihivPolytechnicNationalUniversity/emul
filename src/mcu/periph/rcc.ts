@@ -8,7 +8,7 @@ export const LSI_HZ = 32_000
 
 /**
  * What sits on the oscillator pins: a crystal (needs the on-chip amplifier, so no bypass)
- * that oscillates `startup` seconds after being enabled, an external clock (bypass only), or
+ * that oscillates `startup` seconds after being enabled, an external clock (LSE: bypass only), or
  * — for a core run without a circuit — "any": whichever the firmware asks for, at once.
  */
 export type ClockSource = { hz: number; kind: "crystal" | "clock" | "any"; startup: number }
@@ -233,11 +233,11 @@ export class Rcc extends RegBlock {
     this.version++
   }
 
-  /** The HSE source the CR mode can use: a crystal without bypass, a clock with it. */
+  /** ST leaves a clock without HSEBYP undefined; F1, F3, F4 and F7 boards run on it (docs/errata/README.md). */
   private hseSource(cr = this.regs[0]): ClockSource | null {
     const s = this.hse
     if (!s) return null
-    return s.kind === "any" || (cr & CR_HSEBYP ? s.kind === "clock" : s.kind === "crystal") ? s : null
+    return s.kind === "crystal" && cr & CR_HSEBYP ? null : s
   }
   private lseSource(bdcr = this.regs[this.bdcrIndex]): ClockSource | null {
     const s = this.lse
@@ -400,17 +400,22 @@ export class Rcc extends RegBlock {
     }
     return problems
   }
+  waitsForClock(): boolean {
+    const cr = this.refreshHse()
+    const bdcr = this.refreshLse()
+    return (!!(cr & CR_HSEON) && !this.hseSource(cr)) || (!!(bdcr & BDCR_LSEON) && !this.lseSource(bdcr))
+  }
   flagReset(flags: number) {
     if (this.resetKind === "system") this.set("CSR", this.get("CSR") | flags)
   }
-  /** Why HSE is not ready while firmware has it on: for the inspector. Null when it is fine. */
   hseProblem(): string | null {
-    const cr = this.regs[0]
-    if (!(cr & CR_HSEON) || this.refreshHse() & CR_HSERDY) return null
+    const cr = this.refreshHse()
+    if (!(cr & CR_HSEON)) return null
     const s = this.hse
+    if (!(cr & CR_HSEBYP) && s?.kind === "clock") return "OSC_IN carries an external clock, but HSEBYP is not set: ST does not guarantee the HSE in this mode"
+    if (cr & CR_HSERDY) return null
     if (!s) return cr & CR_HSEBYP ? "HSE bypass on: no external clock on OSC_IN" : "HSE on: no crystal on OSC_IN/OSC_OUT"
     if (cr & CR_HSEBYP && s.kind === "crystal") return "HSE bypass on, but OSC_IN/OSC_OUT carry a crystal"
-    if (!(cr & CR_HSEBYP) && s.kind === "clock") return "HSE in crystal mode, but OSC_IN carries an external clock (needs HSEBYP)"
     return null
   }
   lseProblem(): string | null {

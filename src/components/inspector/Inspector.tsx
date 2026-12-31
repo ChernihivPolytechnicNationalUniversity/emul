@@ -839,12 +839,14 @@ function FirmwarePanel({ object, chip, sim, sections, onChange, onFirmware, onCo
       {data && status && status.clock.problems.length > 0 ? (
         <Alert>
           <TriangleAlertIcon />
-          <AlertTitle>No clock</AlertTitle>
+          <AlertTitle>{status.clock.waiting ? "No clock" : "Clock warning"}</AlertTitle>
           <AlertDescription>
             {status.clock.problems.join("; ")}.{" "}
-            {status.labels?.noClock
-              ? `The core does not run: ${status.labels.noClock}.`
-              : "The program is waiting for an oscillator that cannot start — wire a crystal across OSC_IN/OSC_OUT (an oscillator module into OSC_IN for bypass mode), or it times out into its error handler."}
+            {!status.clock.waiting
+              ? "The program runs here, but a real chip may not run it."
+              : status.labels?.noClock
+                ? `The core does not run: ${status.labels.noClock}.`
+                : "The program is waiting for an oscillator that cannot start — wire a crystal across OSC_IN/OSC_OUT (an oscillator module into OSC_IN for bypass mode), or it times out into its error handler."}
           </AlertDescription>
         </Alert>
       ) : null}
