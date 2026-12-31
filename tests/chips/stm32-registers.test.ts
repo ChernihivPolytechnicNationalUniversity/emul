@@ -144,13 +144,13 @@ describe("STM32 identity and memory", () => {
     }
     // Arm DDI 0403E.e pp. A3-74–75, B1.5.6, B1.5.8: CLREX, STREX, exception entry and return open the monitor; 100166 §3.6: it holds no address.
     const [ldrex, strex, strexElsewhere, clrex] = [[0xe851, 0x0f00], [0xe841, 0x3200], [0xe841, 0x3201], [0xf3bf, 0x8f2f]]
-    for (const [what, code, interrupted, refused] of [
-      ["LDREX, STREX", [ldrex, strex], false, 0],
-      ["LDREX, STREX to another address", [ldrex, strexElsewhere], false, 0],
-      ["STREX alone", [strex], false, 1],
-      ["LDREX, CLREX, STREX", [ldrex, clrex, strex], false, 1],
-      ["LDREX, STREX, STREX", [ldrex, strex, strex], false, 1],
-      ["LDREX, an interrupt, STREX", [ldrex, strex], true, 1],
+    for (const [what, code, interrupted, refused, stored] of [
+      ["LDREX, STREX", [ldrex, strex], false, 0, 7],
+      ["LDREX, STREX to another address", [ldrex, strexElsewhere], false, 0, 0],
+      ["STREX alone", [strex], false, 1, 0],
+      ["LDREX, CLREX, STREX", [ldrex, clrex, strex], false, 1, 0],
+      ["LDREX, STREX, STREX", [ldrex, strex, strex], false, 1, 7],
+      ["LDREX, an interrupt, STREX", [ldrex, strex], true, 1, 0],
     ] as const) {
       const { mcu, run, enableIrq, pend, read, write } = bareStm32(STM32F446RE)
       run(2e-3)
@@ -166,8 +166,7 @@ describe("STM32 identity and memory", () => {
         pend(28)
       }
       for (let i = 0; i < 20 && mcu.cpu.pc !== last; i++) mcu.cpu.step()
-      expect.soft([mcu.cpu.pc, mcu.cpu.r[2]], `${what}: STREX status`).toEqual([last, refused])
-      if (refused && code.length < 3) expect.soft(read(cell), `${what}: memory`).toBe(0)
+      expect.soft([mcu.cpu.pc, mcu.cpu.r[2], read(cell)], `${what}: PC, STREX status, memory`).toEqual([last, refused, stored])
     }
     // ES0298 p. 9: 1 + AHB/APB prescaler cycles on APB, two AHB cycles for a block on AHB; DSB is a workaround.
     const [strR0R1, strR0R2, nop, dsb] = [[0x6008], [0x6010], [0xbf00], [0xf3bf, 0x8f4f]]
