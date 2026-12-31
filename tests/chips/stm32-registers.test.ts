@@ -45,7 +45,7 @@ describe("STM32 identity and memory", () => {
     })
   })
 
-  it("boots by chip id and reads the signature (RM0390 pp. 62–63, 142, 149, 193–194, 235, 1283, 1297–1301, 1310–11, ES0298 p. 1, PM0214 pp. 224, 227, 250, RM0410 pp. 81, 314, 1898, 1925–26, PM0253 pp. 30, 194, 220, 245–247)", () => {
+  it("boots by chip id and reads the signature (RM0390 pp. 62–63, 142, 149, 193–194, 235, 1283, 1297–1301, 1310–11, ES0298 p. 1, PM0214 pp. 224, 227, 238, 250, 253, RM0410 pp. 81, 314, 1898, 1925–26, PM0253 pp. 30, 194, 220, 245–247)", () => {
     const boot = (id: string, stack: number) => {
       const core = makeCore(id, undefined, null)
       if (!(core instanceof LocalCore)) throw new Error("expected a local STM32")
@@ -70,6 +70,14 @@ describe("STM32 identity and memory", () => {
     f446.bus.write32(0xe000ed08, 0xffffffff)
     expect.soft(f446.bus.read32(0xe000ed08), "VTOR alignment").toBe(0x3ffffe00)
     const memory = f446.bus
+    const bit21OfWord = 0x22000000 + 0x100 * 32 + 21 * 4
+    for (const size of [1, 2, 4] as const) {
+      memory.write32(0x20000100, 0)
+      memory.write(bit21OfWord, 1, size)
+      expect.soft([memory.read32(0x20000100), memory.read(bit21OfWord, size), memory.read(bit21OfWord + 4, size)], `bit-band alias, ${size} bytes`).toEqual([1 << 21, 1, 0])
+    }
+    expect.soft(memory.peek(0x1fff77fc, 4), "last word of system memory").not.toBeNull()
+    expect.soft(memory.peek(0x1fff7800 - 0x7800 - 4, 4), "nothing below it").toBeNull()
     memory.write32(RCC + 0x44, 1 << 14)
     memory.write32(0x2001bffc, 0x446)
     memory.write32(SYSCFG, 3)
@@ -80,6 +88,21 @@ describe("STM32 identity and memory", () => {
     memory.write32(RCC + 0x24, 1 << 14)
     memory.write32(RCC + 0x24, 0)
     expect.soft(memory.peek(0, 4), "SYSCFG reset restores flash").toBe(0x20020000)
+    const usageFaultNoCoprocessor = 1 << 19
+    for (const [access, fault] of [[0x00500000, usageFaultNoCoprocessor], [0x00f00000, 0]]) {
+      const { cpu, bus: ram } = bareStm32(STM32F446RE).mcu
+      const strR0ToR1 = 0x6008, movR0One = 0x2001, msrControl = [0xf380, 0x8814], isb = [0xf3bf, 0x8f6f], vmovS0R0 = [0xee00, 0x0a10], branchToSelf = 0xe7fe
+      const code = [strR0ToR1, ...isb, ...vmovS0R0, movR0One, ...msrControl, ...isb, ...vmovS0R0, branchToSelf]
+      code.forEach((half, i) => ram.write16(0x20001000 + 2 * i, half))
+      cpu.r[0] = access
+      cpu.r[1] = 0xe000ed88
+      cpu.sleeping = false
+      cpu.pc = 0x20001000
+      for (let i = 0; i < 3; i++) cpu.step()
+      expect.soft([cpu.sBits[0], ram.read32(0xe000ed28)], `privileged VMOV with CPACR = 0x${access.toString(16)}`).toEqual([access, 0])
+      for (let i = 0; i < 5; i++) cpu.step()
+      expect.soft(ram.read32(0xe000ed28), `unprivileged VMOV with CPACR = 0x${access.toString(16)}`).toBe(fault)
+    }
     f446.bus.write32(IDCODE + 8, 0xffffffff)
     f446.reset("system")
     expect.soft(f446.bus.read32(IDCODE + 8), "APB1 freeze mask survives SYSRESETREQ").toBe(0x07e01dff)
@@ -196,6 +219,22 @@ describe("STM32 flash interface", () => {
       write(FLASH, 0xf)
       expect.soft([read(FLASH) & 0xf, mcu.cpu.flashTiming.latency], name).toEqual([kept, kept])
     })
+    const { mcu, write } = bareStm32(STM32F446RE)
+    const line = 0x08001000 >>> 4
+    const waits = () => {
+      const before = mcu.cpu.cycles
+      mcu.cpu.dataPenalty(0x08001000)
+      return [mcu.cpu.fetchCost(0x08001000, line), mcu.cpu.cycles - before]
+    }
+    const caches = 0x600
+    write(FLASH, caches | 5)
+    expect.soft([waits(), waits()], "a line costs its wait states once").toEqual([[5, 5], [0, 0]])
+    for (const [reset, expected] of [[0x800, [5, 0]], [0x1000, [0, 5]]] as const) {
+      write(FLASH, 5)
+      write(FLASH, reset | 5)
+      write(FLASH, caches | 5)
+      expect.soft([waits(), waits()], `ACR reset bit 0x${reset.toString(16)} empties its own cache`).toEqual([expected, [0, 0]])
+    }
   })
 
   it("sets WRPERR for an invalid sector (RM0090 §3.7.4, RM0383 §3.6.4, RM0410 p. 106, RM0390 pp. 78, 84)", () => {
@@ -637,6 +676,15 @@ describe("STM32 power, clock and system registers", () => {
     sleep.run(10e-6)
     sleep.set(RCC + 0x60, 1)
     expect.soft(sleep.read(0x40000024), "TIM2LPEN held the count").toBe(count)
+    const asleep = sleep.read(0x40000024)
+    sleep.clear(RCC + 0x60, 1)
+    sleep.enableIrq(28)
+    sleep.pend(28)
+    sleep.run(10e-6)
+    sleep.set(RCC + 0x60, 1)
+    const awake = sleep.read(0x40000024) - asleep
+    expect.soft(awake, "TIM2 counts through the handler alone").toBeGreaterThan(0)
+    expect.soft(awake, "and stops in the next Sleep").toBeLessThan(80)
     const rtc = 0x40002800
     for (const [mode, control, regulator, wake] of [
       ["stop", 0x4403, 0, false],

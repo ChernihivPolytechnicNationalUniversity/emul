@@ -2380,7 +2380,7 @@ function coprocessor(hw1: number, hw2: number, addr: number, i4: I4): Instr {
   // Wrapped at creation, one closure deep, rather than around the finished instruction.
   const fpI4: I4 = (cycles, text, exec) =>
     i4(cycles, text, (c) => {
-      if ((c.scs.cpacr & 0x00f00000) !== 0x00f00000) c.fault(EXC.USAGE_FAULT, "coprocessor access denied (CPACR)")
+      if (!c.fpOn) c.fpDenied(c.pc)
       c.control |= 4
       exec(c)
     })

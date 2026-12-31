@@ -17,6 +17,9 @@ const MMFSR_IACCVIOL = 1 << 0
 const MMFSR_DACCVIOL = 1 << 1
 const MMFSR_MSTKERR = 1 << 4
 const MMFSR_MMARVALID = 1 << 7
+const UFSR_UNDEFINSTR = 1 << 16
+const UFSR_NOCP = 1 << 19
+const UFSR_DIVBYZERO = 1 << 25
 const BFSR_STKERR = 1 << 12
 const BFSR_BFARVALID = 1 << 15
 const HFSR_VECTTBL = 1 << 1
@@ -228,7 +231,7 @@ export class Scs extends WordPeripheral {
 
   recordFault(exc: number, detail: string, pc: number) {
     if (exc === EXC.BUS_FAULT) this.cfsr |= 1 << 9 // PRECISERR
-    if (exc === EXC.USAGE_FAULT) this.cfsr |= detail.startsWith("divide") ? 1 << 25 : 1 << 16
+    if (exc === EXC.USAGE_FAULT) this.cfsr |= detail.startsWith("divide") ? UFSR_DIVBYZERO : detail.startsWith("coprocessor access") ? UFSR_NOCP : UFSR_UNDEFINSTR
     this.logFault(exc, detail, pc)
   }
   private logFault(exc: number, detail: string, pc: number) {
