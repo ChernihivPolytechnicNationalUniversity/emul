@@ -16,7 +16,7 @@ const core746 = (image: string, plugged = true) => usbDevice(STM32F746IG, 8e6, `
 const PANGRAM = "the quick brown fox jumps over the lazy dog ".repeat(8)
 
 describe("STM32F446 USB OTG FS registers", () => {
-  it("gates and resets the six F446 OTG FS endpoint pairs (RM0390 pp. 58, 137, 144, 238, 1066, 1093–1119, 1126–1132, 1147–1179, TinyUSB dwc2_info.md F412/76x FS)", () => {
+  it("gates and resets the six F446 OTG FS endpoint pairs (RM0390 pp. 58, 137, 144, 238, 1066, 1093–1119, 1126–1132, 1147–1179, TinyUSB DWC2 F412/76x FS dump)", () => {
     const { read, write, pending, clearPending, reported } = bareStm32(STM32F446RE)
     const fs = 0x50000000
     const get = (offset: number) => read(fs + offset)

@@ -335,6 +335,15 @@ describe("ADC overrun, DMA and DDS (RM0385 §15.8)", () => {
     expect.soft(read(ADC1) & EOC, "external trigger adds one PCLK2").toBe(0)
     adc.tick(1)
     expect.soft(read(ADC1) & EOC, "falling TRGO converted").toBe(EOC)
+    read(ADC1 + R.DR)
+    mcu.setSupply(3.3, 2.4)
+    mcu.analogRead = () => 1.2
+    adc.setClock(42e6, 42e6)
+    write(ADC1 + R.SMPR2, SMP_480)
+    write(ADC1 + R.CR2, ADON | SWSTART)
+    adc.tick(1000)
+    expect.soft(read(ADC1 + R.DR), "1.2 V is half VDDA on RE").toBeNear(4095 / 2, 1)
+    expect.soft(mcu.unmodelled.summary().map((entry) => entry.block).join(), "21 MHz at VDDA 2.4 V").toContain("0.6–18 MHz")
   })
 
   it("converts one injected channel a trigger with JDISCEN, and sets JEOC after the last", () => {

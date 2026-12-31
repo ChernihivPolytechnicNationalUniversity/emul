@@ -149,7 +149,7 @@
   "tests/chips/stm32-factory.test.ts": [],
   "tests/chips/stm32-gpio-lock.test.ts": [],
   "tests/chips/stm32-pad-tables.test.ts": [],
-  "tests/chips/stm32-registers.test.ts": ["ground","stm32f767zi","supply","switch"],
+  "tests/chips/stm32-registers.test.ts": ["dc-source","ground","stm32f446re","stm32f767zi","supply","switch"],
   "tests/chips/stm32-rtc.test.ts": [],
   "tests/chips/stm32f4-ccm.test.ts": [],
   "tests/chips/stm32f4-i2s.test.ts": [],
