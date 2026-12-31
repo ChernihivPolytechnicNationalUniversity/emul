@@ -19,11 +19,13 @@ const MMFSR_MSTKERR = 1 << 4
 const MMFSR_MMARVALID = 1 << 7
 const UFSR_UNDEFINSTR = 1 << 16
 const UFSR_NOCP = 1 << 19
+const UFSR_UNALIGNED = 1 << 24
 const UFSR_DIVBYZERO = 1 << 25
 const BFSR_STKERR = 1 << 12
 const BFSR_BFARVALID = 1 << 15
 const HFSR_VECTTBL = 1 << 1
 const CCR_USERSETMPEND = 1 << 1
+const CCR_UNALIGN_TRP = 1 << 3
 const MPU_RBAR_ADDR = 0xffffffe0
 const MPU_RBAR_VALID = 1 << 4
 
@@ -264,6 +266,14 @@ export class Scs extends WordPeripheral {
   }
   unprivilegedMayPend() {
     return (this.ccr & CCR_USERSETMPEND) !== 0
+  }
+
+  unalignedAccess(detail: string, pc: number) {
+    this.cfsr |= UFSR_UNALIGNED
+    this.logFault(EXC.USAGE_FAULT, detail, pc)
+  }
+  unalignedTraps() {
+    return (this.ccr & CCR_UNALIGN_TRP) !== 0
   }
 
   divByZeroTraps() {
@@ -540,6 +550,7 @@ export class Scs extends WordPeripheral {
       case 0xd14:
         // DC/IC/BP (bits 16..18) exist on the M7; the caches are not modelled, the bits just latch.
         this.ccr = ((value & (this.core.cache ? 0x7031f : 0x31f)) | 0x200) >>> 0
+        this.cpu.updateAccess()
         return
       case 0xd18:
         this.priority[4] = value & PRIO_MASK

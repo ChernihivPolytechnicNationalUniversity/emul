@@ -734,7 +734,7 @@ export class Stm32 {
     if (chip.iwdgWindow || f446) {
       this.rcc.watchdogNeedsLsi = () => this.iwdg.running
       this.iwdg.onUnsupported = (what) => this.unmodelled.feature(what)
-      this.iwdg.onStart = () => this.rcc.writeWord(0x74, this.rcc.get("CSR") | 1)
+      this.iwdg.onStart = () => this.rcc.writeWord(0x74, this.rcc.get("CSR") | (f446 ? 0 : 1))
     }
     for (const w of [this.iwdg, this.wwdg]) {
       w.sync = () => this.sync(w)
@@ -1715,9 +1715,8 @@ export class Stm32 {
       this.resets++
       this.lastReset = cause
     }
-    // RAM is lost; flash keeps what the firmware programmed into it. Images that load straight
-    // into RAM (an SRAM-linked build) are put back for the boot.
-    this.bus.clearRam()
+    const ramKeepsItsCharge = this.chip.line === "f446" && cause !== "por" && cause !== "standby"
+    this.bus.resetRam(ramKeepsItsCharge)
     if (this.firmware) for (const seg of this.firmware.segments) if (this.bus.memoryAt(seg.addr)?.kind === "ram") this.bus.load(seg.addr, seg.data)
     this.bus.resetPeripherals()
     this.refreshOscillatorPins()
@@ -1828,6 +1827,11 @@ export class Stm32 {
       for (const x of this.spi) x.setClock(x.spec.apb === 1 ? c.pclk1 : c.pclk2, c.hclk)
       for (const [i, x] of this.i2c.entries()) x.setClock(this.rcc.kernelHz((l4 ? 12 : 16) + 2 * i, c, c.pclk1, true), c.hclk)
       for (const a of this.adc) a.setClock(l4 ? l4.adcHz(c.sysclk) : c.pclk2, c.hclk)
+      const lsiReady = !!(this.rcc.get("CSR") & 2)
+      if (this.iwdg.lsiRunning !== lsiReady) {
+        this.sync(this.iwdg)
+        this.iwdg.lsiRunning = lsiReady
+      }
       this.iwdg.setClock(c.hclk, c.pclk1)
       this.flash.setClock(c.hclk)
       for (const can of this.can) can.apbCycles = c.hclk / c.pclk1

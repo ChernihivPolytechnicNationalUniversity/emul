@@ -618,20 +618,23 @@ export class Rcc extends RegBlock {
       case "CSR":
         {
           let v = next & ~2
-          if (this.watchdogNeedsLsi()) v |= 1
+          const watchdog = this.watchdogNeedsLsi()
+          if (watchdog && !this.rm0390) v |= 1
+          const lsiOn = !!(v & 1) || watchdog
+          const lsiWasOn = !!(old & 1) || this.lsiReadyAt !== Infinity || (watchdog && !!(old & 2))
           if (this.rm0390) {
-            if (v & 1) this.lsiOffAt = Infinity
-            else if ((old & 3) === 3) this.lsiOffAt = this.now() + 3 / LSI_HZ
+            if (lsiOn) this.lsiOffAt = Infinity
+            else if (old & 2 && this.lsiOffAt === Infinity) this.lsiOffAt = this.now() + 3 / LSI_HZ
             if (this.lsiOffAt !== Infinity) v |= old & 2
           }
           if (!this.startup) {
-            if (v & 1) v |= 2
-          } else if (!(v & 1)) this.lsiReadyAt = Infinity
-          else if (!(old & 1)) this.lsiReadyAt = this.now() + this.startup.lsi
+            if (lsiOn) v |= 2
+          } else if (!lsiOn) this.lsiReadyAt = Infinity
+          else if (!lsiWasOn) this.lsiReadyAt = this.now() + this.startup.lsi
           else v |= old & 2
           if (v & ~old & 2) this.flagReady(1)
           if (v & (1 << 24)) v &= 0x00ffffff
-          if ((v & 1) !== (old & 1)) this.bump()
+          if ((v & 1) !== (old & 1) || (this.rm0390 && watchdog && !lsiWasOn)) this.bump()
           return v >>> 0
         }
       case "BDCR": {

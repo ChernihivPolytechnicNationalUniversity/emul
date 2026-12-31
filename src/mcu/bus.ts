@@ -707,11 +707,10 @@ export class Bus {
     if (want) want.bases = [...want.bases, 0]
     this.index()
   }
-  /** A reset: RAM is lost, flash keeps what was programmed into it. */
-  clearRam() {
+  resetRam(keepOnChip: boolean) {
     for (const m of this.memories) {
       if (m.kind !== "ram") continue
-      m.bytes.fill(0)
+      if (!keepOnChip || m.external) m.bytes.fill(0)
       // An external memory drops off the bus again: its controller reset with the core.
       if (m.external) m.enabled = false
     }

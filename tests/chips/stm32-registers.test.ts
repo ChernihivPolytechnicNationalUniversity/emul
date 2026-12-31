@@ -45,7 +45,7 @@ describe("STM32 identity and memory", () => {
     })
   })
 
-  it("boots by chip id and reads the signature (RM0390 pp. 62–63, 142, 149, 193–194, 235, 1283, 1297–1301, 1310–11, ES0298 p. 1, PM0214 pp. 224, 227, 238, 250, 253, RM0410 pp. 81, 314, 1898, 1925–26, PM0253 pp. 30, 194, 220, 245–247)", () => {
+  it("boots by chip id and reads the signature (RM0390 pp. 62–63, 142, 149, 193–194, 235, 1283, 1297–1301, 1310–11, ES0298 p. 1, PM0214 pp. 65, 224, 227, 232, 238–239, 242, 250, 253, RM0410 pp. 81, 314, 1898, 1925–26, PM0253 pp. 30, 194, 220, 245–247)", () => {
     const boot = (id: string, stack: number) => {
       const core = makeCore(id, undefined, null)
       if (!(core instanceof LocalCore)) throw new Error("expected a local STM32")
@@ -102,6 +102,44 @@ describe("STM32 identity and memory", () => {
       expect.soft([cpu.sBits[0], ram.read32(0xe000ed28)], `privileged VMOV with CPACR = 0x${access.toString(16)}`).toEqual([access, 0])
       for (let i = 0; i < 5; i++) cpu.step()
       expect.soft(ram.read32(0xe000ed28), `unprivileged VMOV with CPACR = 0x${access.toString(16)}`).toBe(fault)
+    }
+    const [aligned, odd, unmapped] = [0x20000200, 0x20000201, 0x20030000]
+    const [trapped, busFault] = [0x01000000, 0x8200]
+    for (const [text, code, address, faults, trapFaults] of [
+      ["LDR", [0x6808], odd, 0, trapped],
+      ["STR", [0x6008], odd, 0, trapped],
+      ["LDRH", [0x8808], odd, 0, trapped],
+      ["STRH", [0x8008], odd, 0, trapped],
+      ["LDRT", [0xf851, 0x0e00], odd, 0, trapped],
+      ["LDRB", [0x7808], odd, 0, 0],
+      ["LDR aligned", [0x6808], aligned, 0, 0],
+      ["LDM", [0xc905], odd, trapped, trapped],
+      ["STM", [0xe881, 0x0005], odd, trapped, trapped],
+      ["LDMDB", [0xe911, 0x0005], odd, trapped, trapped],
+      ["LDRD", [0xe9d1, 0x0200], odd, trapped, trapped],
+      ["STRD", [0xe9c1, 0x0200], odd, trapped, trapped],
+      ["LDREX", [0xe851, 0x0f00], odd, trapped, trapped],
+      ["STREX", [0xe841, 0x0200], odd, trapped, trapped],
+      ["LDREXH", [0xe8d1, 0x0f5f], odd, trapped, trapped],
+      ["STREXH", [0xe8c1, 0x0f52], odd, trapped, trapped],
+      ["VLDR", [0xed91, 0x0a00], odd, trapped, trapped],
+      ["VSTM", [0xec81, 0x0a01], odd, trapped, trapped],
+      ["LDR past the SRAM", [0x6808], unmapped, busFault, busFault],
+    ] as const) {
+      const outcome = [0x200, 0x208].map((ccr) => {
+        const { mcu, read, write } = bareStm32(STM32F446RE)
+        code.forEach((half, i) => mcu.bus.write16(0x20001000 + 2 * i, half))
+        write(0xe000ed88, 0x00f00000)
+        write(0xe000ed24, 7 << 16)
+        write(0xe000ed14, ccr)
+        mcu.cpu.r[1] = address
+        mcu.cpu.sleeping = false
+        mcu.cpu.pc = 0x20001000
+        mcu.cpu.step()
+        return [read(0xe000ed28), read(0xe000ed2c), mcu.cpu.r[1], ...(faults === busFault ? [read(0xe000ed38)] : [])]
+      })
+      const bfar = faults === busFault ? [unmapped] : []
+      expect.soft(outcome, `${text}: CFSR, HFSR, R1 without and with UNALIGN_TRP`).toEqual([[faults, 0, address, ...bfar], [trapFaults, 0, address, ...bfar]])
     }
     // ES0298 p. 9: 1 + AHB/APB prescaler cycles on APB, two AHB cycles for a block on AHB; DSB is a workaround.
     const [strR0R1, strR0R2, nop, dsb] = [[0x6008], [0x6010], [0xbf00], [0xf3bf, 0x8f4f]]
@@ -390,6 +428,13 @@ describe("STM32 power, clock and system registers", () => {
     ], ({ read }, { resets }, name) => {
       expect.soft(hex(resets.map(([addr]) => read(addr))), name).toEqual(hex(resets.map(([, value]) => value)))
     })
+    // Contents after each reset: github.com/uliano/brio docs/stm32f4/reset.md, measured on a NUCLEO-F446RE; Standby RM0390 p. 106.
+    const noinit = bareStm32(STM32F446RE)
+    for (const [cause, kept] of [["system", 0x446], ["iwdg", 0x446], ["standby", 0], ["system", 0x446], ["por", 0]] as const) {
+      noinit.write(0x2001fff0, 0x446)
+      noinit.reset(cause)
+      expect.soft(noinit.read(0x2001fff0), `SRAM after ${cause}`).toBe(kept)
+    }
     const { read, write, set, clear, reset } = bareStm32(STM32F767ZI)
     const csr = RCC + 0x74
     reset("system")
@@ -864,6 +909,7 @@ describe("STM32 power, clock and system registers", () => {
       s.run(2e-3)
       s.write(key, 0x5555)
       s.write(key + register, 5)
+      s.set(RCC + 0x74, 1)
       disturb(s)
       s.run(0.01)
       expect.soft(s.read(key + 12), `${what}: update flag never clears`).toBe(register / 4)
@@ -871,6 +917,15 @@ describe("STM32 power, clock and system registers", () => {
       s.reset("system")
       expect.soft(s.read(key + 12), `${what}: a reset clears it`).toBe(0)
     }
+
+    const cold = bareStm32(STM32F446RE)
+    cold.write(key, 0x5555)
+    cold.write(key + 8, 0xabc)
+    cold.run(0.355)
+    expect.soft([cold.read(key + 8), cold.read(key + 12), cold.read(RCC + 0x74) & 3], "no LSI, no update: RLR, SR, LSION and LSIRDY").toEqual([0xfff, 2, 0])
+    cold.write(key, 0xcccc)
+    cold.run(0.001)
+    expect.soft([cold.read(key + 8), cold.read(key + 12), cold.read(RCC + 0x74) & 3], "started: the dog runs the LSI without LSION").toEqual([0xabc, 0, 2])
 
     const window = key + 0x10
     for (const [elapsed, reset] of [[0.0002, true], [0.0015, false]] as const) {

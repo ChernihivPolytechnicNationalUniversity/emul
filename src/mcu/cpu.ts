@@ -14,7 +14,7 @@ import { CpuHalt, EXC, ExceptionRequest, excName } from "./faults"
 import { Scs } from "./scs"
 import { BreakpointSet } from "./breakpoints"
 import { DBG_STEP_QUIET, DBG_STOP, type CoreDebugger } from "./debugger"
-import { defaultMapExecutable, MemoryGuard, MPU_ENABLE, MPU_HFNMIENA, READ, WRITE } from "./mpu"
+import { AlignedOnly, defaultMapExecutable, MemoryGuard, MPU_ENABLE, MPU_HFNMIENA, READ, WRITE } from "./mpu"
 
 export { CpuHalt, EXC, ExceptionRequest, NUM_EXC, NUM_IRQ } from "./faults"
 
@@ -106,6 +106,8 @@ export class Cpu {
   readonly bus: Bus
   mem: MemoryPort
   private guard: MemoryGuard | null = null
+  private guarded = false
+  private readonly alignedOnly = new AlignedOnly((addr) => this.unaligned(addr))
   onUnsupported: (what: string) => void = () => {}
   onLockup?: () => void
   readonly scs: Scs
@@ -407,13 +409,14 @@ export class Cpu {
     const privileged = this.privileged
     if (this.scs.core.fpccrMask && this.scs.cpacr === 0x00500000) this.fpOn = privileged
     const mpu = this.mpuInForce()
-    if (privileged && !mpu) {
-      this.mem = this.bus
-      return
+    this.guarded = !privileged || mpu
+    let port: MemoryPort = this.bus
+    if (this.guarded) {
+      const guard = this.memoryGuard()
+      guard.select(privileged, mpu)
+      port = guard
     }
-    const guard = this.memoryGuard()
-    guard.select(privileged, mpu)
-    this.mem = guard
+    this.mem = this.scs.unalignedTraps() ? this.alignedOnly.over(port) : port
   }
 
   mpuChanged() {
@@ -444,17 +447,24 @@ export class Cpu {
     throw new ExceptionRequest(this.scs.escalate(EXC.MEM_MANAGE))
   }
 
+  unaligned(addr: number): never {
+    this.scs.unalignedAccess(`unaligned access at 0x${(addr >>> 0).toString(16).padStart(8, "0")}`, this.pc)
+    throw new ExceptionRequest(this.scs.escalate(EXC.USAGE_FAULT))
+  }
+
   readUnprivileged(addr: number, size: 1 | 2 | 4): number {
+    if (addr & (size - 1) && this.scs.unalignedTraps()) this.unaligned(addr)
     this.memoryGuard().checkAsUnprivileged(addr, size, READ, this.mpuInForce())
     return this.bus.read(addr, size)
   }
   writeUnprivileged(addr: number, value: number, size: 1 | 2 | 4) {
+    if (addr & (size - 1) && this.scs.unalignedTraps()) this.unaligned(addr)
     this.memoryGuard().checkAsUnprivileged(addr, size, WRITE, this.mpuInForce())
     this.bus.write(addr, value, size)
   }
 
   private mayFetch(pc: number): boolean {
-    return this.mem === this.bus ? defaultMapExecutable(pc) : this.guard!.fetchable(pc)
+    return !this.guarded ? defaultMapExecutable(pc) : this.guard!.fetchable(pc)
   }
 
   private fetchableBlock(block: Block): boolean {
@@ -604,7 +614,7 @@ export class Cpu {
   }
 
   private pushFrame(sp: number, frameSize: number, returnAddress: number, align: number): typeof EXC.MEM_MANAGE | typeof EXC.BUS_FAULT | null {
-    if (this.mem !== this.bus && !this.guard!.allowsRange(sp, frameSize, WRITE)) {
+    if (this.guarded && !this.guard!.allowsRange(sp, frameSize, WRITE)) {
       this.scs.stackingFault(EXC.MEM_MANAGE, `exception stacking at 0x${sp.toString(16).padStart(8, "0")}: the MPU refuses the frame`, this.pc)
       return EXC.MEM_MANAGE
     }
@@ -734,7 +744,7 @@ export class Cpu {
     if (fp) this.control |= 4
     else this.control &= ~4
     this.updateAccess()
-    if (this.mem !== this.bus && !this.guard!.allowsRange(sp, frameSize, READ)) this.onUnsupported("MemManage on exception return (MUNSTKERR): the MPU refuses the frame, which was read anyway")
+    if (this.guarded && !this.guard!.allowsRange(sp, frameSize, READ)) this.onUnsupported("MemManage on exception return (MUNSTKERR): the MPU refuses the frame, which was read anyway")
     this.nextPc = (pc & ~1) >>> 0
     this.cycles += 10
     // A pending exception that can preempt the returned-to context is taken by the next step,
@@ -1168,7 +1178,7 @@ export class Cpu {
           block.link = next
           block.linkPc = pc
         }
-        if (next === null || next.fn === null || next.lineShift !== this.lineShift || (this.mem !== this.bus && next.fetchKey !== this.guard!.fetchKey && !this.fetchableBlock(next))) return
+        if (next === null || next.fn === null || next.lineShift !== this.lineShift || (this.guarded && next.fetchKey !== this.guard!.fetchKey && !this.fetchableBlock(next))) return
         // Back at the anchor: a pass, which is a busy-wait candidate if every block on it ran pollable instructions alone.
         if (next === anchor) {
           if (pure) this.spinCheck(next, target)
@@ -1199,7 +1209,7 @@ export class Cpu {
       if (e instanceof ExceptionRequest) {
         this.exceptionEntry(e.exc)
       } else if (e instanceof BusFault) {
-        this.scs.recordFault(EXC.BUS_FAULT, e.message, this.pc)
+        this.scs.preciseBusFault(e.address, e.message, this.pc)
         this.exceptionEntry(this.scs.escalate(EXC.BUS_FAULT))
       } else if (e instanceof CpuHalt) {
         this.halted = e
@@ -1253,7 +1263,7 @@ export class Cpu {
       if (e instanceof ExceptionRequest) {
         this.exceptionEntry(e.exc)
       } else if (e instanceof BusFault) {
-        this.scs.recordFault(EXC.BUS_FAULT, e.message, this.pc)
+        this.scs.preciseBusFault(e.address, e.message, this.pc)
         this.exceptionEntry(this.scs.escalate(EXC.BUS_FAULT))
       } else if (e instanceof CpuHalt && e.reason === "bkpt" && this.dbg !== null) {
         // A stop on the BKPT itself: the PC stays on it.
@@ -1297,7 +1307,7 @@ export class Cpu {
     }
     const pc = this.pc
     if (this.waitForFetch?.(pc)) return this.cycles - before
-    if ((pc >= 0x40000000 || this.mem !== this.bus) && !this.mayFetch(pc)) {
+    if ((pc >= 0x40000000 || this.guarded) && !this.mayFetch(pc)) {
       this.takeInstructionAccessViolation(pc)
       return this.cycles - before
     }
@@ -1327,7 +1337,7 @@ export class Cpu {
         if (e instanceof ExceptionRequest) {
           this.exceptionEntry(e.exc)
         } else if (e instanceof BusFault) {
-          this.scs.recordFault(EXC.BUS_FAULT, e.message, pc)
+          this.scs.preciseBusFault(e.address, e.message, pc)
           this.exceptionEntry(this.scs.escalate(EXC.BUS_FAULT))
         } else if (e instanceof CpuHalt && e.reason === "bkpt" && this.dbg !== null) {
           // A stop on the BKPT itself: nothing of it happens, the PC stays on it.
@@ -1399,7 +1409,7 @@ export class Cpu {
           continue
         }
         if (block !== null) {
-          if (this.mem !== this.bus && block.fetchKey !== this.guard!.fetchKey && !this.fetchableBlock(block)) {
+          if (this.guarded && block.fetchKey !== this.guard!.fetchKey && !this.fetchableBlock(block)) {
             this.step()
             continue
           }
@@ -1412,7 +1422,7 @@ export class Cpu {
         const cold = this.coldEntry
         if (cold !== null) {
           this.coldEntry = null
-          if (this.mem !== this.bus && cold.block.fetchKey !== this.guard!.fetchKey && !this.fetchableBlock(cold.block)) {
+          if (this.guarded && cold.block.fetchKey !== this.guard!.fetchKey && !this.fetchableBlock(cold.block)) {
             this.step()
             continue
           }

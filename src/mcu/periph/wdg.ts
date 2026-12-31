@@ -31,6 +31,7 @@ export class Iwdg extends RegBlock implements Clocked {
 
   private readonly rm0390: boolean
   standbyReset = false
+  lsiRunning = false
   private pclk1Hz = 16e6
   onUnsupported: (what: string) => void = () => {}
 
@@ -54,6 +55,10 @@ export class Iwdg extends RegBlock implements Clocked {
     this.hclkHz = hclkHz
     this.pclk1Hz = pclk1Hz
     if (this.rm0390 && this.busTooSlowForUpdates()) this.strandUpdates("APB1 clock below twice the IWDG clock", "2.9.3, 2.9.4")
+  }
+
+  private updatesClocked() {
+    return !this.rm0390 || this.started || this.lsiRunning
   }
 
   private busTooSlowForUpdates() {
@@ -180,7 +185,7 @@ export class Iwdg extends RegBlock implements Clocked {
       this.counter--
       this.due += this.tickCycles()
     }
-    for (const update of this.updates) update.due -= cycles
+    if (this.updatesClocked()) for (const update of this.updates) update.due -= cycles
     for (const update of this.updates.filter((u) => u.due <= 0)) {
       this.updates.splice(this.updates.indexOf(update), 1)
       const { index, value, flag } = update
@@ -195,7 +200,9 @@ export class Iwdg extends RegBlock implements Clocked {
   }
 
   cyclesUntilEvent(): number {
-    return this.active ? Math.max(1, Math.ceil(Math.min(this.due, ...this.updates.map((u) => u.due)))) : Infinity
+    if (!this.active) return Infinity
+    const updates = this.updatesClocked() ? this.updates.map((u) => u.due) : []
+    return Math.max(1, Math.ceil(Math.min(this.due, ...updates)))
   }
 }
 

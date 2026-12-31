@@ -789,6 +789,7 @@ function decode16(hw: number, addr: number, inIT: boolean): Instr {
       const writeback = (list & (1 << rn)) === 0
       return i2(1 + count, `ldmia ${REG[rn]}${writeback ? "!" : ""}, ${regList(list)}`, (c) => {
         let a = c.r[rn]
+        if (a & 3) c.unaligned(a)
         for (let i = 0; i < 8; i++) {
           if (list & (1 << i)) {
             c.r[i] = c.mem.read32(a)
@@ -800,6 +801,7 @@ function decode16(hw: number, addr: number, inIT: boolean): Instr {
     }
     return i2(1 + count, `stmia ${REG[rn]}!, ${regList(list)}`, (c) => {
       let a = c.r[rn]
+      if (a & 3) c.unaligned(a)
       for (let i = 0; i < 8; i++) {
         if (list & (1 << i)) {
           c.mem.write32(a, c.r[i])
@@ -944,6 +946,7 @@ function loadStoreMultiple(hw1: number, hw2: number, i4: I4): Instr {
     // STM (STMIA) T2
     return i4(1 + count, `stmia.w ${REG[rn]}${w ? "!" : ""}, ${regList(list)}`, (c) => {
       let a = c.r[rn]
+      if (a & 3) c.unaligned(a)
       for (let i = 0; i < 15; i++) {
         if (list & (1 << i)) {
           c.mem.write32(a, c.r[i])
@@ -958,6 +961,7 @@ function loadStoreMultiple(hw1: number, hw2: number, i4: I4): Instr {
     const text = rn === 13 && w ? `pop.w ${regList(list)}` : `ldmia.w ${REG[rn]}${w ? "!" : ""}, ${regList(list)}`
     return i4(1 + count, text, (c) => {
       let a = c.r[rn]
+      if (a & 3) c.unaligned(a)
       for (let i = 0; i < 15; i++) {
         if (list & (1 << i)) {
           c.r[i] = c.mem.read32(a)
@@ -981,6 +985,7 @@ function loadStoreMultiple(hw1: number, hw2: number, i4: I4): Instr {
     const text = rn === 13 && w ? `push.w ${regList(list)}` : `stmdb ${REG[rn]}${w ? "!" : ""}, ${regList(list)}`
     return i4(1 + count, text, (c) => {
       let a = (c.r[rn] - 4 * count) >>> 0
+      if (a & 3) c.unaligned(a)
       const base = a
       for (let i = 0; i < 15; i++) {
         if (list & (1 << i)) {
@@ -995,6 +1000,7 @@ function loadStoreMultiple(hw1: number, hw2: number, i4: I4): Instr {
     // LDMDB T1
     return i4(1 + count, `ldmdb ${REG[rn]}${w ? "!" : ""}, ${regList(list)}`, (c) => {
       let a = (c.r[rn] - 4 * count) >>> 0
+      if (a & 3) c.unaligned(a)
       const base = a
       for (let i = 0; i < 15; i++) {
         if (list & (1 << i)) {
@@ -1023,14 +1029,18 @@ function loadStoreDualExclusiveTable(hw1: number, hw2: number, i4: I4): Instr {
     // STREX
     const imm = (hw2 & 0xff) << 2
     return i4(2, `strex ${REG[rt2]}, ${REG[rt]}, [${REG[rn]}, #${imm}]`, (c) => {
-      c.mem.write32((c.r[rn] + imm) >>> 0, c.r[rt])
+      const a = (c.r[rn] + imm) >>> 0
+      if (a & 3) c.unaligned(a)
+      c.mem.write32(a, c.r[rt])
       c.r[rt2] = 0 // single core: always succeeds
     })
   }
   if (op1 === 0 && op2 === 1) {
     const imm = (hw2 & 0xff) << 2
     return i4(2, `ldrex ${REG[rt]}, [${REG[rn]}, #${imm}]`, (c) => {
-      c.r[rt] = c.mem.read32((c.r[rn] + imm) >>> 0)
+      const a = (c.r[rn] + imm) >>> 0
+      if (a & 3) c.unaligned(a)
+      c.r[rt] = c.mem.read32(a)
     })
   }
   if (op1 === 1 && op2 === 0) {
@@ -1042,6 +1052,7 @@ function loadStoreDualExclusiveTable(hw1: number, hw2: number, i4: I4): Instr {
         })
       case 5: // STREXH
         return i4(2, `strexh ${REG[rd2]}, ${REG[rt]}, [${REG[rn]}]`, (c) => {
+          if (c.r[rn] & 1) c.unaligned(c.r[rn])
           c.mem.write16(c.r[rn], c.r[rt])
           c.r[rd2] = 0
         })
@@ -1070,7 +1081,10 @@ function loadStoreDualExclusiveTable(hw1: number, hw2: number, i4: I4): Instr {
       case 4: // LDREXB
         return i4(2, `ldrexb ${REG[rt]}, [${REG[rn]}]`, (c) => (c.r[rt] = c.mem.read8(c.r[rn])))
       case 5: // LDREXH
-        return i4(2, `ldrexh ${REG[rt]}, [${REG[rn]}]`, (c) => (c.r[rt] = c.mem.read16(c.r[rn])))
+        return i4(2, `ldrexh ${REG[rt]}, [${REG[rn]}]`, (c) => {
+          if (c.r[rn] & 1) c.unaligned(c.r[rn])
+          c.r[rt] = c.mem.read16(c.r[rn])
+        })
     }
     return undefinedInstr(hw1, hw2, 4)
   }
@@ -1098,13 +1112,14 @@ function loadStoreDualExclusiveTable(hw1: number, hw2: number, i4: I4): Instr {
         const base = c.r[rn]
         const offAddr = (base + signed) >>> 0
         const a = index ? offAddr : base
+        if (a & 3) c.unaligned(a)
         const v1 = c.mem.read32(a)
         const v2 = c.mem.read32((a + 4) >>> 0)
         if (wback) c.r[rn] = offAddr
         c.r[rt] = v1
         c.r[rt2] = v2
       }),
-      `const base = r[${rn}], offAddr = (base + ${signed}) >>> 0, a = ${index ? "offAddr" : "base"}; const v1 = bus.read32(a), v2 = bus.read32((a + 4) >>> 0); ${wback ? `r[${rn}] = offAddr;` : ""} r[${rt}] = v1; r[${rt2}] = v2;`,
+      `const base = r[${rn}], offAddr = (base + ${signed}) >>> 0, a = ${index ? "offAddr" : "base"}; if (a & 3) c.unaligned(a); const v1 = bus.read32(a), v2 = bus.read32((a + 4) >>> 0); ${wback ? `r[${rn}] = offAddr;` : ""} r[${rt}] = v1; r[${rt2}] = v2;`,
       true,
     )
   }
@@ -1113,11 +1128,12 @@ function loadStoreDualExclusiveTable(hw1: number, hw2: number, i4: I4): Instr {
       const base = c.r[rn]
       const offAddr = (base + signed) >>> 0
       const a = index ? offAddr : base
+      if (a & 3) c.unaligned(a)
       c.mem.write32(a, c.r[rt])
       c.mem.write32((a + 4) >>> 0, c.r[rt2])
       if (wback) c.r[rn] = offAddr
     }),
-    `const base = r[${rn}], offAddr = (base + ${signed}) >>> 0, a = ${index ? "offAddr" : "base"}; bus.write32(a, r[${rt}]); bus.write32((a + 4) >>> 0, r[${rt2}]); ${wback ? `r[${rn}] = offAddr;` : ""}`,
+    `const base = r[${rn}], offAddr = (base + ${signed}) >>> 0, a = ${index ? "offAddr" : "base"}; if (a & 3) c.unaligned(a); bus.write32(a, r[${rt}]); bus.write32((a + 4) >>> 0, r[${rt2}]); ${wback ? `r[${rn}] = offAddr;` : ""}`,
     true,
   )
 }
@@ -2447,20 +2463,22 @@ function fpLoadStore(hw1: number, hw2: number, dp: boolean, i4: I4): Instr {
       return JF(
         i4(2, `vldr ${regName}, [${REG[rn]}, #${off}]`, (c) => {
           const a = (base(c) + off) >>> 0
+          if (a & 3) c.unaligned(a)
           c.sBits[first] = c.mem.read32(a)
           if (dp) c.sBits[first + 1] = c.mem.read32(a + 4)
         }),
-        `const a = (${baseJs} + ${off}) >>> 0; c.sBits[${first}] = bus.read32(a); ${dp ? `c.sBits[${first + 1}] = bus.read32(a + 4);` : ""}`,
+        `const a = (${baseJs} + ${off}) >>> 0; if (a & 3) c.unaligned(a); c.sBits[${first}] = bus.read32(a); ${dp ? `c.sBits[${first + 1}] = bus.read32(a + 4);` : ""}`,
         true,
       )
     }
     return JF(
       i4(2, `vstr ${regName}, [${REG[rn]}, #${off}]`, (c) => {
         const a = (base(c) + off) >>> 0
+        if (a & 3) c.unaligned(a)
         c.mem.write32(a, c.sBits[first])
         if (dp) c.mem.write32(a + 4, c.sBits[first + 1])
       }),
-      `const a = (${baseJs} + ${off}) >>> 0; bus.write32(a, c.sBits[${first}]); ${dp ? `bus.write32(a + 4, c.sBits[${first + 1}]);` : ""}`,
+      `const a = (${baseJs} + ${off}) >>> 0; if (a & 3) c.unaligned(a); bus.write32(a, c.sBits[${first}]); ${dp ? `bus.write32(a + 4, c.sBits[${first + 1}]);` : ""}`,
       true,
     )
   }
@@ -2474,6 +2492,7 @@ function fpLoadStore(hw1: number, hw2: number, dp: boolean, i4: I4): Instr {
   return i4(1 + count, text, (c) => {
     const start = p ? (c.r[rn] - 4 * count) >>> 0 : c.r[rn]
     let a = start
+    if (a & 3) c.unaligned(a)
     for (let i = 0; i < count; i++) {
       if (l) c.sBits[first + i] = c.mem.read32(a)
       else c.mem.write32(a, c.sBits[first + i])
