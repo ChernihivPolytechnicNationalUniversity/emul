@@ -179,7 +179,7 @@ describe.each([["F405", STM32F405RG], ["F429", STM32F429ZI], ["F446", STM32F446R
     expect.soft(sr1(SR1.BTF), "BTF after the last byte").toBe(true)
     set(I2C1, CR1.STOP)
     run(6e-3)
-    expect.soft(eeprom.snapshot().bytes.slice(0x10, 0x14), "the page").toEqual(Uint8Array.from(page.slice(1)))
+    expect.soft(eeprom.snapshot().bytes.slice(0x10, 0x14), "the page").toEqual([...page.slice(1)])
 
     address(0xa0)
     write(I2C1 + 0x10, 0x10)
