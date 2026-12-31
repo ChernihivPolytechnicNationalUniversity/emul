@@ -157,7 +157,7 @@ function copiedHelpers(count) {
 }
 
 /** Most tests written in the whole suite, a table counting as one. A change that needs more raises the number here, where a reviewer sees it. */
-const MOST_TESTS = 5715
+const MOST_TESTS = 5716
 
 function written() {
   return globSync("tests/**/*.test.{ts,tsx}").reduce((sum, file) => sum + (readFileSync(file, "utf8").match(/^\s*it(\.each|\()/gm)?.length ?? 0), 0)

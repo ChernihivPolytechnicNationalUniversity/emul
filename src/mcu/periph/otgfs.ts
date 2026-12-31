@@ -36,11 +36,11 @@ import { RegBlock, type RegDef } from "./regblock"
 export type OtgProfile = {
   base: number
   irq: number
-  /** Device endpoints, EP0 included: 4 on the F4's FS core, 6 on the F7's. */
   endpoints: number
   /** FIFO RAM in 32-bit words (1.25 KB on both). */
   fifoWords: number
   cid: number
+} & ({ gccfg: "f446" } | {
   /**
    * GSNPSID and GHWCFG1–4, which TinyUSB reads to size the core: register dumps of real chips in
    * TinyUSB's src/portable/synopsys/dwc2/dwc2_info.md ("ST F207/F407/411/429 FS", 2.81a; "ST
@@ -48,11 +48,11 @@ export type OtgProfile = {
    */
   snpsid: number
   hwcfg: [number, number, number, number]
-  /** GCCFG's layout: the F4's VBUS comparators, or the F7's battery-charging/VBDEN one. */
   gccfg: "f4" | "f7"
-}
+})
 
 export const OTG_FS_F4: OtgProfile = { base: 0x50000000, irq: 67, endpoints: 4, fifoWords: 320, cid: 0x00001200, snpsid: 0x4f54281a, hwcfg: [0x00000000, 0x229dcd20, 0x020001e8, 0x0ff08030], gccfg: "f4" }
+export const OTG_FS_F446: OtgProfile = { base: 0x50000000, irq: 67, endpoints: 6, fifoWords: 320, cid: 0x2000, gccfg: "f446" }
 export const OTG_FS_F7: OtgProfile = { base: 0x50000000, irq: 67, endpoints: 6, fifoWords: 320, cid: 0x00002000, snpsid: 0x4f54320a, hwcfg: [0x00000000, 0x229ed520, 0x0200d1e8, 0x17f08030], gccfg: "f7" }
 
 /** DP/DM on PA12/PA11 in AF10 (DS10314 Table 9, DS8626 Table 9, DS10916 Table 12). */
@@ -106,7 +106,7 @@ const AHBIDL = 1 << 31
 const PWRDWN = 1 << 16
 const F4_VBUSBSEN = 1 << 19
 const F4_NOVBUSSENS = 1 << 21
-const F7_VBDEN = 1 << 21
+const VBDEN = 1 << 21
 // DCTL
 const RWUSIG = 1 << 0
 const SDIS = 1 << 1
@@ -142,6 +142,25 @@ const TXFELVL = 1 << 7
 const PKT = { OUT_DATA: 2, OUT_DONE: 3, SETUP_DONE: 4, SETUP_DATA: 6 } as const
 
 type RxEntry = { status: number; words: number[] }
+
+const RM0390_FS_REGS: Record<string, Pick<RegDef, "reset" | "rw">> = {
+  GOTGCTL: { reset: 0x10000, rw: 0x101efe },
+  GAHBCFG: { rw: 0x181 },
+  GUSBCFG: { reset: 0x1440, rw: 0x60003f07 },
+  GRSTCTL: { rw: 0x7f7 },
+  GINTMSK: { rw: 0xffbcfcfe },
+  GCCFG: { rw: VBDEN | PWRDWN },
+  HPTXFSIZ: { reset: 0x02000400 },
+  DCFG: { rw: 0x9ff7 },
+  DCTL: { reset: SDIS, rw: 0x40ff3 },
+  DIEPMSK: { rw: 0x207b },
+  DOEPMSK: { rw: 0x313b },
+  DAINTMSK: { rw: 0x003f003f },
+  DVBUSDIS: { rw: 0xffff },
+  DVBUSPULSE: { rw: 0xffff },
+  DIEPEMPMSK: { rw: 0x3f },
+  PCGCCTL: { reset: 0x200b8000, rw: 0x23 },
+}
 
 type InEp = { ctl: number; int: number; tsiz: number; nak: boolean; toggle: Pid }
 type OutEp = { ctl: number; int: number; tsiz: number; nak: boolean; toggle: Pid }
@@ -209,6 +228,7 @@ export class OtgFs extends RegBlock {
   private warned = new Set<string>()
 
   constructor(profile: OtgProfile) {
+    const rm0390 = profile.gccfg === "f446"
     const defs: RegDef[] = [
       { name: "GOTGCTL", offset: 0x000, reset: 0x00000800 },
       { name: "GOTGINT", offset: 0x004 },
@@ -224,11 +244,13 @@ export class OtgFs extends RegBlock {
       { name: "HNPTXSTS", offset: 0x02c, reset: 0x00080200, rw: 0 },
       { name: "GCCFG", offset: 0x038 },
       { name: "CID", offset: 0x03c, reset: profile.cid },
-      { name: "GSNPSID", offset: 0x040, reset: profile.snpsid, rw: 0 },
-      { name: "GHWCFG1", offset: 0x044, reset: profile.hwcfg[0], rw: 0 },
-      { name: "GHWCFG2", offset: 0x048, reset: profile.hwcfg[1], rw: 0 },
-      { name: "GHWCFG3", offset: 0x04c, reset: profile.hwcfg[2], rw: 0 },
-      { name: "GHWCFG4", offset: 0x050, reset: profile.hwcfg[3], rw: 0 },
+      ...(rm0390 ? [
+        { name: "GLPMCFG", offset: 0x054, rw: 0x11fe1fff },
+        { name: "GDFIFOCFG", offset: 0x05c, reset: 0x03f40140 },
+      ] : [
+        { name: "GSNPSID", offset: 0x040, reset: profile.snpsid, rw: 0 },
+        ...profile.hwcfg.map((reset, i) => ({ name: `GHWCFG${i + 1}`, offset: 0x044 + 4 * i, reset, rw: 0 })),
+      ]),
       { name: "HPTXFSIZ", offset: 0x100, reset: 0x02000600 },
       // Host mode's registers hold what is written; the host role itself is not modelled.
       { name: "HCFG", offset: 0x400 },
@@ -250,7 +272,11 @@ export class OtgFs extends RegBlock {
       { name: "DIEPEMPMSK", offset: 0x834, rw: 0xffff },
       { name: "PCGCCTL", offset: 0xe00 },
     ]
-    for (let n = 1; n < profile.endpoints; n++) defs.push({ name: `DIEPTXF${n}`, offset: 0x100 + 4 * n, reset: 0x02000400 })
+    if (rm0390) for (const def of defs) Object.assign(def, RM0390_FS_REGS[def.name])
+    for (let n = 1; n < profile.endpoints; n++) {
+      const reset = rm0390 ? 0x02000200 + n * 0x200 : 0x02000400
+      defs.push({ name: `DIEPTXF${n}`, offset: 0x100 + 4 * n, reset })
+    }
     for (let n = 0; n < (profile.endpoints > 4 ? 12 : 8); n++) {
       const at = 0x500 + 0x20 * n
       defs.push({ name: `HCCHAR${n}`, offset: at }, { name: `HCINT${n}`, offset: at + 8 }, { name: `HCINTMSK${n}`, offset: at + 0xc }, { name: `HCTSIZ${n}`, offset: at + 0x10 })
@@ -281,7 +307,8 @@ export class OtgFs extends RegBlock {
     if (this.profile) this.resetCore()
     this.gintsts = 0
     this.gotgint = 0
-    this.dctl = 0
+    this.dctl = this.regs[0x804 >>> 2]
+    if (this.profile?.gccfg === "f446") this.enumerated = false
     this.suspended = false
     this.idleSince = null
     this.lastSofSeen = -1
@@ -291,9 +318,10 @@ export class OtgFs extends RegBlock {
   /** What CSRST clears (the core's state machines and FIFOs); the configuration registers stay. */
   private resetCore() {
     if (!this.inEp) return
+    const nak = this.profile.gccfg !== "f446"
     for (let n = 0; n < this.profile.endpoints; n++) {
-      this.inEp[n] = { ctl: n === 0 ? USBAEP : 0, int: TXFE, tsiz: 0, nak: true, toggle: 0 }
-      this.outEp[n] = { ctl: n === 0 ? USBAEP : 0, int: 0, tsiz: 0, nak: true, toggle: 0 }
+      this.inEp[n] = { ctl: n === 0 ? USBAEP : 0, int: TXFE, tsiz: 0, nak, toggle: 0 }
+      this.outEp[n] = { ctl: n === 0 ? USBAEP : 0, int: 0, tsiz: 0, nak, toggle: 0 }
       this.txFifo[n] = []
     }
     this.rx = []
@@ -354,7 +382,8 @@ export class OtgFs extends RegBlock {
     switch (d.name) {
       case "GOTGCTL": {
         // CIDSTS: the ID pin high (no OTG A plug: a B-device); BSVLD from the session.
-        return ((current & 0x0000ffff) | (1 << 16) | (this.bSessionValid() ? 1 << 19 : 0)) >>> 0
+        const writable = this.profile.gccfg === "f446" ? current : current & 0xffff
+        return (writable | (1 << 16) | (this.bSessionValid() ? 1 << 19 : 0)) >>> 0
       }
       case "GOTGINT":
         return this.gotgint
@@ -430,8 +459,11 @@ export class OtgFs extends RegBlock {
         if (was !== now) this.oldAddress = was
         return next
       }
+      case "GLPMCFG":
+        if (next & 1) this.warn("OTG_FS link power management (LPM)")
+        return next
       case "PCGCCTL":
-        return next & 0x13
+        return this.profile.gccfg === "f446" ? next : next & 0x13
     }
     return next
   }
@@ -461,7 +493,7 @@ export class OtgFs extends RegBlock {
         return e.ctl
       }
       if (ep.reg === 8) {
-        e.int &= ~(written & 0x7b)
+        e.int &= ~(written & (this.profile.gccfg === "f446" ? 0x287b : 0x7b))
         return e.int
       }
       if (ep.reg === 0x10) {
@@ -472,7 +504,7 @@ export class OtgFs extends RegBlock {
     }
     const e = this.outEp[n]
     if (ep.reg === 0) {
-      const rw = n === 0 ? STALL : 0x003f87ff | (1 << 20)
+      const rw = n === 0 ? STALL | (this.profile.gccfg === "f446" ? 1 << 20 : 0) : 0x003f87ff
       let ctl = (e.ctl & ~rw) | (written & rw)
       if (written & CNAK) e.nak = false
       if (written & SNAK) e.nak = true
@@ -492,7 +524,8 @@ export class OtgFs extends RegBlock {
       return e.int
     }
     if (ep.reg === 0x10) {
-      e.tsiz = (n === 0 ? written & 0x6008007f : written & 0x7fffffff) >>> 0
+      const mask = n === 0 ? 0x6008007f : this.profile.gccfg === "f446" ? 0x1fffffff : 0x7fffffff
+      e.tsiz = written & mask
       return e.tsiz
     }
     return 0
@@ -650,7 +683,7 @@ export class OtgFs extends RegBlock {
     } else {
       const ctl = this.regs[0]
       if (ctl & BVALOEN) return (ctl & BVALOVAL) !== 0
-      if (!(gccfg & F7_VBDEN)) return false
+      if (!(gccfg & VBDEN)) return false
     }
     return (this.vbusPin() ?? 0) >= VBUS_VALID_VOLTS
   }
@@ -721,7 +754,7 @@ export class OtgFs extends RegBlock {
 
   private sensing(): boolean {
     const gccfg = this.regs[0x38 >>> 2]
-    return this.profile.gccfg === "f4" ? !(gccfg & F4_NOVBUSSENS) && (gccfg & F4_VBUSBSEN) !== 0 : (gccfg & F7_VBDEN) !== 0
+    return this.profile.gccfg === "f4" ? !(gccfg & F4_NOVBUSSENS) && (gccfg & F4_VBUSBSEN) !== 0 : (gccfg & VBDEN) !== 0
   }
 
   /** The link: whether the PHY's clock lets a packet of `bytes` through. */

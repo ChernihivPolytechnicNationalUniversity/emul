@@ -6,13 +6,47 @@
  * RCC_DCKCFGR2.CK48MSEL (RM0385 §5.3.25).
  */
 import { describe, expect, it } from "vitest"
-import { STM32F411CE, STM32F746IG } from "@/mcu/chip"
+import { STM32F411CE, STM32F446RE, STM32F746IG } from "@/mcu/chip"
 import { OtgFs, OTG_FS_F7 } from "@/mcu/periph/otgfs"
+import { bareStm32 } from "../lib/bare-stm32"
 import { usbDevice } from "../lib/usb-device"
 
 const blackPill = (image: string, plugged = true) => usbDevice(STM32F411CE, 25e6, `${image}.elf`, plugged)
 const core746 = (image: string, plugged = true) => usbDevice(STM32F746IG, 8e6, `${image}.elf`, plugged)
 const PANGRAM = "the quick brown fox jumps over the lazy dog ".repeat(8)
+
+it("gates and resets the six F446 OTG FS endpoint pairs (RM0390 pp. 58, 137, 144, 238, 1066, 1099–1119, 1126–1132, 1147–1179)", () => {
+  const { read, write, pending } = bareStm32(STM32F446RE)
+  const fs = 0x50000000
+  const get = (offset: number) => read(fs + offset)
+  const put = (offset: number, value: number) => write(fs + offset, value)
+  expect.soft(get(0x3c), "AHB2 gate closed").toBe(0)
+  write(0x40023834, 1 << 7)
+  const resets = () => [0x0c, 0x3c, 0x5c, 0x804, 0xe00].map(get)
+  const cold = [0x1440, 0x2000, 0x03f40140, 2, 0x200b8000]
+  expect.soft(resets(), "PHY, CID, FIFO configuration, disconnect and power").toEqual(cold)
+  expect.soft([0x28, 0x104, 0x108, 0x10c, 0x110, 0x114, 0x118].map(get), "TX FIFO allocation").toEqual([
+    0x02000200, 0x02000400, 0x02000600, 0x02000800, 0x02000a00, 0x02000c00, 0,
+  ])
+  for (const [offset, input, kept] of [
+    [0x0c, 0, 0x40], [0x18, 0x08c20000, 0x08800000], [0x38, 0x3f0000, 0x210000], [0x54, 0x10008003, 0x10000003],
+    [0x810, 0xffff, 0x207b], [0x814, 0xffff, 0x313b], [0xe00, 0xff, 0x200b8023],
+    [0x9b0, 0x80040, 0x80040], [0xbb0, 0x80040, 0x80040], [0x9d0, 0x80040, 0], [0xbd0, 0x80040, 0],
+  ]) {
+    put(offset, input)
+    expect.soft(get(offset), `OTG FS +0x${offset.toString(16)}`).toBe(kept)
+  }
+  put(0x81c, 1 << 5)
+  put(0x834, 1 << 5)
+  put(0x18, 1 << 18)
+  expect.soft(pending(67), "global mask closed").toBe(false)
+  put(8, 1)
+  expect.soft(pending(67), "EP5 TX FIFO empty").toBe(true)
+  put(0x3c, 1)
+  write(0x40023814, 1 << 7)
+  write(0x40023814, 0)
+  expect.soft(resets(), "OTGFSRST").toEqual(cold)
+})
 
 describe("USB OTG FS device under ST's CDC library", () => {
   it("enumerates as Linux sees it: STM32 Virtual ComPort, 0483:5740, cdc_acm bound", () => {

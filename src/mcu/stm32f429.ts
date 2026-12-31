@@ -40,7 +40,7 @@ import { I2c, I2C_SPECS, i2cPads, type I2cLine, type I2cPad } from "./periph/i2c
 import { i2sMckPads, Spi, SPI_SPECS, spiPads, type SpiLine, type SpiPad } from "./periph/spi"
 import { connectTimers, Tim, TIM_LINE, L4_TIM_SPECS, TIM_SPECS, timAuxPads, timPads, type TimPad } from "./periph/tim"
 import { Usart, USART_SPECS, L4_USART_SPECS, usartPads, type UsartPad } from "./periph/usart"
-import { DP_ATTACH_VOLTS, OTG_FS_F4, OTG_FS_F7, OTG_FS_PADS, OtgFifo, OtgFs, VBUS_VALID_VOLTS } from "./periph/otgfs"
+import { DP_ATTACH_VOLTS, OTG_FS_F4, OTG_FS_F446, OTG_FS_F7, OTG_FS_PADS, OtgFifo, OtgFs, VBUS_VALID_VOLTS } from "./periph/otgfs"
 import { UsbHost, type UsbCommand, type UsbEvent } from "@/usb/host"
 import type { BusLine, UsartLine } from "@/sim/core-host"
 import { OBJECT_PROP } from "@/net/air-props"
@@ -815,7 +815,7 @@ export class Stm32 {
       bus.attach(eth)
       this.synced.set(eth, 0)
     }
-    this.otg = new OtgFs(chip.line === "f7" ? OTG_FS_F7 : OTG_FS_F4)
+    this.otg = new OtgFs(f446 ? OTG_FS_F446 : chip.line === "f7" ? OTG_FS_F7 : OTG_FS_F4)
     this.usbHost = new UsbHost(this.otg)
     {
       const otg = this.otg
