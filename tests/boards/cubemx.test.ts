@@ -19,6 +19,7 @@ describe("a CubeMX project opened in the editor", () => {
 
     it.each([
       ["STM32F746IGTx", "stm32f746ig", "open746i-c"],
+      ["STM32F446RETx", "stm32f446re", "nucleo-f446re"],
       ["STM32F767ZITx", "stm32f767zi", "nucleo-f767zi"],
     ] as const)("is named and placed by its .ioc for %s", async (mcu, target, board) => {
       const imported = await readCubeProject(cubeIdeFolder("Lab1", mcu))
@@ -114,7 +115,7 @@ describe("a CubeMX project opened in the editor", () => {
     expect(project.target).toBeNull()
     expect(unsupportedChip(project)).toEqual({
       title: "STM32F765ZITx not supported",
-      description: "Supported: STM32F429ZIT6 (Nucleo-F429ZI), STM32F746IGT6 (Open746I-C), STM32F767ZIT6 (Nucleo-F767ZI), STM32F407VGT6 (STM32F4 Discovery), STM32F407ZGT6 (Olimex STM32-E407), STM32F405RGT6 (Olimex STM32-H405), STM32F411CEU6 (WeAct Black Pill F411), STM32F401CCU6 (WeAct Black Pill F401CC), STM32F401CEU6 (WeAct Black Pill F401CE), STM32L476RGT6 (Nucleo-L476RG).",
+      description: "Supported: STM32F429ZIT6 (Nucleo-F429ZI), STM32F446RET6 (Nucleo-F446RE), STM32F746IGT6 (Open746I-C), STM32F767ZIT6 (Nucleo-F767ZI), STM32F407VGT6 (STM32F4 Discovery), STM32F407ZGT6 (Olimex STM32-E407), STM32F405RGT6 (Olimex STM32-H405), STM32F411CEU6 (WeAct Black Pill F411), STM32F401CCU6 (WeAct Black Pill F401CC), STM32F401CEU6 (WeAct Black Pill F401CE), STM32L476RGT6 (Nucleo-L476RG).",
     })
   })
 

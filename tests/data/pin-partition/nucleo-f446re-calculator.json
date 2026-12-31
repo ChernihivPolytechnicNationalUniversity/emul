@@ -1,0 +1,7 @@
+{
+  "source": "example nucleo-f446re-calculator",
+  "objects": [
+    "U1 (nucleo-f446re)"
+  ],
+  "nets": []
+}

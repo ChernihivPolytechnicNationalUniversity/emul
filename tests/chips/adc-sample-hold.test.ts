@@ -37,6 +37,7 @@ function integrate(previous: number, source: { volts: number; ohms: number; fara
 
 describe("STM32 ADC source impedance", () => {
   it.each([
+    { chip: STM32F446RE, source: "DS10693 pp. 140–141", long: 50000 },
     { chip: STM32F746IG, source: "DS10916 Table 63", long: 451521 },
     { chip: STM32F446RE, source: "DS10693 pp. 140–144", long: 50000 },
     { chip: STM32F767ZI, source: "DS11532 pp. 164–165", long: 50000 },

@@ -1149,9 +1149,9 @@ export class Dac extends RegBlock implements Clocked {
     if (!this.enabled(ch)) return null
     const fit = this.profile.buffered
     const reference = Math.max(0, this.vref)
-    if (this.profile.rm0390) return this.dor[ch] / 4096 * reference
-    if (!fit || !this.buffered(ch)) return (this.dor[ch] / DAC_FULL) * reference
-    const linear = ((fit.gain * this.dor[ch] + fit.offsetCodes) / DAC_FULL) * reference
+    const steps = this.profile.rm0390 ? DAC_FULL + 1 : DAC_FULL
+    if (!fit || !this.buffered(ch)) return (this.dor[ch] / steps) * reference
+    const linear = ((fit.gain * this.dor[ch] + fit.offsetCodes) / steps) * reference
     const rail = fit.fromVdda ? this.vdda : reference
     return Math.max(fit.floorVolts, Math.min(rail - fit.headroomVolts, linear))
   }

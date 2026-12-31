@@ -38,8 +38,8 @@ describe("STM32 DAC", () => {
   })
 
   it.each([
-    { profile: STM32F446RE, low: 0, high: 3.2991943359375, vdda: 3.3, reference: 3.3, source: "RM0390 pp. 397–399" },
     { profile: STM32F429ZI, low: 0, high: 3.3, vdda: 3.3, reference: 3.3, source: "ideal transfer" },
+    { profile: STM32F446RE, low: 0.2, high: 2.8, vdda: 3.0, reference: 3.0, source: "DS10693 pp. 146–147, RM0390 pp. 398–399" },
     { profile: STM32F767ZI, low: 0.2, high: 3.1, vdda: 3.3, reference: 3.3, source: "DS11532 p. 171" },
     { profile: STM32F767ZI, low: 0.2, high: 2.5, vdda: 3.3, reference: 2.5, source: "DS11532 p. 171" },
     { profile: STM32F767ZI, low: 0.2, high: 2.8, vdda: 3.0, reference: 2.9, source: "DS11532 p. 171" },
@@ -68,10 +68,10 @@ describe("STM32 DAC", () => {
     expect.soft(outputs(), "DHR only").toEqual([0, 0])
     mcu.dac.tick(1)
     expect.soft(outputs(), "both DORs with EN clear").toEqual([0x123, 4095])
-    write(DAC.CR, 0x02850285)
-    write(DAC.CR, 0x0bbd0bbd)
-    expect.soft(read(DAC.CR), "TSEL and MAMP frozen").toBe(0x02850285)
-    expect.soft(mcu.dac.volts(1), "one LSB below VREF+").toBeNear(3.2991943359375, 1e-9)
+    write(DAC.CR, 0x02870287)
+    write(DAC.CR, 0x0bbf0bbf)
+    expect.soft(read(DAC.CR), "TSEL and MAMP frozen").toBe(0x02870287)
+    expect.soft(mcu.dac.volts(1), "unbuffered, one LSB below VREF+").toBeNear(3.2991943359375, 1e-9)
     write(0x40007420, 0x00200010)
     mcu.dac.trigger("TIM6_TRGO")
     mcu.dac.tick(2)

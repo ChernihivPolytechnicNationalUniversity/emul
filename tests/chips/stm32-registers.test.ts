@@ -209,8 +209,8 @@ describe("STM32 flash interface", () => {
     })
   })
 
-  it("protects the F446 array and raises EOP only on completion (RM0390 pp. 69–72, 78, 80–86, DS10693 p. 112)", () => {
-    const { mcu, write, read, run, pending, reset } = bareStm32(STM32F446RE)
+  it("protects the F446 array and raises EOP only on completion (RM0390 pp. 69–72, 78, 80–86, DS10693 pp. 111–112)", () => {
+    const { mcu, write, read, run, pending, reset, reported } = bareStm32(STM32F446RE)
     const cr = FLASH + 16
     const sr = FLASH + 12
     const key = FLASH + 4
@@ -246,6 +246,9 @@ describe("STM32 flash interface", () => {
     expect.soft([read(sr), read(cr) & 0x10000], "sector 7 x16 erase").toEqual([0x10000, 0x10000])
     run(0.002)
     expect.soft([read(sr), read(cr) & 0x10000, read(0x08060000)], "erase complete").toEqual([1, 0, 0xffffffff])
+    mcu.setSupply(2.6)
+    write(cr, 0x1033a)
+    expect.soft(reported(), "x64 erase below its supply limit").toContainEqual(expect.stringContaining("x64 requires at least 2.7 V"))
   })
 
   it("swaps F767 views and serializes writes during bank erase (RM0410 pp. 88–89, 93, 98–114, 241, DS11532 pp. 151–152)", () => {
@@ -443,6 +446,10 @@ describe("STM32 power, clock and system registers", () => {
     expect.soft(read(PWR + 4) & 0x30000, "ODSWRDY").toBe(0x30000)
     write(FLASH, 5)
     write(RCC + 8, 0x9402)
+    set(RCC + 0x30, 1)
+    write(0x40020020, 5 << 20)
+    set(0x40020000, 2 << 10)
+    write(0x40013000, 0x344)
     expect.soft([mcu.clocks.sysclk, mcu.clockStatus().problems], "over-drive").toEqual([180e6, []])
     write(0x40013000, 0x344)
     write(0x40013400, 0x744)
@@ -453,9 +460,15 @@ describe("STM32 power, clock and system registers", () => {
       "SPI1 SCK exceeds 22.5 MHz (DS10693 Table 63)", "SPI4 SCK exceeds 22.5 MHz (DS10693 Table 63)",
     ]))
     expect.soft(mcu.clockStatus().problems.join(), "2.5 V").toContain("7 wait states")
+    expect.soft(mcu.clockStatus().problems.join(), "45 MHz on PA5 at 2.5 V").toMatch(/SPI1.*22\.5 MHz/)
+    for (const [volts, waits] of [[2.7, 7], [2.4, 8], [2.1, 8]]) {
+      mcu.setSupply(volts)
+      expect.soft(mcu.clockStatus().problems.join(), `lower guarantee at ${volts} V`).toContain(`${waits} wait states`)
+    }
+    expect.soft(mcu.clockStatus().problems.join(), "over-drive unavailable at 2.1 V").toContain("168 MHz")
   })
 
-  it("routes PC13 through gated SYSCFG and wakes on both F446 pins (RM0390 pp. 113–115, 149, 193–198, 242–246, PM0214 p. 217, ES0298 p. 8)", () => {
+  it("routes PC13 through gated SYSCFG and wakes on both F446 pins (DS10693 p. 101, RM0390 pp. 113–115, 149, 193–198, 242–246, PM0214 p. 217, ES0298 p. 8)", () => {
     const { mcu, read, write, run, set, clearPending, pending, pad, enableIrq } = bareStm32(STM32F446RE)
     run(2e-3)
     const exti = 0x40013c00
@@ -490,7 +503,9 @@ describe("STM32 power, clock and system registers", () => {
       t.write(0xe000ed10, 4)
       t.mcu.cpu.waitForInterrupt()
       expect.soft(t.mcu.powerMode, pin).toBe("standby")
+      const before = t.mcu.cpu.cycles
       t.pad(pin, true)
+      expect.soft(t.mcu.cpu.cycles - before, `${pin} Standby exit at 16 MHz`).toBe(325 * 16)
       t.run(1e-3)
       t.set(RCC + 0x40, 1 << 28)
       expect.soft(t.read(PWR + 4) & 0x183, pin).toBe((1 << bit) | 3)

@@ -173,7 +173,8 @@ export class Usart extends RegBlock implements Clocked {
   private hclkHz = 16e6
 
   /** TX pin level (null: not driven — TE or UE off). */
-  onTx: (level: boolean | null) => void = () => {}
+  onTx: (level: boolean | null, lagCycles: number) => void = () => {}
+  private txLagCycles = 0
   raiseIrq: (irq: number) => void = () => {}
   sync: () => void = () => {}
   reschedule: () => void = () => {}
@@ -494,17 +495,14 @@ export class Usart extends RegBlock implements Clocked {
     const pin = level === null ? null : level !== ((this.cr2() & CR2_TXINV) !== 0)
     if (this.txLevel === pin) return
     this.txLevel = pin
-    this.onTx(pin)
+    this.onTx(pin, this.txLagCycles)
   }
 
   // --- receive ------------------------------------------------------------------------------
 
   /** The RX pad changed level (the SoC calls this after syncing the block). */
   rxEdge(level: boolean) {
-    if (this.rm0390) {
-      this.sync()
-      this.takeStartSamples()
-    }
+    if (this.rm0390) this.takeStartSamples()
     this.rxPadLevel = level
     if (!this.enabled() || !(this.cr1() & CR1_RE)) return
     if (this.startRejected()) this.abandonStart()
@@ -574,6 +572,11 @@ export class Usart extends RegBlock implements Clocked {
       this.rxDue = this.bitCycles()
       return
     }
+    const waitsForStopEnd = this.rm0390 && this.stopBits() === 2
+    if (waitsForStopEnd && this.rxBit === this.rxFrameBits()) {
+      this.rxDue = this.bitCycles() / 2
+      return
+    }
     // Frame complete: unpack.
     const bits = this.wordBits()
     const parity = this.rm0390 ? this.rxParity : this.parity()
@@ -610,7 +613,7 @@ export class Usart extends RegBlock implements Clocked {
     // last sample point (the middle of the first stop bit, or of the last word bit with 0.5 stop
     // bits) the stop field still runs to 1 + bits + stop bit times after the start edge.
     const frame = 1 + bits + this.stopBits()
-    this.rxDue = this.rxIdleArmed ? this.bitCycles() * (frame - (0.5 + this.rxFrameBits()) + frame) : Infinity
+    this.rxDue = this.rxIdleArmed ? this.bitCycles() * (frame - ((waitsForStopEnd ? 1 : 0.5) + this.rxFrameBits()) + frame) : Infinity
     this.rxBit = -2
     this.status |= flags
     const wake = this.wakeSource()
@@ -636,6 +639,7 @@ export class Usart extends RegBlock implements Clocked {
     if (this.txFrame.length) {
       this.txDue -= cycles
       while (this.txFrame.length && this.txDue <= 0) {
+        this.txLagCycles = -this.txDue
         this.txBit++
         if (this.txBit < this.txFrame.length) {
           this.driveTx(this.txFrame[this.txBit])
@@ -658,6 +662,7 @@ export class Usart extends RegBlock implements Clocked {
         }
       }
     }
+    this.txLagCycles = 0
     if (this.rxBit !== -1) {
       this.rxDue -= cycles
       while (this.rxBit !== -1 && this.rxDue <= 0) {

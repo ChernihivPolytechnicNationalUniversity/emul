@@ -306,6 +306,7 @@ export class Stm32 {
     if (f446) this.dbgmcu.onUnsupported = (what) => this.unmodelled.feature(what)
     this.pwr = new Pwr(chip.pwr, chip.electrical.pvd ?? null, chip.electrical.vdd, !f40x, chip.line === "f411" ? "f411" : chip.line === "f401" ? "f401" : null, chip.backupRegulatorEiwup, chip.wakePins)
     const wakePins = chip.wakePins
+    this.pwr.overdriveAboveVolts = chip.overdriveAboveVolts
     if (wakePins) {
       this.pwr.now = () => this.now
       this.pwr.sysclk = () => this.clocks.sysclk
@@ -349,7 +350,7 @@ export class Stm32 {
       if (limits && this.clocks.hclk < limits.minHclk) this.unmodelled.feature(f446 ? "FLASH program/erase below 1 MHz HCLK (RM0390 p. 69)" : "FLASH program/erase below 1 MHz HCLK (RM0410 p. 93)")
       const minVolts = limits?.minVolts[psize]
       if (minVolts !== undefined && this.vdda < minVolts) this.unmodelled.feature(`FLASH x${8 << psize} requires at least ${minVolts} V (${f446 ? "RM0390 Table 6" : "DS11532 Table 18"})`)
-      if (t && psize === PSIZE_X64) this.unmodelled.feature(chip.flash.bankSelect ? "FLASH x64 current estimated at x32 (DS11532 Table 55)" : "flash program/erase current at x64 parallelism (DS8626 Table 39 gives none: x64 needs VPP); taken as x32's")
+      if (t && psize === PSIZE_X64) this.unmodelled.feature(t.flashProgramErase.x64Estimate)
       const draw = t ? flashProgramEraseAmps(t, psize) : 0
       if (this.flash.timed) {
         this.flash.onBusyCycles = (cycles) => { this.flashCharge += cycles * draw }
@@ -541,8 +542,11 @@ export class Stm32 {
         if (rx)
           for (const u of rx)
             if (u.tx === u.usart.halfDuplex && this.padHasAf(port, pin, u.af)) {
-              this.sync(u.usart)
-              u.usart.rxEdge(level)
+              if (f446) this.syncAtEdge(u.usart, () => u.usart.rxEdge(level))
+              else {
+                this.sync(u.usart)
+                u.usart.rxEdge(level)
+              }
               this.schedule()
             }
         const sp = this.spiInputs.get(port * 16 + pin)
@@ -630,10 +634,13 @@ export class Stm32 {
       const pads = usartPads(spec.name, chip.af)
       u.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
       u.onDmaRequest = (line) => this.dmaRequest(`${spec.name}_${line.toUpperCase()}`)
-      u.sync = () => this.sync(u)
+      u.sync = () => {
+        if (f446) this.drainPadQueue()
+        this.sync(u)
+      }
       u.reschedule = () => this.schedule()
       u.onActive = (on) => this.setActive(u, on)
-      u.onTx = (level) => this.driveUsartTx(pads, level)
+      u.onTx = (level, lagCycles) => this.driveUsartTx(pads, level, f446 ? this.momentOf(u, lagCycles) : undefined)
       this.usartPadsOf.set(u, pads)
       u.onUnsupported = (what) => this.unmodelled.feature(what)
       for (const p of pads) {
@@ -783,6 +790,7 @@ export class Stm32 {
     this.connectGates(this.rcc)
     this.connectOscillators(this.rcc)
     this.cpu.onEvent = () => {
+      if (f446) this.drainPadQueue()
       for (const c of this.synced.keys()) this.sync(c)
       if (this.padQueue.length) this.drainPadQueue()
       this.schedule()
@@ -1402,10 +1410,13 @@ export class Stm32 {
     }
     if (this.chip.line === "f446" && (this.vdda < 1.8 || this.vdda > 3.6)) problems.push("STM32F446RE requires 1.8–3.6 V")
     if (this.chip.line === "f446" && this.vdda < 2.1 && this.cpu.flashTiming.prefetch) problems.push("FLASH prefetch requires at least 2.1 V")
-    const rate = this.chip.flash.waitStates?.find(([min]) => this.vdda >= min)
+    const rate = this.chip.flash.waitStates?.find(([min, , bound]) => bound === "exclusive" ? this.vdda > min : this.vdda >= min)
     if (rate && this.bus.memoryAt(this.cpu.pc)?.isFlash) {
-      const minimum = Math.ceil(c.hclk / (rate[1] * 1e6)) - 1
-      if (this.cpu.flashTiming.latency < minimum) problems.push(`FLASH needs ${minimum} wait states at ${c.hclk / 1e6} MHz and ${this.vdda} V`)
+      const threshold = this.chip.overdriveAboveVolts
+      const maxMHz = threshold === undefined || !limits ? Infinity : limits[0][this.vdda > threshold ? 1 : 0]
+      const hz = Math.min(c.hclk, maxMHz * 1e6)
+      const minimum = Math.ceil(hz / (rate[1] * 1e6)) - 1
+      if (this.cpu.flashTiming.latency < minimum) problems.push(`FLASH needs ${minimum} wait states at ${hz / 1e6} MHz and ${this.vdda} V`)
     }
     return { source: c.source, pllSource: this.rcc.pllSource(), sysclk: c.sysclk, hse: this.rcc.hse, lse: this.rcc.lse, problems }
   }
@@ -1472,6 +1483,7 @@ export class Stm32 {
     const art = (this.flash.regs[0] & (1 << 9)) !== 0
     const axiFlash = pc >= FLASH_BASE && pc < FLASH_END
     const memory = axiFlash ? this.bus.flash : this.bus.memoryAt(pc)
+    if (t.runPrefetch && art && this.cpu.flashTiming.prefetch && memory?.isFlash) return "runPrefetch"
     if (!t.runPaths) return art || memory?.kind === "ram" ? "runFromCacheOrRam" : "runUncached"
     if (memory?.name === "ITCM") return "itcmRam"
     if (memory?.isFlash && !axiFlash) {
@@ -1480,6 +1492,13 @@ export class Stm32 {
     }
     if (this.cpu.scs.ccr & (1 << 17)) return "runFromCacheOrRam"
     return axiFlash && this.flash.dualBank ? "dualAxi" : "axi"
+  }
+
+  private enabledDmaStreams(controller: number): number {
+    const regs = this.dma[controller].regs
+    let enabled = 0
+    for (let stream = 0; stream < 8; stream++) enabled += regs[(0x10 + 0x18 * stream) >>> 2] & 1
+    return enabled
   }
 
   private supplyState(t: SupplyTables): SupplyState {
@@ -1493,6 +1512,8 @@ export class Stm32 {
     for (let i = 0; i < this.spi.length; i++) if (this.spi[i].regs[0x1c >>> 2] & (1 << 11)) i2s |= 1 << i
     const path = this.runPath(t)
     const hclk = this.clocks.hclk
+    const dma1 = t.dmaPerStream ? this.enabledDmaStreams(0) : 0
+    const dma2 = t.dmaPerStream ? this.enabledDmaStreams(1) : 0
     const k = this.supplyKey
     const fresh =
       this.supplyNow !== null &&
@@ -1509,7 +1530,9 @@ export class Stm32 {
       this.supplyNow.runPath === path &&
       k[10] === hclk &&
       k[11] === this.vdda &&
-      k[12] === (this.rcc.hse?.hz ?? 0)
+      k[12] === (this.rcc.hse?.hz ?? 0) &&
+      k[13] === dma1 &&
+      k[14] === dma2
     if (fresh) return this.supplyNow!
     k[0] = this.rcc.changes
     k[1] = this.rcc.version
@@ -1524,7 +1547,10 @@ export class Stm32 {
     k[10] = hclk
     k[11] = this.vdda
     k[12] = this.rcc.hse?.hz ?? 0
+    k[13] = dma1
+    k[14] = dma2
     const state = this.readSupplyState(t, adcOn, converting, path)
+    if (t.dmaPerStream) state.dmaStreams = [dma1, dma2]
     this.supplyNow = state
     this.supplyRunAmps = runAmps(t, state, this.vdda)
     this.supplySleepAmps = sleepAmps(t, state, this.vdda)
@@ -1553,6 +1579,7 @@ export class Stm32 {
       enabledInSleep: { AHB1ENR: reg(0x50), AHB2ENR: reg(0x54), AHB3ENR: reg(0x58), APB1ENR: reg(0x60), APB2ENR: reg(0x64) },
       scale: this.chip.scaleLimitsMHz ? this.pwr.voltageScale() : this.pwr.regs[0] & (1 << 14) ? 1 : 2,
       runPath,
+      sleepFlashOff: (this.pwr.regs[0] & (1 << 20)) !== 0,
       hsi: (cr & 1) !== 0,
       hseCrystal: (cr & (1 << 16)) !== 0 && (cr & (1 << 18)) === 0 && (!t.analog.hseHz || this.rcc.hse?.hz === t.analog.hseHz),
       lsi: (reg(0x74) & 1) !== 0,
@@ -1907,6 +1934,18 @@ export class Stm32 {
       c.tick(now - at)
     }
   }
+  private syncAtEdge(c: Clocked, applyEdge: () => void) {
+    const lateSeconds = this.eventTime === null ? 0 : Math.max(0, this.now - this.eventTime)
+    const edgeCycle = this.cpu.cycles - Math.round(lateSeconds * this.sliceHz)
+    const caughtUpTo = this.synced.get(c)
+    if (caughtUpTo !== undefined && edgeCycle > caughtUpTo) {
+      this.synced.set(c, edgeCycle)
+      c.tick(edgeCycle - caughtUpTo)
+    }
+    const wasActive = this.synced.has(c)
+    applyEdge()
+    if (!wasActive && this.synced.has(c)) this.synced.set(c, edgeCycle)
+  }
   /** Point the core at the earliest pending event. */
   private schedule() {
     let next = Infinity
@@ -2225,7 +2264,12 @@ export class Stm32 {
   }
 
   /** A USART TX level changed: drive every TX pad configured for it, and log the edge. */
-  private driveUsartTx(pads: UsartPad[], level: boolean | null) {
+  private momentOf(c: Clocked, lagCycles: number): number {
+    const behind = this.cpu.cycles - (this.synced.get(c) ?? this.cpu.cycles)
+    return this.now - (behind + lagCycles) / this.sliceHz
+  }
+
+  private driveUsartTx(pads: UsartPad[], level: boolean | null, time?: number) {
     for (const p of pads) {
       if (p.dir !== "tx") continue
       if (level === null) {
@@ -2234,12 +2278,12 @@ export class Stm32 {
         const key = p.port * 16 + p.pin
         if (this.digitalWatch.has(key) && this.digitalLevel.get(key) !== null) {
           this.digitalLevel.set(key, null)
-          this.emit({ port: p.port, pin: p.pin }, null)
+          this.emit({ port: p.port, pin: p.pin }, null, time)
         }
       } else if (this.padHasAf(p.port, p.pin, p.af)) {
         this.gpio[p.port].setAfOutput(p.pin, level, true)
         this.trackAf(p.port, p.pin, level)
-        this.emit({ port: p.port, pin: p.pin }, level)
+        this.emit({ port: p.port, pin: p.pin }, level, time)
       }
     }
   }
