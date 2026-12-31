@@ -591,6 +591,7 @@ export class Stm32 {
         d.onUnsupported = (what) => this.unmodelled.feature(what)
         d.coreCycles = () => this.cpu.cycles
         d.acknowledge = (source) => {
+          else if (/^I2C\d_RX$/.test(source) && d.transfersLeft(source) === 2) this.i2c.find((x) => source.startsWith(x.spec.name))?.dmaLastButOneReceived()
           if (source === "DAC1" || source === "DAC2") this.dac.acknowledgeDma(source === "DAC1" ? 0 : 1)
           else if (f446 && source.endsWith("_RX")) this.usart.find((u) => source.startsWith(`${u.spec.name}_`))?.acknowledgeRxDma()
         }
@@ -686,7 +687,7 @@ export class Stm32 {
     }
     for (const spec of I2C_SPECS.slice(0, chip.i2cCount)) {
       const x = new I2c(spec, chip.i2c, chip.line !== "f40x", chip.i2cAnalogFilterSeconds, chip.i2cTimingLock, f446)
-      if (l4) x.onDmaRequest = (line) => this.dmaRequest(spec.name + "_" + line)
+      if (l4 || chip.i2c === "v1") x.onDmaRequest = (line) => this.dmaRequest(spec.name + "_" + line)
       const pads = i2cPads(spec.name, chip.af)
       x.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
       x.sync = () => this.sync(x)
@@ -2065,8 +2066,11 @@ export class Stm32 {
       const u = this.usart.find((x) => x.spec.name === m[1])
       return u ? u.dmaLevel(m[2] === "TX" ? "tx" : "rx") : null
     }
-    const i2c = this.chip.line === "l4" && /^(I2C\d)_(TX|RX)$/.exec(source)
-    if (i2c) return this.i2c.find((x) => x.spec.name === i2c[1])?.dmaLevel(i2c[2] === "TX" ? "TX" : "RX") ?? null
+    const i2c = /^(I2C\d)_(TX|RX)$/.exec(source)
+    if (i2c) {
+      const x = this.i2c.find((x) => x.spec.name === i2c[1])
+      return x?.onDmaRequest ? x.dmaLevel(i2c[2] === "TX" ? "TX" : "RX") : null
+    }
     const sp = /^(SPI\d)_(TX|RX)$/.exec(source)
     if (sp) {
       const x = this.spi.find((y) => y.spec.name === sp[1])

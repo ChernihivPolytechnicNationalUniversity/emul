@@ -71,6 +71,8 @@ const V1_CR2_ITERREN = 1 << 8
 const V1_CR2_ITEVTEN = 1 << 9
 const V1_CR2_ITBUFEN = 1 << 10
 const V1_CR2_DMAEN = 1 << 11
+const V1_CR2_LAST = 1 << 12
+const DR_OFFSET = 0x10
 const SR1_SB = 1 << 0
 const SR1_ADDR = 1 << 1
 const SR1_BTF = 1 << 2
@@ -160,6 +162,7 @@ export class I2c extends RegBlock implements Clocked {
   private stopfArmed = false
   /** ACK to send for the next received byte when POS is set. */
   private ackNext = true
+  private nackAfterNextDmaByte = false
   private pendingStart = false
   private pendingStop = false
 
@@ -211,7 +214,7 @@ export class I2c extends RegBlock implements Clocked {
     this.held = -1
     this.startArmed = this.addrArmed = this.stopfArmed = false
     this.ackNext = true
-    this.pendingStart = this.pendingStop = false
+    this.pendingStart = this.pendingStop = this.nackAfterNextDmaByte = false
     this.isr = ISR_TXE
     this.txdr = -1
     this.rxdr = 0
@@ -261,8 +264,8 @@ export class I2c extends RegBlock implements Clocked {
 
   // --- register file ------------------------------------------------------------------------
 
-  acceptsSubword(_offset: number, size: 1 | 2) {
-    return size === 2
+  acceptsSubword(offset: number, size: 1 | 2) {
+    return size === 2 || (this.flavour === "v1" && offset === DR_OFFSET)
   }
 
   read(offset: number, size: 1 | 2 | 4): number {
@@ -372,8 +375,8 @@ export class I2c extends RegBlock implements Clocked {
         return this.regs[0]
       }
       case "CR2":
-        if (next & V1_CR2_DMAEN && !(old & V1_CR2_DMAEN)) this.onUnsupported(`${this.name} DMA`)
         this.regs[1] = next
+        if (!(next & V1_CR2_LAST)) this.nackAfterNextDmaByte = false
         this.v1CheckIrq()
         return
       case "OAR1":
@@ -401,6 +404,7 @@ export class I2c extends RegBlock implements Clocked {
     if (this.flavour !== "v1") return
     if (this.v1IrqAsserted(this.spec.irqEvent)) this.raiseIrq(this.spec.irqEvent)
     if (this.v1IrqAsserted(this.spec.irqError)) this.raiseIrq(this.spec.irqError)
+    this.requestDma()
   }
   private v1Set(bits: number) {
     const before = this.sr1
@@ -547,17 +551,27 @@ export class I2c extends RegBlock implements Clocked {
   onDmaRequest?: (line: "TX" | "RX") => void
   dmaLevel(line: "TX" | "RX") {
     const tx = line === "TX"
+    if (this.flavour === "v1") {
+      if (!(this.regs[1] & V1_CR2_DMAEN) || this.sr1 & (SR1_SB | SR1_ADDR)) return false
+      return tx ? this.busy && this.transmitter && !!(this.sr1 & SR1_TXE) : !!(this.sr1 & SR1_RXNE)
+    }
     return !!(this.regs[0] & (tx ? 1 << 14 : 1 << 15)) && !!(this.isr & (tx ? ISR_TXIS : ISR_RXNE))
+  }
+
+  private requestDma() {
+    if (this.dmaLevel("TX")) this.onDmaRequest?.("TX")
+    if (this.dmaLevel("RX")) this.onDmaRequest?.("RX")
+  }
+  /** EOT_1: the stream has moved the last but one byte (RM0090 §27.3.7, RM0390 §24.3.8). */
+  dmaLastButOneReceived() {
+    this.nackAfterNextDmaByte = !!(this.regs[1] & V1_CR2_LAST)
   }
 
   private v2CheckIrq() {
     if (this.flavour !== "v2") return
     const cr1 = this.regs[0]
     const isr = this.isr
-    if (this.onDmaRequest) {
-      if (this.dmaLevel("TX")) this.onDmaRequest("TX")
-      if (this.dmaLevel("RX")) this.onDmaRequest("RX")
-    }
+    this.requestDma()
     if ((cr1 & V2_CR1_TXIE && isr & ISR_TXIS) || (cr1 & V2_CR1_RXIE && isr & ISR_RXNE) || (cr1 & V2_CR1_NACKIE && isr & ISR_NACKF) || (cr1 & V2_CR1_STOPIE && isr & ISR_STOPF) || (cr1 & V2_CR1_TCIE && isr & (ISR_TC | ISR_TCR)))
       this.raiseIrq(this.spec.irqEvent)
     if (cr1 & V2_CR1_ERRIE && isr & (ISR_BERR | ISR_ARLO | ISR_OVR)) this.raiseIrq(this.spec.irqError)
@@ -734,8 +748,9 @@ export class I2c extends RegBlock implements Clocked {
             : (this.regs[0] & V1_CR1_ACK) !== 0
           : (this.nbytesLeft > 1 || (this.regs[1] & V2_CR2_RELOAD) !== 0) && !(this.regs[1] & V2_CR2_NACK)
       if (this.flavour === "v1") this.ackNext = (this.regs[0] & V1_CR1_ACK) !== 0
-      op.ack = ack
-      this.drive("SDA", !ack)
+      op.ack = ack && !this.nackAfterNextDmaByte
+      this.nackAfterNextDmaByte = false
+      this.drive("SDA", !op.ack)
     } else this.drive("SDA", true)
     this.after(low / 2, () => this.releaseScl(() => this.bitHigh()))
   }
