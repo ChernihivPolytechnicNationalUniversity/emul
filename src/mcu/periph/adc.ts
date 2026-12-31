@@ -406,10 +406,14 @@ export class Adc extends RegBlock implements Clocked {
     if ((cr2 >>> 20) & 3 && this.profile.injectedTriggers[jextsel] == null) this.report(`ADC${this.index} JEXTSEL ${jextsel} is reserved on this chip: the injected group never triggers`)
   }
 
-  private checkIrq() {
+  irqAsserted() {
     const sr = this.regs[0]
     const cr1 = this.cr1()
-    if ((cr1 & CR1_EOCIE && sr & SR_EOC) || (cr1 & CR1_JEOCIE && sr & SR_JEOC) || (cr1 & CR1_AWDIE && sr & SR_AWD) || (cr1 & CR1_OVRIE && sr & SR_OVR)) this.raiseIrq(18)
+    return !!((cr1 & CR1_EOCIE && sr & SR_EOC) || (cr1 & CR1_JEOCIE && sr & SR_JEOC) || (cr1 & CR1_AWDIE && sr & SR_AWD) || (cr1 & CR1_OVRIE && sr & SR_OVR))
+  }
+
+  private checkIrq() {
+    if (this.irqAsserted()) this.raiseIrq(18)
   }
   private flag(bits: number) {
     this.regs[0] |= bits
@@ -865,6 +869,7 @@ export class AdcCommon {
 }
 
 export class AdcBlock extends WordPeripheral {
+  commonClocked?: () => boolean
   readonly adcs: Adc[]
   readonly common: AdcCommon
   constructor(base: number, count: number, profile: AdcProfile) {
@@ -880,6 +885,7 @@ export class AdcBlock extends WordPeripheral {
   readWord(offset: number): number {
     const i = offset >>> 8
     if (i === 3) {
+      if (this.commonClocked && !this.commonClocked()) return 0
       for (const a of this.adcs) a.sync()
       return this.common.read(offset & 0xff, this.adcs)
     }
@@ -888,6 +894,7 @@ export class AdcBlock extends WordPeripheral {
   peekWord(offset: number): number {
     const i = offset >>> 8
     if (i === 3) {
+      if (this.commonClocked && !this.commonClocked()) return 0
       for (const a of this.adcs) a.sync()
       return this.common.read(offset & 0xff, this.adcs, true)
     }
@@ -896,6 +903,7 @@ export class AdcBlock extends WordPeripheral {
   writeWord(offset: number, value: number): void {
     const i = offset >>> 8
     if (i === 3) {
+      if (this.commonClocked && !this.commonClocked()) return
       for (const a of this.adcs) a.sync()
       this.common.write(offset & 0xff, value)
     } else this.adcs[i]?.write(offset & 0xff, value, 4)
@@ -973,6 +981,9 @@ export class Dac extends RegBlock {
     this.rising[ch] = true
   }
 
+  irqAsserted() {
+    return !!(this.regs[0] & this.regs[0x34 >>> 2] & 0x20002000)
+  }
   private field(ch: number) {
     return this.regs[0] >>> (ch * 16)
   }

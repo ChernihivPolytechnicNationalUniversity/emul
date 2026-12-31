@@ -301,10 +301,15 @@ export class Spi extends RegBlock implements Clocked {
     )
   }
 
-  private checkIrq() {
+  irqAsserted() {
     const cr2 = this.cr2()
     // ERRIE covers OVR and MODF in SPI mode, OVR (and the unmodelled UDR/FRE) in I²S mode (§28.5.2).
-    if ((cr2 & CR2_TXEIE && this.txe()) || (cr2 & CR2_RXNEIE && this.rxne()) || (cr2 & CR2_ERRIE && (this.ovr || this.modf))) this.raiseIrq(this.spec.irq)
+    return !!((cr2 & CR2_TXEIE && this.txe()) || (cr2 & CR2_RXNEIE && this.rxne()) || (cr2 & CR2_ERRIE && (this.ovr || this.modf)))
+  }
+
+  private checkIrq() {
+    const cr2 = this.cr2()
+    if (this.irqAsserted()) this.raiseIrq(this.spec.irq)
     if (cr2 & CR2_TXDMAEN && this.txe()) this.onDmaRequest("tx")
     if (cr2 & CR2_RXDMAEN && this.rxne()) this.onDmaRequest("rx")
   }

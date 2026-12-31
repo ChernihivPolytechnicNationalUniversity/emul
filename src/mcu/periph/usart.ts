@@ -359,11 +359,14 @@ export class Usart extends RegBlock implements Clocked {
     if (newlyEnabled) this.checkIrq()
   }
 
-  private checkIrq() {
+  irqAsserted() {
     const cr1 = this.cr1()
     const st = this.status
-    if ((cr1 & CR1_TXEIE && st & TXE) || (cr1 & CR1_TCIE && st & TC) || (cr1 & CR1_RXNEIE && st & (RXNE | ORE)) || (cr1 & CR1_IDLEIE && st & IDLE) || (cr1 & CR1_PEIE && st & PE) || (cr1 & CR1_CMIE && st & CMF) || (this.cr3() & CR3_EIE && st & (FE | ORE)))
-      this.raiseIrq(this.spec.irq)
+    return !!((cr1 & CR1_TXEIE && st & TXE) || (cr1 & CR1_TCIE && st & TC) || (cr1 & CR1_RXNEIE && st & (RXNE | ORE)) || (cr1 & CR1_IDLEIE && st & IDLE) || (cr1 & CR1_PEIE && st & PE) || (cr1 & CR1_CMIE && st & CMF) || (this.cr3() & CR3_EIE && st & (FE | ORE)))
+  }
+
+  private checkIrq() {
+    if (this.irqAsserted()) this.raiseIrq(this.spec.irq)
   }
   private setFlag(bit: number) {
     if (this.status & bit) return

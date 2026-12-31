@@ -76,6 +76,7 @@ export class Scs extends WordPeripheral {
   readonly priority: Uint8Array
   pendingCount = 0
   private activeCount = 0
+  irqAsserted?: (irq: number) => boolean
 
   /** Faults recorded for the debugger, newest last. */
   readonly faults: FaultRecord[] = []
@@ -116,6 +117,7 @@ export class Scs extends WordPeripheral {
     this.csselr = 0
     this.itcmcr = this.dtcmcr = 0
     this.fpccr = 0xc0000000
+    if (this.core.fpccrMask) this.fpdscr = 0
     this.demcr = 0
     this.enabled.fill(0)
     this.pending.fill(0)
@@ -206,6 +208,7 @@ export class Scs extends WordPeripheral {
     } else if (!on && cur) {
       this.active[exc] = 0
       this.activeCount--
+      if (exc >= EXC.IRQ0 && this.irqAsserted?.(exc - EXC.IRQ0)) this.setPending(exc, true)
     }
   }
   /** External interrupt line n asserted/deasserted by a peripheral. Level-sensitive behaviour is the peripheral's job. */
@@ -569,7 +572,7 @@ export class Scs extends WordPeripheral {
         return
       case 0xd88:
         this.cpacr = value & 0x00f00000
-        this.cpu.fpOn = this.cpacr === 0x00f00000
+        this.cpu.fpOn = this.cpacr === 0x00f00000 || (!!this.core.fpccrMask && this.cpacr === 0x00500000 && this.cpu.privileged)
         return
       case 0xd94:
         this.mpuCtrl = value & 7
@@ -612,7 +615,7 @@ export class Scs extends WordPeripheral {
         if (this.core.tcmSizeCode) this.dtcmcr = value & 7
         return
       case 0xf34:
-        this.fpccr = value >>> 0
+        this.fpccr = (value & (this.core.fpccrMask ?? -1)) >>> 0
         return
       case 0xf38:
         this.fpcar = value & ~7
@@ -630,7 +633,9 @@ export class Scs extends WordPeripheral {
     if (off >= 0x100 && off < 0x120) return this.writeIrqBits(off - 0x100, value, (e) => (this.enabled[e] = 1))
     if (off >= 0x180 && off < 0x1a0) return this.writeIrqBits(off - 0x180, value, (e) => (this.enabled[e] = 0))
     if (off >= 0x200 && off < 0x220) return this.writeIrqBits(off - 0x200, value, (e) => this.setPending(e, true))
-    if (off >= 0x280 && off < 0x2a0) return this.writeIrqBits(off - 0x280, value, (e) => this.setPending(e, false))
+    if (off >= 0x280 && off < 0x2a0) return this.writeIrqBits(off - 0x280, value, (e) => {
+      if (!this.irqAsserted?.(e - EXC.IRQ0)) this.setPending(e, false)
+    })
     if (off >= 0x400 && off < 0x400 + this.core.irqCount) {
       const base = EXC.IRQ0 + (off - 0x400)
       for (let i = 0; i < 4; i++) if (base + i < this.enabled.length && !this.core.reservedIrqs?.includes(base + i - EXC.IRQ0)) this.priority[base + i] = ((value >>> (i * 8)) & 0xff) & PRIO_MASK

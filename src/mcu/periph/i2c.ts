@@ -376,13 +376,17 @@ export class I2c extends RegBlock implements Clocked {
     }
   }
 
-  private v1CheckIrq() {
-    if (this.flavour !== "v1") return
+  v1IrqAsserted(irq: number) {
     const cr2 = this.regs[1]
     const sr1 = this.sr1
-    if (cr2 & V1_CR2_ITEVTEN && (sr1 & (SR1_SB | SR1_ADDR | SR1_BTF | SR1_STOPF) || (cr2 & V1_CR2_ITBUFEN && sr1 & (SR1_TXE | SR1_RXNE))))
-      this.raiseIrq(this.spec.irqEvent)
-    if (cr2 & V1_CR2_ITERREN && sr1 & (SR1_BERR | SR1_ARLO | SR1_AF | SR1_OVR)) this.raiseIrq(this.spec.irqError)
+    if (irq === this.spec.irqEvent) return !!(cr2 & V1_CR2_ITEVTEN && (sr1 & (SR1_SB | SR1_ADDR | SR1_BTF | SR1_STOPF) || (cr2 & V1_CR2_ITBUFEN && sr1 & (SR1_TXE | SR1_RXNE))))
+    return irq === this.spec.irqError && !!(cr2 & V1_CR2_ITERREN && sr1 & (SR1_BERR | SR1_ARLO | SR1_AF | SR1_OVR))
+  }
+
+  private v1CheckIrq() {
+    if (this.flavour !== "v1") return
+    if (this.v1IrqAsserted(this.spec.irqEvent)) this.raiseIrq(this.spec.irqEvent)
+    if (this.v1IrqAsserted(this.spec.irqError)) this.raiseIrq(this.spec.irqError)
   }
   private v1Set(bits: number) {
     const before = this.sr1

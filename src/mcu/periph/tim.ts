@@ -568,6 +568,15 @@ export class Tim extends RegBlock {
     this.onEvent(kind)
   }
 
+  irqAsserted(irq: number) {
+    const enabled = this.regs[REG.DIER]
+    const sr = this.regs[REG.SR]
+    return !!((enabled & sr & DIER_UIE && this.irqOf("up") === irq)
+      || (enabled & sr & 0x1e && this.irqOf("cc") === irq)
+      || (enabled & sr & DIER_TIE && this.irqOf("trg") === irq)
+      || (this.advanced && enabled & DIER_BIE && sr & (SR_BIF | SR_B2IF | SR_SBIF) && this.irqOf("brk") === irq))
+  }
+
   private checkLines(enabled: number) {
     const sr = this.regs[REG.SR]
     if (enabled & sr & DIER_UIE) this.raiseIrq(this.irqOf("up"))

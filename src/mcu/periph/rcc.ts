@@ -46,6 +46,13 @@ const DCKCFGR2_UNMODELLED: { name: string; shift: number; bits: number; sources:
   { name: "SDMMC2SEL", shift: 29, bits: 1, sources: ["PLL48CLK", "SYSCLK"] },
 ]
 
+const RM0390_KERNELS = [
+  { name: "FMPI2C1SEL", shift: 22, bits: 3, sources: ["PCLK1", "SYSCLK", "HSI", "PCLK1"] },
+  { name: "CECSEL", shift: 26, bits: 1, sources: ["HSI / 488", "LSE"] },
+  { name: "SDIOSEL", shift: 28, bits: 1, sources: ["PLL48CLK", "SYSCLK"] },
+  { name: "SPDIFRXSEL", shift: 29, bits: 1, sources: ["PLLR", "PLLI2S P"] },
+]
+
 const REGS: RegDef[] = [
   { name: "CR", offset: 0x00, reset: 0x00000083, rw: 0x150dff01 },
   { name: "PLLCFGR", offset: 0x04, reset: 0x24003010, rw: 0x0f437fff },
@@ -100,7 +107,7 @@ export class Rcc extends RegBlock {
   /** Clock options the firmware turned on that the model lacks, by name. */
   onUnsupported: (what: string) => void = () => {}
 
-  /** PLLSAI and DCKCFGR (TIMPRE, PLLSAIDIVR): F42x/F43x and F7 only (RM0090 Table 34 vs Table 35). */
+  readonly rm0390: boolean
   readonly pllsai: boolean
   /** F401/F411 (RM0368 Rev 6, RM0383 Rev 4 §6.3.21): no PLLSAI, but DCKCFGR with TIMPRE alone. */
   readonly timpreOnly: boolean
@@ -116,7 +123,7 @@ export class Rcc extends RegBlock {
   sleeping?: () => boolean
   watchdogNeedsLsi: () => boolean = () => false
 
-  constructor(lptim?: LptimProfile, resets: Partial<Record<string, number>> = {}, pllsai = true, timpreOnly = false, plli2sm = false, ck48msel = false, layout?: { base?: number; regs?: RegDef[]; masks?: Record<string, number> }) {
+  constructor(lptim?: LptimProfile, resets: Partial<Record<string, number>> = {}, pllsai = true, timpreOnly = false, plli2sm = false, ck48msel = false, layout?: { base?: number; regs?: RegDef[]; masks?: Record<string, number>; rm0390?: boolean }) {
     const regs = REGS.filter((d) => pllsai || d.name !== "PLLSAICFGR")
       .filter((d) => pllsai || timpreOnly || d.name !== "DCKCFGR")
       .map((d) => (d.name === "DCKCFGR" && timpreOnly ? { ...d, rw: 1 << 24 } : d))
@@ -125,27 +132,31 @@ export class Rcc extends RegBlock {
       .map((d) => (d.name === "CR" && !pllsai ? { ...d, rw: d.rw! & ~CR_PLLSAION } : d))
       .map((d) => (resets[d.name] === undefined ? d : { ...d, reset: resets[d.name] }))
     if (lptim) regs.push({ name: "DCKCFGR2", offset: lptim.clockSelectOffset, rw: 0x1fffffff })
+    if (layout?.rm0390) regs.push({ name: "CKGATENR", offset: 0x90 }, { name: "DCKCFGR2", offset: 0x94 })
     const masks = layout?.masks
     const mapped = masks ? regs.map((d) => ({ ...d, rw: masks[d.name] ?? d.rw })) : regs
     super("RCC", layout?.base ?? RCC_BASE, 0x400, layout?.regs ?? mapped)
     this.lptim = lptim
     this.pllsai = pllsai
     this.timpreOnly = timpreOnly
-    this.plli2sm = plli2sm
-    this.ck48msel = ck48msel
+    this.rm0390 = !!layout?.rm0390
+    this.plli2sm = plli2sm || this.rm0390
+    this.ck48msel = ck48msel || this.rm0390
   }
 
   outOfReset(bank: number, bit: number) {
+    if (this.rm0390 && bank === 0x44 && (bit === 9 || bit === 10)) bit = 8
     return !(this.regs[(bank - 0x20) >>> 2] & (1 << bit))
   }
 
   gate(bank: number, bit: number) {
+    if (this.rm0390 && this.sleeping?.() && !(this.regs[(bank + 0x20) >>> 2] & (1 << bit))) return false
     return (this.regs[bank >>> 2] & (1 << bit)) !== 0 && this.outOfReset(bank, bit)
   }
 
   apbClockOn(apb: 1 | 2, bit: number): boolean {
     const mask = 1 << bit
-    if (this.sleeping?.() && !(this.regs[(apb === 1 ? 0x60 : 0x64) >>> 2] & mask)) return false
+    if (!this.rm0390 && this.sleeping?.() && !(this.regs[(apb === 1 ? 0x60 : 0x64) >>> 2] & mask)) return false
     return this.gate(apb === 1 ? 0x40 : 0x44, bit)
   }
 
@@ -164,11 +175,12 @@ export class Rcc extends RegBlock {
   }
 
   kernelHz(field: number, clocks: ClockTree, apb: number, i2c = false) {
-    if (!this.lptim) return apb
-    const source = (this.regs[this.lptim.clockSelectOffset >>> 2] >>> field) & 3
+    const offset = this.rm0390 && field === 22 ? 0x94 : this.lptim?.clockSelectOffset
+    if (offset === undefined) return apb
+    const source = (this.regs[offset >>> 2] >>> field) & 3
     if (source === 1) return clocks.sysclk
     if (source === 2) return this.regs[0] & CR_HSIRDY ? HSI_HZ : 0
-    if (source === 3 && !i2c) return this.lseHz()
+    if (source === 3 && !i2c && !this.rm0390) return this.lseHz()
     return apb
   }
 
@@ -195,6 +207,10 @@ export class Rcc extends RegBlock {
   protected hseOnAt = 0
   protected lseOnAt = 0
   startup?: ChipElectrical["clockStartup"]
+  private hsiOffAt = Infinity
+  private lsiOffAt = Infinity
+  private hseOffAt = Infinity
+  private lseOffAt = Infinity
   private hsiReadyAt = Infinity
   private lsiReadyAt = Infinity
   private pllReadyAt = [Infinity, Infinity, Infinity]
@@ -207,6 +223,7 @@ export class Rcc extends RegBlock {
     if (!this.powerOn) this.regs[this.bdcrIndex] = bdcr
     // Core time restarts at zero: an LSE that was oscillating keeps going through a system
     // reset; HSE is switched off by every reset and starts over when firmware enables it.
+    this.hsiOffAt = this.lsiOffAt = this.hseOffAt = this.lseOffAt = Infinity
     this.hsiReadyAt = this.lsiReadyAt = Infinity
     this.pllReadyAt?.fill(Infinity)
     this.hseOnAt = 0
@@ -227,10 +244,10 @@ export class Rcc extends RegBlock {
   }
   /** HSE frequency as the clock tree sees it: 0 until it is on and ready. */
   hseHz(): number {
-    return this.refreshHse() & CR_HSERDY ? this.hse!.hz : 0
+    return this.refreshHse() & CR_HSERDY ? this.hse?.hz ?? 0 : 0
   }
   lseHz(): number {
-    return this.refreshLse() & BDCR_LSERDY ? this.lse!.hz : 0
+    return this.refreshLse() & BDCR_LSERDY ? this.lse?.hz ?? 0 : 0
   }
   private flagReady(flags: number) {
     const cir = 0x0c >>> 2
@@ -247,11 +264,17 @@ export class Rcc extends RegBlock {
     if (flags) this.flagReady(flags)
   }
 
+  private startDelay(source: ClockSource, bypass: number, crystalSeconds: number) {
+    return this.rm0390 && !bypass && source.kind !== "clock" ? crystalSeconds : source.startup
+  }
+
   /** Bring HSERDY up to date with the source and the start-up delay; returns CR. */
   protected refreshHse(): number {
     const cr = this.regs[0]
     const src = this.hseSource(cr)
-    const ready = (cr & CR_HSEON) !== 0 && src !== null && this.now() >= this.hseOnAt + src.startup
+    if (this.hseOffAt !== Infinity && this.now() < this.hseOffAt && this.hse) return cr
+    this.hseOffAt = Infinity
+    const ready = (cr & CR_HSEON) !== 0 && src !== null && this.now() >= this.hseOnAt + this.startDelay(src, cr & CR_HSEBYP, 2e-3)
     const v = ready ? cr | CR_HSERDY : cr & ~CR_HSERDY
     if (v !== cr) {
       this.regs[0] = v >>> 0
@@ -264,7 +287,9 @@ export class Rcc extends RegBlock {
     const i = this.bdcrIndex
     const bdcr = this.regs[i]
     const src = this.lseSource(bdcr)
-    const ready = (bdcr & BDCR_LSEON) !== 0 && src !== null && this.now() >= this.lseOnAt + src.startup
+    if (this.lseOffAt !== Infinity && this.now() < this.lseOffAt && this.lse) return bdcr
+    this.lseOffAt = Infinity
+    const ready = (bdcr & BDCR_LSEON) !== 0 && src !== null && this.now() >= this.lseOnAt + this.startDelay(src, bdcr & BDCR_LSEBYP, 2)
     const v = ready ? bdcr | BDCR_LSERDY : bdcr & ~BDCR_LSERDY
     if (v !== bdcr) {
       this.regs[i] = v >>> 0
@@ -281,6 +306,14 @@ export class Rcc extends RegBlock {
     const now = this.now()
     const csr = 0x74 >>> 2
     const oldCsr = this.regs[csr]
+    if (now >= this.hsiOffAt) {
+      cr &= ~CR_HSIRDY
+      this.hsiOffAt = Infinity
+    }
+    if (now >= this.lsiOffAt) {
+      this.regs[csr] &= ~2
+      this.lsiOffAt = Infinity
+    }
     if (now >= this.lsiReadyAt) {
       this.regs[csr] |= 2
       this.lsiReadyAt = Infinity
@@ -292,7 +325,8 @@ export class Rcc extends RegBlock {
     const sourceReady = cr & (this.regs[1] & (1 << 22) ? CR_HSERDY : CR_HSIRDY)
     for (const [i, enable] of PLL_ENABLES.entries()) {
       const ready = enable << 1
-      if (!(cr & enable) || !sourceReady) {
+      const cfg = this.regs[i === 0 ? 1 : (0x80 >>> 2) + i]
+      if (!(cr & enable) || !sourceReady || (this.rm0390 && (!(cfg & 63) || !(cfg & 0x7fc0)))) {
         this.pllReadyAt[i] = Infinity
         cr &= ~ready
       } else if (!(cr & ready)) {
@@ -308,7 +342,7 @@ export class Rcc extends RegBlock {
       }
     }
     const sw = this.regs[2] & 3
-    const ready = cr & [CR_HSIRDY, CR_HSERDY, CR_PLLRDY, 0][sw]
+    const ready = this.switchReady(sw, cr)
     const cfgr = ready ? ((this.regs[2] & ~12) | (sw << 2)) >>> 0 : this.regs[2]
     if (cr !== this.regs[0] || oldCsr !== this.regs[csr] || cfgr !== this.regs[2]) {
       this.flagCrReady(cr & ~this.regs[0])
@@ -324,12 +358,42 @@ export class Rcc extends RegBlock {
     const bdcr = this.regs[this.bdcrIndex]
     const hse = cr & CR_HSEON && !(cr & CR_HSERDY) ? this.hseSource(cr) : null
     const lse = bdcr & BDCR_LSEON && !(bdcr & BDCR_LSERDY) ? this.lseSource(bdcr) : null
-    const readyAt = Math.min(hse ? this.hseOnAt + hse.startup : Infinity, lse ? this.lseOnAt + lse.startup : Infinity)
+    const readyAt = Math.min(
+      hse ? this.hseOnAt + this.startDelay(hse, cr & CR_HSEBYP, 2e-3) : Infinity,
+      lse ? this.lseOnAt + this.startDelay(lse, bdcr & BDCR_LSEBYP, 2) : Infinity,
+      this.hsiOffAt, this.hseOffAt, this.lsiOffAt, this.lseOffAt,
+    )
     const deadline = this.startup ? Math.min(readyAt, this.hsiReadyAt, this.lsiReadyAt, ...this.pllReadyAt) : readyAt
     return Math.max(0, deadline - this.now())
   }
   clockProblems(): string[] {
-    return [this.hseProblem(), this.lseProblem()].filter((problem) => problem !== null)
+    const problems = [this.hseProblem(), this.lseProblem()].filter((problem) => problem !== null)
+    if (!this.rm0390) return problems
+    const cr = this.regs[0]
+    const bypass = !!(cr & CR_HSEBYP)
+    if (cr & CR_HSEON && this.hse && (this.hse.hz < (bypass ? 1e6 : 4e6) || this.hse.hz > (bypass ? 50e6 : 26e6)))
+      problems.push(bypass ? "HSE bypass requires 1–50 MHz" : "HSE crystal requires 4–26 MHz")
+    if ((this.regs[this.bdcrIndex] & 5) === 5 && this.lse && this.lse.hz > 1e6) problems.push("LSE bypass exceeds 1 MHz")
+    const source = this.pllSource() === "HSE" ? this.hseHz() : HSI_HZ
+    for (const [i, name] of ["PLL", "PLLI2S", "PLLSAI"].entries()) {
+      if (!(this.regs[0] & PLL_ENABLES[i]) || !source) continue
+      const cfg = this.get(name + "CFGR")
+      const m = cfg & 63
+      const n = (cfg >>> 6) & 511
+      const input = source / m
+      const vco = input * n
+      const p = vco / (2 + 2 * ((cfg >>> 16) & 3))
+      const q = (cfg >>> 24) & 15
+      const r = (cfg >>> 28) & 7
+      if (m < 2 || input < 1e6 || input > 2e6) problems.push(`${name} input must be 1–2 MHz with M ≥ 2`)
+      if (n < 50 || n > 432 || vco < 100e6 || vco > 432e6) problems.push(`${name} requires N = 50–432 and a 100–432 MHz VCO`)
+      const limit = i ? 120 : 180
+      if (p > limit * 1e6) problems.push(`${name} P exceeds ${limit} MHz`)
+      if (q < 2 || (!i && vco / q > 75e6)) problems.push(`${name} Q divider or output outside limits`)
+      if (i < 2 && r < 2) problems.push(`${name} R divider must be 2–7`)
+      if (i === 1 && r >= 2 && vco / r > 192e6) problems.push("PLLI2S R exceeds 192 MHz")
+    }
+    return problems
   }
   flagReset(flags: number) {
     if (this.resetKind === "system") this.set("CSR", this.get("CSR") | flags)
@@ -390,6 +454,7 @@ export class Rcc extends RegBlock {
    */
   enterStop() {
     this.pllReadyAt.fill(Infinity)
+    this.hsiOffAt = this.hseOffAt = Infinity
     this.hsiReadyAt = Infinity
     const cr = this.regs[0] & ~(CR_HSEON | CR_HSERDY | CR_PLLON | CR_PLLRDY | CR_PLLI2SON | CR_PLLI2SRDY | CR_PLLSAION | CR_PLLSAIRDY)
     this.regs[0] = (cr | CR_HSION | CR_HSIRDY) >>> 0
@@ -407,18 +472,60 @@ export class Rcc extends RegBlock {
     return value
   }
 
+  private switchReady(sw: number, cr: number) {
+    if (sw < 2) {
+      const enable = sw === 0 ? CR_HSION : CR_HSEON
+      return (!this.rm0390 || !!(cr & enable)) && !!(cr & (enable << 1))
+    }
+    if (sw === 3 && (!this.rm0390 || ((this.regs[1] >>> 28) & 7) < 2)) return false
+    return !!(cr & CR_PLLRDY)
+  }
+
+  write(offset: number, value: number, size: 1 | 2 | 4) {
+    if (this.rm0390 && size === 1 && [4, 0x84, 0x88].includes(offset & ~3)) {
+      const shift = (offset & 3) * 8
+      value = keepBits(value, this.regs[offset >>> 2] >>> shift, 0x7fc0 >>> shift)
+    }
+    super.write(offset, value, size)
+  }
+
+  private protectedClockBits(name: string) {
+    const cr = this.regs[0]
+    const main = cr & CR_PLLON
+    const i2s = cr & CR_PLLI2SON
+    const sai = cr & CR_PLLSAION
+    switch (name) {
+      case "PLLCFGR": return main ? -1 : i2s || sai ? 1 << 22 : 0
+      case "PLLI2SCFGR": return i2s ? -1 : 0
+      case "PLLSAICFGR": return sai ? -1 : 0
+      case "SSCGR": return main ? -1 : 0
+      case "DCKCFGR":
+        return (i2s ? 0x1f : 0) | (sai ? 0x1f00 : 0) | (i2s || sai ? 0x300000 : 0) | (main || i2s || sai ? 0x1ec00000 : 0)
+      default: return 0
+    }
+  }
+
   protected onWrite(d: RegDef, next: number, old: number, written: number): number | void {
+    if (this.rm0390) next = keepBits(next, old, this.protectedClockBits(d.name)) >>> 0
     switch (d.name) {
       case "CR": {
         const sws = (this.regs[2] >>> 2) & 3
-        const oscillator = sws === 1 || (sws === 2 && this.pllSource() === "HSE") ? CR_HSEON : CR_HSION
-        const protectedBits = oscillator | (sws === 2 ? CR_PLLON : 0) | (old & CR_HSEON ? CR_HSEBYP : 0)
+        const pllSystem = sws === 2 || (this.rm0390 && sws === 3)
+        const oscillator = sws === 1 || (pllSystem && this.pllSource() === "HSE") ? CR_HSEON : CR_HSION
+        const protectedBits = oscillator | (pllSystem ? CR_PLLON : 0) | (old & CR_HSEON ? CR_HSEBYP : 0)
         let v = keepBits(next, old, protectedBits) & ~CR_HSERDY
         if (v & CR_HSEON && !(old & CR_HSEON)) this.hseOnAt = this.now()
-        if (v & CR_HSEON) v |= old & CR_HSERDY
+        if (this.rm0390) {
+          if (v & CR_HSEON) this.hseOffAt = Infinity
+          else if (old & CR_HSEON && old & CR_HSERDY && this.hse) this.hseOffAt = this.now() + 6 / this.hse.hz
+          if (v & CR_HSION) this.hsiOffAt = Infinity
+          else if (old & CR_HSION && old & CR_HSIRDY) this.hsiOffAt = this.now() + 6 / HSI_HZ
+          if (v & ~old & (1 << 19)) this.onUnsupported("RCC clock security system")
+        }
+        if (v & CR_HSEON || this.hseOffAt !== Infinity) v |= old & CR_HSERDY
         if (this.startup) {
           if (!(v & CR_HSION)) {
-            v &= ~CR_HSIRDY
+            if (this.hsiOffAt === Infinity) v &= ~CR_HSIRDY
             this.hsiReadyAt = Infinity
           } else if (!(old & CR_HSION)) this.hsiReadyAt = this.now() + this.startup.hsi
         } else {
@@ -443,16 +550,17 @@ export class Rcc extends RegBlock {
         // SWS mirrors SW when the selected source is ready.
         const sw = next & 3
         const cr = this.refreshHse()
-        const ready = sw === 0 ? (cr & CR_HSIRDY) !== 0 : sw === 1 ? (cr & CR_HSERDY) !== 0 : sw === 2 ? (cr & CR_PLLRDY) !== 0 : false
+        const ready = this.switchReady(sw, cr)
         const sws = ready ? sw : (old >>> 2) & 3
         const v = ((next & ~0xc) | (sws << 2)) >>> 0
         if (v & CFGR_I2SSRC && !(old & CFGR_I2SSRC)) this.onUnsupported("I2S clock from I2S_CKIN (RCC_CFGR.I2SSRC = 1)")
+        if (this.rm0390 && (v ^ old) & 0xff600000) this.onUnsupported("RCC MCO clock output")
         if (v !== old) this.bump()
         return v
       }
       case "DCKCFGR2":
         if (this.ck48msel)
-          for (const f of DCKCFGR2_UNMODELLED) {
+          for (const f of this.rm0390 ? RM0390_KERNELS : DCKCFGR2_UNMODELLED) {
             const v = (next >>> f.shift) & f.bits
             if (v && f.sources[v] && v !== ((old >>> f.shift) & f.bits)) this.onUnsupported(`${f.name.slice(0, -3)} kernel clock from ${f.sources[v]} (RCC_DCKCFGR2.${f.name} = ${v})`)
           }
@@ -462,11 +570,39 @@ export class Rcc extends RegBlock {
       case "PLLI2SCFGR":
       case "PLLSAICFGR":
       case "DCKCFGR":
+        if (this.rm0390 && d.name === "DCKCFGR") {
+          for (const shift of [25, 27]) if (((next >>> shift) & 3) === 1 && (next ^ old) & (3 << shift)) this.onUnsupported("I2S clock from I2S_CKIN")
+          if ((next ^ old) & 0xf01f1f) this.onUnsupported("SAI kernel clocks")
+        }
         if (next !== old) this.bump()
+        return next
+      case "SSCGR":
+        if (this.rm0390 && next & ~old & (1 << 31)) this.onUnsupported("PLL spread spectrum modulation")
+        return next
+      case "CKGATENR":
+        if (next & ~old) this.onUnsupported("RCC internal clock gating power")
+        return next
+      case "AHB1ENR":
+      case "AHB2ENR":
+      case "AHB2RSTR":
+        if (this.rm0390) {
+          this.regs[d.offset >>> 2] = next
+          this.onGate(d.name === "AHB1ENR" ? 0x30 : 0x34, next ^ old, d.name === "AHB2RSTR" ? next & ~old : 0)
+        }
         return
       case "AHB1RSTR":
         this.regs[d.offset >>> 2] = next
         this.onGate(0x30, next ^ old, next & ~old)
+        return
+      case "AHB1LPENR":
+      case "AHB2LPENR":
+      case "APB1LPENR":
+      case "APB2LPENR":
+        if (this.rm0390 && this.sleeping?.()) {
+          this.regs[d.offset >>> 2] = next
+          this.onGate(d.offset - 0x20, next ^ old, 0)
+          if (d.offset >= 0x60) this.onApbChange(d.offset === 0x60 ? 1 : 2, next ^ old, 0)
+        }
         return
       case "APB1ENR":
       case "APB2ENR":
@@ -477,6 +613,11 @@ export class Rcc extends RegBlock {
         {
           let v = next & ~2
           if (this.watchdogNeedsLsi()) v |= 1
+          if (this.rm0390) {
+            if (v & 1) this.lsiOffAt = Infinity
+            else if ((old & 3) === 3) this.lsiOffAt = this.now() + 3 / LSI_HZ
+            if (this.lsiOffAt !== Infinity) v |= old & 2
+          }
           if (!this.startup) {
             if (v & 1) v |= 2
           } else if (!(v & 1)) this.lsiReadyAt = Infinity
@@ -494,7 +635,12 @@ export class Rcc extends RegBlock {
         let v = next & ~BDCR_LSERDY
         if (old & BDCR_RTCSEL) v = keepBits(v, old, BDCR_RTCSEL)
         if (v & BDCR_LSEON && !(old & BDCR_LSEON)) this.lseOnAt = this.now()
-        if (v & BDCR_LSEON) v |= old & BDCR_LSERDY
+        if (this.rm0390) {
+          if (old & BDCR_LSEON) v = keepBits(v, old, 12)
+          if (v & (BDCR_LSEON | BDCR_BDRST)) this.lseOffAt = Infinity
+          else if ((old & 3) === 3 && this.lse) this.lseOffAt = this.now() + 6 / this.lse.hz
+        }
+        if (v & BDCR_LSEON || this.lseOffAt !== Infinity) v |= old & BDCR_LSERDY
         if (v & BDCR_BDRST) {
           v = BDCR_BDRST
           if (!(old & BDCR_BDRST)) this.onBackupDomainReset()
@@ -533,9 +679,9 @@ export class Rcc extends RegBlock {
     const p = (((cfg >>> 16) & 3) + 1) * 2
     const q = (cfg >>> 24) & 0xf
     const src = cfg & (1 << 22) ? this.hseHz() : HSI_HZ
-    if (m === 0 || q === 0) return { p: 0, q: 0 }
+    if (m === 0 || (!this.rm0390 && q === 0)) return { p: 0, q: 0 }
     const vco = (src / m) * n
-    return { p: vco / p, q: vco / q }
+    return { p: vco / p, q: q ? vco / q : 0 }
   }
 
   /**
@@ -564,10 +710,9 @@ export class Rcc extends RegBlock {
     return this.pllOutput().q
   }
 
-  /** PLLSAI's VCO: the main PLL's input (PLLSRC / PLLM) times PLLSAIN (RM0090 §6.3.24, RM0385 §5.3.23). */
   pllsaiVcoHz(): number {
     const cfg = this.get("PLLCFGR")
-    const m = cfg & 0x3f
+    const m = (this.rm0390 ? this.get("PLLSAICFGR") : cfg) & 0x3f
     const src = cfg & (1 << 22) ? this.hseHz() : HSI_HZ
     return m === 0 ? 0 : (src / m) * ((this.get("PLLSAICFGR") >>> 6) & 0x1ff)
   }
@@ -585,13 +730,13 @@ export class Rcc extends RegBlock {
     return this.pllsaiVcoHz() / r / divr
   }
 
-  /**
-   * I2SxCLK, the I2S2/I2S3 kernel clock (RM0090 §7.3.23 / §6.3.23): f(VCO) = f(PLL input) ×
-   * PLLI2SN / PLLM, I2SxCLK = f(VCO) / PLLI2SR, the input being PLLCFGR.PLLSRC's HSE or HSI.
-   * 0 while PLLI2S is off or PLLI2SR is 0/1 ("wrong configuration"); null when CFGR.I2SSRC picks
-   * the external I2S_CKIN pad, which is not modelled.
-   */
-  i2sHz(): number | null {
+  i2sHz(apb: 1 | 2 = 1): number | null {
+    if (this.rm0390) {
+      const source = (this.get("DCKCFGR") >>> (apb === 1 ? 25 : 27)) & 3
+      if (source === 1) return null
+      if (source === 2) return this.pllRHz()
+      if (source === 3) return this.pllSource() === "HSE" ? this.hseHz() : this.regs[0] & CR_HSIRDY ? HSI_HZ : 0
+    }
     if (this.regs[2] & CFGR_I2SSRC) return null
     if (!(this.regs[0] & CR_PLLI2SRDY)) return 0
     const cfg = this.get("PLLCFGR")
@@ -604,6 +749,11 @@ export class Rcc extends RegBlock {
     return ((src / m) * n) / r
   }
 
+  private pllRHz() {
+    const r = (this.regs[1] >>> 28) & 7
+    return r >= 2 && this.regs[0] & CR_PLLRDY ? this.pllVcoHz() / r : 0
+  }
+
   clocks(): ClockTree {
     const cfgr = this.get("CFGR")
     const sws = (cfgr >>> 2) & 3
@@ -612,8 +762,8 @@ export class Rcc extends RegBlock {
     if (sws === 1) {
       sysclk = this.hseHz()
       source = "HSE"
-    } else if (sws === 2) {
-      sysclk = this.pllOutput().p
+    } else if (sws === 2 || (this.rm0390 && sws === 3)) {
+      sysclk = sws === 3 ? this.pllRHz() : this.pllOutput().p
       source = "PLL"
     } else {
       sysclk = HSI_HZ

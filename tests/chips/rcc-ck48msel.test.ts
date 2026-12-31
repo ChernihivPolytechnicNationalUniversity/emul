@@ -4,7 +4,7 @@
  * F429 has PLLSAI but neither the P output nor the mux (RM0090 §6.2): PLLQ only.
  */
 import { describe, expect, it } from "vitest"
-import { STM32F429ZI, STM32F746IG, STM32F767ZI } from "@/mcu/chip"
+import { STM32F429ZI, STM32F446RE, STM32F746IG, STM32F767ZI } from "@/mcu/chip"
 import { Rcc } from "@/mcu/periph/rcc"
 import { Stm32 } from "@/mcu/stm32f429"
 import { bareStm32 } from "../lib/bare-stm32"
@@ -106,17 +106,18 @@ describe("RCC_DCKCFGR2.CK48MSEL on the F7", () => {
     }
   })
 
-  it("exposes CK48MSEL on F7 and SDMMC2SEL and PLLR on F767 (RM0385 pp. 148, 195, RM0410 pp. 166–168, 215–216)", () => {
-    for (const [chip, divR, selectors, reports] of [
+  it("exposes the die’s CK48MSEL, PLLR and bit 29 (RM0385 pp. 148, 195, RM0410 pp. 166–168, 215–216, RM0390 pp. 129, 168)", () => {
+    for (const [chip, divR, selectors, reports, offset = DCKCFGR2] of [
       [STM32F746IG, 2, 0, []],
+      [STM32F446RE, 5, 1 << 29, ["SPDIFRX kernel clock from PLLI2S P (RCC_DCKCFGR2.SPDIFRXSEL = 1)"], 0x94],
       [STM32F767ZI, 5, 1 << 29, ["SDMMC2 kernel clock from SYSCLK (RCC_DCKCFGR2.SDMMC2SEL = 1)"]],
     ] as const) {
       const { rcc, unmodelled } = new Stm32(chip)
       expect.soft(rcc.ck48msel, chip.name).toBe(true)
       rcc.writeWord(PLLCFGR, 5 << 28)
-      rcc.writeWord(DCKCFGR2, (1 << 30) | (1 << 29))
+      rcc.writeWord(offset, (1 << 30) | (1 << 29))
       expect.soft(rcc.readWord(PLLCFGR) >>> 28, chip.name).toBe(divR)
-      expect.soft(rcc.readWord(DCKCFGR2), chip.name).toBe(selectors)
+      expect.soft(rcc.readWord(offset), chip.name).toBe(selectors)
       expect.soft(unmodelled.summary().map((entry) => entry.block), chip.name).toEqual(reports)
     }
     const f4 = new Stm32(STM32F429ZI).rcc

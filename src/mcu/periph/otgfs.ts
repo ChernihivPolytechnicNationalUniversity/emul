@@ -625,9 +625,12 @@ export class OtgFs extends RegBlock {
     return (v | NPTXFE | PTXFE) >>> 0
   }
 
+  irqAsserted() {
+    return !!(this.regs[0x08 >>> 2] & GINT && this.gintstsNow() & this.regs[0x18 >>> 2])
+  }
+
   private updateIrq() {
-    if (!(this.regs[0x08 >>> 2] & GINT)) return
-    if (this.gintstsNow() & this.regs[0x18 >>> 2]) this.raiseIrq(this.profile.irq)
+    if (this.irqAsserted()) this.raiseIrq(this.profile.irq)
   }
 
   private warn(what: string) {

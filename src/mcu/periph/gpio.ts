@@ -108,6 +108,13 @@ export class Gpio extends RegBlock {
   private analog = 0
   private oscillatorModes = 0
   private locked = 0
+  private wakeInput = 0
+  setWakeInput(pin: number, enabled: boolean) {
+    if (!!(this.wakeInput & (1 << pin)) === enabled) return
+    this.wakeInput = enabled ? this.wakeInput | (1 << pin) : this.wakeInput & ~(1 << pin)
+    this.version++
+    this.onOutput?.(this.index)
+  }
   private lockStep = 0
   private lockPins = 0
   private readonly l4: boolean
@@ -239,12 +246,14 @@ export class Gpio extends RegBlock {
   // --- pin-level view ------------------------------------------------------------------
 
   mode(pin: number): 0 | 1 | 2 | 3 {
+    if (this.wakeInput & (1 << pin)) return 0
     return (((this.regs[0] | this.oscillatorModes) >>> (pin * 2)) & 3) as 0 | 1 | 2 | 3
   }
   openDrain(pin: number) {
     return (this.regs[1] & (1 << pin)) !== 0
   }
   pull(pin: number): 0 | 1 | 2 | 3 {
+    if (this.wakeInput & (1 << pin)) return 2
     return (((this.regs[3] & ~this.oscillatorModes) >>> (pin * 2)) & 3) as 0 | 1 | 2 | 3
   }
   odr(pin: number) {
@@ -415,11 +424,11 @@ export function extiIrq(line: number): number {
 
 const L4_INTERNAL_LINE_IRQ: Record<number, number> = { 16: 1, 18: 41, 19: 2, 20: 3, 21: 64, 22: 64, 35: 1, 36: 1, 37: 1, 38: 1 }
 
-type ExtiBank = { at: number; suffix: string; configurable: number; direct: number }
+type ExtiBank = { at: number; suffix: string; configurable: number; triggers?: number; direct: number }
 export type ExtiMap = { base: number; banks: ExtiBank[]; irq: (line: number) => number }
 
-export function f4ExtiMap(lines: number, irqs?: Record<number, number>): ExtiMap {
-  return { base: 0x40013c00, banks: [{ at: 0, suffix: "", configurable: 2 ** lines - 1, direct: 0 }], irq: (line) => irqs?.[line] ?? extiIrq(line) }
+export function f4ExtiMap(lines: number, irqs?: Record<number, number>, triggers?: number): ExtiMap {
+  return { base: 0x40013c00, banks: [{ at: 0, suffix: "", configurable: 2 ** lines - 1, triggers, direct: 0 }], irq: (line) => irqs?.[line] ?? extiIrq(line) }
 }
 
 export const L4_EXTI_MAP: ExtiMap = {
@@ -448,13 +457,13 @@ export class Exti extends RegBlock {
       "EXTI",
       map.base,
       0x400,
-      map.banks.flatMap(({ at, suffix, configurable, direct }) => {
+      map.banks.flatMap(({ at, suffix, configurable, direct, triggers = configurable }) => {
         const masks = (configurable | direct) >>> 0
         return [
           { name: `IMR${suffix}`, offset: at, reset: direct, rw: masks },
           { name: `EMR${suffix}`, offset: at + 0x04, rw: masks },
-          { name: `RTSR${suffix}`, offset: at + 0x08, rw: configurable },
-          { name: `FTSR${suffix}`, offset: at + 0x0c, rw: configurable },
+          { name: `RTSR${suffix}`, offset: at + 0x08, rw: triggers },
+          { name: `FTSR${suffix}`, offset: at + 0x0c, rw: triggers },
           { name: `SWIER${suffix}`, offset: at + 0x10, rw: configurable },
           { name: `PR${suffix}`, offset: at + 0x14, rw: 0, w1c: configurable },
         ]
@@ -523,6 +532,12 @@ export class Exti extends RegBlock {
     if (eventMode) this.onEvent()
     if (irqMode || eventMode) this.onWake(line)
     return irqMode
+  }
+
+  irqAsserted(irq: number) {
+    const pending = this.regs[IMR] & this.regs[PR]
+    for (let bits = pending; bits; bits &= bits - 1) if (this.map.irq(31 - Math.clz32(bits & -bits)) === irq) return true
+    return false
   }
 
   pendingLines(): boolean {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { BusFault } from "@/mcu/bus"
-import { STM32F405RG, STM32F407VG, STM32F407ZG, STM32F429ZI, STM32F746IG, type ChipProfile } from "@/mcu/chip"
+import { STM32F405RG, STM32F407VG, STM32F407ZG, STM32F429ZI, STM32F446RE, STM32F746IG, type ChipProfile } from "@/mcu/chip"
 import { Stm32 } from "@/mcu/stm32f429"
 import { OBJECT_PROP } from "@/net/air-props"
 import { BENCH_SINGLE_READING_SPREAD_LSB as SPREAD } from "../lib/adc-bench"
@@ -166,7 +166,7 @@ describe("firmware calibrating the ADC with them on the F746", () => {
 })
 
 describe("STM32F4 factory-programmed bytes (RM0090 §39, DS8626 §6.3.21–22, DS9405)", () => {
-  const CHIPS: [chip: ChipProfile, flashKb: number][] = [[STM32F405RG, 1024], [STM32F407VG, 1024], [STM32F407ZG, 1024], [STM32F429ZI, 2048]]
+  const CHIPS: [chip: ChipProfile, flashKb: number][] = [[STM32F405RG, 1024], [STM32F407VG, 1024], [STM32F407ZG, 1024], [STM32F429ZI, 2048], [STM32F446RE, 512]]
   const UID = 0x1fff7a10
   const uidOf = (chip: ChipProfile, object?: string) => {
     const { mcu, read } = bareStm32(chip)
@@ -174,7 +174,7 @@ describe("STM32F4 factory-programmed bytes (RM0090 §39, DS8626 §6.3.21–22, D
     return [0, 4, 8].map((o) => read(UID + o).toString(16)).join("-")
   }
 
-  it("give the flash size and an erased OTP area, and refuse a write", () => {
+  it("give the flash size and an erased OTP area, and refuse a write (RM0390 pp. 65, 1310)", () => {
     for (const [chip, flashKb] of CHIPS) {
       const { mcu, read } = bareStm32(chip)
       expect.soft(mcu.bus.read(0x1fff7a22, 2), `${chip.name}: F_SIZE in KB`).toBe(flashKb)
@@ -183,14 +183,14 @@ describe("STM32F4 factory-programmed bytes (RM0090 §39, DS8626 §6.3.21–22, D
     }
   })
 
-  it("give every board a unique ID of its own, the same in every run", () => {
+  it("give every board a unique ID of its own, the same in every run (RM0390 pp. 1309–1310)", () => {
     for (const [chip] of CHIPS) {
       expect(uidOf(chip, "a"), chip.name).toBe(uidOf(chip, "a"))
       expect(new Set([uidOf(chip), uidOf(chip, "a"), uidOf(chip, "b"), uidOf(chip, "c"), "0-0-0"]).size, chip.name).toBe(5)
     }
   })
 
-  it("hold VREFIN_CAL and TS_CAL1/2 at the datasheets' typical values for 3.3 V", () => {
+  it("hold VREFIN_CAL and TS_CAL1/2 at the datasheets' typical values for 3.3 V (DS10693 pp. 145–146)", () => {
     for (const [chip] of CHIPS) {
       const { mcu } = bareStm32(chip)
       const [vrefint, at30, at110] = [0x1fff7a2a, 0x1fff7a2c, 0x1fff7a2e].map((at) => volts(mcu.bus.read(at, 2)))

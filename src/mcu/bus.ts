@@ -1,10 +1,6 @@
 /**
  * System bus of the emulated MCU: flat memories, the peripheral window and the
  * private peripheral bus, addressed by the Cortex-M memory map.
- *
- * Little-endian throughout. Word accesses to memory may be unaligned (the core allows it
- * for LDR/STR); peripherals only see aligned word accesses and get narrower ones folded
- * into a read-modify-write of the containing register.
  */
 
 import { STM32F429ZI, type MemoryRegion } from "./chip"
@@ -231,7 +227,10 @@ export class Bus {
   readonly pageMixed = new Uint8Array(PAGES)
   onLayoutChange: (() => void) | null = null
 
-  constructor(regions: MemoryRegion[] = STM32F429ZI.memory, bitBand = STM32F429ZI.core.bitBand) {
+  private readonly rm0390: boolean
+  onProtectedWrite?: (addr: number) => void
+  constructor(regions: MemoryRegion[] = STM32F429ZI.memory, bitBand = STM32F429ZI.core.bitBand, rm0390 = false) {
+    this.rm0390 = rm0390
     this.memories = regions.map((r) => new Memory(r))
     const flash = this.memories.find((m) => m.isFlash)
     if (!flash) throw new Error("memory map has no flash")
@@ -327,6 +326,10 @@ export class Bus {
       }
       return size === 4 ? mem.view.getUint32(off, true) : size === 2 ? mem.view.getUint16(off, true) : mem.bytes[off]
     }
+    if (this.rm0390 && this.bitBand && this.bitBandAlias(addr)) {
+      const [target, mask] = this.bitBandTarget(addr, size)
+      return this.read(target, size) & mask ? 1 : 0
+    }
     // Bit-band aliases of SRAM and the peripheral region.
     if (this.bitBand && addr >= 0x22000000 && addr < 0x24000000) return (this.read(SRAM_BASE + ((addr - 0x22000000) >>> 5), 1) >>> (((addr - 0x22000000) >>> 2) & 7)) & 1
     if (this.bitBand && addr >= 0x42000000 && addr < 0x44000000) return (this.read(PERIPH_BASE + ((addr - 0x42000000) >>> 5), 1) >>> (((addr - 0x42000000) >>> 2) & 7)) & 1
@@ -346,7 +349,10 @@ export class Bus {
       const off = locOff
       if (off + size > mem.bytes.length) throw new BusFault(addr, true, size)
       // ROM (system memory, option bytes) takes no stores; flash goes through its controller.
-      if (mem.kind === "rom") throw new BusFault(addr, true, size)
+      if (mem.kind === "rom") {
+        this.onProtectedWrite?.(addr)
+        throw new BusFault(addr, true, size)
+      }
       if (mem.isFlash) {
         this.slow = true
         if (this.flashWriter) {
@@ -367,6 +373,12 @@ export class Bus {
       else mem.bytes[off] = value & 0xff
       return
     }
+    if (this.rm0390 && this.bitBand && this.bitBandAlias(addr)) {
+      const [target, mask] = this.bitBandTarget(addr, size)
+      const current = this.read(target, size)
+      this.write(target, value & 1 ? current | mask : current & ~mask, size)
+      return
+    }
     if (this.bitBand && addr >= 0x22000000 && addr < 0x24000000) {
       const target = SRAM_BASE + ((addr - 0x22000000) >>> 5)
       const bit = ((addr - 0x22000000) >>> 2) & 7
@@ -385,9 +397,13 @@ export class Bus {
     const p = this.peripheralAt(addr)
     if (p) {
       this.slow = true
-      p.write(addr - p.base, value >>> 0, size)
+      if (this.rm0390 && addr >= PERIPH_BASE && addr < 0x40020000 && size !== 4) {
+        const word = size === 1 ? (value & 0xff) * 0x01010101 : (value & 0xffff) * 0x10001
+        p.write((addr - p.base) & ~3, word >>> 0, 4)
+      } else p.write(addr - p.base, value >>> 0, size)
       return
     }
+    if (addr >= this.flash.base + this.flash.bytes.length && addr < SRAM_BASE) this.onProtectedWrite?.(addr)
     this.faults++
     throw new BusFault(addr, true, size)
   }
@@ -416,6 +432,11 @@ export class Bus {
       const off = locOff
       if (off + size > mem.bytes.length) return null
       return size === 4 ? mem.view.getUint32(off, true) : size === 2 ? mem.view.getUint16(off, true) : mem.bytes[off]
+    }
+    if (this.rm0390 && this.bitBand && this.bitBandAlias(addr)) {
+      const [target, mask] = this.bitBandTarget(addr, size)
+      const current = this.peek(target, size)
+      return current === null ? null : current & mask ? 1 : 0
     }
     if (this.bitBand && addr >= 0x22000000 && addr < 0x24000000) {
       const b = this.peek(SRAM_BASE + ((addr - 0x22000000) >>> 5), 1)
@@ -623,7 +644,19 @@ export class Bus {
     this.write(addr, value, size)
   }
 
+  private bitBandAlias(addr: number) {
+    return (addr >= 0x22000000 && addr < 0x24000000) || (addr >= 0x42000000 && addr < 0x44000000)
+  }
+
+  private bitBandTarget(addr: number, size: number) {
+    const byte = (addr & 0x1ffffff) >>> 5
+    const base = addr < PERIPH_BASE ? SRAM_BASE : PERIPH_BASE
+    const lane = byte & (size - 1)
+    return [base + byte - lane, 1 << (lane * 8 + ((addr >>> 2) & 7))]
+  }
+
   private refuseMaster(addr: number, write: boolean, size: 1 | 2 | 4) {
+    if (this.rm0390 && (this.bitBandAlias(addr) || (addr >= 0x40024000 && addr < 0x40025000))) throw new BusFault(addr, write, size, "CPU only")
     const mem = this.locate(addr >>> 0)
     if (mem?.cpuOnly) throw new BusFault(addr, write, size, cpuOnlyReason(mem))
   }
@@ -657,8 +690,8 @@ export class Bus {
    * memory or SRAM at reset, and firmware may remap later. Only the alias moves; the block
    * stays at its own address too.
    */
-  remap(target: "flash" | "system" | "sram") {
-    const want = target === "flash" ? this.flash : this.memories.find((m) => (target === "system" ? m.name === "SYSTEM" : m.base === SRAM_BASE))
+  remap(target: "flash" | "system" | "sram" | null) {
+    const want = target === null ? null : target === "flash" ? this.flash : this.memories.find((m) => (target === "system" ? m.name === "SYSTEM" : m.base === SRAM_BASE))
     for (const m of this.memories) m.bases = m.bases.filter((b) => b !== 0)
     if (want) want.bases = [...want.bases, 0]
     this.index()

@@ -163,6 +163,7 @@ export class Cpu {
   /** A deep sleep ended, before the first instruction runs: the SoC thaws and adds the wake-up latency. */
   onDeepWake: () => void = () => {}
   sleepWakeCycles = 0
+  onSleepChange?: (sleeping: boolean) => void
   /** The WFE event register: SEV, exception entry, or (with SCR.SEVONPEND) a new pending interrupt. */
   eventRegister = false
   halted: CpuHalt | null = null
@@ -403,6 +404,7 @@ export class Cpu {
 
   updateAccess() {
     const privileged = this.privileged
+    if (this.scs.core.fpccrMask && this.scs.cpacr === 0x00500000) this.fpOn = privileged
     const mpu = this.mpuInForce()
     if (privileged && !mpu) {
       this.mem = this.bus
@@ -538,6 +540,7 @@ export class Cpu {
   private enterSleep(kind: "wfi" | "wfe") {
     this.sleepKind = kind
     this.sleeping = true
+    if (!(this.scs.scr & 4)) this.onSleepChange?.(true)
     if (this.scs.scr & 4) {
       // SysTick stops with the clocks: bring it up to now, and let it resume from the wake-up.
       this.scs.sync(this.cycles)
@@ -552,7 +555,10 @@ export class Cpu {
       this.deep = false
       this.onDeepWake()
       this.scs.resume(this.cycles)
-    } else this.cycles += this.sleepWakeCycles
+    } else {
+      this.onSleepChange?.(false)
+      this.cycles += this.sleepWakeCycles
+    }
   }
 
   requestReset() {
@@ -612,6 +618,7 @@ export class Cpu {
       bus.write32(sp + 24, returnAddress)
       bus.write32(sp + 28, (this.xpsr & ~(1 << 9)) | (align << 9))
       if (frameSize > 0x20) {
+        if (this.scs.core.fpccrMask && this.scs.fpccr & (1 << 30)) this.onUnsupported("FPU lazy stacking uses an eager save")
         // Non-lazy stacking of s0–s15 and FPSCR (ASPEN=1, LSPEN treated as 0).
         for (let i = 0; i < 16; i++) bus.write32(sp + 32 + i * 4, this.sBits[i])
         bus.write32(sp + 96, this.fpscr)
@@ -796,26 +803,35 @@ export class Cpu {
    */
   lineKind = 0
   private lastLine = -1
-  /**
-   * The accelerator's 64 lines: a FIFO ring of line numbers for eviction and an open-addressed
-   * hash of the same (-1 empty) for the lookup on every line change.
-   */
+  flashLru = false
+  waitForFetch?: (addr: number) => boolean
   private readonly artRing = new Int32Array(ART_LINES).fill(-1)
   private artNext = 0
   private readonly artHash = new Int32Array(ART_HASH).fill(-1)
-  /** The data cache's lines (DCEN), a FIFO of at most `dataLines` line numbers. */
   private readonly dataRing = new Int32Array(64).fill(-1)
   private dataNext = 0
-  /** ICRST / ARTRST: forget the cached lines. */
-  resetFlashCaches() {
-    this.artRing.fill(-1)
-    this.artHash.fill(-1)
-    this.artNext = 0
-    this.dataRing.fill(-1)
-    this.dataNext = 0
-    this.lastLine = -1
-    this.artEpoch++
+  resetFlashCaches(instructions = true, data = true) {
+    if (instructions) {
+      this.artRing.fill(-1)
+      this.artHash.fill(-1)
+      this.artNext = 0
+      this.lastLine = -1
+      this.artEpoch++
+    }
+    if (data) {
+      this.dataRing.fill(-1)
+      this.dataNext = 0
+    }
   }
+
+  private lruHit(lines: Int32Array, count: number, line: number) {
+    const index = lines.indexOf(line)
+    const hit = index >= 0 && index < count
+    lines.copyWithin(1, 0, hit ? index : count - 1)
+    lines[0] = line
+    return hit
+  }
+
   private artHas(line: number) {
     const h = this.artHash
     for (let i = artSlot(line); ; i = (i + 1) & (ART_HASH - 1)) {
@@ -868,9 +884,13 @@ export class Cpu {
       this.lineKind = LINE_LOOKUP
       return t.latency
     }
-    if (t.cache && this.artHas(line)) return 0
-    if (t.cache) this.artAdd(line)
-    else this.lineKind = LINE_PLAIN
+    if (t.cache && this.flashLru) {
+      this.lineKind = LINE_LOOKUP
+      if (this.lruHit(this.artRing, ART_LINES, line)) return 0
+    } else if (t.cache) {
+      if (this.artHas(line)) return 0
+      this.artAdd(line)
+    } else this.lineKind = LINE_PLAIN
     return t.prefetch && sequential ? 0 : t.latency
   }
   /** A data read from flash (literal pools, tables): the wait states unless the data cache has the line. */
@@ -881,9 +901,13 @@ export class Cpu {
     const lines = t.dataLines
     if (lines && this.flashPages[addr >>> 16] !== 2) {
       const ring = this.dataRing
-      for (let i = 0; i < lines; i++) if (ring[i] === line) return
-      ring[this.dataNext] = line
-      this.dataNext = (this.dataNext + 1) % lines
+      if (this.flashLru) {
+        if (this.lruHit(ring, lines, line)) return
+      } else {
+        for (let i = 0; i < lines; i++) if (ring[i] === line) return
+        ring[this.dataNext] = line
+        this.dataNext = (this.dataNext + 1) % lines
+      }
     }
     this.cycles += t.latency
   }
@@ -1287,6 +1311,7 @@ export class Cpu {
       return 1
     }
     const pc = this.pc
+    if (this.waitForFetch?.(pc)) return this.cycles - before
     if ((pc >= 0x40000000 || this.mem !== this.bus) && !this.mayFetch(pc)) {
       this.takeInstructionAccessViolation(pc)
       return this.cycles - before
@@ -1363,6 +1388,7 @@ export class Cpu {
         }
         continue
       }
+      if (this.waitForFetch?.(this.pc)) break
       if (dbg !== null) {
         if (this.dbgActive || (bps.size !== 0 && bps.has(this.pc))) {
           const act = dbg.check()

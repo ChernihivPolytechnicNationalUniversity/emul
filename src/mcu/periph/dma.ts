@@ -8,6 +8,7 @@
  * bursts, double-buffer mode, peripheral flow control, PSIZE ≠ MSIZE packing (the value is
  * widened or truncated instead).
  */
+import type { ChipProfile } from "../chip"
 import type { Clocked } from "./clocked"
 import { RegBlock, type RegDef } from "./regblock"
 
@@ -24,6 +25,10 @@ const CR_CIRC = 1 << 8
 const CR_PINC = 1 << 9
 const CR_MINC = 1 << 10
 const CR_DBM = 1 << 18
+const CR_PINCOS = 1 << 15
+const CR_INTERRUPTS = 0x1e
+const CR_BURSTS = 15 << 21
+const FCR_DMDIS = 4
 const CR_TEIE = 1 << 2
 const F_TEIF = 1 << 3
 const F_HTIF = 1 << 4
@@ -47,12 +52,16 @@ type Stream = {
   /** Pulse requests not yet served. */
   requests: number
   source: string
+  preload?: number
+  stopping?: boolean
 }
 
 export class Dma extends RegBlock implements Clocked {
   readonly spec: DmaSpec
   private readonly table: DmaRequestTable
   private readonly apb1Only: boolean
+  private readonly rm0390: boolean
+  private inFlight?: Stream
   private readonly streams: Stream[] = []
   private isr = [0, 0]
 
@@ -69,8 +78,8 @@ export class Dma extends RegBlock implements Clocked {
   levelOf: (source: string) => boolean | null = () => null
   private active = false
 
-  constructor(spec: DmaSpec, table: DmaRequestTable, extended = false) {
-    const streamMask = extended ? 0x1fefffff : 0x0fefffff
+  constructor(spec: DmaSpec, table: DmaRequestTable, model?: ChipProfile["dma"]) {
+    const streamMask = model === "rm0410" ? 0x1fefffff : 0x0fefffff
     const defs: RegDef[] = [
       { name: "LISR", offset: 0x00, rw: 0 },
       { name: "HISR", offset: 0x04, rw: 0 },
@@ -84,7 +93,8 @@ export class Dma extends RegBlock implements Clocked {
     super(spec.name, spec.base, 0x400, defs)
     this.spec = spec
     this.table = table
-    this.apb1Only = extended && spec.name === "DMA1"
+    this.rm0390 = model === "rm0390"
+    this.apb1Only = !!model && spec.name === "DMA1"
     for (let s = 0; s < 8; s++) this.streams.push({ index: s, ndtr0: 0, par0: 0, m0ar0: 0, par: 0, m0ar: 0, ndtr: 0, requests: 0, source: "" })
   }
 
@@ -92,6 +102,8 @@ export class Dma extends RegBlock implements Clocked {
     super.reset()
     if (!this.streams) return
     this.isr = [0, 0]
+    this.inFlight = undefined
+    if (this.rm0390) this.budget = 0
     for (const s of this.streams) {
       s.ndtr = s.ndtr0 = 0
       s.requests = 0
@@ -107,6 +119,7 @@ export class Dma extends RegBlock implements Clocked {
   }
 
   read(offset: number, size: 1 | 2 | 4): number {
+    if (this.rm0390 && size !== 4) return 0
     this.sync()
     return super.read(offset, size)
   }
@@ -115,9 +128,17 @@ export class Dma extends RegBlock implements Clocked {
     return super.peek(offset, size)
   }
   write(offset: number, value: number, size: 1 | 2 | 4): void {
+    if (this.rm0390 && size !== 4) return
     this.sync()
     super.write(offset, value, size)
     this.reschedule()
+  }
+
+  irqAsserted(irq: number) {
+    const index = this.spec.irqs.indexOf(irq)
+    if (index < 0) return false
+    const enabled = ((this.cr(index) & CR_INTERRUPTS) << 1) | (this.regs[(0x24 + index * 0x18) >>> 2] >>> 7)
+    return !!(this.isr[index >> 2] & (enabled << flagShift(index)))
   }
 
   protected onRead(d: RegDef, current: number): number {
@@ -133,30 +154,54 @@ export class Dma extends RegBlock implements Clocked {
       this.isr[d.name === "LIFCR" ? 0 : 1] &= ~written
       return 0
     }
-    const m = /^S(\d)(CR|NDTR|FCR)$/.exec(d.name)
+    const m = /^S(\d)(CR|NDTR|FCR|PAR|M0AR|M1AR)$/.exec(d.name)
     if (!m) return
     const s = this.streams[Number(m[1])]
-    if (m[2] === "NDTR") {
+    const reg = m[2]
+    const cr = this.cr(s.index)
+    if (this.rm0390) {
+      if (cr & CR_EN) {
+        if (reg === "CR") next = (cr & ~0x1f) | (next & 0x1f)
+        else if (reg === "FCR") next = (old & ~0x80) | (next & 0x80)
+        else if (reg === "M0AR" || reg === "M1AR") {
+          const active = reg === (cr & (1 << 19) ? "M1AR" : "M0AR")
+          if (active) this.transferError(s, (0x10 + 0x18 * s.index) >>> 2)
+          return !active && cr & CR_DBM ? next : old
+        } else return old
+      }
+      if (reg === "CR" || reg === "FCR") {
+        const irq = this.spec.irqs[s.index]
+        const asserted = this.irqAsserted(irq)
+        this.regs[d.offset >>> 2] = next
+        if (!asserted && this.irqAsserted(irq)) this.raiseIrq(irq)
+      }
+    }
+    if (reg === "NDTR") {
       s.ndtr = next & 0xffff
       return
     }
-    if (m[2] === "FCR") {
+    if (reg === "FCR") {
       if (next & 4 && !(old & 4)) this.onUnsupported(`${this.name} FIFO mode`)
-      return
+      return next
     }
-    // CR: EN 0→1 starts the stream; 1→0 aborts it, leaving the count where it was.
+    if (reg !== "CR") return
     if (next & CR_EN) {
-      if (next & CR_DBM && !(old & CR_DBM)) this.onUnsupported(`${this.name} double-buffer mode`)
-      if (next & CR_PFCTRL && !(old & CR_PFCTRL)) this.onUnsupported(`${this.name} peripheral flow control`)
-      if (next & ((3 << 21) | (3 << 23)) && !(old & ((3 << 21) | (3 << 23)))) this.onUnsupported(`${this.name} bursts`)
+      const report = this.rm0390 && !(old & CR_EN) ? 0 : old
+      if (next & CR_DBM && !(report & CR_DBM)) this.onUnsupported(`${this.name} double-buffer mode`)
+      if (next & CR_PFCTRL && !(report & CR_PFCTRL)) this.onUnsupported(`${this.name} peripheral flow control`)
+      if (next & CR_BURSTS && !(report & CR_BURSTS)) this.onUnsupported(`${this.name} bursts`)
     }
     if (next & CR_EN && !(old & CR_EN)) return this.start(s, next)
     if (old & CR_EN && !(next & CR_EN)) {
+      if (this.inFlight === s) {
+        s.stopping = true
+        return next | CR_EN
+      }
       s.requests = 0
       this.regs[d.offset >>> 2] = next
       this.flag(s, F_TCIF, CR_TCIE)
     }
-    return
+    return next
   }
 
   /** EN set: latch the addresses and count; the stream runs while EN reads back as 1. */
@@ -168,6 +213,26 @@ export class Dma extends RegBlock implements Clocked {
     s.source = this.table[s.index][cr >>> 25] ?? ""
     s.requests = 0
     if (s.ndtr === 0) return cr & ~CR_EN
+    if (this.rm0390) {
+      const dir = (cr >>> 6) & 3
+      s.preload = undefined
+      s.stopping = false
+      if (dir === 2) {
+        cr &= ~(CR_CIRC | CR_PFCTRL | CR_DBM)
+        this.regs[b + 5] |= FCR_DMDIS
+      }
+      if (!(this.regs[b + 5] & FCR_DMDIS)) {
+        cr = (cr & ~(CR_BURSTS | CR_PINCOS | (3 << 13))) | ((cr & (3 << 11)) << 2)
+      } else {
+        if (cr & (3 << 21)) cr &= ~CR_PINCOS
+        if (((cr >>> 11) & 3) !== ((cr >>> 13) & 3)) this.onUnsupported(`${this.name} FIFO packing`)
+      }
+      this.regs[b] = cr
+      if (dir === 3 || (dir === 2 && this.apb1Only) || !this.validPorts(s) || !this.prefetch(s, cr)) {
+        this.transferError(s, b)
+        return cr & ~CR_EN
+      }
+    }
     this.regs[b] = cr
     this.poll(s)
     this.setActive(true)
@@ -222,13 +287,32 @@ export class Dma extends RegBlock implements Clocked {
 
   // --- transfers ------------------------------------------------------------------------------
 
+  private validPorts(s: Stream) {
+    const memory = (addr: number) => addr < 0x10000000 || (addr >= 0x20000000 && addr < 0x20020000) || (addr >= 0x90000000 && addr < 0xa0000000)
+    if (this.apb1Only) return memory(s.m0ar) && s.par >= 0x40000000 && s.par < 0x40010000
+    const matrix = (addr: number) => memory(addr) || (addr >= 0x40000000 && addr < 0x40080000) || (addr >= 0x50000000 && addr < 0x50050400)
+    return matrix(s.m0ar) && matrix(s.par)
+  }
+
+  private prefetch(s: Stream, cr: number) {
+    if (((cr >>> 6) & 3) !== 1 || this.regs[(0x24 + 0x18 * s.index) >>> 2] & FCR_DMDIS) return true
+    try {
+      s.preload = this.readBus(s.m0ar, (1 << ((cr >>> 11) & 3)) as 1 | 2 | 4)
+      return true
+    } catch {
+      return false
+    }
+  }
+
   private transfer(s: Stream) {
     const b = (0x10 + 0x18 * s.index) >>> 2
     const cr = this.regs[b]
     const dir = (cr >>> 6) & 3
     const psize = (1 << ((cr >>> 11) & 3)) as 1 | 2 | 4
     const msize = (1 << ((cr >>> 13) & 3)) as 1 | 2 | 4
-    if (this.apb1Only) {
+    if (this.rm0390) {
+      if (!this.validPorts(s)) return this.transferError(s, b)
+    } else if (this.apb1Only) {
       if (dir === 2 || s.par < 0x40000000 || s.par >= 0x40010000) return this.transferError(s, b)
       if (s.m0ar >= 0x40000000 && s.m0ar < 0x60000000) return this.transferError(s, b)
     }
@@ -238,7 +322,7 @@ export class Dma extends RegBlock implements Clocked {
         const v = this.readBus(s.par, psize)
         this.writeBus(s.m0ar, v, msize)
       } else if (dir === 1) {
-        const v = this.readBus(s.m0ar, msize)
+        const v = s.preload ?? this.readBus(s.m0ar, msize)
         this.writeBus(s.par, v, psize)
       } else {
         // Memory → memory: PAR is the source, M0AR the destination.
@@ -250,15 +334,15 @@ export class Dma extends RegBlock implements Clocked {
       return this.transferError(s, b)
     }
     if (dir !== 2) this.acknowledge?.(s.source)
-    if (cr & CR_PINC) s.par += psize
+    if (cr & CR_PINC) s.par += this.rm0390 && cr & CR_PINCOS ? 4 : psize
     if (cr & CR_MINC) s.m0ar += msize
     s.ndtr--
     if (s.requests > 0) s.requests--
     const half = s.ndtr0 >>> 1
     if (s.ndtr === s.ndtr0 - half && half > 0) this.flag(s, F_HTIF, CR_HTIE)
-    if (s.ndtr === 0) {
+    if (s.ndtr === 0 || s.stopping) {
       this.flag(s, F_TCIF, CR_TCIE)
-      if (cr & CR_CIRC) {
+      if (cr & CR_CIRC && !s.stopping) {
         s.ndtr = s.ndtr0
         s.par = s.par0
         s.m0ar = s.m0ar0
@@ -268,10 +352,12 @@ export class Dma extends RegBlock implements Clocked {
         return
       }
     }
+    if (this.rm0390 && (!this.validPorts(s) || !this.prefetch(s, cr))) return this.transferError(s, b)
     this.poll(s)
   }
 
   private transferError(s: Stream, crIndex: number) {
+    if (this.inFlight === s) this.inFlight = undefined
     this.flag(s, F_TEIF, CR_TEIE)
     this.regs[crIndex] &= ~CR_EN
     s.requests = 0
@@ -292,8 +378,39 @@ export class Dma extends RegBlock implements Clocked {
   }
   private budget = 0
 
+  private highestPriority() {
+    let best: Stream | undefined
+    let priority = -1
+    for (const s of this.streams) {
+      const cr = this.cr(s.index)
+      const pl = (cr >>> 16) & 3
+      if (!(cr & CR_EN) || !s.ndtr || pl <= priority) continue
+      if (((cr >>> 6) & 3) !== 2 && !s.requests) continue
+      best = s
+      priority = pl
+    }
+    return best
+  }
+
   tick(cycles: number) {
     this.budget += cycles
+    if (this.rm0390) {
+      while (this.budget > 0) {
+        this.inFlight ??= this.highestPriority()
+        if (!this.inFlight) {
+          this.budget = 0
+          this.setActive(false)
+          return
+        }
+        if (this.budget < CYCLES_PER_TRANSFER) return
+        const stream = this.inFlight
+        this.inFlight = undefined
+        this.budget -= CYCLES_PER_TRANSFER
+        this.transfer(stream)
+      }
+      if (!this.busy()) this.setActive(false)
+      return
+    }
     while (this.budget >= CYCLES_PER_TRANSFER) {
       let moved = false
       for (const s of this.streams) {
@@ -346,6 +463,29 @@ export const DMA2_REQUESTS: DmaRequestTable = [
   ["", "SPI6_TX", "CRYP_OUT", "SPI1_TX", "USART1_RX", "", "TIM1_UP", "SPI5_RX"],
   ["TIM1_CH1/TIM1_CH2/TIM1_CH3", "SPI6_RX", "CRYP_IN", "", "SDIO", "USART6_TX", "TIM1_CH3", "SPI5_TX"],
   ["", "DCMI", "HASH_IN", "", "USART1_TX", "USART6_TX", "", "TIM8_CH4/TIM8_TRIG/TIM8_COM"],
+]
+
+export const RM0390_REQUESTS: DmaRequestTable[] = [
+  [
+    ["SPI3_RX", "I2C1_RX", "TIM4_CH1", "", "UART5_RX", "", "TIM5_CH3/TIM5_UP", ""],
+    ["SPDIFRX_DT", "I2C3_RX", "", "TIM2_UP/TIM2_CH3", "USART3_RX", "", "TIM5_CH4/TIM5_TRIG", "TIM6_UP"],
+    ["SPI3_RX", "TIM7_UP", "FMPI2C1_RX", "I2C3_RX", "UART4_RX", "TIM3_CH4/TIM3_UP", "TIM5_CH1", "I2C2_RX"],
+    ["SPI2_RX", "", "TIM4_CH2", "", "USART3_TX", "", "TIM5_CH4/TIM5_TRIG", "I2C2_RX"],
+    ["SPI2_TX", "TIM7_UP", "", "I2C3_TX", "UART4_TX", "TIM3_CH1/TIM3_TRIG", "TIM5_CH2", "USART3_TX"],
+    ["SPI3_TX", "I2C1_RX", "FMPI2C1_TX", "TIM2_CH1", "USART2_RX", "TIM3_CH2", "", "DAC1"],
+    ["SPDIFRX_CS", "I2C1_TX", "TIM4_UP", "TIM2_CH2/TIM2_CH4", "USART2_TX", "", "TIM5_UP", "DAC2"],
+    ["SPI3_TX", "I2C1_TX", "TIM4_CH3", "TIM2_UP/TIM2_CH4", "UART5_TX", "TIM3_CH3", "", "I2C2_TX"],
+  ],
+  [
+    ["ADC1", "", "ADC3", "SPI1_RX", "SPI4_RX", "", "TIM1_TRIG", ""],
+    ["SAI1_A", "DCMI", "ADC3", "", "SPI4_TX", "USART6_RX", "TIM1_CH1", "TIM8_UP"],
+    ["TIM8_CH1/TIM8_CH2/TIM8_CH3", "ADC2", "", "SPI1_RX", "USART1_RX", "USART6_RX", "TIM1_CH2", "TIM8_CH1"],
+    ["SAI1_A", "ADC2", "", "SPI1_TX", "SDIO", "SPI4_RX", "TIM1_CH1", "TIM8_CH2"],
+    ["ADC1", "SAI1_B", "", "SAI2_A", "", "SPI4_TX", "TIM1_CH4/TIM1_TRIG/TIM1_COM", "TIM8_CH3"],
+    ["SAI1_B", "", "", "SPI1_TX", "USART1_RX", "", "TIM1_UP", ""],
+    ["TIM1_CH1/TIM1_CH2/TIM1_CH3", "", "", "SAI2_B", "SDIO", "USART6_TX", "TIM1_CH3", ""],
+    ["SAI2_B", "DCMI", "", "QUADSPI", "USART1_TX", "USART6_TX", "", "TIM8_CH4/TIM8_TRIG/TIM8_COM"],
+  ],
 ]
 
 export const RM0410_REQUESTS: DmaRequestTable[] = [
