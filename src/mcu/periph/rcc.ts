@@ -264,8 +264,8 @@ export class Rcc extends RegBlock {
     if (flags) this.flagReady(flags)
   }
 
-  private startDelay(source: ClockSource, bypass: number, crystalSeconds: number) {
-    return this.rm0390 && !bypass && source.kind !== "clock" ? crystalSeconds : source.startup
+  private startDelay(source: ClockSource, bypass: number, crystalSeconds = source.startup) {
+    return bypass ? source.startup : crystalSeconds
   }
 
   /** Bring HSERDY up to date with the source and the start-up delay; returns CR. */
@@ -274,7 +274,7 @@ export class Rcc extends RegBlock {
     const src = this.hseSource(cr)
     if (this.hseOffAt !== Infinity && this.now() < this.hseOffAt && this.hse) return cr
     this.hseOffAt = Infinity
-    const ready = (cr & CR_HSEON) !== 0 && src !== null && this.now() >= this.hseOnAt + this.startDelay(src, cr & CR_HSEBYP, 2e-3)
+    const ready = (cr & CR_HSEON) !== 0 && src !== null && this.now() >= this.hseOnAt + this.startDelay(src, cr & CR_HSEBYP, this.startup?.hse)
     const v = ready ? cr | CR_HSERDY : cr & ~CR_HSERDY
     if (v !== cr) {
       this.regs[0] = v >>> 0
@@ -289,7 +289,7 @@ export class Rcc extends RegBlock {
     const src = this.lseSource(bdcr)
     if (this.lseOffAt !== Infinity && this.now() < this.lseOffAt && this.lse) return bdcr
     this.lseOffAt = Infinity
-    const ready = (bdcr & BDCR_LSEON) !== 0 && src !== null && this.now() >= this.lseOnAt + this.startDelay(src, bdcr & BDCR_LSEBYP, 2)
+    const ready = (bdcr & BDCR_LSEON) !== 0 && src !== null && this.now() >= this.lseOnAt + this.startDelay(src, bdcr & BDCR_LSEBYP, this.startup?.lse)
     const v = ready ? bdcr | BDCR_LSERDY : bdcr & ~BDCR_LSERDY
     if (v !== bdcr) {
       this.regs[i] = v >>> 0
@@ -359,8 +359,8 @@ export class Rcc extends RegBlock {
     const hse = cr & CR_HSEON && !(cr & CR_HSERDY) ? this.hseSource(cr) : null
     const lse = bdcr & BDCR_LSEON && !(bdcr & BDCR_LSERDY) ? this.lseSource(bdcr) : null
     const readyAt = Math.min(
-      hse ? this.hseOnAt + this.startDelay(hse, cr & CR_HSEBYP, 2e-3) : Infinity,
-      lse ? this.lseOnAt + this.startDelay(lse, bdcr & BDCR_LSEBYP, 2) : Infinity,
+      hse ? this.hseOnAt + this.startDelay(hse, cr & CR_HSEBYP, this.startup?.hse) : Infinity,
+      lse ? this.lseOnAt + this.startDelay(lse, bdcr & BDCR_LSEBYP, this.startup?.lse) : Infinity,
       this.hsiOffAt, this.hseOffAt, this.lsiOffAt, this.lseOffAt,
     )
     const deadline = this.startup ? Math.min(readyAt, this.hsiReadyAt, this.lsiReadyAt, ...this.pllReadyAt) : readyAt

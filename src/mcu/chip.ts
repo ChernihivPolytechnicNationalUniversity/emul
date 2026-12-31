@@ -75,7 +75,7 @@ export type ChipElectrical = {
   wakeup: { sleepCycles?: number; sleepFlashDown?: number; stop: number; stopLp: number; stopUd?: number; stopLpUd?: number; stopFlashDown?: number; stopLpFlashDown?: number; standby: number; standbyFalling?: number }
   spi1Pa5MaxHz?: number
   powerOnDelay?: number
-  clockStartup?: { hsi: number; lsi: number; pll: [throughHz: number, lockSeconds: number][] }
+  clockStartup?: { hsi: number; lsi: number; hse?: number; lse?: number; pll: [throughHz: number, lockSeconds: number][] }
   /** Internal pull-up on NRST, Ω. */
   nrstPullUp: number
   /** Internal pull-down on BOOT0, Ω, on parts that have one. */
@@ -1081,7 +1081,7 @@ export const STM32F446RE: ChipProfile = {
       stop: 12.8e-6, stopLp: 20.6e-6, stopFlashDown: 104.9e-6, stopLpFlashDown: 112.8e-6,
       stopUd: 110e-6, stopLpUd: 114.4e-6, standby: 325e-6,
     },
-    clockStartup: { hsi: 2.2e-6, lsi: 15e-6, pll: [[100e6, 200e-6], [432e6, 300e-6]] },
+    clockStartup: { hsi: 2.2e-6, lsi: 15e-6, hse: 2e-3, lse: 2, pll: [[100e6, 200e-6], [432e6, 300e-6]] },
   },
 }
 
