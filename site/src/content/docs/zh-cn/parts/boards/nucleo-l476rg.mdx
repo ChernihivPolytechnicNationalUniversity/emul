@@ -2,7 +2,7 @@
 title: "Nucleo-L476RG"
 description: "在 εmul 中查找 Nucleo-L476RG 两组排针上的同一个引脚，在 JP6 处测量单片机的电流，并完成计数、串口通信和 LED 调光实验。"
 part: nucleo-l476rg
-verified: 2026-12-25
+verified: 2026-12-31
 notParts: [switch]
 ---
 
@@ -64,7 +64,7 @@ Nucleo-L476RG 开发板搭载低功耗单片机 STM32L476RG。板上有连接计
 | B1 USER | PC13 | 低 |
 | B2 RESET | NRST | 低 |
 
-LD2 与 D13 共用 PA5。红色的 LD3 不受任何引脚控制，板上有 5 V 电压时就会亮。上拉[电阻](part:resistor)使 PC13 保持在 3.3 V，按下 USER 就把这个引脚接到地。
+LD2 与 D13 共用 PA5。红色的 LD3 不受任何引脚控制，板上有 5 V 电压时就会亮。上拉[电阻](part:resistor)使 PC13 保持在 3.3 V，按下 USER 就把这个引脚接到[地](part:ground)。
 
 跳线 JP5 选择 5 V 的来源，即 USB 或外部电源，稳压器再把它变成 3.3 V。这个电压经过印有 **IDD** 的跳线 JP6 送到单片机，因此用电流表代替跳线帽，就能看到单片机消耗的电流（[UM1724 第 7.8 节](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=24)）。
 
@@ -125,15 +125,15 @@ USB 接口旁的 TX 和 RX 两个接点代表 ST-LINK 虚拟串口。εmul 未�
 </Example>
 
 <Example id="nucleo-l476rg-dimmer" title="转动旋钮调节 LED 亮度">
-10 kΩ [电位器](part:potentiometer) RV1 接在 3.3 V 与[地](part:ground)之间，滑动端接到 A0。实物接线时，把它的下端接回板上的 GND。红色 LED 通过 330 Ω 电阻接在 D6 上。
+10 kΩ [电位器](part:potentiometer) RV1 接在板上的 GND 与 +3V3 之间，滑动端接到 A0。红色 LED 通过 330 Ω 电阻接在 D6 上。
 
-选中 RV1，调节 *Wiper position*。数值越大，滑动端越靠近地。
+选中 RV1，调节 *Wiper position*。数值越大，滑动端越靠近 3.3 V。
 
 | 滑动端位置 | A0 | D6 高电平时间占比 |
 | --- | --- | --- |
-| 0.20 | 2.64 V | 80% |
+| 0.20 | 0.66 V | 20% |
 | 0.50 | 1.65 V | 50% |
-| 0.90 | 0.33 V | 10% |
+| 0.90 | 2.97 V | 90% |
 
 模数转换器把电压变成 0 到 4095 之间的数，定时器 2 据此决定每毫秒内 D6 有多长时间为高电平。这就是脉宽调制（PWM）。选择 **Probe**，依次点击 D6 和 GND，再打开 *Scope*，可以看到脉冲宽度改变，而节奏保持不变。
 
