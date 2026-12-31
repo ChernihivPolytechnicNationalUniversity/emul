@@ -531,6 +531,41 @@ describe("STM32 flash interface", () => {
     })
   })
 
+  it("holds a DMA stream that reads the flash under an erase, and lets one that reads SRAM run (RM0390 pp. 69, 204, RM0410 p. 93)", () => {
+    const [DMA1, USART2, SRAM] = [0x40026000, 0x40004400, 0x20020000 - 0x400]
+    const [stream6, channel4MemoryToPeripheral] = [DMA1 + 0xa0, (4 << 25) | (1 << 10) | (1 << 6)]
+    const f4 = { brr: 8, cr1: 0xc, cr3: 0x14, enable: (1 << 13) | (1 << 3), dr: 4 }
+    each([
+      { chips: [STM32F407VG, STM32F411CE, STM32F429ZI, STM32F446RE], usart: f4 },
+      { chips: [STM32F746IG, STM32F767ZI], usart: { brr: 0xc, cr1: 0, cr3: 8, enable: (1 << 3) | 1, dr: 0x28 } },
+    ], (_, { usart }, name, chip) => {
+      const sentDuringErase = (source: number) => {
+        const { read, write, set, run } = bareStm32(chip)
+        run(5e-3)
+        set(RCC + 0x30, 1 << 21)
+        set(RCC + 0x40, 1 << 17)
+        write(FLASH + 4, 0x45670123)
+        write(FLASH + 4, 0xcdef89ab)
+        write(USART2 + usart.brr, 160)
+        write(USART2 + usart.cr3, 1 << 7)
+        write(USART2 + usart.cr1, usart.enable)
+        write(FLASH + 0x10, (1 << 3) | 2)
+        write(FLASH + 0x10, (1 << 16) | (1 << 3) | 2)
+        write(stream6 + 4, 100)
+        write(stream6 + 8, USART2 + usart.dr)
+        write(stream6 + 12, source)
+        write(stream6, channel4MemoryToPeripheral | 1)
+        run(1.05e-3)
+        const during = 100 - read(stream6 + 4)
+        run(2)
+        run(1.05e-3)
+        return [during === 0, 100 - read(stream6 + 4) > during]
+      }
+      expect.soft(sentDuringErase(SRAM), `${name}: from SRAM, 100 µs a byte`).toEqual([false, true])
+      expect.soft(sentDuringErase(0x08000200), `${name}: from flash`).toEqual([true, true])
+    })
+  })
+
   it("has RDERR and SPRMOD on the F401 and F411 (RM0383 §3.8.4, §3.8.6), OPTCR1 only on the F42x", () => {
     for (const chip of [...F401, STM32F411CE]) {
       const { flash } = bareStm32(chip).mcu

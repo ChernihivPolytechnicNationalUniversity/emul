@@ -326,7 +326,7 @@ export class Bus {
     if (mem) {
       const off = locOff
       if (off + size > mem.bytes.length) throw new BusFault(addr, false, size)
-      if (mem.isFlash && this.onFlashRead) this.onFlashRead(addr)
+      if (mem.isFlash && !dma && this.onFlashRead) this.onFlashRead(addr)
       if (!mem.enabled) {
         this.slow = true
         return this.unready(mem, addr, false, size)

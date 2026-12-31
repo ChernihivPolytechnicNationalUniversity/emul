@@ -65,6 +65,7 @@ export class FlashIf extends RegBlock {
   private readonly stalledWrites: (() => void)[] = []
   private remaining = 0
   private busyBanks = 0
+  private operationBanks = 0
   private hclk = 16e6
   private operationCr = 0
   /** ACR changed: wait states, prefetch, the instruction/data caches (and their reset bits). */
@@ -212,7 +213,14 @@ export class FlashIf extends RegBlock {
     return offset >= 0 && !!(this.busyBanks & (1 << bank))
   }
 
+  isInOperatedBank(addr: number) {
+    const offset = this.bus!.flash.offsetOf(addr)
+    const sector = this.sectors.find((s) => offset >= s.start && offset < s.start + s.size)
+    return !!sector && !!(this.operationBanks & (1 << sector.bank))
+  }
+
   private startOperation(seconds: number, cr: number, banks: number) {
+    this.operationBanks = banks
     if (this.timed) {
       this.remaining = seconds
       this.busyBanks = banks

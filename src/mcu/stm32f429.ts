@@ -592,6 +592,7 @@ export class Stm32 {
       }
       d.readBus = (addr, size) => this.bus.masterRead(addr, size)
       d.writeBus = (addr, value, size) => this.bus.masterWrite(addr, value, size)
+      d.cyclesUntilReadable = (addr) => this.flash.isInOperatedBank(addr) ? this.cyclesUntilFlashIsFree() : 0
       d.levelOf = (source) => this.dmaLevel(source)
       this.dma.push(d)
       bus.attach(d)
@@ -1934,6 +1935,12 @@ export class Stm32 {
     this.digitalOut.unshift(...undelivered)
     this.time = Math.max(end, now)
     return true
+  }
+
+  private cyclesUntilFlashIsFree() {
+    if (!this.flash.timed) return Math.ceil(this.stallPending * this.clocks.hclk)
+    this.sync(this.flash)
+    return this.flash.busy ? this.flash.cyclesUntilEvent() : 0
   }
 
   private waitOnFlash(end: number) {

@@ -74,6 +74,7 @@ export class Dma extends RegBlock implements Clocked {
   /** Bus access for the transfers. */
   readBus: (addr: number, size: 1 | 2 | 4) => number = () => 0
   writeBus: (addr: number, value: number, size: 1 | 2 | 4) => void = () => {}
+  cyclesUntilReadable: (addr: number) => number = () => 0
   acknowledge?: (source: string) => void
   coreCycles: () => number = () => 0
   private memoryCopyEnabled = { offset: -1, at: 0 }
@@ -106,6 +107,7 @@ export class Dma extends RegBlock implements Clocked {
     if (!this.streams) return
     this.isr = [0, 0]
     this.inFlight = undefined
+    this.stall = 0
     if (this.rm0390) this.budget = 0
     for (const s of this.streams) {
       s.ndtr = s.ndtr0 = 0
@@ -135,6 +137,7 @@ export class Dma extends RegBlock implements Clocked {
     if (this.rm0390 && size !== 4) return
     this.sync()
     super.write(offset, value, size)
+    this.stall = 0
     this.reschedule()
   }
 
@@ -308,13 +311,21 @@ export class Dma extends RegBlock implements Clocked {
   }
 
   private prefetch(s: Stream, cr: number) {
+    s.preload = undefined
     if (((cr >>> 6) & 3) !== 1 || this.regs[(0x24 + 0x18 * s.index) >>> 2] & FCR_DMDIS) return true
+    if (this.cyclesUntilReadable(s.m0ar)) return true
     try {
       s.preload = this.readBus(s.m0ar, (1 << ((cr >>> 11) & 3)) as 1 | 2 | 4)
       return true
     } catch {
       return false
     }
+  }
+
+  private stalledCycles(s: Stream) {
+    const memoryToPeripheral = ((this.cr(s.index) >>> 6) & 3) === 1
+    if (memoryToPeripheral && s.preload !== undefined) return 0
+    return this.cyclesUntilReadable(memoryToPeripheral ? s.m0ar : s.par)
   }
 
   private transfer(s: Stream) {
@@ -390,6 +401,7 @@ export class Dma extends RegBlock implements Clocked {
     this.onActive(on)
   }
   private budget = 0
+  private stall = 0
 
   private highestPriority() {
     let best: Stream | undefined
@@ -406,6 +418,8 @@ export class Dma extends RegBlock implements Clocked {
   }
 
   tick(cycles: number) {
+    this.stall = Math.max(0, this.stall - cycles)
+    if (this.stall) return
     this.budget += cycles
     if (this.rm0390) {
       while (this.budget > 0) {
@@ -416,6 +430,11 @@ export class Dma extends RegBlock implements Clocked {
           return
         }
         if (this.budget < CYCLES_PER_TRANSFER) return
+        this.stall = this.stalledCycles(this.inFlight)
+        if (this.stall) {
+          this.budget = 0
+          return
+        }
         const stream = this.inFlight
         this.inFlight = undefined
         this.budget -= CYCLES_PER_TRANSFER
@@ -430,6 +449,11 @@ export class Dma extends RegBlock implements Clocked {
         const cr = this.cr(s.index)
         if (!(cr & CR_EN) || s.ndtr === 0) continue
         if (((cr >>> 6) & 3) === 2 || s.requests > 0) {
+          this.stall = this.stalledCycles(s)
+          if (this.stall) {
+            this.budget = 0
+            return
+          }
           this.transfer(s)
           moved = true
           this.budget -= CYCLES_PER_TRANSFER
@@ -445,7 +469,7 @@ export class Dma extends RegBlock implements Clocked {
   }
 
   cyclesUntilEvent(): number {
-    return this.busy() ? Math.max(1, CYCLES_PER_TRANSFER - this.budget) : Infinity
+    return this.busy() ? Math.max(1, this.stall, CYCLES_PER_TRANSFER - this.budget) : Infinity
   }
 }
 
