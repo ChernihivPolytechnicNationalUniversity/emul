@@ -12,6 +12,7 @@ import { coreOn } from "../lib/core-on"
 import { registerScript } from "../lib/register-script"
 import { started } from "../lib/run-bench"
 import { F401_DMA1_REQUESTS, F401_DMA2_REQUESTS, F411_DMA1_REQUESTS, F411_DMA2_REQUESTS } from "@/mcu/periph/dma"
+import { parsePad } from "@/mcu/stm32f429"
 import { bareStm32, type BareStm32 } from "../lib/bare-stm32"
 
 const RCC = 0x40023800
@@ -1145,6 +1146,28 @@ describe("STM32 power, clock and system registers", () => {
     expect.soft(narrow, "reports for a halfword and a byte: I2C2, WWDG, SPI1_DR").toEqual([[0, 1], [0, 1], [0, 0]])
     mcu.bus.write16(0x4000002c, 1)
     expect.soft(read(0x4000002c), "the bridge duplicates a halfword (RM0390 p. 55)").toBe(0x00010001)
+  })
+
+  it("captures a PWM input two clocks short on the F446: the edge resets the counter late (RM0390 pp. 528, 539)", () => {
+    const { mcu, read, write, set, run } = bareStm32(STM32F446RE)
+    const TIM5 = 0x40000c00, PA0 = parsePad("PA0")!
+    set(RCC + 0x30, 1)
+    set(RCC + 0x40, 1 << 3)
+    run(1e-6)
+    write(0x40020020, 2)
+    set(0x40020000, 2)
+    write(TIM5 + 0x18, 0x0201)
+    write(TIM5 + 0x20, 0x31)
+    write(TIM5 + 0x08, 0x54)
+    write(TIM5, 1)
+    const start = mcu.time + 1e-4
+    for (let k = 0; k < 4; k++) {
+      mcu.setPadAt(PA0, true, start + k * 1e-3)
+      mcu.setPadAt(PA0, false, start + (k + 0.25) * 1e-3)
+    }
+    run(4e-3)
+    expect.soft(read(TIM5 + 0x34), "CCR1 at 16 MHz, 1 kHz").toBe(15998)
+    expect.soft(read(TIM5 + 0x38), "CCR2 at 25 %").toBe(3998)
   })
 
   it("implements I2C_FLTR where fitted (RM0383 §18.6.10, RM0090 §27.6.10, RM0390 pp. 146, 772)", () => {

@@ -590,8 +590,8 @@ export class Stm32 {
         d.onUnsupported = (what) => this.unmodelled.feature(what)
         d.coreCycles = () => this.cpu.cycles
         d.acknowledge = (source) => {
-          else if (/^I2C\d_RX$/.test(source) && d.transfersLeft(source) === 2) this.i2c.find((x) => source.startsWith(x.spec.name))?.dmaLastButOneReceived()
           if (source === "DAC1" || source === "DAC2") this.dac.acknowledgeDma(source === "DAC1" ? 0 : 1)
+          else if (/^I2C\d_RX$/.test(source) && d.transfersLeft(source) === 2) this.i2c.find((x) => source.startsWith(x.spec.name))?.dmaLastButOneReceived()
           else if (f446 && source.endsWith("_RX")) this.usart.find((u) => source.startsWith(`${u.spec.name}_`))?.acknowledgeRxDma()
         }
       }

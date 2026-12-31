@@ -26,6 +26,7 @@ export type TimAuxPad = { port: number; pin: number; af: number; line: TimAuxLin
 export const TIM_LINE = { TI1: 0, TI2: 1, TI3: 2, TI4: 3, ETR: 4, BKIN: 5, BKIN2: 6 } as const
 
 const LINES = 7
+const TI_RESYNCHRONISATION_CYCLES = 2
 
 const REG = { CR1: 0, CR2: 1, SMCR: 2, DIER: 3, SR: 4, EGR: 5, CCMR1: 6, CCMR2: 7, CCER: 8, CNT: 9, PSC: 10, ARR: 11, RCR: 12, CCR1: 13, CCR4: 16, BDTR: 17, DCR: 18, DMAR: 19, OR: 20, CCMR3: 21, CCR5: 22, CCR6: 23, AF1: 24, AF2: 25 } as const
 
@@ -244,6 +245,7 @@ export class Tim extends RegBlock {
   private apbTicks = 1
   private breakControl = 0
   private breakUpdate = Infinity
+  private resynchronisedReset = Infinity
 
   setClock(timHz: number, hclkHz: number, pclkHz = timHz) {
     this.apbTicks = timHz / pclkHz
@@ -295,7 +297,7 @@ export class Tim extends RegBlock {
     this.trgo2 = false
     this.systemBreakOn = false
     this.breakControl = 0
-    this.breakUpdate = Infinity
+    this.breakUpdate = this.resynchronisedReset = Infinity
     this.breakOn = false
     this.break2On = false
     this.break2Latched = false
@@ -722,7 +724,7 @@ export class Tim extends RegBlock {
   }
 
   private hasTimed() {
-    if (this.breakUpdate !== Infinity) return true
+    if (this.breakUpdate !== Infinity || this.resynchronisedReset !== Infinity) return true
     for (const p of this.pending) if (p) return true
     for (const p of this.deadP) if (p) return true
     for (const p of this.deadN) if (p) return true
@@ -766,7 +768,7 @@ export class Tim extends RegBlock {
   }
 
   private nextTimedK() {
-    let next = this.breakUpdate
+    let next = Math.min(this.breakUpdate, this.resynchronisedReset)
     for (const p of this.pending) if (p && p.at < next) next = p.at
     for (const p of this.deadP) if (p && p.at < next) next = p.at
     for (const p of this.deadN) if (p && p.at < next) next = p.at
@@ -831,6 +833,11 @@ export class Tim extends RegBlock {
       this.breakUpdate = Infinity
       this.breakControl = this.regs[REG.BDTR]
       this.checkBreaks()
+    }
+    if (this.resynchronisedReset === at) {
+      this.resynchronisedReset = Infinity
+      this.update(true)
+      this.refreshActive()
     }
     for (let line = 0; line < LINES; line++) {
       const p = this.pending[line]
@@ -1409,7 +1416,8 @@ export class Tim extends RegBlock {
     this.lagTo(at)
     switch (sms) {
       case SLAVE.reset:
-        this.backdate(at, () => this.update(true))
+        if (this.version === "rm0390" && ts >= TRIGGER.ti1Edge) this.resetAfterResynchronisation(at)
+        else this.backdate(at, () => this.update(true))
         break
       case SLAVE.trigger:
         if (!this.running) this.backdate(at, () => this.start())
@@ -1426,6 +1434,13 @@ export class Tim extends RegBlock {
     }
     this.lagTo(at)
     this.flag(SR_TIF, DIER_TIE, this.irqOf("trg"))
+  }
+
+  private resetAfterResynchronisation(edge: number) {
+    this.backdate(edge, () => {
+      this.resynchronisedReset = Math.max(Math.floor(edge), this.ktime) + TI_RESYNCHRONISATION_CYCLES
+      this.refreshActive()
+    })
   }
 
   private start() {
