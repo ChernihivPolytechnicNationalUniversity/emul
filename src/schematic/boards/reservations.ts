@@ -115,10 +115,6 @@ const drawings: Record<string,Record<string,Drawing>> = {
       rect(black,6,75,43,98),rect(light,74,78,90,86),
     ] },
     CN11: morpho, CN12: morpho,
-    JP3: { shapes:[
-      rect(dark,35,1,52,24),rect(light,37,6,50,19),rect(dark,2,47,98,99),rect(metal,36,48,64,98),
-      ...[18,50,82].flatMap(x => [hole(light,x,61,6,6),hole(light,x,85,6,6)]),
-    ] },
     JP4: { shapes:shunt }, JP5: { shapes:shunt }, JP6: { shapes:shunt }, JP7: { shapes:shunt },
     SB4: across(fittedLink), SB7: across(fittedLink), SB13: { shapes:fittedLink },
     SB8: across(openBridge), SB9: across(openBridge), SB16: across(openBridge), SB17: across(openBridge),
@@ -133,6 +129,9 @@ const drawings: Record<string,Record<string,Drawing>> = {
     "base:P14": { shapes:[rect(black,0,32,100,68),rect(dark,.8,35,99.2,65)],sockets:{ columns:20,rows:2,inset:.01,depth:.3 } },
   },
 }
+
+drawings["nucleo-f767zi"] = drawings["nucleo-f429zi"]
+drawings["nucleo-f446re"] = drawings["nucleo-l476rg"]
 
 export function reservationArt(model: string,ref: string) {
   const art = drawings[model]?.[ref]

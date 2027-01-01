@@ -97,7 +97,7 @@ describe("w25q serial flash", () => {
     expect.soft(from(7, 2)).toEqual([7, 8])
   })
 
-  it("writes inside one page only: the address goes back to its start, and the last 256 bytes stay (§8.2.13)", () => {
+  it("writes inside one page only: past its end the address wraps, the last 256 bytes stay (§8.2.13)", () => {
     const { m, read, begin, write } = bench("W25Q64JV")
     write(0xfe, 0x11, 0x22, 0x33, 0x44)
     expect.soft(read(0xfe, 3), "next page untouched").toEqual([0x11, 0x22, 0xff])
@@ -213,7 +213,7 @@ describe("w25q serial flash", () => {
     expect.soft(m.ask([0x05])).toEqual([0x00])
   })
 
-  it("has QE fixed on the IQ; the IM needs it set for four lines, and without it /HOLD stops the chip (§7.1.4)", () => {
+  it("has QE fixed on the IQ; the IM needs it for four lines, else /HOLD stops the chip (§7.1.4)", () => {
     const iq = bench()
     iq.set(0x31, 0x00)
     expect.soft(iq.m.ask([0x35])).toEqual([0x02])
@@ -323,7 +323,7 @@ describe("w25q serial flash", () => {
     expect.soft(troubles()).toContain("lost")
   })
 
-  it("names a 5 V signal, a clock past 50 MHz for 03h, a supply under 2.7 V and one that comes through a pin", () => {
+  it("names a 5 V signal, 03h past 50 MHz, a supply under 2.7 V and one that comes through a pin", () => {
     const { m, read, troubles } = bench()
     m.volts.IO0 = 5
     m.wait(1e-5)

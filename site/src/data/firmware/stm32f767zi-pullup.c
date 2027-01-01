@@ -1,0 +1,14 @@
+#include "stm32f7xx.h"
+
+int main(void)
+{
+    RCC->AHB1ENR |= RCC_AHB1ENR_GPIOBEN | RCC_AHB1ENR_GPIOFEN;
+    (void)RCC->AHB1ENR;
+    GPIOF->MODER &= ~GPIO_MODER_MODER0;
+    GPIOF->PUPDR |= GPIO_PUPDR_PUPDR0_0;
+    GPIOB->MODER |= GPIO_MODER_MODER14_0;
+
+    for (;;) {
+        GPIOB->BSRR = (GPIOF->IDR & GPIO_IDR_ID0) ? GPIO_BSRR_BR14 : GPIO_BSRR_BS14;
+    }
+}

@@ -110,7 +110,7 @@ export function contentHash(text: string): string {
 }
 
 /** What a firmware image was built from, as the Compile button records it on the board. */
-export type BuildRecord = { opt: string; files: Record<string, string> }
+export type BuildRecord = { chip?: string; opt: string; files: Record<string, string> }
 
 export function parseBuildRecord(text: string | undefined): BuildRecord | null {
   if (!text) return null

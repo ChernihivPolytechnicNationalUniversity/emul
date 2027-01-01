@@ -1,0 +1,138 @@
+---
+title: "Nucleo-F446RE"
+description: "在 εmul 中使用 Nucleo-F446RE：通过 USB 串口做计算器，用按钮触发中断，运行两个定时器，用 DAC 输出电压，并调节 LED 亮度。"
+part: nucleo-f446re
+verified: 2026-12-31
+notParts: [switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="nucleo-f446re" />
+
+Nucleo-F446RE 开发板搭载 [STM32F446RE](part:stm32f446re)，这是一款主频最高 180 MHz 的 Cortex-M4F 单片机。板上有连接计算机的 USB 接口、一个绿色用户 [LED](part:led)、一个蓝色[按钮](part:pushbutton)，还有一个跳线，可以单独测量单片机的电流。
+
+## 引脚
+
+<Pinout id="nucleo-f446re" notes={{
+  "TX": "USART2 经 ST-LINK 发往计算机，对应 PA2。",
+  "RX": "计算机经 ST-LINK 发往 USART2，对应 PA3。",
+  "NC": "没有电气连接，CN10 第 18 脚除外，它是 VCAP_1。",
+  "IOREF": "3.3 V 逻辑电平参考。",
+  "RESET": "拉低时处理器复位。",
+  "+3V3": "稳压后的 3.3 V，位于 JP6 之前。",
+  "+5V": "5 V 电源。",
+  "U5V": "直接来自 USB 接口的 5 V。",
+  "E5V": "外部 5 V 输入，JP5 须置于 E5V。",
+  "VIN": "外部电源输入，7 至 12 V，JP5 须置于 E5V。",
+  "VDD": "单片机的电源，位于 JP6 之后。",
+  "VBAT": "单片机的备用电源，此处接 VDD。",
+  "AVDD": "单片机的模拟电源，此处接 VDD。",
+  "AREF": "模拟参考，与 AVDD 相连，此处为 3.3 V。",
+  "GND": "各排针的公共地。",
+  "AGND": "模拟地，与 GND 相连。",
+  "BOOT0": "平时为低电平，用跳线帽接到 VDD 时为高电平。",
+  "A0": "ADC 输入 0，调光实验中接滑动端。",
+  "A1": "ADC 输入 1。",
+  "A2": "ADC 输入 4，也是 DAC 输出 1。",
+  "A3": "ADC 输入 8。",
+  "A4": "ADC 输入 11。",
+  "A5": "ADC 输入 10。",
+  "D0": "出厂时未连接，SB62 可将其接到 PA3。",
+  "D1": "出厂时未连接，SB63 可将其接到 PA2。",
+  "D3": "TIM2 通道 2。",
+  "D5": "TIM3 通道 1。",
+  "D6": "TIM2 通道 3，两个实验中接 LED。",
+  "D9": "TIM3 通道 2，或 TIM8 通道 2。",
+  "D10": "TIM4 通道 1，或由程序控制的片选。",
+  "D11": "SPI1 MOSI、TIM3 通道 2，或 TIM14 通道 1。",
+  "D12": "SPI1 MISO，或 TIM3 通道 1。",
+  "D13": "SPI1 时钟，或 DAC 输出 2，同时驱动 LD2。",
+  "D14": "I2C1 数据线 SDA。",
+  "D15": "I2C1 时钟线 SCL。",
+}} />
+
+## 工作原理
+
+单片机的大多数引脚都引到了外侧的两组长排针 CN7 和 CN10 上。它们之间的 Arduino 插座重复引出其中一部分引脚。例如 PB10 在 CN9 上名为 D6，在 CN10 上是第 25 脚。这两个接点是同一根线，元件接到哪一个都可以。
+
+| 板上器件 | MCU 引脚 | 有效电平 |
+| --- | --- | --- |
+| LD2 绿色 | PA5 | 高 |
+| B1 USER | PC13 | 低 |
+| B2 RESET | NRST | 低 |
+
+LD2 与 D13 共用 PA5。红色的 LD3 不受任何引脚控制，板上有 5 V 电压时就会亮。上拉[电阻](part:resistor)使 PC13 保持在 3.3 V，按下 USER 就把这个引脚接到[地](part:ground)。
+
+复位后，单片机使用内部 HSI 振荡器，以 16 MHz 运行。ST-LINK 还会向 PH0 送来准确的 8 MHz 时钟（[UM1724 第 7.9.1 节](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=25)）。它是现成的时钟信号，不是[晶振](part:crystal)，所以程序在打开 `HSEON` 的同时还要打开 `HSEBYP`。片内锁相环再把它变成 180 MHz。主频超过 168 MHz 时，芯片必须进入 over-drive 模式（[DS10693 表 16](https://www.st.com/resource/en/datasheet/stm32f446re.pdf#page=75)）。
+
+跳线 JP5 选择 5 V 的来源，即 USB 或外部电源。3.3 V 经过印有 **IDD** 的跳线 JP6 送到单片机。取下跳线帽，在原处接入[电流表](part:ammeter)，就能看到单片机消耗的电流（[UM1724 第 7.8 节](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=24)）。
+
+## 在仿真器中
+
+εmul 中的开发板按 MB1136 的 C-04 版绘制。为了写下引脚名称，排针之间的距离比实物略宽。点击板上的 JP5、JP6、SB1 或 SB2，可以将其断开或接通。板底会改变引脚连接的焊桥在检查器中设置。
+
+每个电路的回线都要接到板上的 GND 接点。单独放置的接地符号与开发板并不相连。
+
+UM1724 把 CN10 的第 18 脚标为 NC。实际上它在板上与 VCAP_1，也就是芯片内核稳压器的输出相连，因此不要在这里接线。
+
+做下面的实验时，保持 USB 线相连，JP5 置于 U5V。若要从 VIN 供电，把 JP5 移到 E5V。ST 规定 VIN 的电压为 7 至 12 V。εmul 不检查 ST 针对各输入电压规定的电流上限（[UM1724 表 7](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=22)）。
+
+USB 接口旁的 TX 和 RX 两个接点代表 ST-LINK 虚拟串口。εmul 未模拟 ST-LINK 的其他部分：状态灯 LD1、调试接口和存储盘。
+
+## 示例
+
+<Example id="nucleo-f446re-calculator" title="通过 USB 线做计算" app="nucleo-f446re-calculator">
+运行 *Nucleo-F446RE calculator*，打开 *Computer*。串口的设置是 **115200 8N1**。等待一秒，输入 `6*7`，按 **Enter**。开发板先逐个送回输入的字符，然后回答 `=42`。
+
+程序接受两个整数和 `+`、`-`、`*`、`/` 中的一个符号。除法舍去余数，所以 `-7 / 3` 得到 `=-2`。再试试 `8 / 0`，回答是 `ERR DIV0`。结果超出 32 位整数的范围时，回答是 `ERR OVERFLOW`。
+
+第一秒内芯片以 16 MHz 运行，随后程序把主频切换到 180 MHz。LD2 仍然每半秒变化一次，因为程序按新的主频重新设置了 SysTick。串口速率不变也是同样的道理：`BRR` 从 `0x8B` 改成了 `0x187`。
+</Example>
+
+<Example id="nucleo-f446re-button" title="用按钮中断唤醒芯片">
+按一下蓝色的 USER 按钮，LD2 点亮，松开后仍然亮着。再按一次，LD2 熄灭。
+
+主循环里只有 `__WFI`，它让处理器进入睡眠。按下 USER 时，PC13 从高电平变为低电平。EXTI 模块的第 13 线发现这个**下降沿**，唤醒处理器，处理器随即执行 `EXTI15_10_IRQHandler`。松开按钮会产生上升沿，但程序没有选择它，所以不会触发中断。
+
+`SYSCFG_EXTICR4` 让第 13 线监听端口 C（[RM0390 第 8.2.6 节](https://www.st.com/resource/en/reference_manual/rm0390-stm32f446xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=196)）。处理函数向 `EXTI_PR` 写入 1，清除中断请求。真实按钮的触点可能抖动，按一次就产生好几个边沿。εmul 中板上的按钮没有抖动。
+</Example>
+
+<Example id="nucleo-f446re-timers" title="两盏灯，两个定时器">
+LD2 每 500 ms 变化一次，D6 上的黄色 LED 每 300 ms 变化一次。两盏灯各用一个定时器，即 TIM2 和 TIM3，互不等待。它们每隔 1.5 秒才会同时变化一次。
+
+定时器对芯片的 16 MHz 时钟计数。`PSC` 为 15999，定时器便把时钟除以 16000，每毫秒计一次。TIM2 的 `ARR` 为 499，计满 500 次后定时器从零重新开始，并调用中断处理函数。
+
+计数从零开始，所以这两个寄存器的值都比需要的次数少一。在 *Code…* 中把 `start(TIM3, 300)` 改成 `start(TIM3, 500)`，编译后再运行，两盏灯就会一起变化。
+</Example>
+
+<Example id="nucleo-f446re-dac" title="用 DAC 产生电压">
+[电压表](part:voltmeter) PV1 测量 PA4（CN7 第 32 脚）与 GND 之间的电压。每按一次 USER，程序就把下一个数送给数模转换器（DAC）。
+
+| 数值 | 计算值 | PV1 读数 |
+| --- | --- | --- |
+| 0 | 0 V | 0.030 V |
+| 1024 | 0.825 V | 0.825 V |
+| 2048 | 1.650 V | 1.650 V |
+| 3072 | 2.475 V | 2.475 V |
+
+计算方法是用 3.3 V 乘以这个数，再除以 4096（[RM0390 第 14.3.5 节](https://www.st.com/resource/en/reference_manual/rm0390-stm32f446xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=399)）。为什么第一行不一样？输出要经过缓冲器，它是一个能带动负载的小放大器。ST 只保证它的输出在 0.2 V 到电源电压减 0.2 V 之间（[DS10693 表 85](https://www.st.com/resource/en/datasheet/stm32f446re.pdf#page=147)）。实际的板子能更接近两端：有人测量过一块 NUCLEO-F446RE，空载时输出最低[约为 30 mV](https://github.com/uliano/brio/blob/d01fa0d4ed5be30f1c56c69988b72e1de18b3457/docs/stm32f4/dac.md)，εmul 也是如此。
+
+Arduino 插座上的 A2 是同一个引脚。DAC 的第二路输出是 PA5，那里接着 LD2。
+</Example>
+
+<Example id="nucleo-f446re-dimmer" title="转动旋钮调节 LED 亮度">
+10 kΩ [电位器](part:potentiometer) RV1 接在 GND 与 +3V3 之间，滑动端接到 PA0，也就是 A0。红色 LED 通过 330 Ω 电阻接在 D6 上。
+
+选中 RV1，调节 *Wiper position*。数值越大，滑动端越靠近 3.3 V。
+
+| 滑动端位置 | A0 | D6 高电平时间占比 |
+| --- | --- | --- |
+| 0.20 | 0.66 V | 20% |
+| 0.50 | 1.65 V | 50% |
+| 0.90 | 2.97 V | 90% |
+
+模数转换器把电压变成 0 到 4095 之间的数，定时器 2 据此决定每毫秒内 D6 有多长时间为高电平。这就是脉宽调制（PWM）。选择 **Probe**，依次点击 D6 和 GND，再打开 *Scope*，可以看到脉冲宽度改变，而节奏保持不变。
+</Example>

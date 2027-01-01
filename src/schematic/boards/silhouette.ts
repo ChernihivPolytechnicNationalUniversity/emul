@@ -4,7 +4,7 @@ import { rotatedSize } from "@/schematic/part-label"
 import type { BodyShape, ComponentDef } from "@/schematic/types"
 import { MODULE_MM } from "./core-module"
 import { partBoxes } from "./focus"
-import { cells, frameOrigin, type BoardLayout, type Placement, type Reservation } from "./layout"
+import { cells, frameOrigin, populatedLayout, type BoardLayout, type Placement, type Reservation } from "./layout"
 import { cornerOf, ringOf, workingProfile } from "./profile"
 import { reservationArt } from "./reservations"
 import { ribbonOutline } from "./ribbon-shape"
@@ -42,7 +42,7 @@ export function boardSilhouette(layout: BoardLayout, source: ComponentDef): Body
   const { daughter } = layout
   const from = frameOrigin(layout)
   const housings = { connector: "", chip: "" }
-  for (const p of layout.parts) {
+  for (const p of populatedLayout(layout,source.id).parts) {
     if (p.kind === "TemporaryRibbon") housings.connector += ribbonOutline(cells(p.x-from.x),cells(p.y-from.y)).d
     else if (!drawnByTheirPart.has(p.kind)) housings[p.kind === "IcPackage" ? "chip" : "connector"] += partBoxes(p,source).map(box => polygon(boxOutline(box),from)).join("")
   }

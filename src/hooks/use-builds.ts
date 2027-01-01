@@ -5,7 +5,8 @@ import type { BuildRecord } from "@/debug/sources"
 import { fetchFirmware, fetchFullFirmware, fetchText, waitForJob, type JobStatus } from "@/project/api"
 import { debugSourceText } from "@/project/debug-image"
 import { meterDownload } from "@/project/download-meter"
-import { buildKey, forgetBuild, pendingBuild, rememberBuild } from "@/project/pending-builds"
+import { buildKey, forgetBuild, pendingBuild, rememberBuild, type PendingBuild } from "@/project/pending-builds"
+import { getMeta } from "@/schematic/registry"
 import type { PlacedObject } from "@/schematic/types"
 import { useEvent } from "./use-event"
 
@@ -15,7 +16,7 @@ export type BuildOutcome = { job: JobStatus; log: string; ok: boolean; flashed: 
 
 export type Builds = {
   progress: ReadonlyMap<string, BuildProgress>
-  run: (board: string, job: string, record: BuildRecord) => Promise<BuildOutcome>
+  run: (board: string, job: string, record: PendingBuild["record"]) => Promise<BuildOutcome>
   cancel: (board: string) => void
   ours: (job: string) => boolean
 }
@@ -28,9 +29,7 @@ export function useBuilds(project: string | undefined, shared: boolean, boards: 
   const [progress, setProgress] = React.useState<ReadonlyMap<string, BuildProgress>>(() => new Map())
   const running = React.useRef(new Map<string, AbortController>())
   const [started] = React.useState(() => new Set<string>())
-  const present = useEvent((key: string, id: string) => !!project && key === buildKey(project, id) && boards.some((b) => b.id === id))
-
-  const linesWanted = useEvent((key: string, id: string) => present(key, id) && needsLines(boards.find((b) => b.id === id)))
+  const present = useEvent((key: string, id: string) => project && key === buildKey(project, id) ? boards.find((b) => b.id === id) : undefined)
 
   const put = React.useCallback((id: string, p: BuildProgress | null) => {
     setProgress((had) => {
@@ -52,7 +51,7 @@ export function useBuilds(project: string | undefined, shared: boolean, boards: 
     put(key, null)
   })
 
-  const run = useEvent(async (id: string, jobId: string, record: BuildRecord): Promise<BuildOutcome> => {
+  const run = useEvent(async (id: string, jobId: string, record: PendingBuild["record"]): Promise<BuildOutcome> => {
     const key = buildKey(project ?? "", id)
     running.current.get(key)?.abort(new DOMException("Replaced by a newer build", "AbortError"))
     const stop = new AbortController()
@@ -71,11 +70,12 @@ export function useBuilds(project: string | undefined, shared: boolean, boards: 
       const ok = !!job.result?.ok && job.artifacts.some((a) => a.name === "firmware.elf")
       if (ok) {
         const options = { signal, onProgress: meter.onProgress }
-        const { bytes, slim } = linesWanted(key, id) ? { bytes: await fetchFullFirmware(jobId, job, options), slim: false } : await fetchFirmware(jobId, job, options)
+        const { bytes, slim } = needsLines(present(key, id)) ? { bytes: await fetchFullFirmware(jobId, job, options), slim: false } : await fetchFirmware(jobId, job, options)
         meter.stop()
         signal.throwIfAborted()
-        flashed = present(key, id) && flash(id, "firmware.elf", bytes, record, slim ? debugSourceText({ kind: "job", id: jobId }) : "")
-        if (!present(key, id)) return { job, log: await log, ok, flashed }
+        const board = present(key, id)
+        if (!board) return { job, log: await log, ok, flashed }
+        flashed = !!record.chip && getMeta(board.def)?.chip === record.chip && flash(id, "firmware.elf", bytes, record, slim ? debugSourceText({ kind: "job", id: jobId }) : "")
       }
       forgetBuild(key, jobId)
       return { job, log: await log, ok, flashed }
@@ -83,7 +83,7 @@ export function useBuilds(project: string | undefined, shared: boolean, boards: 
       if (signal.aborted) throw e
       if ((e as { status?: number }).status === 404) forgetBuild(key, jobId)
       else {
-        const board = present(key, id) ? boards.find((b) => b.id === id) : undefined
+        const board = present(key, id)
         if (board) toast.error(`${board.props?.ref || "The board"} not programmed`, { id: `build-${key}`, description: `The firmware did not download: ${(e as Error).message}`, action: { label: "Retry", onClick: () => resume(board) }, duration: Infinity })
       }
       throw e

@@ -3,7 +3,7 @@ title: "Nucleo-F429ZI"
 description: "在 εmul 中找到 Nucleo-F429ZI 板上共用的引脚，用四盏灯显示按键次数，收发串口消息，并观察 PWM 占空比和 DAC 波形。"
 part: nucleo-f429zi
 notParts: [switch]
-verified: 2026-12-27
+verified: 2026-12-31
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -23,11 +23,11 @@ Nucleo-F429ZI 开发板上有一颗 [STM32F429ZI](part:stm32f429zi) 单片机、
   IOREF: "3.3 V 逻辑参考电压。",
   RESET: "拉低使处理器复位。",
   "+3V3": "稳压后的 3.3 V 电源。",
-  "+5V": "CN1 供电时的 5 V 电源。",
+  "+5V": "5 V 输出，来源由 JP3 选择。",
   GND: "各组排针的公共地。",
-  VIN: "外部供电输入，7 至 12 V。",
-  AREF: "模拟参考电压，模型中接 3.3 V。",
-  AVDD: "模拟电源，仿真中为 3.3 V。",
+  VIN: "外部供电输入，7 至 12 V。给主芯片供电时，JP3 须置于 VIN-5V。",
+  AREF: "模拟参考电压，与 AVDD 相连。",
+  AVDD: "模拟电源，经 SB12 接 3.3 V。",
   AGND: "模拟地，与 GND 相连。",
   A0: "ADC1 通道 3，接实验中的滑动端。",
   A1: "ADC1 通道 10。",
@@ -110,12 +110,12 @@ Nucleo-F429ZI 开发板上有一颗 [STM32F429ZI](part:stm32f429zi) 单片机、
   D69: "I2C2 时钟线 SCL，AF4。",
   D70: "实物的 I2C2 SMBus 报警线。",
   D71: "仿真中与 D11 共用，实物由 JP6 接通。",
-  D72: "此板上未连接。",
+  D72: "默认断开。在 εmul 中闭合 SB11 后接到 PA1。",
 }} />
 
 ## 工作原理
 
-程序向 PB0 写入高电平，板上哪里能测到？展开引脚表，在 **板脚 / MCU** 一栏查找 PB0，就能找到 D33，它是 CN10 的第 31 脚。这条信号线还连着绿色 LED。把探针接到 D33，就能观察肉眼来不及分辨的短脉冲。
+程序向 PB0 写入高电平，板上哪里能测到？展开引脚表，在 **板脚 / MCU** 一栏查找 PB0，就能找到 D33，它是 CN10 的第 31 脚。在 εmul 中，这条信号线还直接驱动绿色 LED。实物板上，两者之间有放大器 U7，由它为 LED 提供电流。把探针接到 D33，就能观察肉眼来不及分辨的短脉冲。
 
 | 板上器件 | MCU 引脚 | 有效电平 |
 | --- | --- | --- |
@@ -125,19 +125,37 @@ Nucleo-F429ZI 开发板上有一颗 [STM32F429ZI](part:stm32f429zi) 单片机、
 | USER | PC13 | 高 |
 | RESET | NRST | 低 |
 
-松开 USER 时，下拉[电阻](part:resistor)使 PC13 保持低电平。按下 USER，PC13 就接到 3.3 V。怎样响应这个变化由程序决定。黑色的 RESET 按钮直接控制处理器复位，松开后程序从头运行。
+松开 USER 时，220 kΩ 的下拉[电阻](part:resistor) R58 使 PC13 保持低电平。按下 USER，PC13 经 R59（330 Ω）接到 3.3 V。按下黑色的 RESET 按钮，NRST 接地。松开后，程序从头运行。
 
 板子上方的 ST-LINK 提供 8 MHz 时钟，还在计算机和 USART3 之间传递串口数据。来自示例库的三个程序用片内锁相环把主频提高到 180 MHz。电压表和计数器实验中的两个程序沿用复位时选中的 16 MHz 内部时钟。
 
 ## 在仿真器中
 
-做下面的实验时，保持板子上方的 CN1 与 USB 线相连。εmul 通过 CN1 给板子供电，CN8 上有 5 V 和 3.3 V 两路电压。仿真中 USB 供电的限流值为 500 mA。实物采用标准 USB 供电配置时，ST 规定 USB 枚举完成后，**开发板和扩展板的总电流不得超过 300 mA**（[UM1974 第 7.4.1 节](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=22)）。
+做下面的实验时，保持板子上方的 CN1 与 USB 线相连，JP3 置于 U5V。这时板子由 CN1 供电，CN8 上有 5 V 和 3.3 V 两路电压。仿真中 USB 供电的限流值为 500 mA。实物采用标准 USB 供电配置时，ST 规定 USB 枚举完成后，**开发板和扩展板的总电流不得超过 300 mA**（[UM1974 第 7.4.1 节](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=22)）。
+
+跳线 JP3 决定由哪一路电源给主芯片和排针供电。点击某个位置，跳线帽就移到那里。点击跳线帽所在的位置，就会把它取下。
+
+| JP3 | 板上 +5 V 的来源 |
+| --- | --- |
+| U5V，第 3、4 脚 | CN1 的 USB，出厂位置 |
+| VIN-5V，第 5、6 脚 | VIN 的 7 至 12 V，经 U5 |
+| E5V，第 1、2 脚 | CN11 第 6 脚的 5 V |
+
+εmul 中的 CN11 没有接点，E5V 无法接入电源。JP3 在这个位置或取下跳线帽时，USB 和 VIN 都不会给主芯片供电。JP3 在 U5V 时，VIN 只给 ST-LINK 供电。JP3 在 VIN-5V 时，只接 USB 线也只能给 ST-LINK 供电。见 [UM1974 表 7–8，第 23 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=23)和 MB1137 原理图第 1、3 页。
+
+想用 VIN 给开发板供电，先拔掉 CN1 的 USB 线，把 JP3 移到 VIN-5V。再在 VIN 和 GND 之间接上 7 至 12 V 的[电池](part:battery)或电源，正极接 VIN。绿灯 LD6 亮起，程序开始运行。使用实物时，还要先取下 JP1，等 LD6 亮起后才能重新接上 CN1（[UM1974 第 24 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=24)）。
+
+LD6 亮起表示 +5 V 电源已接通。只接外部 3.3 V 时，它不会亮（[UM1974 第 7.5 节，第 25 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=25)）。εmul 未模拟 JP1 和 USB 电流协商，也不检查 ST 针对各 VIN 电压规定的电流上限。
+
+如果以前保存的电路图用 VIN 给这块板供电，又没有接 USB 线，而当时 JP3 还不能移动，那么打开时 JP3 会置于 VIN-5V。
 
 下方的 CN13 是单片机自己的 USB 接口，不能给板子供电。使用实物时，要先给板子供电，再接入 CN13 的 USB 线（[UM1974 第 7.10 节](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=28)）。
 
 引脚表列出了四组 Zio 排针，还有仿真器为 ST-LINK 虚拟串口引出的 TX 和 RX 两个接点。表中有四个名称与板上印字不同：+3V3 印作 3V3，+5V 印作 5V，CN8 的 RESET 印作 NRST，CN7 的 AREF 印作 AVDD。**AF** 编号用于选择芯片引脚的复用功能。完整列表见 [DS9405 表 12](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf#page=75)，其中一些功能仅能在实物上使用。εmul 模拟虚拟串口、USB 设备模式和以太网，未模拟 ST-LINK 调试接口和存储盘，也未模拟 USB 主机模式。
 
-模型中的焊桥和跳线采用固定配置。LD1 接 PB0，USER 接 PC13，D11 与 D71 共用 PA7。实物板上，D71 是否与 PA7 相连取决于 JP6。各排针的接线和其他配置见 [UM1974 第 11 版表 17](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=53)。
+在 εmul 中可以断开和闭合九个焊桥。SB2、SB3、SB5、SB6 和 SB12 默认闭合，SB10、SB11、SB14 和 SB15 默认断开。按 ST 的说明，只有 F303ZE 版本才闭合后四个焊桥（MB1137 原理图第 6 页），这几处改动请只在 εmul 中试验。
+
+其他跳线保持出厂位置。JP6 接通时，D11 和 D71 共用 PA7。Zio 排针的引脚分配见 [UM1974 第 11 版表 17](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=53)，以太网引脚见[表 11](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=29)。
 
 ### 连接以太网
 
@@ -189,7 +207,7 @@ Nucleo-F429ZI 开发板上有一颗 [STM32F429ZI](part:stm32f429zi) 单片机、
 </Example>
 
 <Example id="nucleo-f429zi-adc" title="比较 PWM 占空比与 DAC 输出波形" app="nucleo-adc">
-运行 *Nucleo ADC and DAC*。10 kΩ [电位器](part:potentiometer) RV1 接在 +3V3 与[地](part:ground)之间。D24 通过 1 kΩ 电阻驱动红色 LED。εmul 中两个接地符号与板上的 GND 相通。实物接线时，电位器和 LED 回路都要接回板上的 GND。
+运行 *Nucleo ADC and DAC*。10 kΩ [电位器](part:potentiometer) RV1 接在 +3V3 与[地](part:ground)之间。D24 通过 1 kΩ 电阻驱动红色 LED。所有接地符号都是同一个节点，CN9 上 GND 引出的导线把它与开发板相连。实物接线时，电位器和 LED 回路都要接回板上的 GND。
 
 选中 RV1，把 *Wiper position* 从 0.70 调到 0.20，滑动端就向 3.3 V 这一端移动。模数转换器读取 A0 的电压，程序根据读数决定每毫秒内 LD1 亮多长时间。这种调光方法称为脉宽调制（PWM）。
 

@@ -289,7 +289,7 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
           )}
           <Section id="properties" label="Properties" sections={sections}>
             <FieldGroup className="gap-4">
-              {family && onVariant && choices.length > 1 && <VariantEditor label={`Variant · ${family.name}`} choices={choices} value={def.id} wired={wiredPinsOf?.(object.id) ?? []} onChange={(v) => onVariant(object.id, v)} />}
+              {family && onVariant && choices.length > 1 && <VariantEditor choices={choices} value={def.id} wired={wiredPinsOf?.(object.id) ?? []} onChange={(v) => onVariant(object.id, v)} />}
               {def.prefix && (
                 <PropEditor
                   field={{ key: "ref", label: "Designator", type: "text", placeholder: `${def.prefix}1` }}
@@ -333,7 +333,7 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
   )
 }
 
-function VariantEditor({ label, choices, value, wired, onChange }: { label: string; choices: VariantChoice[]; value: string; wired: string[]; onChange: (v: string) => void }) {
+function VariantEditor({ choices, value, wired, onChange }: { choices: VariantChoice[]; value: string; wired: string[]; onChange: (v: string) => void }) {
   const id = React.useId()
   const [asked, setAsked] = React.useState<VariantChoice | null>(null)
   const same = choices.filter((c) => !c.rewires)
@@ -354,7 +354,7 @@ function VariantEditor({ label, choices, value, wired, onChange }: { label: stri
   )
   return (
     <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id}>Variant</FieldLabel>
       <Select value={value} items={choices.map((c) => ({ value: c.id, label: c.label }))} onValueChange={(v) => v !== null && pick(String(v))}>
         <SelectTrigger id={id} size="sm" className="w-full">
           <SelectValue />
@@ -846,12 +846,14 @@ function FirmwarePanel({ object, chip, sim, sections, onChange, onFirmware, onCo
       {data && status && status.clock.problems.length > 0 ? (
         <Alert>
           <TriangleAlertIcon />
-          <AlertTitle>No clock</AlertTitle>
+          <AlertTitle>{status.clock.waiting ? "No clock" : "Clock warning"}</AlertTitle>
           <AlertDescription>
             {status.clock.problems.join("; ")}.{" "}
-            {status.labels?.noClock
-              ? `The core does not run: ${status.labels.noClock}.`
-              : "The program is waiting for an oscillator that cannot start — wire a crystal across OSC_IN/OSC_OUT (an oscillator module into OSC_IN for bypass mode), or it times out into its error handler."}
+            {!status.clock.waiting
+              ? "The program runs here, but a real chip may not run it."
+              : status.labels?.noClock
+                ? `The core does not run: ${status.labels.noClock}.`
+                : "The program is waiting for an oscillator that cannot start — wire a crystal across OSC_IN/OSC_OUT (an oscillator module into OSC_IN for bypass mode), or it times out into its error handler."}
           </AlertDescription>
         </Alert>
       ) : null}

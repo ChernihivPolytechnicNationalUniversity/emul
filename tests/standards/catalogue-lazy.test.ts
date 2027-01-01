@@ -34,11 +34,16 @@ describe("the registry of a fresh page", () => {
     expect(r.loadedFiles()).toEqual([])
   })
 
-  it("loads only the file a part lives in", async () => {
+  it.each([
+    ["nucleo-f429zi", "nucleo-f767zi", "STM32F767ZI"],
+    ["nucleo-l476rg", "nucleo-f446re", "STM32F446RE"],
+  ])("loads only the shared file for %s and offers %s in place", async (board, variant, label) => {
     const r = await freshRegistry()
-    await r.ensureDefs(["nucleo-f429zi"])
-    expect(r.getDef("nucleo-f429zi")?.pins.length).toBeGreaterThan(0)
-    expect(r.loadedFiles()).toEqual(["nucleo-f429zi"])
+    await r.ensureDefs([board])
+    expect(r.getDef(board)?.pins.length).toBeGreaterThan(0)
+    const { variantChoices } = await import("@/schematic/families")
+    expect.soft(variantChoices(board), "swap the MCU with all wires in place").toContainEqual({ id: variant, label, rewires: false })
+    expect(r.loadedFiles()).toEqual([board])
     expect(r.getDef("open746i-c")).toBeUndefined()
   })
 

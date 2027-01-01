@@ -35,8 +35,31 @@ const STM32: BlockMap = { blocks: BLOCKS, span: 0x400, sizes: { "USB OTG HS": 0x
 /** The maps of the chips that are not an STM32, by the start of the chip's name. */
 const MAPS: [RegExp, BlockMap][] = [[/^rp2350/i, RP2350_BLOCKS]]
 
+export type BlockWindow = [base: number, name: string, size?: number]
+
+export const RM0390_WINDOWS: BlockWindow[] = [
+  [0x40004000, "SPDIFRX"], [0x40006000, "FMPI2C1"], [0x40012c00, "SDIO"],
+  [0x40015c00, "SAI2 (unavailable on RE)"], [0xa0000000, "FMC (unavailable on RE)", 0x1000],
+  [0x90000000, "QUADSPI memory", 0x10000000], [0xa0001000, "QUADSPI", 0x1000],
+  [0x40002400, ""], [0x40003400, ""], [0x40007800, "", 0x800], [0x40015000, "", 0x800],
+  [0x40016800, ""], [0x40022000, "", 0xc00], [0x40028000, "", 0x2000],
+  [0x4002b000, "", 0xc00], [0x50060000, "", 0xc00],
+]
+
+export const RM0410_WINDOWS: BlockWindow[] = [
+  [0x40003400, "CAN3"], [0x40004000, "SPDIFRX"], [0x40011c00, "SDMMC2"], [0x40012c00, "SDMMC1"],
+  [0x40017400, "DFSDM1"], [0x40017800, "MDIOS"], [0x50051000, "JPEG", 0x1000],
+  [0x90000000, "QUADSPI memory", 0x10000000], [0xa0001000, "QUADSPI", 0x1000],
+]
+
+export function windowAt(addr: number, windows?: BlockWindow[]) {
+  return windows?.find(([base, , size = 0x400]) => addr >= base && addr < base + size)
+}
+
 /** Block name for a peripheral-window address, or the address in hex when none is known. */
-export function blockName(addr: number, chip = ""): string {
+export function blockName(addr: number, windows?: BlockWindow[], chip = ""): string {
+  const override = windowAt(addr, windows)
+  if (override) return override[1] || `0x${(addr >>> 0).toString(16).padStart(8, "0")}`
   const { blocks, span, sizes } = MAPS.find(([name]) => name.test(chip))?.[1] ?? STM32
   let best: [number, string] | null = null
   for (const b of blocks) if (b[0] <= addr && (!best || b[0] > best[0])) best = b

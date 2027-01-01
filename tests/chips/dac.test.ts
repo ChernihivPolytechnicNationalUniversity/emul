@@ -1,6 +1,6 @@
 /** The DAC's output levels, buffer and wave generators (RM0385 §16.3.8–16.3.9, DS10916 Table 74). */
 import { describe, expect, it } from "vitest"
-import { STM32F429ZI, STM32F746IG } from "@/mcu/chip"
+import { STM32F429ZI, STM32F446RE, STM32F746IG, STM32F767ZI } from "@/mcu/chip"
 import { bareStm32 } from "../lib/bare-stm32"
 
 const FULL = 4095
@@ -37,15 +37,55 @@ describe("STM32 DAC", () => {
     expect([...chip.mcu.unmodelled.features.keys()].join("\n")).toMatch(/DAC1 with its output buffer off/)
   })
 
-  it("keeps the ideal transfer on the F429, which has no bench fit", () => {
-    const chip = bareStm32(STM32F429ZI)
+  it.each([
+    { profile: STM32F429ZI, low: 0, high: 3.3, vdda: 3.3, reference: 3.3, source: "ideal transfer" },
+    { profile: STM32F446RE, low: 37 / 4096 * 3.32, high: 3.0 - 24 / 4096 * 3.32, vdda: 3.0, reference: 3.0, source: "github.com/uliano/brio docs/stm32f4/dac.md, RM0390 pp. 398–399" },
+    { profile: STM32F767ZI, low: 0.2, high: 3.1, vdda: 3.3, reference: 3.3, source: "DS11532 p. 171" },
+    { profile: STM32F767ZI, low: 0.2, high: 2.5, vdda: 3.3, reference: 2.5, source: "DS11532 p. 171" },
+    { profile: STM32F767ZI, low: 0.2, high: 2.8, vdda: 3.0, reference: 2.9, source: "DS11532 p. 171" },
+  ])("drives PA4 on $profile.name at VREF+ = $reference V ($source, RM0410 p. 486, RM0090 p. 436)", ({ profile, low, high, reference, vdda }) => {
+    const chip = bareStm32(profile)
+    chip.run(2e-3)
+    chip.mcu.setSupply(3.3, vdda)
+    chip.mcu.setReference(reference)
+    chip.write(RCC_APB1ENR, 1 << 29)
     chip.write(DAC.CR, 1)
-    chip.write(DAC.DHR12R1, 0)
-    expect(chip.mcu.dac.volts(0)).toBe(0)
+    for (const [code, volts] of [[0, low], [2048, reference / 2], [4095, high]]) {
+      chip.write(DAC.DHR12R1, code)
+      chip.run(1e-6)
+      expect.soft(chip.mcu.padDrive({ port: 0, pin: 4 }), `PA4 at reset MODER, DAC1 code ${code}`).toBeNear(volts, 0.001)
+    }
   })
 
   const NOISE_WAVE = (mamp: number) => 1 | (1 << 2) | (7 << 3) | (1 << 6) | (mamp << 8)
   const TRIANGLE_WAVE = (mamp: number, tsel: number) => 1 | (1 << 2) | (tsel << 3) | (2 << 6) | (mamp << 8)
+
+  it("transfers both F446 holding registers on APB1 clocks (RM0390 pp. 397–410)", () => {
+    const { mcu, write, read, set } = bareStm32(STM32F446RE)
+    set(RCC_APB1ENR, 1 << 29)
+    const outputs = () => [read(0x4000742c), read(0x40007430)]
+    write(0x40007420, 0x0fff0123)
+    expect.soft(outputs(), "DHR only").toEqual([0, 0])
+    mcu.dac.tick(1)
+    expect.soft(outputs(), "both DORs with EN clear").toEqual([0x123, 4095])
+    write(DAC.CR, 0x02870287)
+    write(DAC.CR, 0x0bbf0bbf)
+    expect.soft(read(DAC.CR), "TSEL and MAMP frozen").toBe(0x02870287)
+    expect.soft(mcu.dac.volts(1), "unbuffered, one LSB below VREF+").toBeNear(3.2991943359375, 1e-9)
+    write(0x40007420, 0x00200010)
+    mcu.dac.trigger("TIM6_TRGO")
+    mcu.dac.tick(2)
+    expect.soft(outputs(), "waiting for third clock").toEqual([0x123, 4095])
+    mcu.dac.tick(1)
+    expect.soft(outputs(), "dual triangle adds before increment").toEqual([16, 32])
+    write(DAC.CR, 0)
+    write(DAC.CR, 0x003d003d)
+    write(0x40007420, 0x00400030)
+    write(DAC.SWTRIGR, 3)
+    expect.soft(outputs(), "software trigger pending").toEqual([16, 32])
+    mcu.dac.tick(1)
+    expect.soft(outputs(), "one clock for software").toEqual([48, 64])
+  })
 
   it("runs its noise from 0xAAA through all 4095 non-zero LFSR states and back", () => {
     const chip = bareStm32(STM32F746IG)
@@ -65,15 +105,24 @@ describe("STM32 DAC", () => {
     expect(seen.findIndex((x, i) => i > 0 && x !== next(seen[i - 1])), "the first step off the polynomial").toBe(-1)
   })
 
-  it("adds LFSR bits 3:0 to DHR with MAMP = 3, and saturates at 4095 instead of wrapping", () => {
-    const chip = bareStm32(STM32F746IG)
+  it("adds noise with saturation on SWTRIG without consuming a DMA sample (RM0410 pp. 252, 490)", () => {
+    const chip = bareStm32(STM32F767ZI)
+    const stream = 0x40026088
+    chip.set(0x40023830, 1 << 21)
+    chip.set(RCC_APB1ENR, 1 << 29)
+    chip.write(stream + 4, 1)
+    chip.write(stream + 8, DAC.DHR12R1)
+    chip.write(stream + 12, 0x20020000)
+    chip.write(stream, (7 << 25) | (2 << 13) | (2 << 11) | (1 << 6) | 1)
     chip.write(DAC.DHR12R1, 2000)
-    chip.write(DAC.CR, NOISE_WAVE(3))
+    chip.write(DAC.CR, NOISE_WAVE(3) | (1 << 12))
     const low: number[] = []
     for (let i = 0; i < 64; i++) {
       chip.write(DAC.SWTRIGR, 1)
       low.push(chip.read(DAC.DOR1))
     }
+    chip.run(10e-6)
+    expect.soft(chip.read(stream + 4), "SWTRIG leaves NDTR alone").toBe(1)
     expect(Math.min(...low)).toBeGreaterThanOrEqual(2000)
     expect(Math.max(...low)).toBeLessThanOrEqual(2015)
     expect(new Set(low).size, "uses the masked range").toBeGreaterThan(8)
@@ -94,7 +143,7 @@ describe("STM32 DAC", () => {
     expect(chip.read(DAC.DOR1)).toBe(LFSR_PRELOAD)
   })
 
-  it("steps a triangle of MAMP = 2 up 7 and down 7 on TIM6 TRGO", () => {
+  it("steps the triangle on TIM6 and reports DAC underrun (RM0410 pp. 252, 317, 490, 505, ES0334 p. 10, RM0390 pp. 204, 238, 400, 407–409, 415, ES0298 p. 14)", () => {
     const chip = bareStm32(STM32F746IG)
     chip.write(DAC.DHR12R1, 100)
     chip.write(DAC.CR, TRIANGLE_WAVE(2, 0))
@@ -114,6 +163,77 @@ describe("STM32 DAC", () => {
     expect(dor.slice(0, 14)).toEqual([101, 102, 103, 104, 105, 106, 107, 106, 105, 104, 103, 102, 101, 100])
     expect(dor.slice(14, 28), "and again").toEqual(dor.slice(0, 14))
     expect(dor, "one step per TRGO: the UG that loads PSC (MMS = 000 puts UG on TRGO), then 28 updates in 2.8 ms — 10 kHz / 14 = 714 Hz").toHaveLength(1 + 28)
+
+    for (const [profile, ram, requestsLeft] of [[STM32F767ZI, 0x20020000, 0], [STM32F446RE, 0x20000000, 1]] as const) {
+      const { write, set, read, pending, run } = bareStm32(profile)
+      run(2e-3)
+      const sr = DAC.CR + 0x34
+      const stream = 0x40026088
+      set(0x40023830, 1 << 21)
+      set(RCC_APB1ENR, TIM6EN | (1 << 29))
+      write(DAC.CR, 0x3005)
+      write(TIM6 + 4, 2 << 4)
+      const update = () => {
+        write(TIM6 + 0x14, 1)
+        run(10e-6)
+      }
+      update()
+      expect.soft(read(sr), "first request pending").toBe(0)
+      update()
+      expect.soft([read(sr), pending(54)], "DMAUDR1 and TIM6_DAC").toEqual([1 << 13, true])
+      write(sr, 1 << 13)
+      update()
+      expect.soft(read(sr), "every further trigger raises it again while the request waits").toBe(1 << 13)
+      write(ram, 0x678)
+      write(stream + 4, 2)
+      write(stream + 8, DAC.DHR12R1)
+      write(stream + 12, ram)
+      write(stream, (7 << 25) | (2 << 13) | (2 << 11) | (1 << 6) | 1)
+      run(10e-6)
+      expect.soft(read(DAC.DHR12R1), "pending request serviced despite DMAUDR1").toBe(0x678)
+      write(sr, 1 << 13)
+      update()
+      expect.soft([read(sr), read(DAC.DOR1)], "acknowledged, W1C, next sample").toEqual([0, 0x678])
+      expect.soft(read(stream + 4), `${profile.name} requests after W1C`).toBe(requestsLeft)
+      set(0x40023820, 1 << 29)
+      write(0x40023820, 0)
+      write(stream, 0)
+      write(0x4002600c, 0x3f << 16)
+      write(stream + 4, 1)
+      write(stream, (7 << 25) | (2 << 13) | (2 << 11) | (1 << 6) | 1)
+      write(DAC.CR, 0x3005)
+      update()
+      expect.soft(read(stream + 4), `${profile.name} requests again after an RCC reset`).toBe(0)
+    }
+  })
+
+  it("takes a sample by DMA at a trigger each 20 HCLK while the core executes 33-cycle loads (RM0390 p. 400; AN4566 Rev 6 Table 2: 11.25 MS/s, a sample each 16 HCLK)", () => {
+    const TIM2 = 0x40000000
+    const stream = 0x40026088
+    const underrunAfter = (timerPeriodCycles: number) => {
+      const { mcu, read, write, set } = bareStm32(STM32F446RE)
+      mcu.run(2e-3)
+      const vldmiaR0S0ToS31 = [0xec90, 0x0a20]
+      const branchBack = 0xe7fc
+      ;[...vldmiaR0S0ToS31, branchBack].forEach((half, i) => mcu.bus.write16(0x20001000 + 2 * i, half))
+      write(0xe000ed88, 0x00f00000)
+      set(0x40023830, 1 << 21)
+      set(RCC_APB1ENR, 1 | (1 << 29))
+      write(TIM2 + 0x2c, timerPeriodCycles - 1)
+      write(TIM2 + 4, 2 << 4)
+      write(stream + 4, 256)
+      write(stream + 8, DAC.DHR12R1)
+      write(stream + 12, 0x20000000)
+      write(stream, (7 << 25) | (1 << 13) | (1 << 11) | (1 << 10) | (1 << 8) | (1 << 6) | 1)
+      write(DAC.CR, 1 | (1 << 2) | (4 << 3) | (1 << 12))
+      mcu.cpu.r[0] = 0x20000000
+      mcu.cpu.sleeping = false
+      mcu.cpu.pc = 0x20001000
+      write(TIM2, 1)
+      mcu.run((200 * timerPeriodCycles) / 16e6)
+      return [read(DAC.CR + 0x34), Math.abs(256 - read(stream + 4) - 200) <= 2]
+    }
+    expect.soft(underrunAfter(20), "a trigger each 20 HCLK: DAC_SR, 200 samples").toEqual([0, true])
+    expect.soft(underrunAfter(2), "a trigger each 2 HCLK, faster than a transfer").toEqual([1 << 13, false])
   })
 })
-

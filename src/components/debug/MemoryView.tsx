@@ -137,7 +137,7 @@ export function MemoryView({ debug, boardId, view, at }: { debug: DebugControlle
       </div>,
     )
   }
-  const sym = view.mem ? symbolize(debug.info(boardId)?.symbols ?? [], addr, debug.board(boardId)?.chip) : ""
+  const sym = view.mem ? symbolize(debug.info(boardId)?.symbols ?? [], addr, debug.peripheralWindows(boardId), debug.board(boardId)?.chip) : ""
 
   return (
     <div className="flex flex-col font-mono text-[11px]">

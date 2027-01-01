@@ -7,7 +7,9 @@
  * the pin-outs, ARM DDI0439 (Cortex-M4) and DDI0489 (Cortex-M7) for the ID registers.
  */
 
-import { DS8626_SUPPLY, type SupplyTables } from "./supply"
+import { RM0390_WINDOWS, RM0410_WINDOWS, type BlockWindow } from "./blocks"
+import { F446RE_GPIO_MASKS } from "./pads"
+import { DS8626_SUPPLY, DS10693_SUPPLY, DS11532_SUPPLY, type SupplyTables } from "./supply"
 
 export type MemoryRegion = {
   name: string
@@ -22,6 +24,7 @@ export type MemoryRegion = {
    */
   external?: "sdram1" | "sdram2"
   cpuDataOnly?: true
+  cpuOnly?: true
 }
 
 export type CoreProfile = {
@@ -32,7 +35,14 @@ export type CoreProfile = {
   /** MVFR0..2: which FP extension the core reports. */
   mvfr: [number, number, number]
   /** Cortex-M7 has L1 caches (CLIDR/CCSIDR/cache-maintenance registers); M4 has none. */
-  cache: boolean
+  cache: false | { data: number; instruction: number; selectMask: number }
+  tcmSizeCode?: { instruction: number; data: number }
+  systickCalib: number
+  vtorMask: number
+  reservedIrqs?: number[]
+  retainDebug?: true
+  fpccrMask?: number
+  levelIrqs?: true
   /** ARMv7-M bit-banding of SRAM and the peripheral window: present on M3/M4, dropped on M7. */
   bitBand: boolean
 }
@@ -59,24 +69,33 @@ export type ChipElectrical = {
    */
   idd: { run: [number, number]; sleep: [number, number]; stop: number; stopLp: number; stopUd?: number; standby: number }
   supply?: SupplyTables
-  coreRegulator?: { volts: number; inrushAmps: number }
+  coreRegulator?: { volts: number; inrushAmps: number; byScale?: [number, number, number] }
+  bor?: { falling: number[]; rising: number[] }
   /** Wake-up latency, s: leaving Stop on the main regulator, the low-power regulator, under-drive; leaving Standby. */
-  wakeup: { stop: number; stopLp: number; stopUd?: number; standby: number }
+  wakeup: { sleepCycles?: number; sleepFlashDown?: number; stop: number; stopLp: number; stopUd?: number; stopLpUd?: number; stopFlashDown?: number; stopLpFlashDown?: number; standby: number; standbyFalling?: number }
+  spi1Pa5MaxHz?: number
+  powerOnDelay?: number
+  clockStartup?: { hsi: number; lsi: number; hse?: number; lse?: number; pll: [throughHz: number, lockSeconds: number][] }
   /** Internal pull-up on NRST, Ω. */
   nrstPullUp: number
   /** Internal pull-down on BOOT0, Ω, on parts that have one. */
   boot0PullDown?: number
   bootVoltageMax?: number
-  inputThresholdsOfVdd: { rising: number; falling: number }
+  bootThresholds?: { rising: [number, number]; falling: [number, number]; inclusiveHigh?: true }
+  nrstVoltageMax?: number
+  inputThresholdsOfVdd: { rising: number; falling: number; designOffsets?: { rising: number; falling: number } }
   outputOhms?: number
+  reference?: { minVolts: number; maxVolts: number; minSource: string; vddaSource: string }
   adcInternal: { vrefint: number; v25: number; avgSlope: number }
   pads?: PadClasses
   pvd?: { rising: readonly number[]; falling: readonly number[] }
 }
 
 export type PadClasses = {
-  ft: { aboveVdd: number }
-  tta: { pads: string[]; voltageMax: number }
+  ft: { aboveVdd: number; voltageMax?: number }
+  reverseVolts?: number
+  inputLimits?: { lowThroughVolts: number; lowMax: number; aboveVdda: number; ftf: string[] }
+  tta: { pads: string[]; voltageMax: number; clampToVdda?: true }
   /** The OTG cores' VBUS inputs, wired to a cable that may be live while the chip is not. */
   vbus?: { pads: string[]; voltageMax: number }
   injectedCurrentMax: number
@@ -86,7 +105,7 @@ export type PadClasses = {
   releaseFromHighDrainsAtSpeed: Record<string, number>
 }
 
-export type AfMap = "l4" | "f40x" | "f401" | "f411" | "f42x" | "f74x"
+export type AfMap = "l4" | "f40x" | "f401" | "f411" | "f42x" | "f446" | "f74x" | "f76x"
 
 /**
  * The blocks a die has out of the full F42x/F7 set: GPIO ports by letter, timer/USART/SPI
@@ -105,6 +124,7 @@ export type ChipBlocks = {
 }
 
 export type LptimProfile = {
+  delayMatches?: true
   base: number
   irq: number
   clockSelectOffset: number
@@ -114,7 +134,7 @@ export type LptimProfile = {
 }
 
 export type FactoryBytes = {
-  otp: { base: number; size: number }
+  otp: { base: number; size: number; lockBytes?: number }
   uid: { at: number; words: [number, number, number] }
   flashSizeKb: { at: number; value: number }
   vrefintCal: { at: number; value: number }
@@ -127,26 +147,33 @@ export type FactoryBytes = {
 export type NoiseMixture = { weights: number[]; sigmasLsb: number[] }
 
 export type AdcProfile = {
+  rm0390?: true
+  ccrMask?: number
   /** F40x: temperature sensor on ADC1_IN16 and VBAT/2 on IN18 (RM0090 §13.3.3, §13.11); else both on IN18, VBAT/4. */
   tempOnIn16?: boolean
   regularTriggers: (string | null)[]
   injectedTriggers: (string | null)[]
-  sampleHold?: { switchOhms: number; farads: number }
+  sampleHold?: { switchOhms: number; farads: number; maxSourceOhms?: number }
+  abortSoftwareOnSequenceChange?: true
+  clockLimits?: { minHz: number; lowHz: number; highHz: number; lowThroughVolts: number }
   noise?: { seed: number; alone: NoiseMixture; throughDacBuffer: NoiseMixture }
 }
 
 export type DacProfile = {
-  buffered?: { gain: number; offsetCodes: number; floorVolts: number; headroomVolts: number }
+  rm0390?: true
+  continueOnUnderrun?: true
+  buffered?: { gain: number; offsetCodes: number; floorVolts: number; headroomVolts: number; fromVdda?: true }
 }
 
 export type ChipProfile = {
   family?: "stm32"
   notBonded?: readonly string[]
+  gpioMasks?: number[]
   /**
    * Which reference-manual variant the part follows where one manual covers several lines:
    * F405/F407 vs F42x/F43x in RM0090 (blocks present, PWR/RCC/FLASH/SYSCFG/ADC/I²C/FSMC details), F7.
    */
-  line: "f40x" | "f401" | "f411" | "f42x" | "f7" | "l4"
+  line: "f40x" | "f401" | "f411" | "f42x" | "f446" | "f7" | "l4"
   id: string
   /** Part number as printed on the package. */
   name: string
@@ -170,6 +197,10 @@ export type ChipProfile = {
     /** Sector sizes of one bank in order; a second bank repeats them (SNB codes 16 + index). */
     sectors: number[]
     banks: 1 | 2
+    bankSelect?: { optcr: number; dualSectors: number[] }
+    waitStates?: [minVolts: number, mhzPerCycle: number, lowerBound?: "exclusive"][]
+    eraseSeconds?: Record<"small" | "medium" | "large" | "mass", number[]>
+    programLimits?: { minVolts: [number, number, number, number?]; minHclk: number }
     /** System memory: where the ST bootloader lives, entered with BOOT0 high. */
     system: { base: number; size: number }
     /** Where the option bytes read back from. */
@@ -178,19 +209,36 @@ export type ChipProfile = {
     latencyBits: 3 | 4
   }
   /** RCC reset values that differ between parts (RM0090 §6.3 vs §7.3); absent → the RCC table default. */
-  rccResets?: Partial<Record<"AHB1LPENR" | "APB1LPENR" | "APB2LPENR" | "PLLI2SCFGR", number>>
+  rccResets?: Partial<Record<"AHB1ENR" | "PLLSAICFGR" | "APB1ENR" | "AHB1LPENR" | "AHB2LPENR" | "AHB3LPENR" | "APB1LPENR" | "APB2LPENR" | "PLLI2SCFGR", number>>
+  rccMasks?: Record<string, number>
+  bypassOutputGpio?: true
+  gateGpioUsart?: true
+  rtcApbBit?: number
+  backupRegulatorEiwup?: true
+  iwdgWindow?: true
+  apbLimitsMHz: { normal: [number, number]; overdrive?: [number, number] }
+  overdriveAboveVolts?: number
+  scaleLimitsMHz?: [normal: number, overdrive: number][]
   /** I²C instances: I2C1–3 on F4 (RM0090 Table 1), I2C1–4 on F7 (RM0385 Table 1). */
   i2cCount: 0 | 3 | 4
+  dma?: "rm0410" | "rm0390"
+  dma2dTransforms?: true
+  windows?: BlockWindow[]
+  canCount?: number
+  exti?: { lines: number; triggers?: number; irqs: Record<number, number> }
   /** USART register map: "v1" (F4: SR/DR) or "v2" (F7: ISR/ICR/RDR/TDR). */
   usart: "v1" | "v2"
+  usartWakeFlag?: true
   /** SPI register map: "v1" (F4: DFF, one-word holding registers) or "v2" (F7: DS, FIFOs). */
   spi: "v1" | "v2"
   /** I²C register map: "v1" (F4: CR1 START/STOP, SR1/SR2, CCR) or "v2" (F7: CR2 NBYTES, ISR, TIMINGR). */
   i2c: "v1" | "v2"
+  i2cTimingLock?: true
   i2cAnalogFilterSeconds?: readonly [min: number, max: number]
-  /** PWR register map: "v1" (F4: CR/CSR, one WKUP pin) or "v2" (F7: CR1/CSR1 plus CR2/CSR2 for six WKUP pins). */
+  wakePins?: { pad: number; bit: number }[]
   pwr: "v1" | "v2" | "l4"
-  tim: "v1" | "v2"
+  tim: "v1" | "v2" | "rm0390"
+  missConsecutiveCompare?: true
   af: AfMap
   rtcBackupRegisters: number
   /** Backup SRAM (RM0090 §5.1.2); null on parts without one (F411: RM0383 Table 1). */
@@ -212,6 +260,8 @@ export const CORTEX_M4F: CoreProfile = {
   cpuid: 0x410fc241, // r0p1
   mvfr: [0x10110021, 0x11000011, 0], // FPv4-SP-D16
   cache: false,
+  systickCalib: 0x11250,
+  vtorMask: 0xffffff80,
   bitBand: true,
 }
 
@@ -224,20 +274,37 @@ export const CORTEX_M4F_F401: CoreProfile = { ...CORTEX_M4F, irqCount: 85 }
 /** The F411's NVIC: 86 interrupt lines, 0–85, SPI5 last (stm32f411xe.h IRQn_Type, cmsis-device-f4 v2.6.11). */
 export const CORTEX_M4F_F411: CoreProfile = { ...CORTEX_M4F, irqCount: 86 }
 
-export const CORTEX_M7: CoreProfile = {
+const CORTEX_M7_F74X: CoreProfile = {
   name: "Cortex-M7",
   irqCount: 98,
   cpuid: 0x410fc271, // r1p1, as fitted in STM32F74x/75x
-  mvfr: [0x10110221, 0x12000011, 0x00000040], // FPv5-D16: single and double precision
-  cache: true,
+  mvfr: [0x10110021, 0x11000011, 0x40],
+  cache: { data: 0xf003e019, instruction: 0xf007e009, selectMask: 0xf },
+  tcmSizeCode: { instruction: 5, data: 7 },
+  systickCalib: 0x11250,
+  vtorMask: 0xffffff80,
   bitBand: false,
+}
+
+const CORTEX_M7_F76X: CoreProfile = {
+  name: "Cortex-M7",
+  irqCount: 110,
+  reservedIrqs: [79, 98],
+  cpuid: 0x411fc270,
+  mvfr: [0x10110221, 0x12000011, 0x40],
+  cache: { data: 0xf00fe019, instruction: 0xf01fe009, selectMask: 1 },
+  tcmSizeCode: { instruction: 5, data: 8 },
+  systickCalib: 18750,
+  vtorMask: 0xfffffe00,
+  bitBand: false,
+  retainDebug: true,
 }
 
 const DATASHEET_ADC_INTERNAL = { vrefint: 1.21, v25: 0.76, avgSlope: 2.5e-3 }
 
 const BACKUP_SRAM_4KB = { base: 0x40024000, size: 4 * 1024 }
 
-const DS10916_TABLE_23_PVD_TYPICAL = {
+const PVD_TYPICAL_F446_F7 = {
   rising: [2.14, 2.3, 2.45, 2.6, 2.76, 2.93, 3.03, 3.14],
   falling: [2.04, 2.19, 2.35, 2.51, 2.66, 2.84, 2.93, 3.03],
 }
@@ -263,24 +330,31 @@ const RM0090_FACTORY: MemoryRegion = { name: "FACTORY", base: 0x1fff7800, size: 
 
 const SYNTHETIC_UID_F40X: [number, number, number] = [0x00410032, 0x5732510d, 0x34313533]
 const SYNTHETIC_UID_F429: [number, number, number] = [0x00360027, 0x3235510f, 0x31343938]
+const SYNTHETIC_UID_F446: [number, number, number] = [0, 0x34344631, 0x54455236]
 const SYNTHETIC_UID_F411: [number, number, number] = [0x0034003c, 0x3133510b, 0x38343235]
 const SYNTHETIC_UID_F401: [number, number, number] = [0x00290041, 0x3236510e, 0x30353131]
 
 const TWELVE_BIT_CODES = 4095
 
-function rm0090FactoryBytes(flashSizeKb: number, uid: [number, number, number]): FactoryBytes {
+function typicalCalibration(at: number) {
   const typical = DATASHEET_ADC_INTERNAL
   const calibrationVdda = 3.3
   const code = (volts: number) => Math.round((volts / calibrationVdda) * TWELVE_BIT_CODES)
   const sensorAt = (celsius: number) => code(typical.v25 + (celsius - 25) * typical.avgSlope)
   return {
+    vrefintCal: { at, value: code(typical.vrefint) },
+    tsCal1: { at: at + 2, value: sensorAt(30), celsius: 30 },
+    tsCal2: { at: at + 4, value: sensorAt(110), celsius: 110 },
+    calibrationVdda,
+  }
+}
+
+function rm0090FactoryBytes(flashSizeKb: number, uid: [number, number, number]): FactoryBytes {
+  return {
     otp: { base: 0x1fff7800, size: 0x210 },
     uid: { at: 0x1fff7a10, words: uid },
     flashSizeKb: { at: 0x1fff7a22, value: flashSizeKb },
-    vrefintCal: { at: 0x1fff7a2a, value: code(typical.vrefint) },
-    tsCal1: { at: 0x1fff7a2c, value: sensorAt(30), celsius: 30 },
-    tsCal2: { at: 0x1fff7a2e, value: sensorAt(110), celsius: 110 },
-    calibrationVdda,
+    ...typicalCalibration(0x1fff7a2a),
   }
 }
 
@@ -303,16 +377,19 @@ const ADC_NOISE_ON_THE_BENCH_2026_10_06 = {
 }
 
 const DS10916_I2C_ANALOG_FILTER_SECONDS = [50e-9, 150e-9] as const
+const DS11532_I2C_ANALOG_FILTER_SECONDS = [50e-9, 70e-9] as const
 const DS10198_I2C_ANALOG_FILTER_SECONDS = [50e-9, 260e-9] as const
 
 const DAC_BUFFER_ON_THE_BENCH_2026_10_06 = { gain: 1.0165, offsetCodes: -29.6, floorVolts: 0.0262, headroomVolts: 0.0243 }
 
+const DAC_RAILS_OF_A_NUCLEO_F446RE = { floorVolts: 0.03, headroomVolts: 0.0195 }
 const DS10198_TABLE_82_DAC_BUFFER = { gain: 1, offsetCodes: 0, floorVolts: 0.2, headroomVolts: 0.2 }
 
 /** STM32F429ZIT6 (NUCLEO-F429ZI): 2 MB flash, 192 KB SRAM + 64 KB CCM. RM0090 §2.3.1. */
 export const STM32F429ZI: ChipProfile = {
   ethernet: true,
   line: "f42x",
+  apbLimitsMHz: { normal: [42, 84], overdrive: [45, 90] },
   id: "stm32f429zi",
   name: "STM32F429ZIT6",
   core: CORTEX_M4F,
@@ -392,6 +469,7 @@ const DS8626_ELECTRICAL: ChipElectrical = {
  */
 const F40X_DIE = {
   line: "f40x",
+  apbLimitsMHz: { normal: [42, 84] },
   core: CORTEX_M4F_F40X,
   memory: [
     { name: "FLASH", base: 0x08000000, size: 1024 * 1024, kind: "flash", aliases: [0x00000000] },
@@ -494,6 +572,7 @@ const f401Electrical = (run: [number, number], sleep: [number, number]): ChipEle
  */
 export const STM32F411CE: ChipProfile = {
   line: "f411",
+  apbLimitsMHz: { normal: [50, 100] },
   id: "stm32f411ce",
   name: "STM32F411CEU6",
   core: CORTEX_M4F_F411,
@@ -562,6 +641,7 @@ const F401_BLOCKS: ChipBlocks = {
  */
 const F401_DIE = {
   line: "f401",
+  apbLimitsMHz: { normal: [42, 84] },
   core: CORTEX_M4F_F401,
   bootVector: 0x08000000,
   boot: "pins",
@@ -623,9 +703,11 @@ export const STM32F401CE: ChipProfile = {
 export const STM32F746IG: ChipProfile = {
   ethernet: true,
   line: "f7",
+  bypassOutputGpio: true,
+  apbLimitsMHz: { normal: [45, 90], overdrive: [54, 108] },
   id: "stm32f746ig",
   name: "STM32F746IGT6",
-  core: CORTEX_M7,
+  core: CORTEX_M7_F74X,
   memory: [
     { name: "FLASH", base: 0x08000000, size: 1024 * 1024, kind: "flash", aliases: [0x00200000] },
     { name: "ITCM", base: 0x00000000, size: 16 * 1024, kind: "ram" },
@@ -685,6 +767,7 @@ export const STM32F746IG: ChipProfile = {
     pinVoltageMax: 5.5,
     pinCurrentMax: 0.025,
     pinCapacitance: 5e-12,
+    spi1Pa5MaxHz: 40e6,
     idd: { run: [5e-3, 0.5e-3], sleep: [4e-3, 0.2e-3], stop: 1.5e-3, stopLp: 0.5e-3, stopUd: 0.14e-3, standby: 3.5e-6 },
     wakeup: { stop: 12e-6, stopLp: 20e-6, stopUd: 110e-6, standby: 300e-6 },
     nrstPullUp: 40e3,
@@ -693,7 +776,7 @@ export const STM32F746IG: ChipProfile = {
     inputThresholdsOfVdd: { rising: PIN_LAB_2026_10_12.risingMv / PIN_LAB_2026_10_12.vddaMv, falling: PIN_LAB_2026_10_12.fallingMv / PIN_LAB_2026_10_12.vddaMv },
     outputOhms: PIN_LAB_2026_10_12.driverOhms,
     adcInternal: DATASHEET_ADC_INTERNAL,
-    pvd: DS10916_TABLE_23_PVD_TYPICAL,
+    pvd: PVD_TYPICAL_F446_F7,
     pads: {
       ft: { aboveVdd: 4.0 },
       tta: { pads: ["PA4", "PA5"], voltageMax: 4.0 },
@@ -705,9 +788,128 @@ export const STM32F746IG: ChipProfile = {
   },
 }
 
+const SYNTHETIC_UID_F767: [number, number, number] = [0, 0x36374601, 0x54495a37]
+
+export const STM32F767ZI: ChipProfile = {
+  id: "stm32f767zi",
+  name: "STM32F767ZIT6",
+  line: "f7",
+  bypassOutputGpio: true,
+  apbLimitsMHz: { normal: [45, 90], overdrive: [54, 108] },
+  core: CORTEX_M7_F76X,
+  idcode: 0x10010451,
+  memory: [
+    { name: "FLASH", base: 0x08000000, size: 2048 * 1024, kind: "flash", aliases: [0x00200000] },
+    { name: "DTCM", base: 0x20000000, size: 128 * 1024, kind: "ram" },
+    { name: "SRAM1", base: 0x20020000, size: 368 * 1024, kind: "ram" },
+    { name: "SRAM2", base: 0x2007c000, size: 16 * 1024, kind: "ram" },
+    { name: "ITCM", base: 0, size: 16 * 1024, kind: "ram", cpuOnly: true },
+    { name: "SYSTEM", base: 0x1ff00000, size: 0xedc0, kind: "rom", aliases: [0x00100000] },
+    { name: "OTP", base: 0x1ff0f000, size: 0x400, kind: "rom", aliases: [0x0010f000] },
+    { name: "OTP locks", base: 0x1ff0f400, size: 16, kind: "rom", aliases: [0x0010f400] },
+    { name: "FACTORY", base: 0x1ff0f420, size: 0x3c2, kind: "rom" },
+    { name: "OPT", base: 0x1fff0000, size: 32, kind: "rom" },
+  ],
+  bootVector: 0x00200000,
+  boot: "options",
+  flash: {
+    map: "v2",
+    sectors: [32, 32, 32, 32, 128, 256, 256, 256, 256, 256, 256, 256].map((k) => k * 1024),
+    banks: 1,
+    bankSelect: { optcr: 0xffffaafd, dualSectors: [16, 16, 16, 16, 64, 128, 128, 128, 128, 128, 128, 128].map((k) => k * 1024) },
+    programLimits: { minVolts: [1.7, 2.1, 2.7], minHclk: 1e6 },
+    waitStates: [[2.7, 30], [2.4, 24], [2.1, 22], [1.8, 20]],
+    system: { base: 0x00100000, size: 0xedc0 },
+    optionBytes: 0x1fff0000,
+    latencyBits: 4,
+  },
+  factory: {
+    otp: { base: 0x1ff0f000, size: 0x400, lockBytes: 16 },
+    uid: { at: 0x1ff0f420, words: SYNTHETIC_UID_F767 },
+    flashSizeKb: { at: 0x1ff0f442, value: 2048 },
+    ...typicalCalibration(0x1ff0f44a),
+    packageData: { at: 0x1ff0f7e0, value: 0x0200 },
+  },
+  dma: "rm0410",
+  dma2dTransforms: true,
+  rccResets: {
+    APB1ENR: 0x400,
+    AHB1LPENR: 0x7ef7b7ff,
+    AHB2LPENR: 0xf3,
+    AHB3LPENR: 3,
+    APB1LPENR: 0xffffefff,
+    APB2LPENR: 0x06f77fb3,
+  },
+  rccMasks: { CR: 0x150d00f9, PLLCFGR: 0x7f437fff, DCKCFGR2: 0x3fffffff },
+  gateGpioUsart: true,
+  rtcApbBit: 10,
+  backupRegulatorEiwup: true,
+  iwdgWindow: true,
+  scaleLimitsMHz: [[180, 216], [168, 180], [144, 144]],
+  windows: RM0410_WINDOWS,
+  canCount: 3,
+  usartWakeFlag: true,
+  exti: { lines: 25, irqs: { 19: 62, 20: 76, 24: 109 } },
+  ethernet: true,
+  i2cCount: 4,
+  usart: "v2",
+  spi: "v2",
+  i2c: "v2",
+  i2cTimingLock: true,
+  i2cAnalogFilterSeconds: DS11532_I2C_ANALOG_FILTER_SECONDS,
+  pwr: "v2",
+  tim: "v2",
+  af: "f76x",
+  missConsecutiveCompare: true,
+  rtcBackupRegisters: 32,
+  backupSram: BACKUP_SRAM_4KB,
+  lptim: { ...STM32F746IG.lptim!, delayMatches: true, pads: STM32F746IG.lptim!.pads.filter(({ pad }) => pad !== "PH2") },
+  adc: {
+    ...RM0385_ADC_TRIGGERS,
+    sampleHold: { switchOhms: 6e3, farads: 4e-12, maxSourceOhms: 50e3 },
+    abortSoftwareOnSequenceChange: true,
+    clockLimits: { minHz: 0.6e6, lowHz: 18e6, highHz: 36e6, lowThroughVolts: 2.4 },
+  },
+  dac: { continueOnUnderrun: true, buffered: { gain: 1, offsetCodes: 0, floorVolts: 0.2, headroomVolts: 0.2, fromVdda: true } },
+  electrical: {
+    vdd: 3.3,
+    vddMax: 4,
+    pinVoltageMax: 5.5,
+    pinCurrentMax: 0.025,
+    pinCapacitance: 5e-12,
+    idd: { run: [0, 0.880048e-3], sleep: [0, 0.583615e-3], stop: 550e-6, stopLp: 420e-6, standby: 3.5e-6 },
+    spi1Pa5MaxHz: 40e6,
+    supply: DS11532_SUPPLY,
+    coreRegulator: { volts: 1.14, inrushAmps: 0.16, byScale: [1.32, 1.26, 1.14] },
+    bor: { falling: [2.83, 2.50, 2.19, 1.68], rising: [2.92, 2.59, 2.29, 1.72] },
+    wakeup: { sleepCycles: 13, stop: 14e-6, stopLp: 21.4e-6, stopFlashDown: 104.1e-6, stopLpFlashDown: 111.5e-6, stopUd: 107.4e-6, stopLpUd: 112.7e-6, standby: 308e-6, standbyFalling: 307e-6 },
+    clockStartup: { hsi: 2.2e-6, lsi: 15e-6, pll: [[192e6, 200e-6], [432e6, 300e-6]] },
+    nrstPullUp: 40e3,
+    nrstVoltageMax: 4,
+    bootVoltageMax: 9,
+    reference: { minVolts: 1.7, maxVolts: 3.6, minSource: "DS11532 Tables 72 and 83", vddaSource: "DS11532 Table 72" },
+    bootThresholds: { rising: [0.17, 0.7], falling: [0.1, 0.1] },
+    inputThresholdsOfVdd: { rising: 0.45, falling: 0.35, designOffsets: { rising: 0.3, falling: -0.04 } },
+    outputOhms: 0.4 / 8e-3,
+    pads: {
+      ft: { aboveVdd: 3.6, voltageMax: 5.5 },
+      reverseVolts: 0.3,
+      tta: { pads: ["PA4", "PA5"], voltageMax: 4, clampToVdda: true },
+      injectedCurrentMax: 5e-3,
+      backupDomain: { pads: ["PC13", "PC14", "PC15"], currentMax: 3e-3 },
+      otgId: { pads: ["PA10", "PB12"], pullOhms: 10e3 },
+      releaseFromHighDrainsAtSpeed: {},
+    },
+    adcInternal: DATASHEET_ADC_INTERNAL,
+    pvd: PVD_TYPICAL_F446_F7,
+  },
+}
+
 /** STM32L476RG (DS10198, RM0351). Only expose blocks with a working L4 register map. */
 export const STM32L476RG: ChipProfile = {
   line: "l4",
+  bypassOutputGpio: true,
+  apbLimitsMHz: { normal: [80, 80] },
   id: "stm32l476rg",
   name: "STM32L476RGT6",
   core: { ...CORTEX_M4F, irqCount: 82 },
@@ -783,11 +985,137 @@ export const STM32L476RG: ChipProfile = {
   },
 }
 
-export const CHIPS: ChipProfile[] = [STM32F429ZI, STM32F746IG, STM32F407VG, STM32F407ZG, STM32F405RG, STM32F411CE, STM32F401CC, STM32F401CE, STM32L476RG]
-
 const ALL_TIMERS = ["TIM1", "TIM2", "TIM3", "TIM4", "TIM5", "TIM6", "TIM7", "TIM8", "TIM9", "TIM10", "TIM11", "TIM12", "TIM13", "TIM14"]
 const ALL_USARTS = ["USART1", "USART2", "USART3", "UART4", "UART5", "USART6", "UART7", "UART8"]
 const ALL_SPIS = ["SPI1", "SPI2", "SPI3", "SPI4", "SPI5", "SPI6"]
+
+export const STM32F446RE: ChipProfile = {
+  id: "stm32f446re",
+  name: "STM32F446RET6",
+  line: "f446",
+  core: {
+    ...CORTEX_M4F,
+    irqCount: 97,
+    reservedIrqs: [61, 62, 79, 80, 82, 83, 85, 86, 88, 89, 90],
+    systickCalib: 0x4000493e,
+    vtorMask: 0x3ffffe00,
+    retainDebug: true,
+    fpccrMask: 0xc000017b,
+    levelIrqs: true,
+  },
+  idcode: 0x10000421,
+  boot: "pins",
+  bootVector: 0,
+  memory: [
+    { name: "FLASH", base: 0x08000000, size: 512 * 1024, kind: "flash", aliases: [0] },
+    { name: "SRAM1", base: 0x20000000, size: 112 * 1024, kind: "ram" },
+    { name: "SRAM2", base: 0x2001c000, size: 16 * 1024, kind: "ram" },
+    { name: "SYSTEM", base: 0x1fff0000, size: 30 * 1024, kind: "rom" },
+    RM0090_FACTORY,
+    { name: "PKG", base: 0x1fff7bf0, size: 2, kind: "rom" },
+    { name: "OPT", base: 0x1fffc000, size: 16, kind: "rom" },
+  ],
+  factory: {
+    ...rm0090FactoryBytes(512, SYNTHETIC_UID_F446),
+    packageData: { at: 0x1fff7bf0, value: 0 },
+  },
+  flash: {
+    ...STM32F411CE.flash,
+    programLimits: { minVolts: [1.8, 2.1, 2.7, 2.7], minHclk: 1e6 },
+    waitStates: [[2.7, 30, "exclusive"], [2.4, 24, "exclusive"], [2.1, 22, "exclusive"], [1.8, 20]],
+    eraseSeconds: {
+      small: [0.4, 0.3, 0.25, 0.23],
+      medium: [1.2, 0.7, 0.55, 0.49],
+      large: [2, 1.3, 1, 0.875],
+      mass: [8, 5.5, 8, 3.5],
+    },
+  },
+  rccResets: {
+    AHB1ENR: 0,
+    AHB1LPENR: 0x606790ff, AHB2LPENR: 0x81, AHB3LPENR: 3,
+    APB1LPENR: 0x3fffc9ff, APB2LPENR: 0x00c77f33,
+    PLLI2SCFGR: 0x24003010, PLLSAICFGR: 0x04003010,
+  },
+  rccMasks: {
+    CR: 0x150d00f9, PLLCFGR: 0x7f437fff, CFGR: 0xff7ffcf3,
+    AHB1RSTR: 0x206010ff, AHB2RSTR: 0x81, AHB3RSTR: 3, APB1RSTR: 0x3fffc9ff, APB2RSTR: 0x00c77933,
+    AHB1ENR: 0x606410ff, AHB2ENR: 0x81, AHB3ENR: 3, APB1ENR: 0x3fffc9ff, APB2ENR: 0x00c77f33,
+    AHB1LPENR: 0x606790ff, AHB2LPENR: 0x81, AHB3LPENR: 3, APB1LPENR: 0x3fffc9ff, APB2LPENR: 0x00c77f33,
+    BDCR: 0x1830d, SSCGR: 0xcfffffff, PLLI2SCFGR: 0x7f037fff, PLLSAICFGR: 0x0f037fff,
+    DCKCFGR: 0x1ff01f1f, CKGATENR: 0x7f, DCKCFGR2: 0x3cc00000,
+  },
+  gateGpioUsart: true,
+  apbLimitsMHz: { normal: [42, 84], overdrive: [45, 90] },
+  overdriveAboveVolts: 2.1,
+  scaleLimitsMHz: [[168, 180], [144, 168], [120, 120]],
+  wakePins: [{ pad: 0, bit: 8 }, { pad: 2 * 16 + 13, bit: 7 }],
+  gpioMasks: F446RE_GPIO_MASKS,
+  exti: { lines: 23, triggers: 0x77ffff, irqs: { 20: 76 } },
+  dma: "rm0390",
+  windows: RM0390_WINDOWS,
+  blocks: {
+    gpio: "ABCDEFGH",
+    tim: ALL_TIMERS,
+    usart: ALL_USARTS.slice(0, 6),
+    spi: ALL_SPIS.slice(0, 4),
+    adcs: 3, dac: true, fmc: null, lcd: false,
+  },
+  canCount: 2,
+  i2cCount: 3,
+  i2cAnalogFilterSeconds: [50e-9, 90e-9],
+  usart: "v1",
+  spi: "v1",
+  i2c: "v1",
+  pwr: "v1",
+  tim: "rm0390",
+  missConsecutiveCompare: true,
+  af: "f446",
+  rtcBackupRegisters: 20,
+  backupSram: BACKUP_SRAM_4KB,
+  adc: {
+    ...RM0090_ADC_TRIGGERS,
+    rm0390: true,
+    ccrMask: 0x00c3ef1f,
+    sampleHold: { switchOhms: 6e3, farads: 4e-12, maxSourceOhms: 50e3 },
+    clockLimits: { minHz: 0.6e6, lowHz: 18e6, highHz: 36e6, lowThroughVolts: 2.4 },
+  },
+  dac: { rm0390: true, buffered: { gain: 1, offsetCodes: 0, ...DAC_RAILS_OF_A_NUCLEO_F446RE, fromVdda: true } },
+  electrical: {
+    vdd: 3.3, vddMax: 4, pinVoltageMax: 5.5, pinCurrentMax: 0.025, pinCapacitance: 5e-12,
+    idd: { run: [0, 0.394170198e-3], sleep: [0, 0.269277337e-3], stop: 234e-6, stopLp: 150e-6, stopUd: 119e-6, standby: 3.33e-6 },
+    supply: DS10693_SUPPLY,
+    nrstPullUp: 40e3,
+    nrstVoltageMax: 4,
+    bootVoltageMax: 9,
+    bootThresholds: { rising: [0.17, 0.7], falling: [0.1, 0.1], inclusiveHigh: true },
+    reference: { minVolts: 1.8, maxVolts: 3.6, minSource: "DS10693 Tables 2, 16, 74 and 85", vddaSource: "DS10693 Table 74 note 3" },
+    inputThresholdsOfVdd: { rising: 0.45, falling: 0.35, designOffsets: { rising: 0.3, falling: -0.04 } },
+    outputOhms: 19.6,
+    pads: {
+      ft: { aboveVdd: 4 },
+      reverseVolts: 0.3,
+      inputLimits: { lowThroughVolts: 2, lowMax: 5.2, aboveVdda: 0.3, ftf: ["PC6", "PC7"] },
+      tta: { pads: ["PA4", "PA5"], voltageMax: 4, clampToVdda: true },
+      injectedCurrentMax: 5e-3,
+      backupDomain: { pads: ["PC13", "PC14", "PC15"], currentMax: 3e-3 },
+      otgId: { pads: ["PA10", "PB12"], pullOhms: 10e3 },
+      releaseFromHighDrainsAtSpeed: {},
+    },
+    adcInternal: DATASHEET_ADC_INTERNAL,
+    pvd: PVD_TYPICAL_F446_F7,
+    coreRegulator: { volts: 1.14, inrushAmps: 0.16, byScale: [1.32, 1.26, 1.14] },
+    bor: { falling: [2.83, 2.5, 2.19, 1.68], rising: [2.92, 2.59, 2.29, 1.72] },
+    powerOnDelay: 1.5e-3,
+    wakeup: {
+      sleepCycles: 6, sleepFlashDown: 33.5e-6,
+      stop: 12.8e-6, stopLp: 20.6e-6, stopFlashDown: 104.9e-6, stopLpFlashDown: 112.8e-6,
+      stopUd: 110e-6, stopLpUd: 114.4e-6, standby: 325e-6,
+    },
+    clockStartup: { hsi: 2.2e-6, lsi: 15e-6, hse: 2e-3, lse: 2, pll: [[100e6, 200e-6], [432e6, 300e-6]] },
+  },
+}
+
+export const CHIPS: ChipProfile[] = [STM32F429ZI, STM32F446RE, STM32F746IG, STM32F767ZI, STM32F407VG, STM32F407ZG, STM32F405RG, STM32F411CE, STM32F401CC, STM32F401CE, STM32L476RG]
 
 /**
  * F42x/F7: GPIOA–K, every timer, UART7/8, SPI1–6, three ADCs, DAC, FMC with SDRAM, LTDC/DMA2D.

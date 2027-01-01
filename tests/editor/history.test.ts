@@ -36,7 +36,11 @@ describe("one history for everything", () => {
     h = edited(h, { ...h.present, network: without(DEFAULT_NETWORK, DEFAULT_NETWORK.devices[0]!.id) }, { slice: "network" })
     h = edited(h, { ...h.present, parts: { "a:sw": { on: true } } }, partEdit("a:sw", { on: true }, 0)!)
     h = typed(h, "int x;", 0)
+    const oneCap = {}
+    for (const [link, on] of [["a:U5V", false], ["a:VIN", true]] as const) h = edited(h, { ...h.present, parts: { ...h.present.parts, [link]: { on } } }, partEdit(link, { on }, 0, oneCap)!)
     const end = h.present
+    h = undone(h)
+    expect(h.present.parts, "a jumper cap moves off one pair and onto another in one step").toEqual({ "a:sw": { on: true } })
     h = undone(h)
     expect([code(h), h.present.parts["a:sw"]?.on]).toEqual(["", true])
     h = undone(h)
@@ -46,7 +50,7 @@ describe("one history for everything", () => {
     h = undone(h)
     expect(h.present.objects).toHaveLength(1)
     expect(undone(h)).toBe(h)
-    for (let i = 0; i < 4; i++) h = redone(h)
+    for (let i = 0; i < 5; i++) h = redone(h)
     expect(h.present).toEqual(end)
   })
 

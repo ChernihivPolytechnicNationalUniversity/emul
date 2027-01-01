@@ -3,13 +3,83 @@
  * SimLoop the worker uses. The firmware drives PA5 (D13) into the external LED and PB0/PB7 into
  * the on-board ones; the USER button goes back in through EXTI.
  */
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { beforeAll, describe, expect, it } from "vitest"
+import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { nucleoBlink } from "@/schematic/examples"
+import { nucleoF767Blink } from "@/schematic/examples/discovery"
 import { partKey, pinKey } from "@/schematic/types"
 import { SimLoop, type Snapshot } from "@/sim/loop"
+import { coreOn } from "../lib/core-on"
 import { EYE_SETTLED } from "../lib/eye"
-import { exampleBase64 } from "../lib/firmware"
+import { exampleBase64, FIRMWARE } from "../lib/firmware"
+import { registerScript } from "../lib/register-script"
+import { started } from "../lib/run-bench"
+
+describe("Nucleo variants", () => {
+  it.each([
+    {
+      id: "nucleo-f767zi", from: "nucleo-f429zi", device: 0x451, port: 0x40020400, gate: 1 << 1,
+      leds: [["LD1", 0], ["LD2", 7], ["LD3", 14]] as const, pressedHigh: true,
+      source: "UM1974 pp. 25, 76, 79, MB1137 pp. 2, 6, RM0410 pp. 78, 185–186, 231–233, 1898",
+    },
+    {
+      id: "nucleo-f446re", from: "nucleo-l476rg", device: 0x421, port: 0x40020000, gate: 1,
+      leds: [["LD2", 5]] as const, pressedHigh: false,
+      source: "UM1724 pp. 24, 27, 49, 59, MB1136 C-04 pp. 3, 5, RM0390 pp. 55, 143, 185–188, 1283",
+    },
+  ])("$id drives its user LEDs and reads B1 on PC13 after switching from $from ($source)", ({ id, from, device, port, gate, leds, pressedHigh }) => {
+    const { doc, place } = builder(GRID)
+    const program = registerScript([
+      [0x40023830, gate | (1 << 2)],
+      [port, leds.reduce((bits, [, pin]) => bits | (1 << (2 * pin)), 0)],
+    ])
+    const u = place(id, 0, 0, { firmware: "leds.elf", firmwareData: program.toString("base64") })
+    const { loop, run } = started({ ...doc, objects: [{ ...u, def: from }] })
+    loop.setDoc(doc)
+    const { bus } = coreOn(loop, u.id)
+    const lit = (snap: Snapshot) => leds.map(([led]) => led).filter(led => snap.parts[partKey(u.id, led)]?.on)
+    expect.soft(lit(run(EYE_SETTLED)), "outputs low").toEqual([])
+    expect.soft(bus.read32(0xe0042000) & 0xfff, "device ID").toBe(device)
+    const pc13 = () => !!(bus.read32(0x40020810) & (1 << 13))
+    expect.soft(pc13(), "PC13 released").toBe(!pressedHigh)
+    for (const [led, pin] of leds) {
+      bus.write32(port + 0x14, 1 << pin)
+      expect.soft(lit(run(EYE_SETTLED)), `pin ${pin} high`).toEqual([led])
+    }
+    loop.setParts({ ...doc.parts, [partKey(u.id, "B1")]: { pressed: true } })
+    run(EYE_SETTLED)
+    expect.soft(pc13(), "PC13 pressed").toBe(pressedHigh)
+    loop.dispose()
+  })
+})
+
+describe("nucleo-f767zi", () => {
+  it("the gallery cycles LD1–LD3 faster with B1 and prints each on the VCP (UM1974 pp. 25, 27, DS11532 p. 1)", () => {
+    const doc = nucleoF767Blink.build(GRID)
+    const board = doc.objects.find((o) => o.def === "nucleo-f767zi")!
+    const image = readFileSync(join(FIRMWARE, "prebuilt", "nucleo-f767zi-blink.U1.elf"))
+    board.props = { ...board.props, firmwareData: image.toString("base64") }
+    const { loop, run } = started(doc)
+    const port = `${board.id}:VCP-RX`
+    loop.setPortFormat(port, 115200, "8N1")
+    loop.setPortLines(port, { open: true, dtr: false, rts: false })
+    const lit = (snap: Snapshot) => ["LD1", "LD2", "LD3"].filter((id) => snap.parts[partKey(board.id, id)]?.on)
+
+    const slow = run(0.49)
+    expect.soft(slow.mcus[board.id]?.sysclk, "SYSCLK").toBe(216e6)
+    expect.soft(lit(slow), "before the first 500 ms step").toEqual(["LD1"])
+    expect.soft(lit(run(0.1)), "after the first step").toEqual(["LD2"])
+    loop.setParts({ ...doc.parts, [partKey(board.id, "B1")]: { pressed: true } })
+    expect.soft(lit(run(0.1)), "first fast step").toEqual(["LD3"])
+    const wrapped = run(0.1)
+    expect.soft(lit(wrapped), "second fast step").toEqual(["LD1"])
+    expect.soft(wrapped.ports[port]?.text, "VCP").toBe("LD1\r\nLD2\r\nLD3\r\nLD1\r\n")
+    loop.dispose()
+  })
+})
 
 describe("nucleo-blink: the example through the circuit", () => {
   const doc = nucleoBlink.build(GRID)

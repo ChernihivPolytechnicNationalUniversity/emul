@@ -2,7 +2,7 @@
 title: "Nucleo-L476RG"
 description: "Find a chip pin on two Nucleo-L476RG connectors, measure what the microcontroller draws at JP6, count, talk over USB and dim an LED in εmul."
 part: nucleo-l476rg
-verified: 2026-12-25
+verified: 2026-12-31
 notParts: [switch]
 ---
 
@@ -40,8 +40,8 @@ The Nucleo-L476RG carries an [STM32L476RG](part:stm32l476rg), a microcontroller 
   A3: "ADC input 15.",
   A4: "ADC input 2.",
   A5: "ADC input 1.",
-  D0: "Not connected as shipped. SB63 joins it to PA3.",
-  D1: "Not connected as shipped. SB62 joins it to PA2.",
+  D0: "Not connected as shipped. SB62 joins it to PA3.",
+  D1: "Not connected as shipped. SB63 joins it to PA2.",
   D3: "TIM2 channel 2.",
   D5: "TIM3 channel 1.",
   D6: "TIM2 channel 3. The LED in the dimmer lesson.",
@@ -64,7 +64,7 @@ Most pins of the chip come out on the long outer connectors, CN7 and CN10, and t
 | B1 USER | PC13 | Low |
 | B2 RESET | NRST | Low |
 
-LD2 shares PA5 with D13. The red LD3 is not on any pin and lights whenever the board has 5 V. A pull-up [resistor](part:resistor) holds PC13 at 3.3 V, and pressing USER connects the pin to ground.
+LD2 shares PA5 with D13. The red LD3 is not on any pin and lights whenever the board has 5 V. A pull-up [resistor](part:resistor) holds PC13 at 3.3 V, and pressing USER connects the pin to [ground](part:ground).
 
 Jumper JP5 chooses the 5 V source, USB or an external supply, and a regulator makes 3.3 V from it. The chip gets this voltage through jumper JP6, printed **IDD**, so an ammeter in place of the jumper shows what the chip takes ([UM1724, §7.8](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=24)).
 
@@ -125,15 +125,15 @@ The divider 417 in the program sets the speed: 4 MHz divided by 417 is 9592 baud
 </Example>
 
 <Example id="nucleo-l476rg-dimmer" title="Turn a knob to dim an LED">
-The 10 kΩ [potentiometer](part:potentiometer) RV1 connects between 3.3 V and [ground](part:ground). Its wiper goes to A0. On a physical board, return its lower end to GND. The red LED is on D6 through 330 Ω.
+The 10 kΩ [potentiometer](part:potentiometer) RV1 connects between GND and +3V3 of the board. Its wiper goes to A0. The red LED is on D6 through 330 Ω.
 
-Select RV1 and move *Wiper position*. At a higher number the wiper is closer to ground.
+Select RV1 and move *Wiper position*. At a higher number the wiper is closer to 3.3 V.
 
 | Position | A0 | D6 is high |
 | --- | --- | --- |
-| 0.20 | 2.64 V | 80% of the time |
+| 0.20 | 0.66 V | 20% of the time |
 | 0.50 | 1.65 V | 50% of the time |
-| 0.90 | 0.33 V | 10% of the time |
+| 0.90 | 2.97 V | 90% of the time |
 
 The converter turns the voltage into a number from 0 to 4095. Timer 2 uses it to set how much of each millisecond D6 stays high. This is pulse-width modulation (PWM). Choose **Probe**, click D6 and then GND, and open *Scope* to watch the pulses change width while their rhythm stays the same.
 

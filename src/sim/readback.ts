@@ -32,9 +32,9 @@ export class PadRelease {
     this.code = this.encode()
   }
 
-  observe(kind: ReleaseKind, volts: number, high: number, low: number): boolean {
+  observe(kind: ReleaseKind, input: boolean | null): boolean {
     this.lastKind = kind
-    const level = volts > high ? RELEASE_HIGH : volts < low ? RELEASE_LOW : RELEASE_HOLDS
+    const level = input === null ? RELEASE_HOLDS : input ? RELEASE_HIGH : RELEASE_LOW
     if (this.seen[kind] === level) return false
     this.seen[kind] = level
     const code = this.encode()

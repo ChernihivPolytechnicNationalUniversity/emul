@@ -16,8 +16,9 @@
  * back in through `pinEdge`, which also lets it see a slave holding SDA low for ACK.
  */
 import type { AfMap } from "../chip"
+import { parseAfPads, type AfPadTable } from "../pads"
 import type { Clocked } from "./clocked"
-import { RegBlock, type RegDef } from "./regblock"
+import { keepBits, RegBlock, type RegDef, withWriteMasks } from "./regblock"
 
 export type I2cFlavour = "v1" | "v2"
 
@@ -42,6 +43,7 @@ const V1_REGS: RegDef[] = [
   { name: "TRISE", offset: 0x20, reset: 2, rw: 0x3f },
   { name: "FLTR", offset: 0x24, rw: 0x1f },
 ]
+const RM0390_REGS = withWriteMasks(V1_REGS, { CR1: 0xbffb, CR2: 0x1f3f, OAR1: 0xc3ff })
 const V2_REGS: RegDef[] = [
   { name: "CR1", offset: 0x00 },
   { name: "CR2", offset: 0x04, rw: 0x07ffffff },
@@ -69,6 +71,8 @@ const V1_CR2_ITERREN = 1 << 8
 const V1_CR2_ITEVTEN = 1 << 9
 const V1_CR2_ITBUFEN = 1 << 10
 const V1_CR2_DMAEN = 1 << 11
+const V1_CR2_LAST = 1 << 12
+const DR_OFFSET = 0x10
 const SR1_SB = 1 << 0
 const SR1_ADDR = 1 << 1
 const SR1_BTF = 1 << 2
@@ -152,10 +156,13 @@ export class I2c extends RegBlock implements Clocked {
   private drData = 0
   /** Byte received and waiting while DR is still full (SCL stretched). */
   private held = -1
+  private readonly rm0390: boolean
+  private startArmed = false
   private addrArmed = false
   private stopfArmed = false
   /** ACK to send for the next received byte when POS is set. */
   private ackNext = true
+  private nackAfterNextDmaByte = false
   private pendingStart = false
   private pendingStop = false
 
@@ -173,14 +180,18 @@ export class I2c extends RegBlock implements Clocked {
   onActive: (on: boolean) => void = () => {}
   onUnsupported: (what: string) => void = () => {}
   private active = false
+  private readonly timingLock: boolean
   private readonly analogFilterSeconds: readonly [min: number, max: number]
 
   /** `noiseFilter` false: no I2C_FLTR, as on F405/F407 (RM0090 §27.6.10: "F42xxx and F43xxx only"). */
-  constructor(spec: I2cSpec, flavour: I2cFlavour, noiseFilter = true, analogFilterSeconds: readonly [min: number, max: number] = [0, 0]) {
-    super(spec.name, spec.base, 0x400, flavour === "v2" ? V2_REGS : noiseFilter ? V1_REGS : V1_REGS.filter((d) => d.name !== "FLTR"))
+  constructor(spec: I2cSpec, flavour: I2cFlavour, noiseFilter = true, analogFilterSeconds: readonly [min: number, max: number] = [0, 0], timingLock = false, rm0390 = false) {
+    const regs = flavour === "v2" ? V2_REGS : rm0390 ? RM0390_REGS : V1_REGS
+    super(spec.name, spec.base, 0x400, noiseFilter ? regs : regs.filter((d) => d.name !== "FLTR"))
     this.spec = spec
     this.flavour = flavour
     this.analogFilterSeconds = analogFilterSeconds
+    this.timingLock = timingLock
+    this.rm0390 = rm0390
   }
 
   setClock(pclkHz: number, hclkHz: number) {
@@ -201,9 +212,9 @@ export class I2c extends RegBlock implements Clocked {
     this.sr1 = 0
     this.dr = -1
     this.held = -1
-    this.addrArmed = this.stopfArmed = false
+    this.startArmed = this.addrArmed = this.stopfArmed = false
     this.ackNext = true
-    this.pendingStart = this.pendingStop = false
+    this.pendingStart = this.pendingStop = this.nackAfterNextDmaByte = false
     this.isr = ISR_TXE
     this.txdr = -1
     this.rxdr = 0
@@ -253,6 +264,10 @@ export class I2c extends RegBlock implements Clocked {
 
   // --- register file ------------------------------------------------------------------------
 
+  acceptsSubword(offset: number, size: 1 | 2) {
+    return size === 2 || (this.flavour === "v1" && offset === DR_OFFSET)
+  }
+
   read(offset: number, size: 1 | 2 | 4): number {
     this.sync()
     const v = super.read(offset, size)
@@ -287,20 +302,22 @@ export class I2c extends RegBlock implements Clocked {
   protected onRead(d: RegDef, current: number): number {
     switch (d.name) {
       case "SR1":
-        if (this.sr1 & SR1_ADDR) this.addrArmed = true
+        if (this.rm0390 && this.sr1 & SR1_SB) this.startArmed = true
+        if (this.rm0390 || this.sr1 & SR1_ADDR) this.addrArmed = true
         if (this.sr1 & SR1_STOPF) this.stopfArmed = true
         return this.sr1
       case "SR2": {
         if (this.addrArmed && this.sr1 & SR1_ADDR) {
           this.sr1 &= ~SR1_ADDR
-          this.addrArmed = false
           this.afterAddrCleared()
         }
+        this.addrArmed = false
         return this.sr2()
       }
       case "DR": {
         const v = this.drData
         if (this.sr1 & SR1_RXNE) this.v1DrRead()
+        else if (this.rm0390) this.sr1 &= ~SR1_BTF
         return v
       }
       case "ISR":
@@ -316,6 +333,7 @@ export class I2c extends RegBlock implements Clocked {
   }
 
   protected onWrite(d: RegDef, next: number, old: number, written: number): number | void {
+    if (this.rm0390 && this.regs[0] & V1_CR1_SWRST && d.name !== "CR1") return old
     if (this.flavour === "v1") return this.v1Write(d, next, old, written)
     return this.v2Write(d, next, old, written)
   }
@@ -327,7 +345,8 @@ export class I2c extends RegBlock implements Clocked {
       case "CR1": {
         if (written & V1_CR1_SWRST) {
           this.reset()
-          return 0
+          if (this.rm0390) this.lineBusy = !this.sclIn || !this.sdaIn
+          return this.rm0390 ? V1_CR1_SWRST : 0
         }
         if (next & V1_CR1_SMBUS && !(old & V1_CR1_SMBUS)) this.onUnsupported(`${this.name} SMBus`)
         if (next & V1_CR1_ENGC && !(old & V1_CR1_ENGC)) this.onUnsupported(`${this.name} general call`)
@@ -337,9 +356,10 @@ export class I2c extends RegBlock implements Clocked {
         }
         // START and STOP are requests: they read back as set until acted on.
         const value = (next & ~(V1_CR1_START | V1_CR1_STOP)) >>> 0
-        this.regs[0] = value | (this.pendingStart ? V1_CR1_START : 0) | (this.pendingStop ? V1_CR1_STOP : 0)
+        this.regs[0] = value | (this.pendingStart ? V1_CR1_START : 0) | (this.stopStanding() ? V1_CR1_STOP : 0)
         if (!(next & V1_CR1_PE)) {
           if (old & V1_CR1_PE) this.abort()
+          if (this.rm0390) this.regs[0] &= ~0x3c00
           return this.regs[0]
         }
         if (written & V1_CR1_START && !this.pendingStart) {
@@ -347,7 +367,7 @@ export class I2c extends RegBlock implements Clocked {
           this.regs[0] |= V1_CR1_START
           this.kick()
         }
-        if (written & V1_CR1_STOP && !this.pendingStop) {
+        if (written & V1_CR1_STOP && !this.stopStanding()) {
           this.pendingStop = true
           this.regs[0] |= V1_CR1_STOP
           this.kick()
@@ -355,8 +375,8 @@ export class I2c extends RegBlock implements Clocked {
         return this.regs[0]
       }
       case "CR2":
-        if (next & V1_CR2_DMAEN && !(old & V1_CR2_DMAEN)) this.onUnsupported(`${this.name} DMA`)
         this.regs[1] = next
+        if (!(next & V1_CR2_LAST)) this.nackAfterNextDmaByte = false
         this.v1CheckIrq()
         return
       case "OAR1":
@@ -373,13 +393,18 @@ export class I2c extends RegBlock implements Clocked {
     }
   }
 
-  private v1CheckIrq() {
-    if (this.flavour !== "v1") return
+  v1IrqAsserted(irq: number) {
     const cr2 = this.regs[1]
     const sr1 = this.sr1
-    if (cr2 & V1_CR2_ITEVTEN && (sr1 & (SR1_SB | SR1_ADDR | SR1_BTF | SR1_STOPF) || (cr2 & V1_CR2_ITBUFEN && sr1 & (SR1_TXE | SR1_RXNE))))
-      this.raiseIrq(this.spec.irqEvent)
-    if (cr2 & V1_CR2_ITERREN && sr1 & (SR1_BERR | SR1_ARLO | SR1_AF | SR1_OVR)) this.raiseIrq(this.spec.irqError)
+    if (irq === this.spec.irqEvent) return !!(cr2 & V1_CR2_ITEVTEN && (sr1 & (SR1_SB | SR1_ADDR | SR1_BTF | SR1_STOPF) || (cr2 & V1_CR2_ITBUFEN && sr1 & (SR1_TXE | SR1_RXNE))))
+    return irq === this.spec.irqError && !!(cr2 & V1_CR2_ITERREN && sr1 & (SR1_BERR | SR1_ARLO | SR1_AF | SR1_OVR))
+  }
+
+  private v1CheckIrq() {
+    if (this.flavour !== "v1") return
+    if (this.v1IrqAsserted(this.spec.irqEvent)) this.raiseIrq(this.spec.irqEvent)
+    if (this.v1IrqAsserted(this.spec.irqError)) this.raiseIrq(this.spec.irqError)
+    this.requestDma()
   }
   private v1Set(bits: number) {
     const before = this.sr1
@@ -391,8 +416,11 @@ export class I2c extends RegBlock implements Clocked {
     if (!this.enabled()) return
     this.sr1 &= ~SR1_BTF
     if (this.sr1 & SR1_SB) {
+      if (this.rm0390 && !this.startArmed) return
+      this.startArmed = false
       // Address after START: bit 0 picks the direction.
       this.sr1 &= ~SR1_SB
+      if (this.rm0390) this.dr = -1
       this.transmitter = (byte & 1) === 0
       this.startByte("tx", byte, true)
       return
@@ -440,6 +468,10 @@ export class I2c extends RegBlock implements Clocked {
     return (this.busy || this.lineBusy ? SR2_BUSY : 0) | (this.busy ? SR2_MSL : 0) | (this.transmitter && this.busy ? SR2_TRA : 0)
   }
 
+  private stopStanding() {
+    return this.pendingStop || (this.rm0390 && this.op?.kind === "stop")
+  }
+
   private clearRequest(bit: number) {
     if (this.flavour === "v1") this.regs[0] &= ~bit
   }
@@ -448,7 +480,7 @@ export class I2c extends RegBlock implements Clocked {
     if (this.op !== null || !this.enabled()) return
     if (this.pendingStop && this.busy) {
       this.pendingStop = false
-      this.clearRequest(V1_CR1_STOP)
+      if (!this.rm0390) this.clearRequest(V1_CR1_STOP)
       this.beginOp({ kind: "stop" })
       return
     }
@@ -468,7 +500,10 @@ export class I2c extends RegBlock implements Clocked {
 
   private v2Write(d: RegDef, next: number, old: number, written: number): number | void {
     switch (d.name) {
+      case "TIMINGR":
+        return this.timingLock && this.enabled() ? old : next
       case "CR1":
+        if (this.timingLock && old & V2_CR1_PE) next = keepBits(next, old, V2_CR1_ANFOFF | (15 << 8))
         if (!this.onDmaRequest && next & V2_CR1_DMA && !(old & V2_CR1_DMA)) this.onUnsupported(`${this.name} DMA`)
         if (next & V2_CR1_SMBUS && !(old & V2_CR1_SMBUS)) this.onUnsupported(`${this.name} SMBus`)
         this.regs[0] = next
@@ -477,16 +512,16 @@ export class I2c extends RegBlock implements Clocked {
           this.isr = ISR_TXE
         }
         this.v2CheckIrq()
-        return
+        return next
       case "CR2": {
         if (next & V2_CR2_ADD10 && !(old & V2_CR2_ADD10)) this.onUnsupported(`${this.name} 10-bit addressing`)
         if (next & V2_CR2_PECBYTE) this.onUnsupported(`${this.name} PEC`)
         this.regs[1] = (next & ~(V2_CR2_START | V2_CR2_STOP)) >>> 0
         if (!this.enabled()) return this.regs[1]
-        // NBYTES written while TCR is up: the transfer goes on with the new count.
-        if (this.isr & ISR_TCR && !(written & V2_CR2_START) && ((next >>> 16) & 0xff) !== ((old >>> 16) & 0xff)) this.v2Reload((next >>> 16) & 0xff)
+        const nbytes = (written >>> 16) & 0xff
+        if (this.isr & ISR_TCR && nbytes && !(written & (V2_CR2_START | V2_CR2_STOP))) this.v2Reload(nbytes)
         if (written & V2_CR2_START) {
-          this.nbytesLeft = (next >>> 16) & 0xff
+          this.nbytesLeft = nbytes
           this.transmitter = (next & V2_CR2_RD_WRN) === 0
           this.isr &= ~(ISR_TC | ISR_TCR)
           this.pendingStart = true
@@ -516,17 +551,27 @@ export class I2c extends RegBlock implements Clocked {
   onDmaRequest?: (line: "TX" | "RX") => void
   dmaLevel(line: "TX" | "RX") {
     const tx = line === "TX"
+    if (this.flavour === "v1") {
+      if (!(this.regs[1] & V1_CR2_DMAEN) || this.sr1 & (SR1_SB | SR1_ADDR)) return false
+      return tx ? this.busy && this.transmitter && !!(this.sr1 & SR1_TXE) : !!(this.sr1 & SR1_RXNE)
+    }
     return !!(this.regs[0] & (tx ? 1 << 14 : 1 << 15)) && !!(this.isr & (tx ? ISR_TXIS : ISR_RXNE))
+  }
+
+  private requestDma() {
+    if (this.dmaLevel("TX")) this.onDmaRequest?.("TX")
+    if (this.dmaLevel("RX")) this.onDmaRequest?.("RX")
+  }
+  /** EOT_1: the stream has moved the last but one byte (RM0090 §27.3.7, RM0390 §24.3.8). */
+  dmaLastButOneReceived() {
+    this.nackAfterNextDmaByte = !!(this.regs[1] & V1_CR2_LAST)
   }
 
   private v2CheckIrq() {
     if (this.flavour !== "v2") return
     const cr1 = this.regs[0]
     const isr = this.isr
-    if (this.onDmaRequest) {
-      if (this.dmaLevel("TX")) this.onDmaRequest("TX")
-      if (this.dmaLevel("RX")) this.onDmaRequest("RX")
-    }
+    this.requestDma()
     if ((cr1 & V2_CR1_TXIE && isr & ISR_TXIS) || (cr1 & V2_CR1_RXIE && isr & ISR_RXNE) || (cr1 & V2_CR1_NACKIE && isr & ISR_NACKF) || (cr1 & V2_CR1_STOPIE && isr & ISR_STOPF) || (cr1 & V2_CR1_TCIE && isr & (ISR_TC | ISR_TCR)))
       this.raiseIrq(this.spec.irqEvent)
     if (cr1 & V2_CR1_ERRIE && isr & (ISR_BERR | ISR_ARLO | ISR_OVR)) this.raiseIrq(this.spec.irqError)
@@ -703,8 +748,9 @@ export class I2c extends RegBlock implements Clocked {
             : (this.regs[0] & V1_CR1_ACK) !== 0
           : (this.nbytesLeft > 1 || (this.regs[1] & V2_CR2_RELOAD) !== 0) && !(this.regs[1] & V2_CR2_NACK)
       if (this.flavour === "v1") this.ackNext = (this.regs[0] & V1_CR1_ACK) !== 0
-      op.ack = ack
-      this.drive("SDA", !ack)
+      op.ack = ack && !this.nackAfterNextDmaByte
+      this.nackAfterNextDmaByte = false
+      this.drive("SDA", !op.ack)
     } else this.drive("SDA", true)
     this.after(low / 2, () => this.releaseScl(() => this.bitHigh()))
   }
@@ -765,7 +811,7 @@ export class I2c extends RegBlock implements Clocked {
         this.sr1 |= SR1_TXE
         this.startByte("tx", b)
         this.v1CheckIrq()
-      } else {
+      } else if (!this.rm0390 || this.dr < 0) {
         this.v1Set(SR1_TXE | SR1_BTF)
       }
       return
@@ -830,6 +876,7 @@ export class I2c extends RegBlock implements Clocked {
     this.txdr = -1
     this.held = -1
     if (this.flavour === "v1") {
+      this.clearRequest(V1_CR1_STOP)
       this.sr1 &= ~(SR1_TXE | SR1_BTF)
       this.v1CheckIrq()
     } else {
@@ -873,6 +920,7 @@ export class I2c extends RegBlock implements Clocked {
     this.pendingStart = this.pendingStop = false
     this.clearRequest(V1_CR1_START | V1_CR1_STOP)
     this.sr1 = 0
+    if (this.rm0390) this.startArmed = this.addrArmed = this.stopfArmed = false
     this.dr = -1
     this.held = -1
     this.drive("SCL", true)
@@ -945,11 +993,20 @@ export const I2C_SPECS: I2cSpec[] = [
 export type I2cPad = { port: number; pin: number; af: number; line: I2cLine }
 
 /** Pads per line (DS9405 Table 12), AF4 unless marked. */
+const I2C2_COMMON = "SCL PB10 PF1 PH4; SDA PB11 PF0 PH5"
+const I2C3_COMMON = "SCL PA8 PH7; SDA PC9 PH8"
+
 const F42X_PADS: Record<string, string> = {
   I2C1: "SCL PB6 PB8; SDA PB7 PB9 @4",
-  I2C2: "SCL PB10 PF1 PH4; SDA PB11 PF0 PH5 PB3@9 @4",
-  I2C3: "SCL PA8 PH7; SDA PC9 PH8 PB4@9 @4",
+  I2C2: `${I2C2_COMMON} PB3@9 @4`,
+  I2C3: `${I2C3_COMMON} PB4@9 @4`,
   I2C4: "SCL PD12 PF14 PH11; SDA PD13 PF15 PH12 @4",
+}
+
+const DS10693_REV11_PADS = {
+  I2C1: F42X_PADS.I2C1,
+  I2C2: `${I2C2_COMMON} PB3 PC12 @4`,
+  I2C3: `${I2C3_COMMON} PB4 @4`,
 }
 
 const DS10916_REV5_PADS: Record<string, string> = {
@@ -986,21 +1043,13 @@ const L4_PADS: Record<string, string> = {
   I2C3: "SCL PC0; SDA PC1 @4",
 }
 
-const PADS: Record<AfMap, Record<string, string>> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f74x: DS10916_REV5_PADS }
+const DS11532_REV9_PADS: AfPadTable = {
+  ...DS10916_REV5_PADS,
+  I2C4: [DS10916_REV5_PADS.I2C4, "SCL PB6 PB8@1; SDA PB7 PB9@1 @11"],
+}
+
+const PADS: Record<AfMap, AfPadTable> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f446: DS10693_REV11_PADS, f74x: DS10916_REV5_PADS, f76x: DS11532_REV9_PADS }
 
 export function i2cPads(name: string, map: AfMap): I2cPad[] {
-  const spec = PADS[map][name]
-  if (!spec) return []
-  const at = spec.lastIndexOf("@")
-  const body = spec.slice(0, at)
-  const af = Number(spec.slice(at + 1))
-  const out: I2cPad[] = []
-  for (const group of body.split(";")) {
-    const [tag, ...pads] = group.trim().split(/\s+/)
-    for (const p of pads) {
-      const pm = /^P([A-K])(\d+)(?:@(\d+))?$/.exec(p)!
-      out.push({ port: "ABCDEFGHIJK".indexOf(pm[1]), pin: Number(pm[2]), af: pm[3] ? Number(pm[3]) : af, line: tag as I2cLine })
-    }
-  }
-  return out
+  return parseAfPads(PADS[map][name], map).map(({ tag, ...pad }) => ({ ...pad, line: tag as I2cLine }))
 }

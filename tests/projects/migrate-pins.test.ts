@@ -4,8 +4,10 @@ import { describe, expect, it } from "vitest"
 import { parseProject } from "@/project/project-store"
 import { GRID, type Point } from "@/schematic/geometry"
 import { underFormerParts } from "@/schematic/migrate-boards"
-import { SCHEMATIC_VERSION, upgraded, versionOf, type VersionedSchematic } from "@/schematic/migrate"
+import { upgraded, type VersionedSchematic } from "@/schematic/migrate"
 import { wirePins } from "@/schematic/migrate-wires"
+import { connectPins } from "@/schematic/wire-edits"
+import { seededIds } from "@/schematic/wires/segment"
 import { partKey, pinKey, type PlacedObject, type Rotation, type Schematic } from "@/schematic/types"
 import { pinPartition, wireNets } from "@/schematic/wires/graph"
 import { formerPart, VERSION_5_PARTS } from "@/schematic/former-boards"
@@ -29,19 +31,44 @@ function rail(doc: Schematic, board: string, pin: string) {
   return loop.snapshot()!.pinVoltage[pinKey(b.id, pin)] ?? 0
 }
 
-describe("a project saved before the DC jack", () => {
+function f429FromSupply(version: number, { usb, vin, parts = {} }: { usb: boolean; vin: boolean; parts?: Schematic["parts"] }): VersionedSchematic {
+  const objects: PlacedObject[] = [
+    { id: "U1", def: "nucleo-f429zi", x: 40 * GRID, y: 40 * GRID, props: { ref: "U1" } },
+    { id: "V1", def: "dc-source", x: 10 * GRID, y: 50 * GRID, props: { ref: "V1", value: "9 V" } },
+  ]
+  const newId = seededIds(["f429"], new Set())
+  const wired = (doc: Schematic, board: string, source: string) => connectPins(doc, { object: "U1", pin: board }, { object: "V1", pin: source }, [], undefined, newId)
+  const draw = () => {
+    const grounded = wired({ objects, wires: [], parts: { ...parts, ...(!usb && { "U1:USB": { on: false } }) } }, "CN8-11", "-")
+    return vin ? wired(grounded, "CN8-15", "+") : grounded
+  }
+  return { ...(version < 6 ? underFormerParts(objects, draw) : draw()), version }
+}
+
+const recorded = (file: string): VersionedSchematic => JSON.parse(readFileSync(join(DATA, file), "utf8"))
+
+describe("a project saved before the board's power connector or jumper was modelled", () => {
+  const DC = { DC: { on: true } }
+  const FACTORY = { "JP3-U5V": { on: true } }
+  const ON_VIN = { "JP3-E5V": { on: false }, "JP3-U5V": { on: false }, "JP3-VIN": { on: true } }
   it.each([
-    ["arduino-uno", "uno-jack-wired.json", "12 V", "POWER-5", 5],
-    ["open746i-c", "open746-5vdc-wired.json", "5 V", "P23-1", 3.3],
-  ] as const)("the %s is plugged in at its supply's voltage, says so and is still powered", async (board, file, volts, pin, want) => {
-    const saved = JSON.parse(readFileSync(join(DATA, file), "utf8"))
-    expect(versionOf(saved)).toBeLessThan(SCHEMATIC_VERSION)
-    const { doc, notes } = await load(file)
+    ["arduino-uno", "a supply on JACK", recorded("uno-jack-wired.json"), DC, "12 V", ["12 V"], "POWER-5", 5],
+    ["open746i-c", "a supply on 5VDC", recorded("open746-5vdc-wired.json"), DC, "5 V", ["5 V"], "P23-1", 3.3],
+    ["nucleo-f429zi", "VIN wired and USB out in version 5", f429FromSupply(5, { usb: false, vin: true }), ON_VIN, undefined, ["U1: jumper JP3 is set to VIN"], "CN8-9", 5],
+    ["nucleo-f429zi", "VIN wired and USB out in version 6", f429FromSupply(6, { usb: false, vin: true }), ON_VIN, undefined, ["U1: jumper JP3 is set to VIN"], "CN8-9", 5],
+    ["nucleo-f429zi", "JP3 already set to U5V", f429FromSupply(6, { usb: false, vin: true, parts: { "U1:JP3-U5V": { on: true } } }), FACTORY, undefined, [], "CN8-9", 0],
+    ["nucleo-f429zi", "VIN wired and USB in", f429FromSupply(6, { usb: true, vin: true }), {}, undefined, [], "CN8-9", 5],
+    ["nucleo-f429zi", "VIN free and USB out", f429FromSupply(6, { usb: false, vin: false }), {}, undefined, [], "CN8-9", 0],
+  ] as const)("the %s with %s keeps its supply, says what was set, and is left alone the next time", async (board, _supply, saved, states, volts, said, pin, want) => {
+    const { doc, notes } = (await parseProject(JSON.stringify(saved)))!
     const b = doc.objects.find((o) => o.def === board)!
-    expect(doc.parts[partKey(b.id, "DC")]).toEqual({ on: true })
+    const power = Object.entries(doc.parts).filter(([key]) => /:(DC|JP3-.+)$/.test(key))
+    expect(Object.fromEntries(power)).toEqual(Object.fromEntries(Object.entries(states).map(([part, state]) => [partKey(b.id, part), state])))
     expect(b.props?.dcVolts).toBe(volts)
-    expect(notes).toEqual([expect.stringContaining(volts)])
+    expect(notes).toEqual(said.map((words) => expect.stringContaining(words)))
     expect(rail(doc, board, pin)).toBeCloseTo(want, 1)
+    const again = upgraded(doc)
+    expect([again.doc.parts, again.notes]).toEqual([doc.parts, []])
   })
 })
 

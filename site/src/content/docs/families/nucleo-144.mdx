@@ -1,0 +1,11 @@
+---
+title: "Nucleo-144"
+description: "Match the chip on your Nucleo-144 to the F429ZI or F767ZI target in εmul."
+family: nucleo-144
+---
+
+import Family from "~/components/Family.astro"
+
+Both boards carry the MB1137 marking and put the green [LED](part:led) on PB0. To choose a build target, read the marking on the large chip at U8. Choose [Nucleo-F429ZI](part:nucleo-f429zi) for [STM32F429ZIT6](part:stm32f429zi) or [Nucleo-F767ZI](part:nucleo-f767zi) for [STM32F767ZIT6](part:stm32f767zi). ST lists both combinations in [UM1974, Table 1](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=7).
+
+<Family id="nucleo-144" />

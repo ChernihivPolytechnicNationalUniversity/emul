@@ -78,6 +78,7 @@ export type BoardLayout = Size & {
   shieldStep?: number
   print: BoardPrint[]
   modelPrint?: Record<string, Record<string, BoardMark>>
+  fittedOn?: Record<string, string>
   parts: Placement[]
   soon: Reservation[]
   daughter?: Daughter
@@ -346,6 +347,20 @@ function checkBlocks(prints: BoardPrint[]) {
 
 const marksByModel = (p: Placement) => "print" in p && p.kind !== "PushButton" && p.kind !== "ZeroOhmLink" && p.kind !== "ZeroOhmSelector"
 
+export function populatedLayout(layout: BoardLayout, model: string): BoardLayout {
+  if (!layout.fittedOn) return layout
+  const { fittedOn, ...common } = layout
+  return { ...common, parts: layout.parts.filter(p => !Object.hasOwn(fittedOn,p.ref) || fittedOn[p.ref] === model) }
+}
+
+function checkPopulation(data: BoardLayout) {
+  if (data.fittedOn === undefined) return
+  only(data.fittedOn,data.parts.filter(p => isMounted(p.kind) && !("bind" in p) && p.ref !== data.main).map(p => p.ref))
+  for (const [ref,model] of Object.entries(data.fittedOn)) {
+    if (data.models.length < 2 || !data.models.includes(model)) throw Error("Invalid population for " + ref)
+  }
+}
+
 function checkModelPrint(data: BoardLayout) {
   if (data.modelPrint === undefined) return
   only(data.modelPrint,data.models)
@@ -401,7 +416,7 @@ export const standsOnCable = (parts: readonly Placement[], p: Placement) => p.ki
 export function readLayout(input: unknown): BoardLayout {
   checkData(input)
   const data = input as BoardLayout
-  only(data, ["version","bare","width","height","frame","models","main","mounts","shieldStep","print","modelPrint","parts","soon","daughter"])
+  only(data, ["version","bare","width","height","frame","models","main","mounts","shieldStep","print","modelPrint","fittedOn","parts","soon","daughter"])
   if (data.version !== 1 || !within(data.width,1,500) || !within(data.height,1,500) ||
       !Array.isArray(data.models) || !data.models.length || new Set(data.models).size !== data.models.length ||
       !Array.isArray(data.parts) || !data.parts.length || !Array.isArray(data.soon)) throw Error("Invalid board layout")
@@ -420,6 +435,7 @@ export function readLayout(input: unknown): BoardLayout {
   checkDaughter(data)
   checkPrints(data.print,data.width,data.height)
   checkModelPrint(data)
+  checkPopulation(data)
   checkFrame(data.frame)
   const main = data.parts.find(p => p.ref === data.main)
   if (!main) throw Error("The main part is not on the board")

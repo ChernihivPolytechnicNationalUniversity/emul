@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { submitBuild } from "@/project/api"
-import type { BuildOutcome, BuildProgress } from "@/hooks/use-builds"
+import type { Builds, BuildProgress } from "@/hooks/use-builds"
 import type { DebugImageState } from "@/hooks/use-debug-images"
 import { parseDiagnostic, parseDiagnostics, type Diagnostic } from "@/project/diagnostics"
 import { createFile, mainFile, removeFile, renameFile, renameFolder, writeFile } from "@/project/files"
@@ -42,7 +42,7 @@ import { DebugInfo } from "@/debug/info"
 import { unwind } from "@/debug/unwind"
 import { evaluateExpression, Pending } from "@/debug/eval"
 import { assignment, registerAssignment } from "@/debug/assign"
-import { contentHash, fetchSiteSource, resolveSource, sharedTail, type BuildRecord, type SourceRef } from "@/debug/sources"
+import { contentHash, fetchSiteSource, resolveSource, sharedTail, type SourceRef } from "@/debug/sources"
 import { show, variableValue } from "@/debug/values"
 import { typeName } from "@/debug/types"
 import { DebugToolbar } from "@/components/debug/DebugToolbar"
@@ -100,7 +100,7 @@ type CodePanelProps = Omit<React.ComponentProps<"div">, "ref"> & {
   onFiles: (id: string, files: SourceFile[], expected?: SourceFile[]) => void
   onCode: (id: string, change: (board: PlacedObject) => Pick<PlacedObject, "project" | "drafts"> | null) => void
   progress?: BuildProgress
-  onBuildJob: (id: string, job: string, record: BuildRecord) => Promise<BuildOutcome>
+  onBuildJob: Builds["run"]
   onBuildCancel: (id: string) => void
   onBuild: (id: string, build: NonNullable<PlacedObject["build"]>) => void
   onDebug: (id: string, fn: (d: BoardDebug) => BoardDebug, byItself?: boolean) => void
@@ -540,12 +540,12 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
 
   const build: Build | undefined = id ? (progress ? { phase: "running", startedAt: 0 } : builds[id]) : undefined
   const compile = async () => {
-    if (!id || !chip || !files || !board || !def) return
+    if (!id || !chip || !files || !board || !def?.chip) return
     const startedAt = Date.now()
     setBuilds((b) => ({ ...b, [id]: { phase: "running", startedAt } }))
     setPanel((p) => ({ ...p, open: true, tab: "output" }))
     // What the image is built from, so the debugger knows the project's files are its sources.
-    const record: BuildRecord = { opt, files: Object.fromEntries(files.map((f) => [f.path, contentHash(f.content)])) }
+    const record = { chip: def.chip, opt, files: Object.fromEntries(files.map((f) => [f.path, contentHash(f.content)])) }
     let done: Build
     let flashed = false
     try {

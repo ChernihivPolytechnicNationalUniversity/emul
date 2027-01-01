@@ -3,6 +3,8 @@
  * importing the SoC model, which would also make the bundler place every module the debugger
  * shares with the core (the decoder, the DWARF reader) in the page's own chunk.
  */
+import type { AfMap } from "./chip"
+
 export const PORT_NAMES = "ABCDEFGHIJK"
 
 export type PadRef = { port: number; pin: number }
@@ -34,4 +36,36 @@ export function padName(p: PadRef, family?: string) {
   if (family === "rp2350" && p.port === GPIO_NUMBERS >> 4) return OTHER_PADS[p.pin]
   if (family && NUMBERED.has(family)) return `GPIO${p.port * 16 + p.pin}`
   return `P${PORT_NAMES[p.port]}${p.pin}`
+}
+
+export type AfPadTable = Record<string, string | string[]>
+
+export const F446RE_GPIO_MASKS = [0xffff, 0xf7ff, 0xffff, 4, 0, 0, 0, 3]
+
+export function bondedF446RE(pad: string) {
+  const ref = parsePad(pad)
+  return !!ref && !!(F446RE_GPIO_MASKS[ref.port] & (1 << ref.pin))
+}
+
+export function bondedF767ZI(pad: string) {
+  return /^P(?:[A-G]\d+|H[01])(?:$|\/)/.test(pad)
+}
+
+export function parseAfPads(spec: string | string[] | undefined, map?: AfMap) {
+  const out: { tag: string; port: number; pin: number; af: number }[] = []
+  if (!spec) return out
+  for (const row of Array.isArray(spec) ? spec : [spec]) {
+    const at = row.lastIndexOf("@")
+    const af = Number(row.slice(at + 1))
+    for (const group of row.slice(0, at).split(";")) {
+      const [tag, ...pads] = group.trim().split(/\s+/)
+      for (const entry of pads) {
+        const [pad, override] = entry.split("@")
+        if (map === "f446" && !bondedF446RE(pad)) continue
+        if (map === "f76x" && !bondedF767ZI(pad)) continue
+        out.push({ tag, ...parsePad(pad)!, af: override ? Number(override) : af })
+      }
+    }
+  }
+  return out
 }

@@ -1,0 +1,186 @@
+---
+title: "STM32F767ZI"
+description: "在 εmul 中给 STM32F767ZIT6 接好各路电源，比较 G 端口两个输出的电压，再用内部上拉电阻读取按键状态。"
+part: stm32f767zi
+verified: 2026-12-31
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f767zi" />
+
+STM32F767ZIT6 是 [Nucleo-F767ZI](part:nucleo-f767zi) 开发板的主芯片。在 εmul 中单独放置这颗芯片，就能自己给各路电源接线。即使是同一个端口的两个引脚，也可能由不同的电源供电。
+
+这款芯片采用 LQFP144 封装，引出了 114 个通用输入输出引脚。Cortex-M7 内核最高主频为 216 MHz，支持单精度和双精度浮点运算。见 [DS11532 第 17–18 页](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=17) 和[第 21 页](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=21)。
+
+## 引脚
+
+<Pinout id="stm32f767zi" notes={{
+  "VDD": "数字电源。封装的十个 VDD 引脚合并为一个接点。",
+  "VSS": "数字地。封装的九个 VSS 引脚合并为一个接点。",
+  "VDDA": "模拟电源，接 VDD。",
+  "VSSA": "模拟地，接 VSS。",
+  "VREF+": "ADC 和 DAC 的正参考电压，本例接 VDDA。",
+  "VDDUSB": "为 PA11、PA12、PB14 和 PB15 供电，GPIO 模式下也需要。",
+  "VDDSDMMC": "为 PD6、PD7 和 PG9 至 PG12 供电，GPIO 模式下也需要。",
+  "VBAT": "备用电源。没有电池时接 VDD。",
+  "PDR_ON": "接高电平，启用片内电源监测。",
+  "VCAP_1": "内核稳压器输出。接一颗 2.2 µF 电容到 VSS。",
+  "VCAP_2": "内核稳压器输出。另接一颗 2.2 µF 电容到 VSS。",
+  "BOOT0": "默认启动配置下，接低电平从闪存启动。",
+  "NRST": "低电平复位，内部有上拉。",
+  "PA0": "TIM2_CH1（AF1）",
+  "PA1": "ETH_RMII_REF_CLK（AF11）",
+  "PA2": "USART2_TX（AF7）",
+  "PA3": "USART2_RX（AF7）",
+  "PA4": "DAC 通道 1 输出。",
+  "PA5": "DAC 通道 2 输出。",
+  "PA6": "SPI1_MISO（AF5）",
+  "PA7": "SPI1_MOSI（AF5）",
+  "PA8": "TIM1_CH1（AF1）",
+  "PA9": "USART1_TX（AF7）",
+  "PA10": "USART1_RX（AF7）",
+  "PA11": "OTG_FS_DM（AF10）",
+  "PA12": "OTG_FS_DP（AF10）",
+  "PA13": "实物芯片的 SWD 数据线。",
+  "PA14": "实物芯片的 SWD 时钟线。",
+  "PA15": "SPI1_NSS（AF5）",
+  "PB0": "TIM3_CH3（AF2）",
+  "PB1": "TIM3_CH4（AF2）",
+  "PB2": "SPI3_MOSI（AF7）",
+  "PB3": "SPI1_SCK（AF5）",
+  "PB4": "SPI1_MISO（AF5）",
+  "PB5": "SPI1_MOSI（AF5）",
+  "PB6": "I2C1_SCL（AF4）",
+  "PB7": "I2C1_SDA（AF4）",
+  "PB8": "I2C4_SCL（AF1）",
+  "PB9": "I2C4_SDA（AF1）",
+  "PB10": "TIM2_CH3（AF1）",
+  "PB11": "TIM2_CH4（AF1）",
+  "PB12": "SPI2_NSS（AF5）",
+  "PB13": "ETH_RMII_TXD1（AF11）",
+  "PB14": "上拉电阻实验中驱动红灯，由 VDDUSB 供电。",
+  "PB15": "SPI2_MOSI（AF5）",
+  "PC0": "ADC1_IN10",
+  "PC1": "ETH_MDC（AF11）",
+  "PC2": "SPI2_MISO（AF5）",
+  "PC3": "SPI2_MOSI（AF5）",
+  "PC4": "ETH_RMII_RXD0（AF11）",
+  "PC5": "ETH_RMII_RXD1（AF11）",
+  "PC6": "USART6_TX（AF8）",
+  "PC7": "USART6_RX（AF8）",
+  "PC8": "TIM3_CH3（AF2）",
+  "PC9": "TIM3_CH4（AF2）",
+  "PC10": "SPI3_SCK（AF6）",
+  "PC11": "SPI3_MISO（AF6）",
+  "PC12": "SPI3_MOSI（AF6）",
+  "PC13": "实时时钟时间戳输入。开发板上接 USER 按键。",
+  "PC14": "低速晶振输入。",
+  "PC15": "低速晶振输出。",
+  "PD0": "UART4_RX（AF8）",
+  "PD1": "UART4_TX（AF8）",
+  "PD2": "TIM3_ETR（AF2）",
+  "PD3": "SPI2_SCK（AF5）",
+  "PD4": "FMC_NOE（AF12）",
+  "PD5": "USART2_TX（AF7）",
+  "PD6": "USART2_RX（AF7）",
+  "PD7": "SPI1_MOSI（AF5）",
+  "PD8": "USART3_TX（AF7）",
+  "PD9": "USART3_RX（AF7）",
+  "PD10": "LCD_B3（AF14）",
+  "PD11": "FMC_A16（AF12）",
+  "PD12": "TIM4_CH1（AF2）",
+  "PD13": "TIM4_CH2（AF2）",
+  "PD14": "TIM4_CH3（AF2）",
+  "PD15": "TIM4_CH4（AF2）",
+  "PE0": "LPTIM1_ETR（AF3）",
+  "PE1": "LPTIM1_IN2（AF3）",
+  "PE2": "SPI4_SCK（AF5）",
+  "PE3": "FMC_A19（AF12）",
+  "PE4": "SPI4_NSS（AF5）",
+  "PE5": "SPI4_MISO（AF5）",
+  "PE6": "SPI4_MOSI（AF5）",
+  "PE7": "TIM1_ETR（AF1）",
+  "PE8": "TIM1_CH1N（AF1）",
+  "PE9": "TIM1_CH1（AF1）",
+  "PE10": "TIM1_CH2N（AF1）",
+  "PE11": "TIM1_CH2（AF1）",
+  "PE12": "TIM1_CH3N（AF1）",
+  "PE13": "TIM1_CH3（AF1）",
+  "PE14": "TIM1_CH4（AF1）",
+  "PE15": "TIM1_BKIN（AF1）",
+  "PF0": "第二个实验中的按键输入，启用内部上拉。",
+  "PF1": "I2C2_SCL（AF4）",
+  "PF2": "FMC_A2（AF12）",
+  "PF3": "ADC3_IN9",
+  "PF4": "ADC3_IN14",
+  "PF5": "ADC3_IN15",
+  "PF6": "ADC3_IN4",
+  "PF7": "ADC3_IN5",
+  "PF8": "ADC3_IN6",
+  "PF9": "ADC3_IN7",
+  "PF10": "ADC3_IN8",
+  "PF11": "SPI5_MOSI（AF5）",
+  "PF12": "FMC_A6（AF12）",
+  "PF13": "FMC_A7（AF12）",
+  "PF14": "I2C4_SCL（AF4）",
+  "PF15": "I2C4_SDA（AF4）",
+  "PG0": "FMC_A10（AF12）",
+  "PG1": "FMC_A11（AF12）",
+  "PG2": "FMC_A12（AF12）",
+  "PG3": "FMC_A13（AF12）",
+  "PG4": "FMC_A14（AF12）",
+  "PG5": "FMC_A15（AF12）",
+  "PG6": "LCD_R7（AF14）",
+  "PG7": "LCD_CLK（AF14）",
+  "PG8": "SPI6_NSS（AF5）",
+  "PG9": "第一个实验中的输出，由 VDDSDMMC 供电。",
+  "PG10": "SPI1_NSS（AF5）",
+  "PG11": "ETH_RMII_TX_EN（AF11）",
+  "PG12": "LPTIM1_IN1（AF3）",
+  "PG13": "第一个实验中的输出，由 VDD 供电。",
+  "PG14": "USART6_TX（AF8）",
+  "PG15": "FMC_SDNCAS（AF12）",
+  "PH0": "高速振荡器输入。",
+  "PH1": "高速振荡器输出。",
+}} />
+
+## 工作原理
+
+PG9 表示 G 端口的第 9 位。先在 `RCC_AHB1ENR` 中开启 GPIOG 时钟，再把 `MODER` 的第 19、18 位设为 `01`，选择输出模式。向 `BSRR` 的第 9 位写入 1，PG9 输出高电平。向第 25 位写入 1，PG9 输出低电平。要读取输入电平，就读 `IDR`。见 [RM0410 第 185–186 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=185) 和[第 231–234 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=231)。
+
+引脚还可以交给外设控制。例如，要让 USART3 从 PD8 发送数据，就把 PD8 设为复用模式并选择 AF7。上表列出了实物芯片的部分引脚功能。封装图见 [DS11532 第 57 页图 13](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=57)，完整的引脚功能见[第 66–102 页表 11 和表 13](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=66)。
+
+芯片有 2 MiB 闪存用来存放程序。512 KiB 系统内存包括 128 KiB 的紧耦合数据存储器（DTCM）、368 KiB 的 SRAM1 和 16 KiB 的 SRAM2。另有 16 KiB 紧耦合指令存储器（ITCM），只有 CPU 能访问。为 DMA 传输分配缓冲区时，请使用系统内存。见 [DS11532 第 22 页](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=22) 和 [RM0410 第 81 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=81)。
+
+## 在仿真器中
+
+下面两个实验都从这些接线开始。仿真符号将所有 VDD 引脚合并为一个接点，所有 VSS 引脚也合并为一个接点。其余电源引脚仍要分别接线。
+
+- 把 [3.3 V 电源](part:supply)接到 VDD、VDDA、VREF+、VBAT、PDR_ON 和 VDDUSB。除非实验要求单独供电，VDDSDMMC 也接到这一路。
+- 将 VSS、VSSA 和 BOOT0 [接地](part:ground)。采用默认启动配置时，BOOT0 为低电平就从闪存启动。NRST 内部有上拉电阻。
+- 两个 VCAP 引脚各接一颗 2.2 µF 的[电容](part:capacitor)到 VSS。这两个引脚是内核稳压器的输出端，不能接到 3.3 V 电源上。在 εmul 中，两个 VCAP 引脚接在同一个稳压器输出节点上，VSSA 也已与 VSS 相连。设计实物电路时，请按图 25 接齐电源和去耦电容。
+
+电源接线见 [DS11532 第 106 页图 25](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=106) 和[第 112 页表 19](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=112)，启动选择见 [RM0410 第 82 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=82)。εmul 假定 PDR_ON 为高电平，未模拟外部电源监测和各路电源的上下电时序。图 25 还标出了各路电源分别给哪些引脚供电。独立电源的上下电顺序见 [RM0410 第 119–120 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=119)。
+
+两个程序都沿用复位后的内部 16 MHz 时钟。Nucleo-F767ZI 的闪灯程序在 3.3 V 供电下开启过驱动模式，把闪存等待周期设为 7，主频升至 216 MHz。仿真器按 [RM0410 第 91 页表 7](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=91) 检查等待周期。程序可以读出缓存容量。εmul 未模拟指令缓存和数据缓存，因此无法用它验证写入缓存后 CPU 和 DMA 读到的数据是否一致。
+
+闪存选项 `nDBANK` 为 1 时，闪存只有一个存储体（bank），含 12 个扇区。为 0 时，闪存分成两个存储体，各有 12 个扇区（[RM0410 第 88–89 页表 3–4](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=88)）。在 εmul 中更改这项设置时，原有数据仍留在原处，检查器会给出提示。实物芯片切换后，原有数据可能损坏，需要擦除并重新编程（[RM0410 第 94–95 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=94)）。εmul 根据数据手册估算供电电流和引脚的输入电平阈值，这些数值没有在 F767 开发板上实测过。
+
+访问尚未模拟的外设时，检查器会提示外设名称，包括 Quad-SPI、SDMMC、SAI、SPDIFRX、DFSDM1、JPEG、DCMI、USB OTG HS、CEC、MDIOS 和 RNG。仅选择引脚复用功能不会触发提示。外部存储器控制器（FMC）可以配置，但在 εmul 中这颗芯片没有外接存储器，FMC 也不会在引脚上输出信号。CAN 可以配置寄存器，无法收发或过滤报文。片内 ROM 的引导程序也不会运行。
+
+## 示例
+
+<Example id="stm32f767zi-rails" title="同为高电平，为什么电压不同？">
+在 εmul 中单独给 VDDSDMMC 接一路电源，把它的 *Voltage* 设为 **1.8 V**（[DS11532 第 28 页](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=28)），VDD 仍接 **3.3 V**。把两块[电压表](part:voltmeter)的正端分别接 PG9 和 PG13，负端都接 VSS。运行程序后，两个引脚都输出高电平，PG9 约为 1.8 V，PG13 约为 3.3 V。
+
+程序只写了一次寄存器，就把两个输出同时置高。即使没有使用存储卡接口，PG9 也由 VDDSDMMC 供电，而 PG13 由 VDD 供电。停止仿真，断开独立电源，把 VDDSDMMC 改接到 VDD。再次运行，两块表的读数应该就相同了。见 [RM0410 第 120 页第 4.1.3 节](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=120)。
+</Example>
+
+<Example id="stm32f767zi-pullup" title="输入变低时点亮 LED">
+恢复共用的 3.3 V 电源。在 PF0 和 VSS 之间接一个[按键](part:pushbutton)。从 PB14 串联一只 1 kΩ [电阻](part:resistor)，接到红色[发光二极管](part:led)的阳极，阴极接 VSS。这与 MB1137 原理图第 2 页中 LD3 的接法相同。
+
+松开按键时，程序通过 `PUPDR` 启用的内部上拉电阻使 PF0 保持高电平。按下按键，PF0 被拉低，程序随即让 PB14 输出高电平，红灯亮起。如果灯一直不亮，检查 VDDUSB 的接线。即使程序从未启用 USB，PB14 也要由这个引脚供电。
+</Example>

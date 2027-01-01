@@ -21,7 +21,7 @@ import { transducerSizes } from "@/schematic/ultrasonic-transducer"
 import { MM_PER_CELL as pitch, USB_TURN } from "@/schematic/usb-connectors"
 import { encoderSize } from "@/schematic/push-encoder"
 import { trimmerPackages } from "@/schematic/trimmer"
-import { placementLabel, type BoardLayout, type Placement } from "./layout"
+import { placementLabel, populatedLayout, type BoardLayout, type Placement } from "./layout"
 import { assemblyHeader } from "./headers"
 import { centeredSocket, portSize } from "./ports"
 
@@ -169,8 +169,9 @@ function bounds(p: Placement, source: ComponentDef): FocusBox {
 }
 
 export function focusItems(layout: BoardLayout, source: ComponentDef): FocusItem[] {
-  const smallestCan = Math.min(...layout.parts.flatMap(p => p.kind === "ElectrolyticCan" ? [p.width] : []))
-  return layout.parts.map(p => ({
+  const { parts } = populatedLayout(layout,source.id)
+  const smallestCan = Math.min(...parts.flatMap(p => p.kind === "ElectrolyticCan" ? [p.width] : []))
+  return parts.map(p => ({
     ref: p.ref, role: focusRole(p,layout.main), box: bounds(p,source),
     anchorSpan: p.kind === "ElectrolyticCan" ? smallestCan : undefined,
   }))

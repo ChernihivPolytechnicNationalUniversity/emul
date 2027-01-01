@@ -5,10 +5,11 @@
  * check (0xF407A5C2 → 0xB5E8B5CD), and the CRC catalogue's check values for "123456789".
  */
 import { describe, expect, it } from "vitest"
-import { STM32F401CC, STM32F407VG, STM32F411CE, STM32F429ZI, STM32F746IG, type ChipProfile } from "@/mcu/chip"
+import { STM32F401CC, STM32F407VG, STM32F411CE, STM32F429ZI, STM32F446RE, STM32F746IG, type ChipProfile } from "@/mcu/chip"
 import { Stm32 } from "@/mcu/stm32f429"
+import { bareStm32 } from "../lib/bare-stm32"
 
-const CHIPS = [STM32F401CC, STM32F411CE, STM32F407VG, STM32F429ZI, STM32F746IG]
+const CHIPS = [STM32F401CC, STM32F411CE, STM32F407VG, STM32F429ZI, STM32F446RE, STM32F746IG]
 const RCC_AHB1ENR = 0x40023830
 const CRCEN = 1 << 12
 const DR = 0x40023000
@@ -41,6 +42,26 @@ describe("STM32 CRC unit", () => {
       expect.soft(read(CR) & RESET, `${chip.name}: RESET clears itself`).toBe(0)
       write(IDR, 0x1a5)
       expect.soft(read(IDR), `${chip.name}: IDR is 8 bits`).toBe(0xa5)
+    }
+
+    // github.com/uliano/brio docs/stm32f4/crc.md "THE RESET LANDS ONE READ LATE", measured on a NUCLEO-F446RE.
+    const resetCrc = 0x6008, writeWord = 0x6013, readR4 = 0x6814, readR5 = 0x6815, nop = 0xbf00
+    for (const [what, code, values, reports] of [
+      ["a word at once is lost", [resetCrc, writeWord, readR4, readR5], [0xffffffff, 0xffffffff], 1],
+      ["a word one instruction later counts", [resetCrc, nop, writeWord, readR4, readR5], [0xdf8a8a2b, 0xdf8a8a2b], 0],
+      ["a read at once returns the old value", [resetCrc, readR4, readR5], [0xb5e8b5cd, 0xffffffff], 1],
+    ] as const) {
+      const { mcu, write, set, reported } = bareStm32(STM32F446RE)
+      const { cpu } = mcu
+      set(RCC_AHB1ENR, CRCEN)
+      write(DR, 0xf407a5c2)
+      code.forEach((half, i) => mcu.bus.write16(0x20001000 + 2 * i, half))
+      for (const [register, value] of [RESET, CR, DR, 0x12345678].entries()) cpu.r[register] = value
+      cpu.sleeping = false
+      cpu.pc = 0x20001000
+      for (let i = 0; i < code.length; i++) cpu.step()
+      expect.soft([...cpu.r.slice(4, 6)], what).toEqual(values)
+      expect.soft(reported().filter((report) => report.includes("CRC_CR.RESET")), `${what}: reports`).toHaveLength(reports)
     }
   })
 

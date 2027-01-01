@@ -165,7 +165,11 @@ const colourIsGone: Judge = ([, name, left], { named, coloursNow }) => {
 
 const SINCE = String.raw`(?:drawn larger|drawn differently|arranged differently) now\.$`
 
+const isRunFromVin: Judge = ([name], { objectsNamed, isSavedOff, now }) =>
+  objectsNamed(name).some((o) => isSavedOff(o.id, "USB") && now.topology.joined.some((net) => net.includes(`${o.id}:CN8-15`) && net.some((key) => objectOf(key) !== o.id))) ? null : "it was not run from VIN"
+
 const JUDGES: readonly (readonly [RegExp, Judge])[] = [
+  [/^(.+): jumper JP3 is set to VIN, because VIN is wired and the USB cable is out\./, isRunFromVin],
   [/^(.+) moved to a free place, in a row beside the drawing: (.*)$/, setInARow],
   [new RegExp(`^(.+) moved to (?:a free place|make room): .+ ${SINCE}`), allMoved],
   [new RegExp(`^(.+) moved too, to stay in contact: .+ ${SINCE}`), movedAlong],

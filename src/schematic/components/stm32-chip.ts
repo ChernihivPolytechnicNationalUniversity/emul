@@ -1,4 +1,4 @@
-import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F407ZG, STM32F411CE, STM32F429ZI, STM32F746IG, STM32L476RG, type ChipElectrical, type ChipProfile } from "@/mcu/chip"
+import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F407ZG, STM32F411CE, STM32F429ZI, STM32F446RE, STM32F746IG, STM32F767ZI, STM32L476RG, type ChipElectrical, type ChipProfile } from "@/mcu/chip"
 import { ChipIcon } from "../icons"
 import { mcuModel, withPadClasses } from "../mcu-model"
 import { mcuSymbol } from "../ic-symbol"
@@ -24,7 +24,7 @@ import type { Characteristic } from "../characteristics"
  * (from A) the left column takes, for a package whose ports are not alike in size; without it
  * the left column gets the smaller half of the ports.
  */
-type Package = { name: string; pins: [number, string][]; source: string; leftPorts?: number }
+type Package = { name: string; pins: [number, string][]; source: string; leftPorts?: number; supplies?: string[] }
 
 /** Body width in cells: room for two pin-name columns and the title block. */
 const WIDTH = 12
@@ -53,7 +53,7 @@ function absoluteMaximum(e: ChipElectrical): Record<string, string> {
   const tta = pads.tta.pads.length > 0
   return {
     "Absolute maximum": `VDD ${e.vddMax} V`,
-    "FT pins": `VDD+${pads.ft.aboveVdd} V`,
+    "FT pins": pads.ft.voltageMax ? `min(rail+${pads.ft.aboveVdd} V, ${pads.ft.voltageMax} V)` : `VDD+${pads.ft.aboveVdd} V`,
     ...(tta ? { "TTa pins": `${pads.tta.pads.join("/")} ${pads.tta.voltageMax} V` } : {}),
     "Pin current": mA(e.pinCurrentMax),
     "Backup-domain pins": `${pads.backupDomain.pads.join("/")} ${mA(pads.backupDomain.currentMax)}`,
@@ -76,7 +76,7 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
   // The left column also carries supply, ground and reset, so it gets the smaller half of the ports.
   const half = pkg.leftPorts ?? Math.floor(ports.length / 2)
   const left: Group[] = [
-    { names: ["VDD", "VDDA", "VDDUSB", "VBAT"].filter(has), kind: "power" },
+    { names: pkg.supplies ?? ["VDD", "VDDA", "VDDUSB", "VBAT"].filter(has), kind: "power" },
     { names: ["VSS", "VSSA"].filter(has), kind: "gnd" },
     { names: ["NRST", "BOOT0"].filter(has) },
     ...ports.slice(0, half),
@@ -102,14 +102,20 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
   })
   const { pins } = symbol
 
+  const e = chip.electrical
+  const supply = (name: string) => pkg.supplies?.includes(name) ? name : undefined
   const model: Element[] = [
     { kind: "SHORT", nodes: ["VSS", "VSSA"].filter(has) },
     { kind: "GND", node: "VSS" },
-    ...mcuModel(chip, { vdd: "VDD", vddusb: has("VDDUSB") ? "VDDUSB" : undefined, gnd: "VSS", nrst: has("NRST") ? "NRST" : undefined, boot0: has("BOOT0") ? "BOOT0" : undefined, pads: pins.filter((p) => p.mcu).map((p) => p.id) }),
-    ...["VDDA", "VDDUSB"].filter(has).map((rail): Element => ({ kind: "R", a: rail, b: "VSS", value: OPEN_SUPPLY_BLEED_OHMS, hidden: true })),
+    ...(supply("VCAP_2") ? [{ kind: "SHORT" as const, nodes: ["VCAP_1", "VCAP_2"] }] : []),
+    ...mcuModel(chip, {
+      vdd: "VDD", gnd: "VSS", vbat: supply("VBAT"), vcap: supply("VCAP_1"), vddusb: has("VDDUSB") ? "VDDUSB" : undefined, vddsdmmc: supply("VDDSDMMC"),
+      nrst: has("NRST") ? "NRST" : undefined, boot0: has("BOOT0") ? "BOOT0" : undefined,
+      pads: pins.filter((p) => p.mcu).map((p) => p.id),
+    }),
+    ...["VDDA", "VDDUSB", "VDDSDMMC"].filter(has).map((rail): Element => ({ kind: "R", a: rail, b: "VSS", value: OPEN_SUPPLY_BLEED_OHMS, hidden: true, limits: e.pads?.reverseVolts ? { voltage: e.vddMax, reverse: e.pads.reverseVolts, fail: "short" } : undefined })),
   ]
 
-  const e = chip.electrical
   const flash = chip.memory.find((m) => m.kind === "flash")!
   // "SRAM" as the datasheet counts it: system RAM plus CCM/DTCM, without the ITCM-RAM.
   const ram = chip.memory.filter((m) => m.kind === "ram" && m.name !== "ITCM").reduce((s, m) => s + m.size, 0)
@@ -128,7 +134,8 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
     chip: chip.id,
     mcuPower: "VDD",
     mcuVdda: "VDDA",
-    mcuVref: pkg.pins.some(([, name]) => name === "VREF+") ? undefined : "VDDA",
+    mcuVref: has("VREF+") ? supply("VREF+") : "VDDA",
+    ...(supply("VBAT") ? { mcuVbat: "VBAT" } : {}),
     mcuReset: "NRST",
     mcuBoot0: has("BOOT0") ? "BOOT0" : undefined,
     info: {
@@ -201,6 +208,13 @@ const LQFP144_F429: Package = {
   ],
 }
 
+const LQFP144_F767: Package = {
+  name: "LQFP144",
+  source: "ST DS11532 Table 11, RM0410",
+  pins: LQFP144_F429.pins.map(([n, name]) => [n, n === 95 ? "VDDUSB" : n === 121 ? "VDDSDMMC" : name]),
+  supplies: ["VDD", "VDDA", "VREF+", "VDDUSB", "VDDSDMMC", "VBAT", "VCAP_1", "VCAP_2", "PDR_ON"],
+}
+
 const LQFP144_F40X: Package = { ...LQFP144_F429, source: "ST DS8626 Table 7, RM0090" }
 
 const LQFP100_F40X: Package = {
@@ -258,6 +272,15 @@ const LQFP64_L476: Package = {
   ],
 }
 
+const F446_SUPPLY_PINS: Record<number, string> = { 30: "VCAP_1", 31: "VSS", 47: "VSS" }
+
+const LQFP64_F446: Package = {
+  ...LQFP64_F40X,
+  source: "ST DS10693 Table 10, RM0390",
+  supplies: ["VDD", "VDDA", "VBAT", "VCAP_1"],
+  pins: LQFP64_F40X.pins.map(([n, name]) => [n, F446_SUPPLY_PINS[n] ?? name]),
+}
+
 const UFQFPN48_F4X1: Package = {
   name: "UFQFPN48",
   // PA left; PB, PC13–15, PH0/1 right.
@@ -273,7 +296,9 @@ const UFQFPN48_F4X1: Package = {
   ],
 }
 export const stm32f746ig = stm32Chip(STM32F746IG, LQFP176_F746, "Cortex-M7 MCU, LQFP176")
+export const stm32f767zi = stm32Chip(STM32F767ZI, LQFP144_F767, "Cortex-M7 MCU, LQFP144")
 export const stm32f429zi = stm32Chip(STM32F429ZI, LQFP144_F429, "Cortex-M4F MCU, LQFP144")
+export const stm32f446re = stm32Chip(STM32F446RE, LQFP64_F446, "Cortex-M4F MCU, LQFP64")
 export const stm32f407vg = stm32Chip(STM32F407VG, LQFP100_F40X, "Cortex-M4F MCU, LQFP100")
 export const stm32f407zg = stm32Chip(STM32F407ZG, LQFP144_F40X, "Cortex-M4F MCU, LQFP144")
 export const stm32f405rg = stm32Chip(STM32F405RG, LQFP64_F40X, "Cortex-M4F MCU, LQFP64")
@@ -284,7 +309,7 @@ export const stm32f401ce = stm32Chip(STM32F401CE, UFQFPN48_F4X1, "Cortex-M4F MCU
 export const stm32l476rg = stm32Chip(STM32L476RG, LQFP64_L476, "Cortex-M4F low-power MCU, LQFP64")
 
 /** This file's parts, in palette order: the catalogue loads them from here. */
-export const defs: ComponentDef[] = [stm32f746ig, stm32f429zi, stm32f407vg, stm32f407zg, stm32f405rg, stm32f411ce, stm32f401ce, stm32f401cc, stm32l476rg]
+export const defs: ComponentDef[] = [stm32f746ig, stm32f767zi, stm32f429zi, stm32f446re, stm32f407vg, stm32f407zg, stm32f405rg, stm32f411ce, stm32f401ce, stm32f401cc, stm32l476rg]
 
 // --- datasheet records -----------------------------------------------------------------------
 // The key numbers of each part, read from its datasheet (PDF page indices, as url#page=N opens
@@ -331,6 +356,14 @@ const SHEETS: Record<string, Stm32Sheet> = {
     driveAt: { page: 146, at: "Output driving current" }, pinAbsAt: { page: 103, at: "Table 16" },
     ambientAt: { page: 105, at: "Table 18" }, junctionMax: 125, junctionAt: { page: 103, at: "Table 17" },
   },
+  stm32f767zi: {
+    docs: [DOCS["st-ds11532"], DOCS["st-rm0410"], DOCS["st-es0334"], DOCS["arm-ddi0403e"], DOCS["arm-ddi0489"]],
+    vdd: [1.7, 3.6], vddAt: { page: 109, at: "Table 17, note 3" }, vddAbsMax: 4.0, vddAbsAt: { page: 107, at: "Table 14" },
+    hclk: 216e6, hclkAt: { page: 109, at: "Table 17, note 2" },
+    flash: 2048 * KB, ram: 512 * KB, memoryAt: { page: 17, at: "Table 2" }, gpios: 114, gpiosAt: { page: 18, at: "Table 2" },
+    driveAt: { page: 158, at: "Output driving current" }, pinAbsAt: { page: 108, at: "Table 15" },
+    ambientAt: { page: 110, at: "Table 17" }, junctionMax: 125, junctionAt: { page: 108, at: "Table 16" },
+  },
   stm32f429zi: {
     docs: [DOCS["st-ds9405"], DOCS["st-rm0090"], DOCS["st-es0206"], DOCS["arm-ddi0403e"], DOCS["arm-ddi0439"]],
     vdd: [1.7, 3.6], vddAt: { page: 95, at: "Table 17" }, vddAbsMax: 4.0, vddAbsAt: { page: 93, at: "Table 14" },
@@ -338,6 +371,14 @@ const SHEETS: Record<string, Stm32Sheet> = {
     flash: 2048 * KB, ram: 256 * KB, memoryAt: { page: 16, at: "Table 2" }, gpios: 114, gpiosAt: { page: 16, at: "Table 2" },
     driveAt: { page: 137, at: "Output driving current" }, pinAbsAt: { page: 94, at: "Table 15" },
     ambientAt: { page: 96, at: "Table 17" }, junctionMax: 125, junctionAt: { page: 94, at: "Table 16" },
+  },
+  stm32f446re: {
+    docs: [DOCS["st-ds10693"], DOCS["st-rm0390"], DOCS["st-es0298"], DOCS["arm-ddi0403e"], DOCS["arm-ddi0439"]],
+    vdd: [1.8, 3.6], vddAt: { page: 14, at: "Table 2, note 4" }, vddAbsMax: 4, vddAbsAt: { page: 73, at: "Table 13" },
+    hclk: 180e6, hclkAt: { page: 75, at: "Table 16" },
+    flash: 512 * KB, ram: 128 * KB, memoryAt: { page: 14, at: "Table 2" }, gpios: 50, gpiosAt: { page: 14, at: "Table 2" },
+    driveAt: { page: 119, at: "Output driving current" }, pinAbsAt: { page: 74, at: "Table 14" },
+    ambientAt: { page: 189, at: "Ordering information" }, junctionMax: 125, junctionAt: { page: 74, at: "Table 15" },
   },
   stm32f407vg: {
     docs: [DOCS["st-ds8626"], DOCS["st-rm0090"], DOCS["st-es0182"], DOCS["arm-ddi0403e"], DOCS["arm-ddi0439"]],
@@ -442,6 +483,31 @@ const MODELLED: Record<string, Claim[]> = {
     claim("Pads burn past absolute maximum", "tests/chips/stm32f746-pad-ratings.test.ts"),
     claim("Dies above 4 V supply", T.dies),
   ],
+  stm32f767zi: [
+    claim("LQFP144 pinout and supply rails", T.bare),
+    claim("Reset thresholds and VCAP", T.bare),
+    claim("Supply and backup currents", "tests/chips/stm32f405-supply.test.ts"),
+    claim("Pad ratings and clamps", "tests/chips/stm32f405-pad-ratings.test.ts"),
+    claim("ADC source impedance limits", "tests/chips/adc-sample-hold.test.ts"),
+    claim("DAC buffer swing", "tests/chips/dac.test.ts"),
+    claim("Cortex-M7, flash banks and DMA", "tests/chips/stm32-registers.test.ts"),
+    claim("Alternate functions per datasheet table", "tests/chips/stm32-pad-tables.test.ts"),
+    claim("I²C analog and digital filters", "tests/chips/i2c-edge-detection.test.ts"),
+    claim("TIM1 and TIM8 break inputs", "tests/chips/stm32-registers.test.ts"),
+    claim("CAN3 initialization and filter registers", "tests/chips/stm32-bxcan-modes.test.ts"),
+    claim("DMA2D pixel conversion and blending", "tests/chips/stm32f4-ccm.test.ts"),
+  ],
+  stm32f446re: [
+    claim("LQFP64 pinout and supply rails", T.bare),
+    claim("Cortex-M4F, flash and DMA", "tests/chips/stm32-registers.test.ts"),
+    claim("PLL clocks and low-power modes", "tests/chips/stm32-registers.test.ts"),
+    claim("Alternate functions on 50 GPIOs", "tests/chips/stm32-pad-tables.test.ts"),
+    claim("Timers and I²C registers", "tests/chips/stm32-registers.test.ts"),
+    claim("USART and UART control fields", "tests/chips/usart-unmodelled.test.ts"),
+    claim("I²S master clocks on SPI1–3", "tests/chips/stm32-registers.test.ts"),
+    claim("CAN clocks and initialization", "tests/chips/stm32-bxcan-modes.test.ts"),
+    claim("Six USB FS endpoint pairs", "tests/chips/usb-otgfs.test.ts"),
+  ],
   stm32f429zi: [
     claim("Cortex-M4F core with FPU", T.core),
     claim("Runs unmodified HAL firmware", "tests/chips/stm32f429-gpio.test.ts"),
@@ -514,6 +580,29 @@ const NOT_MODELLED: Record<string, Claim[]> = {
     gap("Random number generator", 44, "§3.37"),
     gap("HDMI-CEC", 44, "§3.35"),
     gap("ST system bootloader", 25, "§3.15"),
+  ],
+  stm32f767zi: [
+    gap("Quad-SPI memory interface", 25, "§3.9"),
+    gap("JPEG codec", 27, "§3.13"),
+    gap("ST system bootloader", 28, "§3.16"),
+    gap("SAI and SPDIFRX audio", 44, "§3.27, §3.28"),
+    gap("SDMMC1 and SDMMC2 card interfaces", 46, "§3.31"),
+    gap("CAN frames and filtering", 47, "§3.33"),
+    gap("USB host and OTG HS", 47, "§3.34, §3.35"),
+    gap("HDMI-CEC and camera interface", 48, "§3.36, §3.37"),
+    gap("MDIO slave and DFSDM1", 49, "§3.38, §3.42"),
+    gap("Random number generator", 49, "§3.39"),
+  ],
+  stm32f446re: [
+    gap("Quad-SPI memory interface", 21, "§3.10"),
+    gap("ST system bootloader", 23, "§3.14"),
+    gap("Fast-mode Plus I²C", 33, "§3.22"),
+    gap("HDMI-CEC", 34, "§3.25"),
+    gap("SAI and SPDIFRX audio", 35, "§3.27, §3.28"),
+    gap("SDIO card interface", 36, "§3.31"),
+    gap("CAN frames and filtering", 36, "§3.32"),
+    gap("USB host and OTG HS", 37, "§3.33, §3.34"),
+    gap("Camera interface (DCMI)", 38, "§3.35"),
   ],
   stm32f429zi: [
     gap("USB OTG FS and HS", 41, "§3.33, §3.34"),

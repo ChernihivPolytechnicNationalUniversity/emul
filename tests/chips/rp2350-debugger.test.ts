@@ -75,7 +75,7 @@ describe("rp2350 debugger", () => {
   })
 
   it("names addresses and registers by the chip's own blocks (RP2350 datasheet, tables 13 and 14, §9.11.1)", async () => {
-    expect([0x40028004, 0x400287b7, 0x50110000, 0xd0000004].map((at) => symbolize([], at, "RP2350A"))).toEqual(["<IO_BANK0>", "<IO_BANK0>", "<USB>", "<SIO>"])
+    expect([0x40028004, 0x400287b7, 0x50110000, 0xd0000004].map((at) => symbolize([], at, undefined, "RP2350A"))).toEqual(["<IO_BANK0>", "<IO_BANK0>", "<USB>", "<SIO>"])
     const map = (await loadPeripheralMap("RP2350A"))!
     const bank = map.peripherals.find((p) => p.name === "IO_BANK0")!
     expect(bank.base).toBe(0x40028000)

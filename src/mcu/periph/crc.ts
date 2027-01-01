@@ -12,6 +12,7 @@
 import { RegBlock, type RegDef } from "./regblock"
 
 const CR_RESET = 1 << 0
+const STORE_CYCLES = 2
 
 /** Reverse the low `bits` bits of `v`. */
 function reverse(v: number, bits: number): number {
@@ -33,6 +34,8 @@ export class Crc extends RegBlock {
   private crc = 0xffffffff
   /** True while the AHB clock (RCC AHB1ENR.CRCEN) is on; with it off the block ignores the bus. */
   clocked: () => boolean = () => true
+  private lateReset: { at: number; previous: number } | null = null
+  resetLandsLate?: { now: () => number; report: (what: string) => void }
 
   constructor(f7: boolean) {
     const defs: RegDef[] = [
@@ -48,6 +51,7 @@ export class Crc extends RegBlock {
   reset() {
     super.reset()
     this.crc = 0xffffffff
+    this.lateReset = null
   }
 
   private cr() {
@@ -102,19 +106,31 @@ export class Crc extends RegBlock {
   }
 
   protected onRead(d: RegDef, current: number): number {
-    return d.name === "DR" ? this.out() : current
+    if (d.name !== "DR") return current
+    return this.missedByReset()?.previous ?? this.out()
   }
   protected peekValue(d: RegDef, current: number): number {
-    return this.onRead(d, current)
+    return d.name === "DR" ? this.out() : current
+  }
+
+  private missedByReset() {
+    const reset = this.lateReset
+    if (!reset) return null
+    this.lateReset = null
+    const elapsed = this.resetLandsLate!.now() - reset.at
+    if (elapsed <= 0 || elapsed > STORE_CYCLES) return null
+    this.resetLandsLate!.report("CRC_DR accessed in the instruction after CRC_CR.RESET: a read returns the previous value, a written word is lost (measured on a NUCLEO-F446RE, not in ES0298)")
+    return reset
   }
 
   protected onWrite(d: RegDef, next: number, _old: number, written: number): number | void {
     if (d.name === "DR") {
-      this.feed(written >>> 0, 32)
+      if (!this.missedByReset()) this.feed(written >>> 0, 32)
       return this.out()
     }
     if (d.name === "CR" && next & CR_RESET) {
       // RESET reloads the initial value and clears itself.
+      if (this.resetLandsLate) this.lateReset = { at: this.resetLandsLate.now(), previous: this.out() }
       this.crc = (this.f7 ? this.regs[0x10 >>> 2] : 0xffffffff) & this.mask()
       return next & ~CR_RESET
     }

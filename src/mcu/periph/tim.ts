@@ -1,9 +1,10 @@
-import type { AfMap } from "../chip"
+import type { AfMap, ChipProfile } from "../chip"
+import { parseAfPads } from "../pads"
 import { RegBlock, type RegDef } from "./regblock"
 
 export type TimKind = "advanced" | "gp32" | "gp16" | "gp2" | "gp1" | "basic"
 
-export type TimVersion = "v1" | "v2"
+export type TimVersion = ChipProfile["tim"]
 
 export type TimSpec = {
   name: string
@@ -12,6 +13,7 @@ export type TimSpec = {
   apb: 1 | 2
   rccBit: number
   breakOutput?: boolean
+  noCr2?: true
   irq: number | { brk: number; up: number; trg: number; cc: number }
 }
 
@@ -24,8 +26,9 @@ export type TimAuxPad = { port: number; pin: number; af: number; line: TimAuxLin
 export const TIM_LINE = { TI1: 0, TI2: 1, TI3: 2, TI4: 3, ETR: 4, BKIN: 5, BKIN2: 6 } as const
 
 const LINES = 7
+const TI_RESYNCHRONISATION_CYCLES = 2
 
-const REG = { CR1: 0, CR2: 1, SMCR: 2, DIER: 3, SR: 4, EGR: 5, CCMR1: 6, CCMR2: 7, CCER: 8, CNT: 9, PSC: 10, ARR: 11, RCR: 12, CCR1: 13, CCR4: 16, BDTR: 17, DCR: 18, DMAR: 19, OR: 20, CCMR3: 21, CCR5: 22, CCR6: 23 } as const
+const REG = { CR1: 0, CR2: 1, SMCR: 2, DIER: 3, SR: 4, EGR: 5, CCMR1: 6, CCMR2: 7, CCER: 8, CNT: 9, PSC: 10, ARR: 11, RCR: 12, CCR1: 13, CCR4: 16, BDTR: 17, DCR: 18, DMAR: 19, OR: 20, CCMR3: 21, CCR5: 22, CCR6: 23, AF1: 24, AF2: 25 } as const
 
 const CR1_CEN = 1
 const CR1_UDIS = 2
@@ -42,6 +45,10 @@ const SR_UIF = 1
 const SR_TIF = 1 << 6
 const SR_BIF = 1 << 7
 const SR_B2IF = 1 << 8
+const SR_SBIF = 1 << 13
+const AF_BKINE = 1
+const AF_BKDFBKE = 1 << 8
+const AF_BKINP = 1 << 9
 const SR_CC5IF = 1 << 16
 const SR_FLAGS_V1 = 0x1fff
 const SR_FLAGS_V2 = 0x31fff
@@ -104,11 +111,26 @@ function deadTimeUnits(dtg: number) {
   return (32 + (dtg & 0x1f)) * 16
 }
 
-function registersOf(spec: TimSpec, version: TimVersion): RegDef[] {
+const RM0390_COUNTER = { CNT: 0, PSC: 0xffff, ARR: 0xffff, SR: 0 }
+const RM0390_GP = {
+  ...RM0390_COUNTER, CR1: 0x3ff, CR2: 0xf8, SMCR: 0xfff7, DIER: 0x5f5f, EGR: 0x5f,
+  CCMR1: 0xffff, CCMR2: 0xffff, CCER: 0xbbbb, CCR1: 0xffff, CCR2: 0xffff, CCR3: 0xffff, CCR4: 0xffff, DCR: 0x1f1f, DMAR: 0xffff,
+}
+const RM0390_TIM: Record<TimKind, Record<string, number>> = {
+  advanced: { ...RM0390_GP, CR2: 0x7ffd, DIER: 0x7fff, EGR: 0xff, CCER: 0x3fff, RCR: 0xff, BDTR: 0xffff },
+  gp32: { ...RM0390_GP, ARR: 0xffffffff, CCR1: 0xffffffff, CCR2: 0xffffffff, CCR3: 0xffffffff, CCR4: 0xffffffff },
+  gp16: RM0390_GP,
+  gp2: { ...RM0390_COUNTER, CR1: 0x38f, SMCR: 0xf7, DIER: 0x47, EGR: 0x47, CCMR1: 0xffff, CCER: 0xbb, CCR1: 0xffff, CCR2: 0xffff },
+  gp1: { ...RM0390_COUNTER, CR1: 0x387, DIER: 3, EGR: 3, CCMR1: 0xff, CCER: 0xb, CCR1: 0xffff },
+  basic: { ...RM0390_COUNTER, CR1: 0x8f, CR2: 0x70, DIER: 0x101, EGR: 1 },
+}
+const RM0390_REMAP: Record<string, number> = { TIM2: 0xc00, TIM5: 0xc0, TIM11: 3 }
+
+function registersOf(spec: TimSpec, version: TimVersion, routedBreaks: boolean): RegDef[] {
   const extended = version === "v2" && spec.kind === "advanced"
   const defs: RegDef[] = [
     { name: "CR1", offset: 0x00, rw: version === "v2" ? 0xbff : 0x3ff },
-    { name: "CR2", offset: 0x04 },
+    ...(spec.noCr2 ? [] : [{ name: "CR2", offset: 0x04 }]),
     { name: "SMCR", offset: 0x08 },
     { name: "DIER", offset: 0x0c, rw: 0x7fff },
     { name: "SR", offset: 0x10, rw: 0 },
@@ -129,7 +151,15 @@ function registersOf(spec: TimSpec, version: TimVersion): RegDef[] {
     { name: "DMAR", offset: 0x4c },
     { name: "OR", offset: 0x50 },
   ]
+  if (version === "rm0390") {
+    const masks = RM0390_TIM[spec.kind]
+    return defs.flatMap(({ name, offset }) => {
+      const rw = name === "OR" ? RM0390_REMAP[spec.name] : masks[name]
+      return rw === undefined ? [] : [{ name, offset, rw }]
+    })
+  }
   if (extended) defs.push({ name: "CCMR3", offset: 0x54 }, { name: "CCR5", offset: 0x58 }, { name: "CCR6", offset: 0x5c })
+  if (routedBreaks) defs.push({ name: "AF1", offset: 0x60, reset: 1, rw: 0x301 }, { name: "AF2", offset: 0x64, reset: 1, rw: 0x301 })
   return defs
 }
 
@@ -174,6 +204,8 @@ export class Tim extends RegBlock {
   private trgi = false
   private trgo = false
   private trgo2 = false
+  private readonly systemBreak?: () => boolean
+  private systemBreakOn = false
   private breakOn = false
   private break2On = false
   private break2Latched = false
@@ -182,6 +214,9 @@ export class Tim extends RegBlock {
   private readonly reported = new Set<string>()
   private ktime = 0
   private nowK = 0
+  private readonly missConsecutiveCompare: boolean
+  private lastMatches = 0
+  private lastMatchCount = -1
   private lastEventK = -Infinity
   private readonly anchors: CounterAnchor[] = Array.from({ length: COUNTER_ANCHORS }, () => ({ k: 0, cnt: 0, down: false, div: 1, phase: 0, moving: false }))
   private anchorStart = 0
@@ -207,13 +242,21 @@ export class Tim extends RegBlock {
   readLine: (line: number) => boolean | null = () => null
   clockOn: () => boolean = () => true
 
-  setClock(timHz: number, hclkHz: number) {
+  private apbTicks = 1
+  private breakControl = 0
+  private breakUpdate = Infinity
+  private resynchronisedReset = Infinity
+
+  setClock(timHz: number, hclkHz: number, pclkHz = timHz) {
+    this.apbTicks = timHz / pclkHz
     this.timHz = timHz
     this.hclkHz = hclkHz
   }
 
-  constructor(spec: TimSpec, version: TimVersion = "v1") {
-    super(spec.name, spec.base, 0x400, registersOf(spec, version))
+  constructor(spec: TimSpec, version: TimVersion = "v1", systemBreak?: () => boolean, missConsecutiveCompare = false) {
+    super(spec.name, spec.base, 0x400, registersOf(spec, version, !!systemBreak))
+    this.systemBreak = systemBreak
+    this.missConsecutiveCompare = missConsecutiveCompare
     this.spec = spec
     this.version = version
     this.channels = spec.kind === "basic" ? 0 : spec.kind === "gp2" ? 2 : spec.kind === "gp1" ? 1 : 4
@@ -235,7 +278,7 @@ export class Tim extends RegBlock {
     this.cnt = 0
     this.pscCnt = 0
     this.pscShadow = 0
-    this.arrShadow = this.mask
+    this.arrShadow = this.regs[REG.ARR]
     this.rcrCnt = 0
     this.ccrShadow.fill(0)
     this.ref.fill(false)
@@ -252,6 +295,9 @@ export class Tim extends RegBlock {
     this.trgi = false
     this.trgo = false
     this.trgo2 = false
+    this.systemBreakOn = false
+    this.breakControl = 0
+    this.breakUpdate = this.resynchronisedReset = Infinity
     this.breakOn = false
     this.break2On = false
     this.break2Latched = false
@@ -259,6 +305,7 @@ export class Tim extends RegBlock {
     this.lockLevel = 0
     this.reported.clear()
     this.acc = 0
+    this.lastMatches = 0
     this.lastEventK = -Infinity
     this.eventLag = 0
     this.running = false
@@ -271,7 +318,10 @@ export class Tim extends RegBlock {
 
   clockChanged() {
     this.refreshActive()
-    if (this.clockOn()) for (let line = 0; line < LINES; line++) this.resampleLine(line)
+    if (this.clockOn()) {
+      for (let line = 0; line < LINES; line++) this.resampleLine(line)
+      this.systemBreakChanged()
+    }
   }
 
   private resampleLine(line: number) {
@@ -281,6 +331,12 @@ export class Tim extends RegBlock {
 
   listen(signal: TimSignal, listener: Listener) {
     this.listeners[signal].push(listener)
+  }
+
+  acceptsSubword(offset: number, size: 1 | 2, write: boolean) {
+    if (!write) return true
+    const i = offset >>> 2
+    return size === 2 && !(this.is32 && (i === REG.CNT || i === REG.ARR || (i >= REG.CCR1 && i <= REG.CCR4)))
   }
 
   read(offset: number, size: 1 | 2 | 4): number {
@@ -316,8 +372,8 @@ export class Tim extends RegBlock {
   }
 
   private counterRegister() {
-    const uif = this.regs[REG.CR1] & CR1_UIFREMAP && this.regs[REG.SR] & SR_UIF ? 0x80000000 : 0
-    return (this.cnt | uif) >>> 0
+    if (!(this.regs[REG.CR1] & CR1_UIFREMAP)) return this.cnt
+    return ((this.cnt & 0x7fffffff) | ((this.regs[REG.SR] & SR_UIF) << 31)) >>> 0
   }
 
   protected onWrite(d: RegDef, next: number, old: number, written: number): number | void {
@@ -331,12 +387,25 @@ export class Tim extends RegBlock {
         this.regs[i] = next >>> 0
         this.writeSmcr(next)
         return
-      case REG.SR:
-        return (old & written & (this.version === "v2" ? SR_FLAGS_V2 : SR_FLAGS_V1)) >>> 0
+      case REG.SR: {
+        const flags = this.version === "v2" ? SR_FLAGS_V2 : SR_FLAGS_V1
+        if (!this.systemBreak && this.version !== "rm0390") return old & written & flags
+        const held = (this.systemBreakOn ? SR_SBIF : 0) | (this.breakOn ? SR_BIF : 0) | (this.break2On ? SR_B2IF : 0)
+        return old & (written | held) & (flags | SR_SBIF)
+      }
+      case REG.AF1:
+      case REG.AF2:
+        if (this.lockLevel) return old
+        if (next & AF_BKDFBKE) this.unsupported("DFSDM1 break input")
+        this.regs[i] = next
+        this.resyncLines()
+        this.checkBreaks()
+        return next
       case REG.EGR:
-        this.writeEgr(written)
+        this.writeEgr(this.version === "rm0390" ? next : written)
         return 0
       case REG.CNT:
+        this.lastMatches = 0
         this.cnt = (written & this.mask) >>> 0
         this.lastEventK = this.ktime
         this.anchor()
@@ -353,6 +422,15 @@ export class Tim extends RegBlock {
       case REG.CCMR1:
       case REG.CCMR2:
       case REG.CCMR3: {
+        if (this.version === "rm0390") {
+          const enabled = this.regs[REG.CCER] >>> (8 * (i - REG.CCMR1))
+          const frozen = (enabled & 1 ? 3 : 0) | (enabled & 16 ? 0x300 : 0)
+          next = (next & ~frozen) | (old & frozen)
+        }
+        if (this.version === "rm0390" && this.channels <= 2) {
+          if (!(next & 3)) next &= ~0x80
+          if (!(next & 0x300)) next &= ~0x8000
+        }
         const value = this.lockedCcmr(i, next, old)
         this.regs[i] = value
         this.checkOutputModes(i, value, old)
@@ -371,6 +449,10 @@ export class Tim extends RegBlock {
       case REG.BDTR: {
         const value = this.writeBdtr(next, old)
         this.regs[i] = value
+        if (this.version === "rm0390" && (value ^ old) & (BDTR_BKE | BDTR_BKP)) {
+          this.breakUpdate = this.ktime + this.apbTicks
+          this.refreshActive()
+        }
         this.resyncLines()
         this.checkBreaks()
         this.refreshOutputs()
@@ -387,7 +469,8 @@ export class Tim extends RegBlock {
         this.unsupported("DMA burst (DCR/DMAR)")
         return
       case REG.OR:
-        if (next) this.unsupported("input remap (OR)")
+        if (this.version === "rm0390" && this.name === "TIM2" && next === 0x400) return old
+        if (next && !(this.version === "rm0390" && this.name === "TIM11" && next === 3)) this.unsupported("input remap (OR)")
         return
       case REG.CCR5:
         if (next & CCR5_GROUPING) this.unsupported("combined 3-phase PWM (CCR5 GC5Cx)")
@@ -470,7 +553,7 @@ export class Tim extends RegBlock {
     }
     this.lockLevel = (value & BDTR_LOCK) >>> 8
     if (!this.extended) value &= 0xffff | (0xf << 16)
-    if (value & BDTR_MOE && (this.breakOn || this.break2On)) value &= ~BDTR_MOE
+    if (value & BDTR_MOE && this.outputsBlocked(value)) value &= ~BDTR_MOE
     if (value & BDTR_MOE && !(old & BDTR_MOE)) this.break2Latched = false
     return value >>> 0
   }
@@ -536,12 +619,21 @@ export class Tim extends RegBlock {
     this.onEvent(kind)
   }
 
+  irqAsserted(irq: number) {
+    const enabled = this.regs[REG.DIER]
+    const sr = this.regs[REG.SR]
+    return !!((enabled & sr & DIER_UIE && this.irqOf("up") === irq)
+      || (enabled & sr & 0x1e && this.irqOf("cc") === irq)
+      || (enabled & sr & DIER_TIE && this.irqOf("trg") === irq)
+      || (this.advanced && enabled & DIER_BIE && sr & (SR_BIF | SR_B2IF | SR_SBIF) && this.irqOf("brk") === irq))
+  }
+
   private checkLines(enabled: number) {
     const sr = this.regs[REG.SR]
     if (enabled & sr & DIER_UIE) this.raiseIrq(this.irqOf("up"))
     if (enabled & sr & 0x1e) this.raiseIrq(this.irqOf("cc"))
     if (enabled & sr & DIER_TIE) this.raiseIrq(this.irqOf("trg"))
-    if (this.advanced && enabled & DIER_BIE && sr & (SR_BIF | SR_B2IF)) this.raiseIrq(this.irqOf("brk"))
+    if (this.advanced && enabled & DIER_BIE && sr & (SR_BIF | SR_B2IF | SR_SBIF)) this.raiseIrq(this.irqOf("brk"))
   }
 
   private ccmr(ch: number) {
@@ -632,6 +724,7 @@ export class Tim extends RegBlock {
   }
 
   private hasTimed() {
+    if (this.breakUpdate !== Infinity || this.resynchronisedReset !== Infinity) return true
     for (const p of this.pending) if (p) return true
     for (const p of this.deadP) if (p) return true
     for (const p of this.deadN) if (p) return true
@@ -675,7 +768,7 @@ export class Tim extends RegBlock {
   }
 
   private nextTimedK() {
-    let next = Infinity
+    let next = Math.min(this.breakUpdate, this.resynchronisedReset)
     for (const p of this.pending) if (p && p.at < next) next = p.at
     for (const p of this.deadP) if (p && p.at < next) next = p.at
     for (const p of this.deadN) if (p && p.at < next) next = p.at
@@ -736,6 +829,16 @@ export class Tim extends RegBlock {
   }
 
   private takeTimed(at: number) {
+    if (this.breakUpdate === at) {
+      this.breakUpdate = Infinity
+      this.breakControl = this.regs[REG.BDTR]
+      this.checkBreaks()
+    }
+    if (this.resynchronisedReset === at) {
+      this.resynchronisedReset = Infinity
+      this.update(true)
+      this.refreshActive()
+    }
     for (let line = 0; line < LINES; line++) {
       const p = this.pending[line]
       if (!p || p.at !== at) continue
@@ -764,6 +867,9 @@ export class Tim extends RegBlock {
     const arr = this.arrShadow
     const down = (cr1 & CR1_DIR) !== 0
     const center = (cr1 & CR1_CMS) !== 0
+    const consecutive = this.missConsecutiveCompare && d === 1 && this.lastMatchCount === this.cnt
+    const atTurn = center ? this.rcrCnt === 0 && this.cnt === (down ? 1 : arr - 1) : !down && this.cnt === arr
+    const missed = consecutive && atTurn ? this.lastMatches : 0
     this.lastEventK = this.ktime
     if (center) {
       if (down) {
@@ -794,11 +900,15 @@ export class Tim extends RegBlock {
         this.overflow()
       }
     }
+    this.lastMatches = 0
+    this.lastMatchCount = this.cnt
     const flagged = this.compareFlagsWhileCounting(this.countingDown())
     for (let ch = 0; ch < this.compares; ch++) {
       if (this.isInput(ch) || this.cnt !== this.ccrShadow[ch]) continue
-      if (flagged) this.ccEvent(ch, false)
-      else this.compareRef(ch)
+      this.lastMatches |= 1 << ch
+      const skip = missed & (1 << ch)
+      if (flagged && !(center && skip)) this.ccEvent(ch, false)
+      if (!skip || this.ocMode(ch) !== OC.toggle) this.compareRef(ch)
     }
     this.anchor()
     this.refreshOutputs()
@@ -823,6 +933,11 @@ export class Tim extends RegBlock {
   }
 
   private overflow() {
+    if (this.version === "rm0390" && (!(this.regs[REG.CR1] & CR1_CMS) || this.countingDown())) {
+      for (let ch = 0; ch < this.channels; ch++) {
+        if (!this.isInput(ch) && this.ccrShadow[ch] > this.arrShadow) this.flag(2 << ch, 2 << ch, this.irqOf("cc"))
+      }
+    }
     if (this.advanced && this.rcrCnt > 0) {
       this.rcrCnt--
       return
@@ -841,12 +956,13 @@ export class Tim extends RegBlock {
         if (this.isInput(ch) || !this.preload(ch)) continue
         this.ccrShadow[ch] = (this.regs[ch < 4 ? REG.CCR1 + ch : REG.CCR5 + ch - 4] & this.mask) >>> 0
       }
-      if (this.advanced && this.regs[REG.BDTR] & BDTR_AOE && !this.breakOn && !this.break2On) {
+      if (this.advanced && this.regs[REG.BDTR] & BDTR_AOE && !this.outputsBlocked(this.regs[REG.BDTR])) {
         this.regs[REG.BDTR] |= BDTR_MOE
         this.break2Latched = false
       }
     }
     if (software) {
+      this.lastMatches = 0
       this.cnt = cr1 & CR1_DIR && (cr1 & CR1_CMS) === 0 ? this.arrShadow : 0
       this.pscCnt = 0
       this.lastEventK = this.ktime
@@ -869,7 +985,6 @@ export class Tim extends RegBlock {
   private ccEvent(ch: number, software: boolean) {
     if (ch >= 4) {
       this.regs[REG.SR] |= SR_CC5IF << (ch - 4)
-      this.compareRef(ch)
       return
     }
     const bit = 2 << ch
@@ -877,11 +992,7 @@ export class Tim extends RegBlock {
     if (input && this.regs[REG.SR] & bit) this.regs[REG.SR] |= bit << 8
     this.flag(bit, bit, this.irqOf("cc"))
     if (ch === 0) this.masterPulse(MASTER.comparePulse)
-    if (input) {
-      if (software) this.regs[REG.CCR1 + ch] = this.cnt >>> 0
-      return
-    }
-    if (!software) this.compareRef(ch)
+    if (input && software) this.regs[REG.CCR1 + ch] = this.cnt >>> 0
   }
 
   private compareRef(ch: number) {
@@ -1075,10 +1186,31 @@ export class Tim extends RegBlock {
     this.refreshOutputs()
   }
 
+  systemBreakChanged() {
+    if (!this.systemBreak) return
+    const active = this.systemBreak()
+    if (active === this.systemBreakOn) return
+    this.sync()
+    this.systemBreakOn = active
+    if (active) this.flag(SR_SBIF, DIER_BIE, this.irqOf("brk"))
+    this.checkBreaks()
+    this.reschedule()
+  }
+
+  private outputsBlocked(bdtr: number) {
+    return this.breakOn || this.break2On || !!(bdtr & BDTR_BKE && this.regs[REG.SR] & SR_SBIF)
+  }
+
   private breakActive(line: number) {
-    const bdtr = this.regs[REG.BDTR]
-    if (line === TIM_LINE.BKIN) return (bdtr & BDTR_BKE) !== 0 && this.filtered[line] === ((bdtr & BDTR_BKP) !== 0)
-    return this.extended && (bdtr & BDTR_BK2E) !== 0 && this.filtered[line] === ((bdtr & BDTR_BK2P) !== 0)
+    const bdtr = this.version === "rm0390" ? this.breakControl : this.regs[REG.BDTR]
+    const second = line === TIM_LINE.BKIN2
+    if (second && !this.extended) return false
+    if (!(bdtr & (second ? BDTR_BK2E : BDTR_BKE))) return false
+    if (!second && this.systemBreakOn) return true
+    const af = this.systemBreak ? this.regs[second ? REG.AF2 : REG.AF1] : AF_BKINE
+    if (!(af & AF_BKINE) || ((this.systemBreak || this.version === "rm0390") && this.readLine(line) === null)) return false
+    const high = !!(bdtr & (second ? BDTR_BK2P : BDTR_BKP))
+    return this.filtered[line] === (high !== !!(af & AF_BKINP))
   }
 
   private checkBreaks() {
@@ -1111,6 +1243,10 @@ export class Tim extends RegBlock {
   }
 
   private tiLevel(line: number) {
+    if (this.version === "rm0390" && this.regs[REG.OR]) {
+      if (this.name === "TIM11" && line === 0 && this.regs[REG.OR] !== 3) return false
+      if (this.name === "TIM5" && line === 3) return false
+    }
     if (line === 0 && this.regs[REG.CR2] & CR2_TI1S) return (Number(this.pad[0]) ^ Number(this.pad[1]) ^ Number(this.pad[2])) === 1
     return this.pad[line]
   }
@@ -1151,6 +1287,7 @@ export class Tim extends RegBlock {
   }
 
   itrInput(index: number, level: boolean, lag: number) {
+    if (this.version === "rm0390" && this.name === "TIM2" && index === 1 && this.regs[REG.OR]) return
     if (this.itr[index] === level) return
     this.itr[index] = level
     if (!this.hasSlave || !this.clockOn()) return
@@ -1279,7 +1416,8 @@ export class Tim extends RegBlock {
     this.lagTo(at)
     switch (sms) {
       case SLAVE.reset:
-        this.backdate(at, () => this.update(true))
+        if (this.version === "rm0390" && ts >= TRIGGER.ti1Edge) this.resetAfterResynchronisation(at)
+        else this.backdate(at, () => this.update(true))
         break
       case SLAVE.trigger:
         if (!this.running) this.backdate(at, () => this.start())
@@ -1296,6 +1434,13 @@ export class Tim extends RegBlock {
     }
     this.lagTo(at)
     this.flag(SR_TIF, DIER_TIE, this.irqOf("trg"))
+  }
+
+  private resetAfterResynchronisation(edge: number) {
+    this.backdate(edge, () => {
+      this.resynchronisedReset = Math.max(Math.floor(edge), this.ktime) + TI_RESYNCHRONISATION_CYCLES
+      this.refreshActive()
+    })
   }
 
   private start() {
@@ -1415,7 +1560,7 @@ export const TIM_SPECS: TimSpec[] = [
   { name: "TIM9", base: 0x40014000, kind: "gp2", apb: 2, rccBit: 16, irq: 24 },
   { name: "TIM10", base: 0x40014400, kind: "gp1", apb: 2, rccBit: 17, irq: 25 },
   { name: "TIM11", base: 0x40014800, kind: "gp1", apb: 2, rccBit: 18, irq: 26 },
-  { name: "TIM12", base: 0x40001800, kind: "gp2", apb: 1, rccBit: 6, irq: 43 },
+  { name: "TIM12", base: 0x40001800, kind: "gp2", noCr2: true, apb: 1, rccBit: 6, irq: 43 },
   { name: "TIM13", base: 0x40001c00, kind: "gp1", apb: 1, rccBit: 7, irq: 44 },
   { name: "TIM14", base: 0x40002000, kind: "gp1", apb: 1, rccBit: 8, irq: 45 },
 ]
@@ -1455,23 +1600,9 @@ const AUX_PADS: Record<string, string> = {
   TIM8: "ETR PA0 PI3; BKIN PA6 PI4; BKIN2 PA8 PI1 @3",
 }
 
-function parsePads(spec: string | undefined) {
-  if (!spec) return []
-  const [body, afText] = spec.split("@")
-  const af = Number(afText)
-  const out: { tag: string; port: number; pin: number; af: number }[] = []
-  for (const group of body.split(";")) {
-    const [tag, ...pads] = group.trim().split(/\s+/)
-    for (const p of pads) {
-      const pm = /^P([A-K])(\d+)$/.exec(p)!
-      out.push({ tag, port: "ABCDEFGHIJK".indexOf(pm[1]), pin: Number(pm[2]), af })
-    }
-  }
-  return out
-}
-
 export function timPads(name: string, map?: AfMap): TimPad[] {
-  return parsePads(PADS[name]).filter((p) => map !== "l4" || p.port <= 2).map(({ tag, port, pin, af }) => {
+  const pads = map === "f446" && name === "TIM2" ? [PADS.TIM2, "CH1 PB8; CH2 PB9; CH4 PB2 @1"] : PADS[name]
+  return parseAfPads(pads, map).filter((p) => map !== "l4" || p.port <= 2).map(({ tag, port, pin, af }) => {
     const m = /^CH(\d)(n?)$/.exec(tag)!
     return { port, pin, af, channel: Number(m[1]) - 1, complementary: m[2] === "n" }
   })
@@ -1486,9 +1617,10 @@ export function timAuxPads(name: string, map: AfMap): TimAuxPad[] {
       TIM8: ["ETR PA0; BKIN PA6 PB7; BKIN2 PB6 @3", "BKIN2 PC9 @1"],
       TIM15: ["BKIN PA9 PB12 @14"], TIM16: ["BKIN PB5 @14"], TIM17: ["BKIN PA10 PB4 @14"],
     }
-    return (pads[name] ?? []).flatMap(parsePads).map(({ tag, port, pin, af }) => ({ port, pin, af, line: tag as TimAuxLine }))
+    return parseAfPads(pads[name]).map(({ tag, port, pin, af }) => ({ port, pin, af, line: tag as TimAuxLine }))
   }
-  return parsePads(AUX_PADS[name])
-    .filter(({ tag }) => tag !== "BKIN2" || map === "f74x")
+  const pads = map === "f446" && name === "TIM2" ? [AUX_PADS.TIM2, "ETR PB8 @1"] : AUX_PADS[name]
+  return parseAfPads(pads, map)
+    .filter(({ tag }) => tag !== "BKIN2" || map === "f74x" || map === "f76x")
     .map(({ tag, port, pin, af }) => ({ port, pin, af, line: tag as TimAuxLine }))
 }

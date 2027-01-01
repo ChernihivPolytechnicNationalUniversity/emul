@@ -301,7 +301,7 @@ export class Esp8266Core implements CoreHost {
       lastReset: this.loaded ? RESET_LABEL[m.resetReason] : null,
       backupKept: false,
       power: { mode: asleep > 0.5 ? "stop" : "run", asleep, current: this.current(asleep), regulator: "main" },
-      clock: { source: "HSE", pllSource: "HSE", sysclk: m.hz, hse: null, lse: null, problems: [] },
+      clock: { source: "HSE", pllSource: "HSE", sysclk: m.hz, hse: null, lse: null, problems: [], waiting: false },
       debug: this.debugStop,
       host: "in-process",
       uarts: this.uarts(),

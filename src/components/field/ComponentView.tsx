@@ -76,7 +76,7 @@ export type ComponentViewProps = {
   onBodyPointerMove: BodyPointerHandler
   onBodyPointerUp: BodyPointerHandler
   onBodyContextMenu: (objectId: string) => void
-  onPartChange: (objectId: string, partId: string, patch: PartState) => void
+  onPartChange: (objectId: string, partId: string, patch: PartState, move?: object) => void
   mayTurn?: (objectId: string, patches: readonly Patch[]) => boolean
   onFieldPointerDown?: FieldPointerHandler
   leadCuts?: readonly LeadCut[]

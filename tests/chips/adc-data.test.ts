@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { STM32F429ZI, STM32F746IG, type ChipProfile } from "@/mcu/chip"
+import { STM32F429ZI, STM32F446RE, STM32F746IG, STM32F767ZI, type ChipProfile } from "@/mcu/chip"
 import { parsePad } from "@/mcu/pads"
 import { bareStm32 } from "../lib/bare-stm32"
 import { coreOn } from "../lib/core-on"
@@ -14,6 +14,8 @@ const STREAM0 = { CR: DMA2 + 0x10, NDTR: DMA2 + 0x14, PAR: DMA2 + 0x18, M0AR: DM
 const GPIOA = { MODER: 0x40020000, PUPDR: 0x4002000c, ODR: 0x40020014 }
 const DAC = { CR: 0x40007400, DHR12R1: 0x40007408 }
 const RAM = 0x20008000
+const RCC_APB2ENR = 0x40023844
+const ADC1EN = 1 << 8
 const ADON = 1 << 0
 const CONT = 1 << 1
 const DMA = 1 << 8
@@ -122,6 +124,19 @@ describe("ADC pad alone on its net", () => {
     const chip = wired({ PA1: VDD / 2 }, STM32F746IG)
     padA(chip, PA1_CHANNEL, MODE.output, PULL.none, true)
     expect(medianCode(chip, PA1_CHANNEL)).toBeNear(FULL / 2, LONE_PAD_SPREAD_LSB)
+    for (const [what, volts, reported] of [
+      ["VREF+ itself", VDD, false],
+      ["half a code over VREF+", VDD * (1 + 0.5 / FULL), false],
+      ["half a code under VSSA", -VDD * (0.5 / FULL), false],
+      ["0.1 V over VREF+", VDD + 0.1, true],
+      ["0.1 V under VSSA", -0.1, true],
+    ] as const) {
+      const pad = wired({ PA1: volts }, STM32F446RE)
+      pad.w(RCC_APB2ENR, ADC1EN)
+      medianCode(pad, PA1_CHANNEL)
+      const notes = pad.mcu.unmodelled.summary().map((s) => s.block)
+      expect.soft(notes.includes("ADC1 IN1 outside VSSA–VREF+"), `${what} (DS10693 Table 74, VAIN)`).toBe(reported)
+    }
   })
 
   it("reads the DAC on the unwired PA4 of an Open746I-C", async () => {
@@ -283,7 +298,7 @@ describe("ADC overrun, DMA and DDS (RM0385 §15.8)", () => {
     expect(requests[1], "DDS = 1").toBeGreaterThan(8)
   })
 
-  it("sets EOC at the end of a conversion, and a read of DR clears it", () => {
+  it("sets EOC only on completion and clears it on a DR read (RM0410 p. 444, ES0334 pp. 2, 9, ES0298 p. 14, DS10693 pp. 140–141, RM0390 pp. 355–356, 362–363, 381–382)", () => {
     const chip = wired({ PA1: VDD / 2 })
     chip.w(ADC1 + R.SQR3, PA1_CHANNEL)
     chip.w(ADC1 + R.CR2, ADON)
@@ -292,6 +307,72 @@ describe("ADC overrun, DMA and DDS (RM0385 §15.8)", () => {
     expect(chip.r(ADC1 + R.SR) & EOC).toBeTruthy()
     expect(chip.r(ADC1 + R.DR)).toBeNear(FULL / 2, 1)
     expect(chip.r(ADC1 + R.SR) & EOC).toBe(0)
+
+    for (const [profile, reg] of [
+      [STM32F767ZI, R.SQR3], [STM32F767ZI, R.JSQR], [STM32F446RE, R.SQR3], [STM32F446RE, R.JSQR],
+    ] as const) {
+      const { write, set, read, run } = bareStm32(profile)
+      run(2e-3)
+      set(0x40023844, 1 << 8)
+      write(ADC1 + R.SMPR2, SMP_480 | (SMP_480 << 3))
+      write(ADC1 + R.CR2, ADON)
+      run(10e-6)
+      write(ADC1 + R.CR2, ADON | SWSTART)
+      run(5e-6)
+      write(ADC1 + reg, reg === R.SQR3 ? PA1_CHANNEL : JSQR_ONE_CHANNEL(PA1_CHANNEL))
+      run(100e-6)
+      expect.soft(read(ADC1 + R.SR) & EOC, `edit at +${reg} aborts SWSTART`).toBe(0)
+      write(ADC1 + R.CR2, ADON | SWSTART)
+      run(100e-6)
+      expect.soft(read(ADC1 + R.SR) & EOC, "fresh SWSTART completes").toBe(EOC)
+    }
+    const { mcu, set, write, read, pending } = bareStm32(STM32F446RE)
+    set(0x40023844, 1 << 8)
+    const adc = mcu.adc[0]
+    write(ADC1 + R.CR1, 1 << 5)
+    write(ADC1 + R.CR2, ADON | SWSTART)
+    adc.tick(65)
+    expect.soft([read(ADC1) & EOC, pending(18)], "2 µs stabilization and 17 ADC clocks").toEqual([0, false])
+    adc.tick(1)
+    expect.soft([read(ADC1) & EOC, pending(18)], "first result and its EOCIE interrupt").toEqual([EOC, true])
+    write(ADC1 + R.CR1, 0)
+    read(ADC1 + R.DR)
+    write(ADC1 + R.CR2, 0x26000001)
+    set(0x40023840, 1)
+    write(0x40000004, 1 << 4)
+    write(0x40000000, 1)
+    write(0x40000000, 0)
+    adc.tick(40)
+    expect.soft(read(ADC1) & EOC, "switching EXTSEL blinds detection for one PCLK2").toBe(0)
+    write(0x40000000, 1)
+    adc.tick(40)
+    expect.soft(read(ADC1) & EOC, "rising TRGO ignored").toBe(0)
+    write(0x40000000, 0)
+    adc.tick(34)
+    expect.soft(read(ADC1) & EOC, "external trigger adds one PCLK2").toBe(0)
+    adc.tick(1)
+    expect.soft(read(ADC1) & EOC, "falling TRGO converted").toBe(EOC)
+    read(ADC1 + R.DR)
+    // github.com/uliano/brio docs/stm32f4/adc.md: a pad edge converts, SWIER does not, measured on a NUCLEO-F446RE.
+    write(ADC1 + R.CR2, 0x1f000001)
+    write(0x40013c00, 1 << 11)
+    write(0x40013c08, 1 << 11)
+    adc.tick(40)
+    write(0x40013c10, 1 << 11)
+    adc.tick(40)
+    expect.soft([read(0x40013c14), read(ADC1) & EOC], "SWIER pends EXTI11 and starts no conversion").toEqual([1 << 11, 0])
+    mcu.exti.trigger(11)
+    adc.tick(40)
+    expect.soft(read(ADC1) & EOC, "an edge on EXTI11 does").toBe(EOC)
+    read(ADC1 + R.DR)
+    mcu.setSupply(3.3, 2.4)
+    mcu.analogRead = () => 1.2
+    adc.setClock(42e6, 42e6)
+    write(ADC1 + R.SMPR2, SMP_480)
+    write(ADC1 + R.CR2, ADON | SWSTART)
+    adc.tick(1000)
+    expect.soft(read(ADC1 + R.DR), "1.2 V is half VDDA on RE").toBeNear(4095 / 2, 1)
+    expect.soft(mcu.unmodelled.summary().map((entry) => entry.block).join(), "21 MHz at VDDA 2.4 V").toContain("0.6–18 MHz")
   })
 
   it("converts one injected channel a trigger with JDISCEN, and sets JEOC after the last", () => {

@@ -116,7 +116,7 @@ describe("STM32F746 backup SRAM, kept by its regulator", () => {
       mcu.setPad(PA0, wakeup)
       mcu.run(0.01)
       const [clockless, magic, boots, last, breAtBoot, withoutDbp, breAfter, narrow] = results(chip).list
-      return { clockless, magic, boots, last, breAtBoot, withoutDbp, breAfter, narrow, led: mcu.padDrive(PB6) }
+      return { clockless, magic, boots, last, breAtBoot, withoutDbp, breAfter, narrow, led: mcu.padDrive(PB6), throughPowerCut: mcu.backupKept }
     }
   }
 
@@ -140,7 +140,7 @@ describe("STM32F746 backup SRAM, kept by its regulator", () => {
     const boot = board()
     boot({ wakeup: false })
     expect.soft(boot({ wakeup: false, after: ["system"] }), "system reset").toMatchObject({ magic: MAGIC, breAtBoot: 0 })
-    expect.soft(boot({ wakeup: false, after: PROBE }), "probe reset").toMatchObject({ magic: MAGIC, breAtBoot: 0 })
+    expect.soft(boot({ wakeup: false, after: PROBE }), "probe reset").toMatchObject({ magic: MAGIC, breAtBoot: 0, throughPowerCut: false })
   })
 
   it("keeps its contents through Standby only with the regulator on", () => {

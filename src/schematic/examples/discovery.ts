@@ -2,7 +2,7 @@ import { CpuIcon, KeyboardIcon } from "lucide-react"
 import { template } from "@/project/template"
 import { i2c } from "../code/circuit"
 import { example } from "../example"
-import { discoveryProject, e407DisplayProject, netduinoProject, tinyusbProject } from "../projects"
+import { discoveryProject, e407DisplayProject, netduinoProject, nucleoF446Project, tinyusbProject } from "../projects"
 
 /**
  * The STM32F4-Discovery on its own, running the board's starting project (src/project/template.ts):
@@ -163,6 +163,28 @@ export const blackpillF401ceBlink = example({
   projects: [{ ref: "U1", load: async () => template("stm32f401ce") }],
   circuit(c) {
     c.part("weact-blackpill-f401ce", { at: [0, 0] })
+  },
+})
+
+export const nucleoF767Blink = example({
+  id: "nucleo-f767zi-blink",
+  name: "Nucleo-F767ZI blink",
+  description: "LD1, LD2 and LD3 light in turn. Hold B1 to speed up. The virtual COM port prints each LED name at 115200 baud.",
+  icon: CpuIcon,
+  projects: [{ ref: "U1", load: async () => template("stm32f767zi") }],
+  circuit(c) {
+    c.part("nucleo-f767zi", { at: [0, 0] })
+  },
+})
+
+export const nucleoF446Calculator = example({
+  id: "nucleo-f446re-calculator",
+  name: "Nucleo-F446RE calculator",
+  description: "Open the virtual COM port at 115200 baud. Type 6*7 and press Enter. LD2 blinks while the clock switches from 16 to 180 MHz.",
+  icon: CpuIcon,
+  projects: [{ ref: "U1", load: nucleoF446Project, opt: "-O2" }],
+  circuit(c) {
+    c.part("nucleo-f446re", { at: [0, 0] })
   },
 })
 

@@ -454,6 +454,7 @@ export type Element =
       node: NodeRef
       /** Supply the driver and pulls switch to: a rail node (follows the real supply), else a fixed voltage. */
       vddNode?: NodeRef
+      ratingNode?: NodeRef
       vdd?: number
       gndNode?: NodeRef
       drive?: CmosDrive
@@ -476,7 +477,7 @@ export type Element =
    * `buckBoost` makes it a converter: `out` stays at `value` with `in` above or below it, and `in` gives the output's power
    * over `eff`. It starts above `on` and works down to `off`, and its coil's current stays under `ilim`.
    */
-  | { kind: "REG"; in: NodeRef; out: NodeRef; gnd: NodeRef; value: Value; dropout?: Value; rdrop?: Value; imax?: Value; en?: NodeRef; enOn?: Value; enOff?: Value; gq?: Value; gqOff?: Value; discharge?: { ohms: Value; above: Value }; thermal?: { rja: Value; tsd: Value; tsdOff: Value; tau: Value }; buckBoost?: BuckBoost; limits?: Limits }
+  | { kind: "REG"; live?: string; in: NodeRef; out: NodeRef; gnd: NodeRef; value: Value; dropout?: Value; rdrop?: Value; imax?: Value; en?: NodeRef; enOn?: Value; enOff?: Value; gq?: Value; gqOff?: Value; discharge?: { ohms: Value; above: Value }; thermal?: { rja: Value; tsd: Value; tsdOff: Value; tau: Value }; buckBoost?: BuckBoost; limits?: Limits }
   | { kind: "CHG"; in: NodeRef; bat: NodeRef; gnd: NodeRef; prog: NodeRef; chrg?: NodeRef; stdby?: NodeRef; ce?: NodeRef; temp?: NodeRef; value?: Value; limits?: Limits }
   | { kind: "PROT"; vdd: NodeRef; vss: NodeRef; cs: NodeRef; od: NodeRef; oc: NodeRef; chip: ProtChip; limits?: Limits }
   | { kind: "BOOST"; in: NodeRef; out?: NodeRef; gnd: NodeRef; fb: NodeRef; vcc?: NodeRef; en?: NodeRef; vref?: Value; eff?: Value; ilim?: Value; uvlo?: Value; iq?: Value; limits?: Limits }
@@ -642,7 +643,7 @@ export type ComponentDef = {
    * gives it a port. The controller is the board's digital part (`DigitalPart.ethernet`), or, with
    * `pads`, the MCU's own MAC with a LAN8742A on those RMII pads.
    */
-  ethernet?: { part: string; pads?: RmiiPads; phy?: PhyModel }
+  ethernet?: { part: string; pads?: RmiiPads; phy?: PhyModel; phySupply?: { node: NodeRef; min: number } }
   /** The radios it carries, in its MCU or beside it. */
   radios?: readonly RadioKind[]
   /** The chips on a module that has no MCU. */
@@ -668,7 +669,7 @@ export type ComponentDef = {
    * Clock sources a board carries for its MCU (null: the pins are free). A bare chip omits this
    * and gets its HSE/LSE from crystals or oscillators wired to its OSC pins on the field.
    */
-  mcuClocks?: { hse: ClockSource | null; lse: ClockSource | null }
+  mcuClocks?: { hse: ClockSource | null; hsePower?: NodeRef; lse: ClockSource | null }
   /** What a bare MCU needs on the field around it, looked for in its nets. */
   mcuCircuit?: McuCircuit
   /** A serial flash an MCU can run its program from. */

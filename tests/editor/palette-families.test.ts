@@ -58,9 +58,11 @@ describe("switching a variant", () => {
     expect(keptProps({ ref: "LED3", value: "WS2812B-V5" }, getDef("ws2812b"), getDef("ws2812")!)).toEqual({ ref: "LED3" })
   })
 
-  it("keeps a chip's firmware", () => {
+  it("keeps imported firmware but drops a build for a different chip", () => {
     const props = { ref: "U1", firmware: "blink.hex", firmwareData: "AAAA" }
     expect(keptProps(props, getDef("pic16f628a"), getDef("pic16f648a")!)).toEqual(props)
+    const built = { ...props, firmwareBuild: JSON.stringify({ chip: "stm32f411ce", opt: "-O0", files: {} }) }
+    expect(keptProps(built, getDef("weact-blackpill-f411"), getDef("weact-blackpill-f401ce")!)).toEqual({ ref: "U1" })
   })
 
   it("keeps a setting both variants start alike, not a part number", () => {

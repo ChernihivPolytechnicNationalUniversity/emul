@@ -48,6 +48,7 @@ function talksToThePc(id: string, firmware: string) {
 eachBoardWith("usb", {
   "netduino-plus-2": "usb-cdc-netduino.elf",
   "nucleo-f429zi": "usb-cdc-nucleo.elf",
+  "nucleo-f767zi": "usb-cdc-f767.elf",
   "olimex-stm32-e407": "usb-cdc-e407.elf",
   "olimex-stm32-h405": "usb-cdc-olimex.elf",
   "open746i-c": "usb-cdc-f746.elf",

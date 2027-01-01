@@ -222,14 +222,16 @@ export class DebugController {
         any = true
       }
       const before = b.image
+      const chipChanged = b.chip !== d.chip
+      if (chipChanged) b.chipProfile = chipById(d.chip) ?? null
       const imageChanged = before !== d.image
-      const attached = imageChanged && !!before && !!d.image && isWithoutDebug(base64ToBytes(before), base64ToBytes(d.image))
+      const attached = !chipChanged && imageChanged && !!before && !!d.image && isWithoutDebug(base64ToBytes(before), base64ToBytes(d.image))
       Object.assign(b, d)
       if (attached) {
         b.view = { ...b.view, version: b.view.version + 1 }
         if (!this.running && b.view.regs) void this.refresh(b, b.view.stop)
         any = true
-      } else if (imageChanged) {
+      } else if (chipChanged || imageChanged) {
         b.gen++
         b.view = { ...EMPTY, status: d.image ? (this.running ? "running" : "paused") : "no-image", version: b.view.version + 1 }
         any = true
@@ -489,6 +491,10 @@ export class DebugController {
       if (e instanceof analysis.Pending) return { value: null, shown: { text: "…", pending: true, expandable: false } }
       return { value: null, shown: { text: `<${(e as Error).message}>`, error: true, expandable: false } }
     }
+  }
+
+  peripheralWindows(id: string) {
+    return this.boards.get(id)?.chipProfile?.windows
   }
 
   /** The peripheral blocks the board's emulated MCU models, with their registers (the peripherals view without a device map). */

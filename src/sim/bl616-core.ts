@@ -327,7 +327,7 @@ export class Bl616Core implements CoreHost {
       lastReset: this.loaded ? (RESET_LABEL[m.resetReason] ?? null) : null,
       backupKept: false,
       power: { mode, asleep: mode === "run" ? Math.max(0, 1 - busy) : 1, current: this.current(), regulator: "main" },
-      clock: { source: "HSE", pllSource: "HSE", sysclk: m.systemHz, hse: null, lse: null, problems: [] },
+      clock: { source: "HSE", pllSource: "HSE", sysclk: m.systemHz, hse: null, lse: null, problems: [], waiting: false },
       debug: this.debugStop,
       host: "in-process",
       uarts: this.uarts(),

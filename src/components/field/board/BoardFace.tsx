@@ -36,7 +36,7 @@ import { ZeroOhmLink } from "@/components/field/ZeroOhmLink"
 import { ZeroOhmSelector } from "@/components/field/ZeroOhmSelector"
 import { capsOf, readControl, switchStops, turnControl, type PartStates, type Patch, type Reading } from "@/schematic/boards/controls"
 import { focusPlan, ledRoom } from "@/schematic/boards/focus"
-import { placementLabel, type BoardLayout, type Placement, type Reservation } from "@/schematic/boards/layout"
+import { placementLabel, populatedLayout, type BoardLayout, type Placement, type Reservation } from "@/schematic/boards/layout"
 import { seenHeader } from "@/schematic/boards/headers"
 import { centeredSocket } from "@/schematic/boards/ports"
 import { MODULE_MM } from "@/schematic/boards/core-module"
@@ -323,7 +323,7 @@ type FaceProps = {
   namesDrawn?: boolean
   namesReachable?: boolean
   states: PartStates
-  change?: (id: string, state: PartState) => void
+  change?: (id: string, state: PartState, move?: object) => void
   mayTurn?: (patches: readonly Patch[]) => boolean
   lamps?: LiveFeed
 }
@@ -334,9 +334,13 @@ export const BoardFace = memo(function BoardFace({ layout: board, source: defini
   const turn = useCallback((p: Placement, next: Reading) => {
     const patches = turnControl(p,definition,now.current,next)
     if (mayTurn && !mayTurn(patches)) return
-    for (const [id,state] of patches) change?.(id,state)
+    const move = patches.length > 1 ? {} : undefined
+    for (const [id,state] of patches) change?.(id,state,move)
   },[definition,change,mayTurn])
-  const layout = useMemo(() => mirror ? mirrorLayout(board,MODULE_MM.w) : board,[board,mirror])
+  const layout = useMemo(() => {
+    const fitted = populatedLayout(board,definition.id)
+    return mirror ? mirrorLayout(fitted,MODULE_MM.w) : fitted
+  },[board,definition.id,mirror])
   const source = useMemo(() => mirror ? mirrorSource(definition) : definition,[definition,mirror])
   const spacing = useMemo(() => linkSpacing(layout),[layout])
   const room = useMemo(() => ledRoom(layout),[layout])

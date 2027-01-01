@@ -4,7 +4,7 @@
  * PC-relative load reads, literal pools shown as data (the ELF's `$d` mapping symbols say
  * where they are), and the source line each group of instructions came from.
  */
-import { blockName } from "@/mcu/blocks"
+import { blockName, windowAt, type BlockWindow } from "@/mcu/blocks"
 import { avrDisasm, avrTwoWord } from "@/mcu/avr/disasm"
 import { decode } from "@/mcu/decode"
 import { decode as riscvDecode } from "@/mcu/riscv/decode"
@@ -21,6 +21,7 @@ export type DisasmLine =
   | { kind: "unreadable"; addr: number }
 
 export type DisasmContext = {
+  windows?: BlockWindow[]
   read: (addr: number, size: number) => Uint8Array | null
   symbols: Symbol[]
   mapping: MappingSymbol[]
@@ -55,13 +56,14 @@ function nextMapping(mapping: MappingSymbol[], addr: number): number {
 }
 
 /** A `<symbol+offset>` for an address that a symbol covers (or a peripheral block's name), or "". */
-export function symbolize(symbols: Symbol[], addr: number, chip?: string): string {
+export function symbolize(symbols: Symbol[], addr: number, windows?: BlockWindow[], chip?: string): string {
   const s = symbolAt(symbols, addr)
   const covered = s && s.symbol.type !== "other" && !(s.symbol.size && s.offset >= s.symbol.size)
-  if (addr >= 0x40000000 && !(covered && s.symbol.size)) {
-    const block = blockName(addr, chip)
-    if (!block.startsWith("0x")) return `<${block}>`
-    if (addr < 0x60000000) return ""
+  const mapped = windowAt(addr >>> 0, windows)
+  if ((mapped || addr >= 0x40000000) && !(covered && s.symbol.size)) {
+    const block = mapped?.[1] ?? blockName(addr, undefined, chip)
+    if (block && !block.startsWith("0x")) return `<${block}>`
+    if (mapped || addr < 0x60000000) return ""
   }
   if (!covered) return ""
   return `<${s.symbol.name}${s.offset ? `+${s.offset}` : ""}>`
@@ -108,7 +110,7 @@ export function disassemble(ctx: DisasmContext, start: number, end: number): Dis
       }
       let v = 0
       for (let i = size - 1; i >= 0; i--) v = v * 256 + b[i]
-      out.push({ kind: "data", addr, size, bytes: [...b].map((x) => x.toString(16).padStart(2, "0")).join(" "), text: `${size === 4 ? ".word" : size === 2 ? ".short" : ".byte"} ${hex(v, size * 2)}`, comment: size === 4 ? symbolize(ctx.symbols, v & ~1, ctx.chip) : "" })
+      out.push({ kind: "data", addr, size, bytes: [...b].map((x) => x.toString(16).padStart(2, "0")).join(" "), text: `${size === 4 ? ".word" : size === 2 ? ".short" : ".byte"} ${hex(v, size * 2)}`, comment: size === 4 ? symbolize(ctx.symbols, v & ~1, ctx.windows, ctx.chip) : "" })
       addr += size
       continue
     }
@@ -125,7 +127,7 @@ export function disassemble(ctx: DisasmContext, start: number, end: number): Dis
       const target = jumps && !i.op.startsWith("break") ? i.imm >>> 0 : null
       const pool = i.op === "l32r" ? ctx.read(i.imm, 4) : null
       const value = pool ? (pool[0] | (pool[1] << 8) | (pool[2] << 16) | (pool[3] << 24)) >>> 0 : 0
-      const named = target !== null ? symbolize(ctx.symbols, target, ctx.chip) : pool ? symbolize(ctx.symbols, value, ctx.chip) : ""
+      const named = target !== null ? symbolize(ctx.symbols, target, ctx.windows, ctx.chip) : pool ? symbolize(ctx.symbols, value, ctx.windows, ctx.chip) : ""
       out.push({ kind: "insn", addr, size: i.len, bytes: [...b.subarray(0, i.len)].map((x) => x.toString(16).padStart(2, "0")).join(" "), mnemonic, operands: rest.join(" "), comment: pool ? `= ${hex(value)}${named ? ` ${named}` : ""}` : named, target })
       addr += i.len
       continue
@@ -139,7 +141,7 @@ export function disassemble(ctx: DisasmContext, start: number, end: number): Dis
       }
       const i = riscvDecode(b[0] | (b[1] << 8) | ((b[2] ?? 0) << 16) | ((b[3] ?? 0) << 24), addr, { bitmanip: true, zcmp: true, float: true, thead: true, packed: true })
       const { mnemonic, operands, target } = riscvText(i)
-      out.push({ kind: "insn", addr, size: i.len, bytes: [...b.subarray(0, i.len)].map((x) => x.toString(16).padStart(2, "0")).join(" "), mnemonic, operands, comment: target === null ? "" : symbolize(ctx.symbols, target, ctx.chip), target })
+      out.push({ kind: "insn", addr, size: i.len, bytes: [...b.subarray(0, i.len)].map((x) => x.toString(16).padStart(2, "0")).join(" "), mnemonic, operands, comment: target === null ? "" : symbolize(ctx.symbols, target, ctx.windows, ctx.chip), target })
       addr += i.len
       continue
     }
@@ -159,7 +161,7 @@ export function disassemble(ctx: DisasmContext, start: number, end: number): Dis
       }
       const insn = avrDisasm(hw1, w2, addr)
       // objdump's comment, with the symbol a jump goes to or a data address is in.
-      const named = insn.target !== null ? symbolize(ctx.symbols, insn.target, ctx.chip) : /^(lds|sts)$/.test(insn.mnemonic) ? symbolize(ctx.symbols, parseInt(insn.comment, 16), ctx.chip) : ""
+      const named = insn.target !== null ? symbolize(ctx.symbols, insn.target, ctx.windows, ctx.chip) : /^(lds|sts)$/.test(insn.mnemonic) ? symbolize(ctx.symbols, parseInt(insn.comment, 16), ctx.windows, ctx.chip) : ""
       const comment = insn.comment ? `; ${insn.comment}${named ? ` ${named}` : ""}` : ""
       const bytes = two ? `${hw1.toString(16).padStart(4, "0")} ${w2.toString(16).padStart(4, "0")}` : hw1.toString(16).padStart(4, "0")
       out.push({ kind: "insn", addr, size: insn.size, bytes, mnemonic: insn.mnemonic, operands: insn.operands, comment, target: insn.target })
@@ -184,7 +186,7 @@ export function disassemble(ctx: DisasmContext, start: number, end: number): Dis
     const br = /^(?:b|bl|blx|cbz|cbnz|b[a-z]{2})(?:\.w|\.n)?$/.test(mnemonic) ? /(0x[0-9a-f]+)\s*$/.exec(operands) : null
     if (br) {
       target = parseInt(br[1], 16)
-      comment = symbolize(ctx.symbols, target, ctx.chip)
+      comment = symbolize(ctx.symbols, target, ctx.windows, ctx.chip)
     }
     // A load from the literal pool: the value it reads.
     const lit = /\[pc, #(-?\d+)\]/.exec(operands)
@@ -195,7 +197,7 @@ export function disassemble(ctx: DisasmContext, start: number, end: number): Dis
       if (b) {
         let v = 0
         for (let i = size - 1; i >= 0; i--) v = v * 256 + b[i]
-        const sym = size === 4 ? symbolize(ctx.symbols, v & ~1, ctx.chip) : ""
+        const sym = size === 4 ? symbolize(ctx.symbols, v & ~1, ctx.windows, ctx.chip) : ""
         comment = `= ${hex(v, size * 2)}${sym ? ` ${sym}` : ""}`
       }
     }

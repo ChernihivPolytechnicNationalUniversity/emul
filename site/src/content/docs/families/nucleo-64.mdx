@@ -1,0 +1,11 @@
+---
+title: "Nucleo-64"
+description: "Choose between the Nucleo-F446RE for speed and the Nucleo-L476RG for low power in εmul."
+family: nucleo-64
+---
+
+import Family from "~/components/Family.astro"
+
+Both boards are ST’s MB1136 with the same connectors, the green [LED](part:led) LD2 on PA5 and the USER button on PC13. The chip makes the difference. Choose the [Nucleo-F446RE](part:nucleo-f446re) for speed: it runs at up to 180 MHz and gets an 8 MHz clock from the ST-LINK. Choose the [Nucleo-L476RG](part:nucleo-l476rg) for low power: it starts at 4 MHz, runs at up to 80 MHz and has no fast external clock. ST describes both in [UM1724](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=25).
+
+<Family id="nucleo-64" />

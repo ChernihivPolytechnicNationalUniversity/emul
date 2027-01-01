@@ -25,6 +25,7 @@ const photographs = {
   "weact-blackpill": { photo: "WeAct Black Pill STM32F411CEU6, top", url: "https://cdn.bodanius.com/media/1/b2d165110_stm32f411-inch-blackpill-inch-development_x.jpg" },
   "stm32f4-discovery": { photo: "STM32F4 Discovery MB997A, top", url: "https://www.kartalotomasyon.com.tr/shop/ah/60/myassets/products/951/pr_01_58951.jpg" },
   "nucleo-f429zi": { photo: "Nucleo-F429ZI MB1137 Rev B, top", url: "https://media.rs-online.com/F9173775-01.jpg" },
+  "nucleo-f446re": { photo: "Nucleo-F446RE MB1136 rev C, top", url: "https://media.rs-online.com/F9064624-01.jpg" },
   "nucleo-l476rg": { photo: "Nucleo-L476RG MB1136 rev C, top", url: "https://res.cloudinary.com/rsc/image/upload/F8967721-01" },
   "olimex-stm32-h405": { photo: "Olimex STM32-H405 Rev. C, top", url: "https://www.olimex.com/Products/ARM/ST/STM32-H405/images/STM32-H405-3.jpg" },
   "netduino-plus-2": { photo: "Netduino Plus 2 REV.A, top", url: "https://cdn-shop.adafruit.com/original/1104-05.jpg" },

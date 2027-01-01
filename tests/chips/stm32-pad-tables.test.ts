@@ -6,14 +6,15 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F411CE, STM32F429ZI, STM32F746IG } from "@/mcu/chip"
+import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F411CE, STM32F429ZI, STM32F446RE, STM32F746IG, STM32F767ZI } from "@/mcu/chip"
 import { padName } from "@/mcu/pads"
 import { adcPad, DAC_PADS } from "@/mcu/periph/adc"
+import { canPads } from "@/mcu/periph/can"
 import { I2C_SPECS, i2cPads } from "@/mcu/periph/i2c"
 import { WKUP_V2 } from "@/mcu/periph/misc"
+import { OTG_FS_PADS } from "@/mcu/periph/otgfs"
 import { i2sPads, SPI_SPECS, spiPads } from "@/mcu/periph/spi"
 import { timAuxPads, timPads } from "@/mcu/periph/tim"
-import { usartPads } from "@/mcu/periph/usart"
 import { Stm32 } from "@/mcu/stm32f429"
 import { LTDC_PADS } from "@/sim/display"
 
@@ -31,7 +32,9 @@ const PACKAGES = [
   { chip: STM32F411CE, source: "DS10314 Table 9", rows: table<AfRow>("ds10314/ds10314-rev8-af-ufqfpn48.json"), bondedOnly: true },
   { chip: STM32F401CC, source: "DS10086 Table 9", rows: table<AfRow>("ds10086/ds10086-rev5-af-ufqfpn48.json"), bondedOnly: true },
   { chip: STM32F401CE, source: "DS10086 Table 9", rows: table<AfRow>("ds10086/ds10086-rev5-af-ufqfpn48.json"), bondedOnly: true },
+  { chip: STM32F446RE, source: "DS10693 Table 11 pp. 58–61, 65, Table 10 pp. 46–57", rows: table<AfRow>("ds10693/ds10693-rev11-af-lqfp64.json"), bondedOnly: false },
   { chip: STM32F746IG, source: "DS10916 Table 12", rows: table<AfRow>("ds10916/ds10916-rev5-af.json"), bondedOnly: false },
+  { chip: STM32F767ZI, source: "DS11532 Table 13 pp. 89–98, RM0410 pp. 78–80, 185–194, 231–236, 1218, 1347", rows: table<AfRow>("ds11532/ds11532-rev9-af-lqfp144.json"), bondedOnly: false },
 ]
 type Package = (typeof PACKAGES)[number]
 
@@ -41,9 +44,15 @@ const FAMILIES = [
   { all: /^I2C\d_/, modelled: /_(SCL|SDA)$/, notModelled: /_SMBA$/ },
   { all: /^TIM\d+_/, modelled: /_(CH[1-4]N?|ETR|BKIN2?)$/, notModelled: null },
 ]
-/** On the F4 I2S2 and I2S3 work (RM0090 §28.2.2); I2S1/4/5, the full-duplex I2Sx_ext pads and I2S_CKIN do not. */
 const I2S = { all: /^I2S/, modelled: /^I2S[23]_(CK|WS|SD|MCK)$/, notModelled: /^I2S[145]_|ext_SD$|_CKIN$/ }
 const LTDC = { all: /^LCD_/, modelled: /_([RGB][0-7]|CLK|HSYNC|VSYNC|DE)$/, notModelled: null }
+const CAN_AND_USB = [
+  { all: /^CAN\d_/, modelled: /_(TX|RX)$/, notModelled: null },
+  { all: /^OTG_FS_/, modelled: /_(DM|DP)$/, notModelled: /_(ID|SOF)$/ },
+]
+
+const F767 = [LTDC, ...CAN_AND_USB, { all: /^LPTIM1_/, modelled: /_(IN1|IN2|OUT|ETR)$/, notModelled: null }]
+const F446 = [...CAN_AND_USB, { all: /^I2S/, modelled: /^I2S[123]_(CK|WS|SD|MCK)$/, notModelled: /^I2S_CKIN$/ }]
 
 function inTheDatasheet({ rows }: Package) {
   const signals = new Map<string, string[]>()
@@ -64,14 +73,43 @@ function inTheEmulator({ chip, rows, bondedOnly }: Package) {
     if (!bondedOnly || bonded.has(pad)) signals.set(signal, [...(signals.get(signal) ?? []), at(pad, af)])
   }
   const add = <P extends Pad>(pads: P[], signal: (pad: P) => string) => pads.forEach((p) => put(signal(p), padName(p), p.af))
-  for (const { name } of mcu.usart) add(usartPads(name, chip.af), (p) => `${name}_${p.dir.toUpperCase()}`)
-  for (const { name } of mcu.i2c) add(i2cPads(name, chip.af), (p) => `${name}_${p.line}`)
-  for (const { name } of mcu.spi) {
-    add(spiPads(name, chip.af), (p) => `${name}_${p.line}`)
-    add(i2sPads(name, chip.af), (p) => `${name.replace("SPI", "I2S")}_${p.line}`)
+  for (const { name, pads } of mcu.uartLines())
+    for (const { pad, dir, af } of pads) put(`${name}_${dir.toUpperCase()}`, padName(pad), af!)
+  if (chip === STM32F767ZI) {
+    const { bus } = mcu
+    bus.write32(0x40023830, 0xff)
+    bus.write32(0x40023840, (15 << 21) | (3 << 14))
+    bus.write32(0x40023844, (3 << 20) | (3 << 12))
+    for (const base of [0x40013000, 0x40003800, 0x40003c00, 0x40013400, 0x40015000, 0x40015400]) bus.write32(base, 1 << 6)
+    for (const base of [0x40005400, 0x40005800, 0x40005c00, 0x40006000]) bus.write32(base, 1)
+    for (let af = 1; af <= 15; af++) {
+      for (let gpio = 0x40020000; gpio <= 0x40021c00; gpio += 0x400) {
+        bus.write32(gpio + 0x20, af * 0x11111111)
+        bus.write32(gpio + 0x24, af * 0x11111111)
+        bus.write32(gpio, 0xaaaaaaaa)
+      }
+      for (const { name, pads } of mcu.busLines())
+        for (const { pad, role } of pads) put(`${name}_${role === "cs" ? "NSS" : role.toUpperCase()}`, padName(pad), af)
+    }
+    for (const { pad, signal, af } of mcu.lptim!.spec.pads) put(`LPTIM1_${signal}`, pad, af)
+  } else {
+    for (const { name } of mcu.i2c) add(i2cPads(name, chip.af), (p) => `${name}_${p.line}`)
+    for (const { name } of mcu.spi) {
+      add(spiPads(name, chip.af), (p) => `${name}_${p.line}`)
+      add(i2sPads(name, chip.af), (p) => `${name.replace("SPI", "I2S")}_${p.line}`)
+    }
+  }
+  if (chip === STM32F767ZI || chip === STM32F446RE) {
+    for (const { name } of mcu.can) {
+      const { rx, tx, af } = canPads(name, chip.af)
+      for (const pad of rx) put(`${name}_RX`, pad, af)
+      for (const pad of tx) put(`${name}_TX`, pad, af)
+    }
+    put("OTG_FS_DM", OTG_FS_PADS.dm, OTG_FS_PADS.af)
+    put("OTG_FS_DP", OTG_FS_PADS.dp, OTG_FS_PADS.af)
   }
   for (const { spec: { name } } of mcu.tim) {
-    add(timPads(name), (p) => `${name}_CH${p.channel + 1}${p.complementary ? "N" : ""}`)
+    add(timPads(name, chip.af), (p) => `${name}_CH${p.channel + 1}${p.complementary ? "N" : ""}`)
     add(timAuxPads(name, chip.af), (p) => `${name}_${p.line}`)
   }
   for (const [line, pads] of Object.entries(LTDC_PADS[chip.af]))
@@ -80,12 +118,13 @@ function inTheEmulator({ chip, rows, bondedOnly }: Package) {
 }
 
 describe("STM32 alternate-function pads", () => {
-  it.each(PACKAGES)("$chip.name has $source's pads and AF numbers, every other signal a known gap", (pack) => {
+  it.each(PACKAGES)("$chip.name routes the pads and AF numbers in $source", (pack) => {
     const datasheet = inTheDatasheet(pack)
     const emulated = inTheEmulator(pack)
     const signals = sorted([...datasheet.keys(), ...emulated.keys()])
     const wrong: string[] = []
-    for (const { all, modelled, notModelled } of [...FAMILIES, pack.chip === STM32F746IG ? LTDC : I2S]) {
+    const extra = pack.chip === STM32F767ZI ? F767 : pack.chip === STM32F446RE ? F446 : [pack.chip === STM32F746IG ? LTDC : I2S]
+    for (const { all, modelled, notModelled } of [...FAMILIES, ...extra]) {
       const family = signals.filter((s) => all.test(s))
       expect(family.filter((s) => modelled.test(s)), `signals of ${all}`).not.toEqual([])
       for (const signal of family) {
@@ -93,7 +132,7 @@ describe("STM32 alternate-function pads", () => {
         if (modelled.test(signal) ? ours !== theirs : !notModelled?.test(signal)) wrong.push(`${signal}: ${ours || "nowhere"}, in the datasheet ${theirs || "nowhere"}`)
       }
     }
-    expect(wrong).toEqual([])
+    expect.soft(wrong, "pad and AF differences").toEqual([])
   })
 
   it("the UFQFPN48 bonds 36 port pins without PB11, whose pin 22 is VCAP_1 (Table 8)", () => {

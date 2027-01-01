@@ -181,6 +181,8 @@ function publish(parity: number, running: boolean, idd: number) {
   out[OUT.STOP_REASON] = stop ? STOP_REASONS.indexOf(stop.reason) : 0
   out[OUT.IDD] = lastIdd = idd
   out[OUT.POR] = c.porThreshold
+  out[OUT.POR_RELEASE] = c.porRelease ?? c.porThreshold
+  out[OUT.VCAP] = c.coreVoltage ?? 0
   out[OUT.BACKUP] = c.backupDomainState?.() ?? 0
   const supply = Number.isFinite(vdd) ? vdd : c.chip.electrical.vdd
   for (let i = 0; i < padList.length; i++) {
@@ -296,7 +298,7 @@ function run(seq: number) {
     for (const cmd of afterReset.splice(0)) c.usbCommand?.(cmd)
   }
   c.setClockSources(decodeClock(cmd, CMD.HSE_HZ), decodeClock(cmd, CMD.LSE_HZ))
-  if (Number.isFinite(cmd[CMD.VDD])) c.setSupply((vdd = cmd[CMD.VDD]))
+  if (Number.isFinite(cmd[CMD.VDD])) c.setSupply((vdd = cmd[CMD.VDD]), cmd[CMD.VDDA])
   if (Number.isFinite(cmd[CMD.VBAT])) c.setBattery(cmd[CMD.VBAT])
   if (Number.isFinite(cmd[CMD.VREF])) c.setReference(cmd[CMD.VREF])
   if (Number.isFinite(cmd[CMD.VRESET])) c.setResetVoltage?.(cmd[CMD.VRESET])

@@ -1,0 +1,189 @@
+---
+title: "Nucleo-F767ZI"
+description: "在 εmul 中通过串口查看 NUCLEO-F767ZI 的亮灯顺序，找出共用引脚的排针，接通焊桥并测量 DAC 输出。"
+part: nucleo-f767zi
+verified: 2026-12-31
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="nucleo-f767zi" />
+
+NUCLEO-F767ZI 的主芯片是 [STM32F767ZIT6](part:stm32f767zi)。只用一块开发板就能运行第一个程序。板上的三颗用户[发光二极管](part:led)显示程序的输出，蓝色 USER [按键](part:pushbutton)给程序提供输入。想测量点亮绿灯的信号，可以在排针上找到 D33。
+
+## 引脚
+
+<Pinout id="nucleo-f767zi" notes={{
+  "TX": "USART3 经 SB5 和 ST-LINK 向计算机发送数据。",
+  "RX": "USART3 经 ST-LINK 和 SB6 接收计算机发来的数据。",
+  "NC": "未连接。",
+  "IOREF": "3.3 V 逻辑电平参考。",
+  "RESET": "拉低使芯片复位。",
+  "+3.3 V": "稳压器经 SB3 输出的电源。",
+  "+5 V": "5 V 输出，来源由 JP3 选择。",
+  "GND": "各组排针的公共地。",
+  "VIN": "外部供电输入，7 至 12 V。给主芯片供电时，JP3 须置于 VIN-5V。",
+  "AREF": "与 AVDD 和芯片的 VREF+ 相连。",
+  "AVDD": "模拟电源，由 3.3 V 经 SB12 供电。",
+  "AGND": "模拟地，与 GND 相连。",
+  "A0": "ADC1、ADC2 或 ADC3 的通道 3。",
+  "A1": "ADC1、ADC2 或 ADC3 的通道 10。",
+  "A2": "ADC1、ADC2 或 ADC3 的通道 13。",
+  "A3": "ADC3 通道 9。闭合 SB15 后与 D30 相连。",
+  "A4": "ADC3 通道 15。闭合 SB14 后与 D29 相连。",
+  "A5": "ADC3 通道 8。闭合 SB10 后与 D28 相连。",
+  "A6": "ADC1 或 ADC2 的通道 9。",
+  "A7": "ADC1、ADC2 或 ADC3 的通道 12。",
+  "A8": "ADC3 通道 14。",
+  "D0": "USART6_RX（AF8）",
+  "D1": "USART6_TX（AF8）",
+  "D2": "数字输入或输出。",
+  "D3": "TIM1_CH3（AF1）",
+  "D4": "数字输入或输出。",
+  "D5": "TIM1_CH2（AF1）",
+  "D6": "TIM1_CH1（AF1）",
+  "D7": "数字输入或输出。",
+  "D8": "数字输入或输出。",
+  "D9": "TIM4_CH4（AF2）",
+  "D10": "用 GPIO 控制 SPI1 片选，选 AF2 则接 TIM4_CH3。",
+  "D11": "SPI1_MOSI（AF5）。与 D71 和以太网共用 PA7。",
+  "D12": "SPI1_MISO（AF5）",
+  "D13": "SPI1_SCK（AF5）",
+  "D14": "I2C1_SDA（AF4）",
+  "D15": "I2C1_SCL（AF4）",
+  "D16": "USART6_TX（AF8）",
+  "D17": "SPI2_MOSI（AF5）",
+  "D18": "SPI2_SCK（AF5）或以太网 RMII_TXD1（AF11）。",
+  "D19": "SPI2_NSS（AF5）",
+  "D20": "SPI3_NSS（AF6）",
+  "D21": "USART6_RX（AF8）",
+  "D22": "SPI3_MOSI（AF6）",
+  "D23": "SPI3_SCK（AF6）",
+  "D24": "DAC 通道 1 输出或 SPI3_NSS（AF6）。",
+  "D25": "SPI3_MISO（AF6）",
+  "D26": "实物板的 Quad-SPI 片选。在 εmul 中可用 TIM4_CH1（AF2）。",
+  "D27": "实物板的 Quad-SPI 时钟。",
+  "D28": "实物板的 Quad-SPI IO3。闭合 SB10 后与 A5 相连。",
+  "D29": "实物板的 Quad-SPI IO1。闭合 SB14 后与 A4 相连。",
+  "D30": "实物板的 Quad-SPI IO0。闭合 SB15 后与 A3 相连。",
+  "D31": "实物板的 Quad-SPI IO2。与 D56 共用 PE2。",
+  "D32": "TIM2_CH1（AF1）",
+  "D33": "接绿色 LD1。选 AF2 可用 TIM3_CH3。",
+  "D34": "TIM4_ETR（AF2）",
+  "D35": "TIM2_CH4（AF1）",
+  "D36": "TIM2_CH3（AF1）",
+  "D37": "TIM1_BKIN（AF1）",
+  "D38": "TIM1_CH4（AF1）",
+  "D39": "TIM1_CH3N（AF1）",
+  "D40": "TIM1_CH2N（AF1）",
+  "D41": "TIM1_ETR（AF1）",
+  "D42": "TIM1_CH1N（AF1）",
+  "D43": "TIM3_CH3（AF2）",
+  "D44": "TIM3_CH4（AF2）",
+  "D45": "USART3_TX（AF7）",
+  "D46": "USART3_RX（AF7）",
+  "D47": "UART5_TX（AF8）",
+  "D48": "UART5_RX（AF8）",
+  "D49": "数字输入或输出。",
+  "D50": "数字输入或输出。",
+  "D51": "SPI1_MOSI（AF5）",
+  "D52": "USART2_RX（AF7）",
+  "D53": "USART2_TX（AF7）",
+  "D54": "数字输入或输出。",
+  "D55": "SPI2_SCK（AF5）",
+  "D56": "与 D31 共用 PE2。",
+  "D57": "SPI4_NSS（AF5）",
+  "D58": "SPI4_MISO（AF5）",
+  "D59": "SPI4_MOSI（AF5）",
+  "D60": "数字输入或输出。",
+  "D61": "SPI5_MISO（AF5）",
+  "D62": "SPI5_SCK（AF5）",
+  "D63": "SPI5_MOSI（AF5）",
+  "D64": "数字输入或输出。",
+  "D65": "数字输入或输出。",
+  "D66": "UART4_TX（AF8）",
+  "D67": "UART4_RX（AF8）",
+  "D68": "I2C2_SDA（AF4）",
+  "D69": "I2C2_SCL（AF4）",
+  "D70": "数字输入或输出。",
+  "D71": "经 JP6 与 D11 共用 PA7，也接以太网。",
+  "D72": "默认断开。在 εmul 中闭合 SB11 后接到 PA1。",
+}} />
+
+## 工作原理
+
+同一条信号线在程序里和板上有不同的名字。程序写的是 PB0，也就是 B 端口的第 0 位。信号从这里到达 CN10 的第 31 脚，手册和 εmul 把它标为 D33。选择复用功能 AF2，还可以让定时器 TIM3 驱动 PB0。
+
+上表列出了各个接点的部分用途。CN7 至 CN10 是 Zio 排针。CN1 旁的 TX 和 RX 是 εmul 为 ST-LINK 虚拟串口引出的接点。排针接线见 [UM1974 表 19，第 61–65 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=61)。芯片的模拟输入和复用功能见 [DS11532 表 11 和表 13，第 66–102 页](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=66)。
+
+| 板上器件 | 芯片引脚 | 有效电平 |
+| --- | --- | --- |
+| LD1 绿灯 | PB0 | 高 |
+| LD2 蓝灯 | PB7 | 高 |
+| LD3 红灯 | PB14 | 高 |
+| B1 USER | PC13 | 高 |
+| B2 RESET | NRST | 低 |
+
+松开 B1 时，220 kΩ 的下拉[电阻](part:resistor) R58 使输入保持低电平。按下 B1，PC13 经 R59（330 Ω）被拉高。按下 B2，NRST 接地。松开 B2 后程序从头运行。接线见 [UM1974 第 25 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=25) 和 MB1137 原理图第 2、6 页。
+
+实验时保持 CN1 上的 USB 线连接。它给开发板供电，也连接 ST-LINK 虚拟串口。芯片通过 USART3 收发数据，PD8 负责发送，PD9 负责接收。排针上的 D0 和 D1 属于 USART6。
+
+ST-LINK 还向 PH0 提供 8 MHz 时钟。板上没有安装晶振 X3，PH0 收到的是现成的时钟信号，所以要选 HSE 旁路模式。闪灯程序用锁相环将主频提高到 216 MHz。实时时钟另有一颗 32.768 kHz 的[晶振](part:crystal) X2。见 [UM1974 第 26–27 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=26) 和 [DS11532 第 18 页](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=18)。
+
+## 在仿真器中
+
+跳线 JP3 决定由哪一路电源给主芯片和排针供电。点击某个位置，跳线帽就移到那里。点击跳线帽所在的位置，就会把它取下。
+
+| JP3 | 板上 +5 V 的来源 |
+| --- | --- |
+| U5V，第 3、4 脚 | CN1 的 USB，出厂位置 |
+| VIN-5V，第 5、6 脚 | VIN 的 7 至 12 V，经 U5 |
+| E5V，第 1、2 脚 | CN11 第 6 脚的 5 V |
+
+εmul 中的 CN11 没有接点，E5V 无法接入电源。JP3 在这个位置或取下跳线帽时，USB 和 VIN 都不会给主芯片供电。JP3 在 U5V 时，VIN 只给 ST-LINK 供电。JP3 在 VIN-5V 时，只接 USB 线也只能给 ST-LINK 供电。见 [UM1974 表 7–8，第 23 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=23)和 MB1137 原理图第 1、3 页。
+
+想用 VIN 给开发板供电，先拔掉 CN1 的 USB 线，把 JP3 移到 VIN-5V。再在 VIN 和 GND 之间接上 7 至 12 V 的[电池](part:battery)或电源，正极接 VIN。绿灯 LD6 亮起，程序开始运行。使用实物时，还要先取下 JP1，等 LD6 亮起后才能重新接上 CN1（[UM1974 第 24 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=24)）。
+
+LD6 亮起表示 +5 V 电源已接通。只接外部 3.3 V 时，它不会亮（[UM1974 第 7.5 节，第 25 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=25)）。εmul 未模拟 JP1 和 USB 电流协商，也不检查 ST 针对各 VIN 电压规定的电流上限。
+
+CN13 用于把主芯片接到 USB 主机上。εmul 只支持设备模式，CN13 不能给开发板供电。使用实物时，先给开发板供电，再接 CN13 的 USB 线。以太网接口是 CN14。打开 *Network*，从开发板的端口拖一根线到路由器，就能接入网络。芯片通过 RMII 与 LAN8742A 收发器相连。跳线保持出厂位置时，以太网与 D11、D71 共用 PA7，还用 D18 上的 PB13 发送 TXD1 信号。使用以太网时请留出这些引脚。见 [UM1974 表 10–11，第 28–30 页](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=28)。
+
+在 εmul 中，SB2、SB3、SB5、SB6 和 SB12 默认闭合，SB10、SB11、SB14 和 SB15 默认断开。点击焊桥就能改变它的状态。比如，断开 SB5 就会切断 PD8 到计算机的发送通路。按 ST 的说明，只有 F303ZE 版本才闭合 SB10、SB11、SB14 和 SB15（MB1137 原理图第 6 页），这几处改动请只在 εmul 中试验。标有 *Soon* 的焊桥无法切换。
+
+实物板由缓冲器 U7 从 `+3V3_PER` 取电来驱动 LD1。εmul 省去了 U7，由 PB0 经 R32（510 Ω）直接驱动 LD1。因此只要 PB0 保持高电平，断开 SB2 后 LD1 仍然亮着。仿真还省去了 NRST 上的 100 nF [电容](part:capacitor) C53，因此没有这颗电容带来的复位延时（MB1137 原理图第 2、6 页）。
+
+εmul 未模拟 ST-LINK 调试和存储功能、USB 供电协商、稳压器的启动时序及以太网收发器的模拟特性。D26 至 D31 可以当作普通 GPIO 使用，Quad-SPI 标记仅说明实物板的接线。仿真器不支持 Quad-SPI 传输，也不模拟 Cortex-M7 的指令缓存和数据缓存。
+
+## 示例
+
+<Example id="nucleo-f767zi-blink" title="对照串口消息观察亮灯顺序" app="nucleo-f767zi-blink">
+运行 *Nucleo-F767ZI blink*。打开 *Computer*，选择开发板的 ST-LINK 虚拟串口，按下方程序的设置选用 **115200 8N1** 和 *Text* 模式。每点亮一盏灯，程序就会发出灯的名称。观察串口中依次出现的 `LD1`、`LD2` 和 `LD3`。
+
+按住 B1，每盏灯的点亮时间从约 500 ms 缩短到 100 ms，顺序不变。在等待循环里找到 `HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_13)`，看看程序怎样选择延时。
+</Example>
+
+<Example id="nucleo-f767zi-button" title="用两盏灯显示 USER 的输入电平">
+松开 B1 运行程序，红灯 LD3 亮起。按住 B1，换成蓝灯 LD2 亮。松开按键，红灯又亮了。一直按住时蓝灯会常亮，因为程序每次循环都读取 PC13 当前的电平。
+
+找出两个分支中写入 `BSRR` 的语句。程序只写一次寄存器，就能把一个输出置高，同时把另一个输出清零。具体原理见 [RM0410 第 231–234 页的 GPIO 寄存器说明](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=231)。
+</Example>
+
+<Example id="nucleo-f767zi-shared" title="在两组排针上测同一个输出">
+把一块[电压表](part:voltmeter)的正端接到 CN10 的 D31，另一块的正端接到 CN9 的 D56，两块表的负端都接 GND。运行后，两块表都应读到接近 3.3 V 的电压。按住 B1，两个读数一起降到接近零。
+
+程序只改变了 PE2 的输出。展开引脚表，分别查找这两个接点。它们通向同一个芯片引脚，所以程序无法让它们分别输出不同的电平。
+</Example>
+
+<Example id="nucleo-f767zi-bridge" title="闭合焊桥，接通信号通路">
+先让 SB14 保持断开。程序让 D29 输出高电平，把 A4 当作数字输入。PF5 的内部下拉电阻使输入保持低电平，所以绿灯 LD1 不亮。
+
+放大 CN10 左侧的区域。SB14 是三个焊桥中间的那个，位于 SB10 和 SB15 之间。点击它使其闭合，D29 和 A4 连通，LD1 随即亮起。再次断开焊桥，灯就灭了。整个过程中，程序始终让 PD12 输出高电平，改变的只有两个引脚之间的连接。接线见 MB1137 原理图第 6 页。
+</Example>
+
+<Example id="nucleo-f767zi-dac" title="DAC 的输出能有多接近电源电压和地电位？">
+电压表正端接 D24，负端接 GND。程序把 PA4 设为模拟模式，打开数模转换器（DAC）的输出缓冲器。松开 B1 时写入最小码值，按住时写入最大码值。
+
+预期读数分别约为 **0.2 V** 和 **3.1 V**。开启缓冲器后，εmul 将输出下限设在比[地电位](part:ground)高 0.2 V 处，上限设在比 3.3 V 模拟电源低 0.2 V 处。见 [DS11532 表 83，第 171 页](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=171)。
+</Example>

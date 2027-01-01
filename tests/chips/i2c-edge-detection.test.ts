@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { STM32F746IG, STM32L476RG, type ChipProfile } from "@/mcu/chip"
+import { STM32F746IG, STM32F767ZI, STM32L476RG, type ChipProfile } from "@/mcu/chip"
 import { I2c, I2C_SPECS } from "@/mcu/periph/i2c"
 import { i2cClock } from "../lib/i2c-block"
 
@@ -42,7 +42,8 @@ describe("I2C v2 SCL synchronisation, tSYNC1 and tSYNC2 (RM0351 Rev 11 p. 1278)"
   it.each([
     ["L476", STM32L476RG, 80e6, (50e-9 + 260e-9) / 2],
     ["F746", STM32F746IG, 54e6, (50e-9 + 150e-9) / 2],
-  ] as const)("adds the %s's analog filter, the digital one and the synchroniser to both halves", (_, chip, kernelHz, analog) => {
+    ["F767 (DS11532 pp. 109, 174)", STM32F767ZI, 54e6, (50e-9 + 70e-9) / 2],
+  ] as const)("adds analog and digital filters and synchronisation to both halves on %s", (_, chip, kernelHz, analog) => {
     const period = 1 / kernelHz
     const timingr = (1 << 28) | (99 << 8) | 149
     const low = 150 * 2 * period

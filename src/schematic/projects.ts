@@ -20,6 +20,7 @@ const glob = (load: () => Raw): Raw => {
   }
 }
 
+const calculator = glob(() => import.meta.glob("../../firmware/nucleo-f446re/*.{c,h}", { query: "?raw", import: "default" }) as Raw)
 const halApps = glob(() => import.meta.glob("../../firmware/hal/Src/{main,square,pwm,uart,i2c,adc,spi,spi-slave,shift,ws2812,melody,sevenseg,keypad,encoder,servo,lcd-i2c,oled}.c", { query: "?raw", import: "default" }) as Raw)
 const lab1 = glob(() => import.meta.glob("../../firmware/lab1/Core/{Inc,Src}/*.{c,h}", { query: "?raw", import: "default" }) as Raw)
 const lab1RunningLightFiles = glob(() => import.meta.glob("../../firmware/lab1-running-light/{Core,App}/{Inc,Src}/*.{c,cpp,h}", { query: "?raw", import: "default" }) as Raw)
@@ -57,6 +58,8 @@ async function under(files: Raw, prefix: string): Promise<SourceFile[]> {
   }
   return out
 }
+
+export const nucleoF446Project: ProjectLoader = () => under(calculator, "../../firmware/nucleo-f446re/")
 
 /** The Netduino Plus 2 example (`firmware/netduino`): Core/ with its own hal_conf for the 25 MHz HSE. */
 export const netduinoProject: ProjectLoader = () => under(netduino, "../../firmware/netduino/")

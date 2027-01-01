@@ -13,8 +13,10 @@ type TargetSpec = { family: string; defines: string[] }
 
 const CUBEIDE: Record<Stm32Target, { fpu: string; clockMHz: number }> = {
   stm32f429zi: { fpu: "fpv4-sp-d16", clockMHz: 180 },
+  stm32f446re: { fpu: "fpv4-sp-d16", clockMHz: 180 },
   stm32l476rg: { fpu: "fpv4-sp-d16", clockMHz: 80 },
   stm32f746ig: { fpu: "fpv5-sp-d16", clockMHz: 216 },
+  stm32f767zi: { fpu: "fpv5-d16", clockMHz: 216 },
   // DS8626 Table 14: 168 MHz.
   stm32f407vg: { fpu: "fpv4-sp-d16", clockMHz: 168 },
   stm32f407zg: { fpu: "fpv4-sp-d16", clockMHz: 168 },

@@ -377,7 +377,7 @@ export class Rp2350Core implements CoreHost {
     const blocks = new Map<string, { reads: number; writes: number }>()
     for (const [what, writes] of this.mcu.limitations) blocks.set(what, { reads: 0, writes })
     for (const [addr, hit] of this.mcu.unmodelled) {
-      const block = blockName(addr >>> 0, this.chip.id)
+      const block = blockName(addr >>> 0, undefined, this.chip.id)
       const sum = blocks.get(block)
       if (sum) {
         sum.reads += hit.reads
@@ -416,7 +416,7 @@ export class Rp2350Core implements CoreHost {
       lastReset: this.loaded ? (RESET_LABEL[m.resetReason] ?? null) : null,
       backupKept: false,
       power: { mode: mode === "run" ? "run" : mode === "sleep" ? "sleep" : "stop", asleep: mode === "run" ? Math.max(0, 1 - first) : asleep, current: this.current(), regulator: "main" },
-      clock: { source: "HSE", pllSource: "HSE", sysclk: m.systemHz, hse: this.crystal, lse: null, problems: m.crystalMissed ? ["XOSC on: no crystal on XIN and XOUT"] : [] },
+      clock: { source: "HSE", pllSource: "HSE", sysclk: m.systemHz, hse: this.crystal, lse: null, problems: m.crystalMissed ? ["XOSC on: no crystal on XIN and XOUT"] : [], waiting: m.crystalMissed },
       debug: this.debugStop,
       host: "in-process",
       uarts: this.uarts(),

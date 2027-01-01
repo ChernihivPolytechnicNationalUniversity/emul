@@ -14,7 +14,7 @@ import { MM_PER_CELL as pitch } from "@/schematic/usb-connectors"
 import { joystickButtons } from "./controls"
 import { assemblyHeader } from "./headers"
 import { postedJumpers } from "./jumper-posts"
-import { cameFromReader, cells, changesOver, frameOrigin, inFrame, joystickReach, onCablePlate, postPins, type BoardLayout, type Placement } from "./layout"
+import { cameFromReader, cells, changesOver, frameOrigin, inFrame, joystickReach, onCablePlate, populatedLayout, postPins, type BoardLayout, type Placement } from "./layout"
 import { penetration, turnedBy } from "@/schematic/oriented-box"
 import { focusItems, partBoxes } from "./focus"
 import { centeredSocket } from "./ports"
@@ -88,7 +88,7 @@ export function placeBoard(layout: BoardLayout, spec: BoardSpec): Pick<Component
   const pins = new Map<string, PinDef>()
   const occupied = new Set<string>()
   const from = frameOrigin(layout)
-  const placements = inFrame(layout)
+  const placements = inFrame(populatedLayout(layout,spec.id))
   const throwsOver = new Set(spec.model?.flatMap(e => e.kind === "SW" && e.closed === "off" ? [e.part] : []))
 
   function claim<T extends BoardPart["type"]>(id: string, type: T, geometry: object) {

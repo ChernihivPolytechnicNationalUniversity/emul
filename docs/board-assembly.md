@@ -8,7 +8,7 @@ Each example opens a local schematic with one object. Try its buttons, joystick,
 
 ## Operating the board
 
-Click, tap or use Space or Enter on a solder bridge, zero-ohm link or selector. The [controls](../src/schematic/boards/controls.ts) read the schematic defaults. On [Nucleo-F429ZI](../src/schematic/components/nucleo-f429zi.ts), SB2, SB3, SB5, SB6 and SB12 start fitted. SB10, SB11, SB14 and SB15 start open. [Reserved links](../src/schematic/boards/nucleo-f429zi.ts) marked Soon have no controls. On [Nucleo-L476RG](../src/schematic/components/nucleo-l476rg.ts), SB2 starts fitted and SB1 open. On [Open746I-C](../src/schematic/components/open746i-c.ts), R9 starts empty and H6–H12 start on pads 2–3. JMP1 is a fixed chip resistor. Panning, rotating, changing detail and zooming keep the current choices.
+Click, tap or use Space or Enter on a solder bridge, zero-ohm link or selector. The [controls](../src/schematic/boards/controls.ts) read the schematic defaults. On [Nucleo-F429ZI](../src/schematic/components/nucleo-f429zi.ts) and [Nucleo-F767ZI](../src/schematic/components/nucleo-f767zi.ts), SB2, SB3, SB5, SB6 and SB12 start fitted. SB10, SB11, SB14 and SB15 start open. [Reserved links](../src/schematic/boards/nucleo-f429zi.ts) marked Soon have no controls. On [Nucleo-L476RG](../src/schematic/components/nucleo-l476rg.ts) and [Nucleo-F446RE](../src/schematic/components/nucleo-f446re.ts), SB2 starts fitted and SB1 open. On [Open746I-C](../src/schematic/components/open746i-c.ts), R9 starts empty and H6–H12 start on pads 2–3. JMP1 is a fixed chip resistor. Panning, rotating, changing detail and zooming keep the current choices.
 
 The closest neighbouring link limits the expansion of a hit target. The preview computes those distances once per layout. SB5 and SB6 have only 1.5 mm between centres. An unconstrained 24 px target could cover several links at Fit.
 
@@ -24,8 +24,8 @@ The [index](../src/schematic/boards/layouts.ts) maps every active board model to
 | [Arduino Nano](../src/schematic/boards/arduino-nano.ts) | 1 |
 | [WeAct Black Pill](../src/schematic/boards/weact-blackpill.ts) | 3 |
 | [STM32F4 Discovery](../src/schematic/boards/stm32f4-discovery.ts) | 1 |
-| [Nucleo-F429ZI](../src/schematic/boards/nucleo-f429zi.ts) | 1 |
-| [Nucleo-L476RG](../src/schematic/boards/nucleo-l476rg.ts) | 1 |
+| [Nucleo-144](../src/schematic/boards/nucleo-f429zi.ts) (F429ZI and F767ZI) | 2 |
+| [Nucleo-64](../src/schematic/boards/nucleo-l476rg.ts) (L476RG and F446RE) | 2 |
 | [Olimex STM32-H405](../src/schematic/boards/olimex-stm32-h405.ts) | 1 |
 | [Olimex STM32-E407](../src/schematic/boards/olimex-stm32-e407.ts) | 1 |
 | [Netduino Plus 2](../src/schematic/boards/netduino-plus-2.ts) | 1 |
@@ -81,9 +81,9 @@ SmdLed, BicolourLed and AddressableLed keep full detail down to five pixels per 
 
 ## Working contours
 
-The [PCB library](../src/schematic/boards/pcb-examples.ts) supplies the corner radii and shield steps to both mechanical profiles and assembled previews. [Working profiles](../src/schematic/boards/profile.ts) adapt the straight sections and openings to the pitch grid. Open746I-C retains 12.7 mm corners on a working outline of 187.96 × 139.7 mm. Its physical profile is 185 × 135 mm. Core746I retains its separate 57.5 × 83 mm profile. The Open name keeps its place on the photograph. It clears the plugged Micro-B cable and both lower headers. An unplugged cable may cover it, as on the real board. Both Nucleo boards have four breaks along the ST-LINK line. The outer two slots run through the edges.
+The [PCB library](../src/schematic/boards/pcb-examples.ts) supplies the corner radii and shield steps to both mechanical profiles and assembled previews. [Working profiles](../src/schematic/boards/profile.ts) adapt the straight sections and openings to the pitch grid. Open746I-C retains 12.7 mm corners on a working outline of 187.96 × 139.7 mm. Its physical profile is 185 × 135 mm. Core746I retains its separate 57.5 × 83 mm profile. The Open name keeps its place on the photograph. It clears the plugged Micro-B cable and both lower headers. An unplugged cable may cover it, as on the real board. Both Nucleo layouts have four breaks along the ST-LINK line. The outer two slots run through the edges.
 
-The Black Pill V3.1 board drawing (BS31) puts the two banks 15.2 mm apart. The working layout uses seven pitches (17.78 mm), labels on the outer faces, and the SWD pads near the end of the rows. Six pitches leave five positions between the banks, so four pads cannot stand in the middle. Seven leave six. The physical outline is 52.81 × 20.78 mm. The working outline is 55.88 × 27.94 mm to keep names inside the edge. Nano, Nucleo-F429ZI and Nucleo-L476RG use 25.4, 86.36 and 83.82 mm of working width respectively. The physical dimensions remain available in PCB with Show assembly cleared.
+The Black Pill V3.1 board drawing (BS31) puts the two banks 15.2 mm apart. The working layout uses seven pitches (17.78 mm), labels on the outer faces, and the SWD pads near the end of the rows. Six pitches leave five positions between the banks, so four pads cannot stand in the middle. Seven leave six. The physical outline is 52.81 × 20.78 mm. The working outline is 55.88 × 27.94 mm to keep names inside the edge. Nano, Nucleo-144 and Nucleo-L476RG use 25.4, 86.36 and 83.82 mm of working width respectively. The physical dimensions remain available in PCB with Show assembly cleared.
 
 ## Shared previews and performance
 
@@ -99,6 +99,7 @@ The approach draws on [React Flow memoization](https://reactflow.dev/learn/advan
 
 ## Board details
 
+- The two MB1136 assemblies share one layout. `modelPrint` gives U5 its STM32F446 / RET6U marking and `fittedOn` places the 1206 capacitor C26 only on the F446RE (C-04). The L476RG (C-05) leaves that site empty.
 - [Waveshare's assembled board](https://www.waveshare.com/product/open746i-c-standard.htm), [bare carrier](https://www.waveshare.com/img/devkit/Open746I-C/Open746I-C-4.jpg) and [Core746I](https://www.waveshare.com/img/devkit/Core746I/Core746I-1.jpg) show two substrates. The optional daughter field places a second registered PCB in the same assembly. It owns the module print and [two 2 × 40 mating strips](../src/components/field/board/DaughterBoard.tsx) at 2 mm pitch. The layout keeps its qualified core references in carrier coordinates. The 159 repeated pads are passive and have no printed captions. BOOT0 retains its one real contact at P17-69. The four outer expansion banks retain the signal names without P18–P21 headings.
 - The [temporary P15 component](../src/components/field/TemporaryRibbon.tsx) reuses the field’s rounded outline and Pin. It draws 40 real connections in two rows below the carrier until a full FFC drawing is available. In Storybook, open [Field / Connectors / TemporaryRibbon](http://localhost:6006/?path=/docs/field-connectors-temporaryribbon--docs) or search for P15. The [pinout example](../src/components/field/TemporaryRibbon.stories.tsx) opens with the touch interrupt on PD7 selected. P14 and JTAG/SWD remain inert. The lower right key bank, joystick and WAKEUP follow the edge offsets of the former field drawing.
 - [JMP5](jumper.md) uses the [circuit on sheet 4](https://files.waveshare.com/upload/1/12/Open746I-C-Schematic.pdf#page=4). The column between PF6 and PB8 is A5. The one between PF7 and PB9 is A4. The photographed silk swaps these two names. The schematic and εmul agree. Electrical continuity has not been checked on hardware.

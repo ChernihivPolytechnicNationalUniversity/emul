@@ -30,6 +30,8 @@ describe("palette search finds", () => {
     ["MB1136", "nucleo-l476rg"],
     ["MB997", "stm32f4-discovery"],
     ["f429", "nucleo-f429zi"],
+    ["f767", "nucleo-f767zi"],
+    ["f446", "nucleo-f446re"],
     ["l476", "nucleo-l476rg"],
     ["blackpill", "weact-blackpill-f411"],
     ["black pill", "weact-blackpill-f411"],

@@ -18,7 +18,7 @@ import { fed, FEEDS, type SupplyPins } from "../lib/supply-bench"
 const ESP = { image: "prebuilt/esp-relay.U1.elf", reset: "RST" }
 const D1 = { ...ESP, reset: "RESET" }
 
-type Setup = { from: SupplyPins; image: string; reset: string | null; set?: Record<string, PartState>; cables?: string[] }
+type Setup = { from: SupplyPins; image: string; reset: string | null; set?: Record<string, PartState>; cables?: string[]; source?: string }
 
 function boardOn(id: string, image: string) {
   const b = builder(GRID)
@@ -96,7 +96,9 @@ eachBoardWith<Setup>("power", {
   "nodemcu-devkit": { ...ESP, from: { plus: ["J1-15"], minus: ["J1-10"], volts: 5 } },
   "nodemcu-v3": { ...ESP, from: { plus: ["L-15"], minus: ["L-2"], volts: 5 } },
   "nucleo-f429zi": { from: { plus: ["CN8-7"], minus: ["CN8-11"], volts: 3.3 }, image: "examples/nucleo-blink.elf", reset: "RESET" },
+  "nucleo-f767zi": { from: { plus: ["CN8-7"], minus: ["CN8-11"], volts: 3.3 }, image: "prebuilt/nucleo-f767zi-blink.U1.elf", reset: "RESET" },
   "nucleo-l476rg": { from: { plus: ["CN7-16"], minus: ["CN7-19"], volts: 3.3 }, image: "nucleo-l476rg/blink.elf", reset: "RESET" },
+  "nucleo-f446re": { from: { plus: ["CN7-16"], minus: ["CN7-19"], volts: 3.3 }, image: "prebuilt/nucleo-f446re-calculator.U1.elf", reset: "RESET", source: "UM1724 pp. 21–24, 59" },
   "olimex-stm32-e407": { from: { plus: ["PD-1"], minus: ["PD-2"], volts: 3.3 }, image: "prebuilt/e407-blink.U1.elf", reset: "RESET", set: { DC: { on: false }, PWR_DC: { on: false }, PWR_OTG1: { on: true } }, cables: ["USB_OTG1"] },
   "olimex-stm32-h405": { from: { plus: ["EXT2-5"], minus: ["EXT2-3"], volts: 3.3 }, image: "prebuilt/discovery-running-light.U1.elf", reset: "RESET" },
   "open746i-c": { from: { plus: ["P23-4"], minus: ["P24-1"], volts: 3.3 }, image: "examples/lab1-f746.elf", reset: "RESET", set: { BOOT: { on: false } } }, // to FLASH: it ships at SYSTEM

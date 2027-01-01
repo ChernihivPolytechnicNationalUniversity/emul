@@ -50,8 +50,8 @@ int main(void)
         while (CDC_Transmit_FS(&c, 1) == USBD_BUSY) {}
       }
     }
-    if (__HAL_UART_GET_FLAG(&huart3, UART_FLAG_RXNE)) {
-      uint8_t c = (uint8_t)(huart3.Instance->DR & 0xFF);
+    uint8_t c;
+    if (HAL_UART_Receive(&huart3, &c, 1, 0) == HAL_OK) {
       if (c >= 'A' && c <= 'Z') c += 32;
       HAL_UART_Transmit(&huart3, &c, 1, 10);
     }

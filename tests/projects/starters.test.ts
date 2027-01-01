@@ -32,8 +32,8 @@ describe("the programs a board can start from", () => {
   })
 
   it("the serial program is offered only where the board has a USB serial port", () => {
-    const withSerial = ["arduino-uno", "arduino-nano", "nucleo-f429zi", "nucleo-l476rg", "nodemcu-devkit"]
-    const without = ["atmega328p", "stm32f4-discovery", "netduino-plus-2", "weact-blackpill-f411", "stm32f429zi", "esp-12e", "pic16f628a"]
+    const withSerial = ["arduino-uno", "arduino-nano", "nucleo-f429zi", "nucleo-f767zi", "nucleo-f446re", "nucleo-l476rg", "nodemcu-devkit"]
+    const without = ["atmega328p", "stm32f4-discovery", "netduino-plus-2", "weact-blackpill-f411", "stm32f429zi", "stm32f446re", "stm32f767zi", "esp-12e", "pic16f628a"]
     const hasSerial = (id: string) => offered(id).some((s) => s.name === "Serial")
     expect.soft(withSerial.filter((id) => !hasSerial(id))).toEqual([])
     expect.soft(without.filter(hasSerial)).toEqual([])

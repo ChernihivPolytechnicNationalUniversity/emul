@@ -23,6 +23,8 @@ const ISR_TEIF = 1
 const ISR_TCIF = 2
 const ISR_CTCIF = 1 << 4
 const ISR_CEIF = 1 << 5
+const AI = 1 << 20
+const RBS = 1 << 21
 
 const REGS: RegDef[] = [
   { name: "CR", offset: 0x00, rw: 0x00033f07 },
@@ -52,16 +54,38 @@ const CM_L4 = 8
 const CM_A8 = 9
 const CM_A4 = 10
 
+const RM0410_REGS = REGS.map((reg) => reg.name.endsWith("PFCCR") ? { ...reg, rw: (reg.rw! | AI | RBS) >>> 0 } : reg)
+const PACKED_FIELDS = [
+  { alpha: 0xff000000, redShift: 16, blue: 0xff },
+  { alpha: 0, redShift: 16, blue: 0xff },
+  { alpha: 0, redShift: 11, blue: 0x1f },
+  { alpha: 0x8000, redShift: 10, blue: 0x1f },
+  { alpha: 0xf000, redShift: 8, blue: 0xf },
+]
+
+function transform(pixel: number, pfccr: number, format = 0) {
+  if (!(pfccr & (AI | RBS))) return pixel
+  const { alpha, redShift, blue } = PACKED_FIELDS[format]
+  if (pfccr & AI) pixel ^= alpha
+  if (pfccr & RBS) {
+    const difference = (pixel ^ (pixel >>> redShift)) & blue
+    pixel ^= difference | (difference << redShift)
+  }
+  return pixel >>> 0
+}
+
 export class Dma2d extends RegBlock {
   bus: Bus | null = null
   raiseIrq: ((irq: number) => void) | null = null
   onUnsupported: ((what: string) => void) | null = null
   private readonly cluts = [new Uint32Array(256), new Uint32Array(256)]
+  private readonly transforms: boolean
   /** Transfers done, for the inspector. */
   transfers = 0
 
-  constructor() {
-    super("DMA2D", DMA2D_BASE, 0x1000, REGS)
+  constructor(transforms = false) {
+    super("DMA2D", DMA2D_BASE, 0x1000, transforms ? RM0410_REGS : REGS)
+    this.transforms = transforms
   }
 
   reset() {
@@ -135,8 +159,9 @@ export class Dma2d extends RegBlock {
       argb = pixelToArgb(b, 0, cm as PixelFormat, cm >= 5 ? clut : null)
     }
     // Alpha mode: 0 keep, 1 replace with ALPHA, 2 multiply by ALPHA.
+    argb = transform(argb, pfccr)
     const am = (pfccr >>> 16) & 3
-    const alpha = pfccr >>> 24
+    const alpha = (pfccr >>> 24) ^ (pfccr & AI ? 0xff : 0)
     if (am === 1) argb = ((alpha << 24) | (argb & 0xffffff)) >>> 0
     else if (am === 2) argb = ((Math.round(((argb >>> 24) * alpha) / 255) << 24) | (argb & 0xffffff)) >>> 0
     return argb
@@ -171,7 +196,7 @@ export class Dma2d extends RegBlock {
 
   private portFor(spans: readonly Span[]): Port {
     const bus = this.bus!
-    const reachesCpuOnly = spans.some(({ start, rows, rowBytes, stride }) => rows > 0 && rowBytes > 0 && bus.cpuDataOnlyWithin(start, start + (rows - 1) * stride + rowBytes - 1))
+    const reachesCpuOnly = spans.some(({ start, rows, rowBytes, stride }) => rows > 0 && rowBytes > 0 && bus.cpuOnlyWithin(start, start + (rows - 1) * stride + rowBytes - 1))
     return reachesCpuOnly ? this.asMaster : bus
   }
 
@@ -197,13 +222,14 @@ export class Dma2d extends RegBlock {
     const nlr = this.get("NLR")
     const lines = nlr & 0xffff
     const pixels = (nlr >>> 16) & 0x3fff
-    const ocm = this.get("OPFCCR") & 7
-    if (ocm > 4) {
+    const opfccr = this.get("OPFCCR")
+    const ocm = opfccr & 7
+    const raw = this.transforms && mode === 0
+    if (!raw && ocm > 4) {
       this.regs[0x04 >>> 2] |= ISR_CEIF
       this.onUnsupported?.(`DMA2D output colour mode ${ocm}`)
       return
     }
-    const obpp = PIXEL_BYTES[ocm]
     const oor = this.get("OOR") & 0x3fff
     let oaddr = this.get("OMAR") >>> 0
     const fgpfccr = this.get("FGPFCCR")
@@ -212,13 +238,14 @@ export class Dma2d extends RegBlock {
     const bcm = bgpfccr & 0xf
     const fbpp = Dma2d.inBytes(fcm)
     const bbpp = Dma2d.inBytes(bcm)
+    const obpp = raw ? fbpp : PIXEL_BYTES[ocm]
     const fgor = this.get("FGOR") & 0x3fff
     const bgor = this.get("BGOR") & 0x3fff
     let faddr = this.get("FGMAR") >>> 0
     let baddr = this.get("BGMAR") >>> 0
     const fcolr = this.get("FGCOLR")
     const bcolr = this.get("BGCOLR")
-    const ocolr = this.get("OCOLR") >>> 0
+    const ocolr = mode === 3 ? transform(this.get("OCOLR"), opfccr, ocm) : 0
     const rows = (start: number, offset: number, bpp: number): Span => ({ start, rows: lines, rowBytes: Math.ceil(pixels * bpp), stride: Math.ceil((pixels + offset) * bpp) })
     const spans = [rows(oaddr, oor, obpp)]
     if (mode !== 3) spans.push(rows(faddr, fgor, fbpp))
@@ -227,13 +254,11 @@ export class Dma2d extends RegBlock {
     const bus = this.bus
     // Register-to-memory: the colour is already in the output format.
     const fill = mode === 3 ? (ocm === 0 ? ocolr : ocm === 1 ? (0xff000000 | (ocolr & 0xffffff)) >>> 0 : ocolr & 0xffff) : 0
-    // The two bulk cases straight through memory: a fill in a 32/24-bit format, and a copy
-    // between identical formats with the alpha untouched. Anything else goes pixel by pixel.
     const bulkFill = mode === 3
-    const bulkCopy = mode === 0 && fcm === ocm && ((fgpfccr >>> 16) & 3) === 0 && obpp === fbpp
+    const bulkCopy = raw || (mode === 0 && fcm === ocm && ((fgpfccr >>> 16) & 3) === 0 && obpp === fbpp)
     try {
       for (let y = 0; y < lines; y++) {
-        const rowBytes = pixels * obpp
+        const rowBytes = Math.ceil(pixels * obpp)
         if (bulkFill) {
           const out = bus.span(oaddr, rowBytes, true)
           if (out) {
@@ -262,9 +287,10 @@ export class Dma2d extends RegBlock {
         } else if (bulkCopy) {
           const out = bus.span(oaddr, rowBytes, true)
           const src = bus.span(faddr, rowBytes, false)
-          if (out && src) {
-            out.bytes.set(src.bytes.subarray(src.offset, src.offset + rowBytes), out.offset)
-            oaddr += (pixels + oor) * obpp
+          if (raw || (out && src)) {
+            if (out && src) out.bytes.set(src.bytes.subarray(src.offset, src.offset + rowBytes), out.offset)
+            else for (let x = 0; x < rowBytes; x++) port.write8(oaddr + x, port.read8(faddr + x))
+            oaddr += Math.ceil((pixels + oor) * obpp)
             faddr += Math.ceil((pixels + fgor) * fbpp)
             baddr += Math.ceil((pixels + bgor) * bbpp)
             continue
@@ -293,7 +319,7 @@ export class Dma2d extends RegBlock {
               argb = ((Math.round(ao * 255) << 24) | (mix((argb >>> 16) & 0xff, (bg >>> 16) & 0xff) << 16) | (mix((argb >>> 8) & 0xff, (bg >>> 8) & 0xff) << 8) | mix(argb & 0xff, bg & 0xff)) >>> 0
             }
           }
-          this.outputPixel(port, oaddr + x * obpp, ocm, argb)
+          this.outputPixel(port, oaddr + x * obpp, ocm, mode === 3 ? argb : transform(argb, opfccr))
         }
         oaddr += (pixels + oor) * obpp
         faddr += Math.ceil((pixels + fgor) * fbpp)

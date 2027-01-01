@@ -105,9 +105,6 @@ const MSISRANGE_MAX = 7
 
 
 export class L4Rcc extends Rcc {
-  onGate: (bank: number, changed: number, asserted: number) => void = () => {}
-  raiseIrq: (irq: number) => void = () => {}
-  watchdogNeedsLsi: () => boolean = () => false
   private wasReady = 0
 
   constructor(lptim?: LptimProfile) {
@@ -126,18 +123,8 @@ export class L4Rcc extends Rcc {
     if (this.resetKind !== undefined && this.resetKind !== "power") {
       this.regs[CR] |= cr & CR_HSEBYP
       if (this.resetKind === "standby") this.regs[CSR] = keepBits(this.regs[CSR], csr, CSR_MSISRANGE)
-      else this.regs[CSR] = keepBits(this.regs[CSR], csr, CSR_RESET_FLAGS)
     }
     this.wasReady = this.readyInterruptBits()
-  }
-
-  flagReset(flags: number) {
-    if (this.resetKind === "system") this.regs[CSR] |= flags
-  }
-
-  // An enable register and its reset register are always 0x20 bytes apart.
-  gate(bank: number, bit: number) {
-    return (this.regs[bank >>> 2] & ~this.regs[(bank - 0x20) >>> 2] & (1 << bit)) !== 0
   }
 
   apbClockOn(apb: 1 | 2, bit: number) {
@@ -244,9 +231,17 @@ export class L4Rcc extends Rcc {
 
   // --- readiness -----------------------------------------------------------------------------
 
-  clockProblems(): string[] {
+  private unlockedPlls() {
     const cr = this.regs[CR]
-    const unlocked = PLLS.filter((pll) => cr & pll.on && !(cr & pll.ready)).map((pll) => {
+    return PLLS.filter((pll) => cr & pll.on && !(cr & pll.ready))
+  }
+
+  waitsForClock() {
+    return super.waitsForClock() || this.unlockedPlls().length > 0
+  }
+
+  clockProblems(): string[] {
+    const unlocked = this.unlockedPlls().map((pll) => {
       const source = PLL_SOURCES[this.regs[PLLCFGR] & 3]
       if (source === null) return `${pll.name} on without an input clock (PLLSRC = 0)`
       if (!this.pllInputReady()) return `${pll.name} on, but its input ${source === "HSI" ? "HSI16" : source} is not ready`

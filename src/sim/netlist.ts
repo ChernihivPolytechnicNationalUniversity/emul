@@ -77,9 +77,9 @@ export type Resolved =
   /** `ron` is the contact resistance; `strike` the voltage the open gap arcs over at (Infinity for an ideal switch). */
   | (Base & { kind: "SW"; a: number; b: number; part: string; closed: SwitchContact; ron: number; strike: number; keys: [string, string] })
   /** MCU pad; what it drives is read live from the pin reader on every step. `vddNet` is the rail it switches to, when it has one. */
-  | (Base & { kind: "GPIO"; node: number; nodeKey: string; vdd: number; vddNet: number | undefined; gndNet: number; ohms: number; ohmsAt: number; byStrength?: CmosDrive["byStrength"]; pull: number; keys: string[] })
+  | (Base & { kind: "GPIO"; node: number; nodeKey: string; ratingNet?: number; vdd: number; vddNet: number | undefined; gndNet: number; ohms: number; ohmsAt: number; byStrength?: CmosDrive["byStrength"]; pull: number; keys: string[] })
   /** `index` is the extra unknown (through current, in → out) like a source's. */
-  | (Base & { kind: "REG"; in: number; out: number; gnd: number; value: number; dropout: number; rdrop: number; imax: number; en?: number; enOn: number; enOff: number; gq: number; gqOff: number; gDischarge: number; dischargeAbove: number; thermal?: RegThermal; buckBoost?: BuckBoost; index: number; keys: [string, string, string] })
+  | (Base & { kind: "REG"; live?: string; in: number; out: number; gnd: number; value: number; dropout: number; rdrop: number; imax: number; en?: number; enOn: number; enOff: number; gq: number; gqOff: number; gDischarge: number; dischargeAbove: number; thermal?: RegThermal; buckBoost?: BuckBoost; index: number; keys: [string, string, string] })
   | (Base & { kind: "CHG"; in: number; bat: number; gnd: number; progNet: number; chrg: number | undefined; stdby: number | undefined; ce: number | undefined; temp: number | undefined; value: number; index: number; prog: number; keys: string[] })
   | (Base & { kind: "PROT"; vdd: number; vss: number; cs: number; od: number; oc: number; spec: ProtSpec; keys: string[] })
   | (Base & { kind: "BOOST"; in: number; out: number; gnd: number; fb: number; vcc: number | undefined; en: number | undefined; vref: number; eff: number; ilim: number; uvlo: number; iq: number; index: number; keys: string[] })
@@ -223,10 +223,6 @@ function resolveValue(v: Value, props: Record<string, string>): number {
   return parseValue(text)
 }
 
-/**
- * Nets are formed by wires, component-internal SHORTs and GND elements. Only nets touched by a
- * conducting element get a matrix node; everything else is high impedance and reads 0 V.
- */
 function resolveLimits(l: Limits | undefined, props: Record<string, string>): ResolvedLimits | undefined {
   if (!l) return undefined
   const num = (v: Value | undefined) => {
@@ -236,7 +232,7 @@ function resolveLimits(l: Limits | undefined, props: Record<string, string>): Re
   }
   const seconds = l.overstress ? num(l.overstress.seconds) : undefined
   const overstress = l.overstress && seconds !== undefined ? { seconds, surgeVoltage: num(l.overstress.surgeVoltage), reverseSurge: num(l.overstress.reverseSurge) } : undefined
-  const out = { power: num(l.power), current: num(l.current), voltage: num(l.voltage), reverse: num(l.reverse), surge: num(l.surge), tau: num(l.tau) ?? DEFAULT_TAU, fail: l.fail ?? "open", fatal: l.fatal ?? true, aboveSupply: num(l.aboveSupply), slow: l.slow, overstress }
+  const out = { power: num(l.power), current: num(l.current), voltage: num(l.voltage), reverse: l.reverse === 0 ? 0 : num(l.reverse), surge: num(l.surge), tau: num(l.tau) ?? DEFAULT_TAU, fail: l.fail ?? "open", fatal: l.fatal ?? true, aboveSupply: num(l.aboveSupply), slow: l.slow, overstress }
   // Every rating left blank (a battery without a stated max current): the element is unrated.
   if (out.power === undefined && out.current === undefined && out.voltage === undefined && out.reverse === undefined && out.aboveSupply === undefined) return undefined
   return out
@@ -397,9 +393,11 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
   for (const group of doc.nets) if (!(group[0] in doc.flow.pins)) for (const key of group) contacts.set(key, group[0])
   for (const [key, group] of contacts) conductors.union(key, group)
   const partShorts: string[][] = []
+  const analogReferences: string[] = []
   for (const obj of doc.objects) {
     const def = getDef(obj.def)
     if (!def?.model) continue
+    if (def.mcuVref) analogReferences.push(node(obj, def.mcuVref))
     const props = { ...def.defaults, ...obj.props }
     const ties = groundTiesOf(def)
     const shorts = new UnionFind()
@@ -430,7 +428,6 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
   const conductorOf = new Map<string, string>()
   for (const [root, keys] of conductors.classes()) for (const key of keys) conductorOf.set(key, root)
 
-  // Nets that need a matrix row: touched by a conducting element.
   const active = new Set<string>()
   const touched = new Set<string>()
   const touch = (obj: PlacedObject, ref: string) => {
@@ -521,7 +518,10 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
     if (!active.has(root) && !wanted.has(root)) continue
     touch(obj, el.node)
     if (el.clamp?.rail) touch(obj, el.clamp.rail)
+    if (el.ratingNode) touch(obj, el.ratingNode)
   }
+
+  for (const key of analogReferences) active.add(uf.find(key))
 
   // Reference node: explicit ground, else the first part's own ground, else the first source's minus, else nothing.
   let groundRoot = uf.find(GND_KEY)
@@ -771,6 +771,7 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
           node: netOf(obj, el.node),
           nodeKey: el.node,
           vdd: el.vdd ?? 3.3,
+          ratingNet: el.ratingNode ? netOf(obj, el.ratingNode) : undefined,
           vddNet: el.vddNode ? netOf(obj, el.vddNode) : undefined,
           gndNet: ground,
           ohms: Number.isFinite(ohms) && ohms > 0 ? ohms : 0,
@@ -806,7 +807,7 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
         const t = el.thermal && { rja: positive(el.thermal.rja), tsd: positive(el.thermal.tsd), tsdOff: positive(el.thermal.tsdOff), tau: positive(el.thermal.tau) }
         const thermal = t && t.rja > 0 && t.tau > 0 && t.tsd > t.tsdOff ? t : undefined
         if (Number.isFinite(value) && value > 0)
-          elements.push({ ...base, kind: "REG", in: netOf(obj, el.in), out: netOf(obj, el.out), gnd: netOf(obj, el.gnd), value, dropout: Number.isFinite(dropout) ? Math.max(0, dropout) : 0, rdrop, imax: imax > 0 ? imax : Infinity, en: el.en ? netOf(obj, el.en) : undefined, enOn, enOff: Math.min(enOn, enOff), gq, gqOff, gDischarge: discharge > 0 ? 1 / discharge : 0, dischargeAbove: positive(el.discharge?.above), thermal, buckBoost: el.buckBoost, index: sources++, keys: [node(obj, el.in), node(obj, el.out), node(obj, el.gnd)] })
+          elements.push({ ...base, kind: "REG", live: el.live, in: netOf(obj, el.in), out: netOf(obj, el.out), gnd: netOf(obj, el.gnd), value, dropout: Number.isFinite(dropout) ? Math.max(0, dropout) : 0, rdrop, imax: imax > 0 ? imax : Infinity, en: el.en ? netOf(obj, el.en) : undefined, enOn, enOff: Math.min(enOn, enOff), gq, gqOff, gDischarge: discharge > 0 ? 1 / discharge : 0, dischargeAbove: positive(el.discharge?.above), thermal, buckBoost: el.buckBoost, index: sources++, keys: [node(obj, el.in), node(obj, el.out), node(obj, el.gnd)] })
         break
       }
       case "CHG": {

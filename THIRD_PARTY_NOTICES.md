@@ -4,6 +4,21 @@
 The following third-party material is included in or fetched by this repository
 under its own terms.
 
+## Nucleo-F429ZI
+
+The palette uses a scaled-down copy of the [RS photograph of the NUCLEO-F429ZI](https://media.rs-online.com/F9173775-01.jpg)
+in `public/boards/nucleo-f429zi.webp`.
+
+## Nucleo-F767ZI
+
+The palette uses a scaled-down copy of the [RS photograph of the NUCLEO-F767ZI, stock number 123-1052](https://res.cloudinary.com/rsc/image/upload/F1231052-01)
+in `public/boards/nucleo-f767zi.webp`.
+
+## Nucleo-F446RE
+
+The palette uses the [RS photograph of the NUCLEO-F446RE](https://media.rs-online.com/F9064624-01.jpg)
+turned, cut out and scaled down, in `public/boards/nucleo-f446re.webp`.
+
 ## Nucleo-L476RG
 
 The palette uses the [Nucleo-L476RG board photograph hosted by SEGGER](https://www.segger.com/fileadmin/images/evaluate-our-software/ST/1648-st-stm32l476rg-nucleo.png)
