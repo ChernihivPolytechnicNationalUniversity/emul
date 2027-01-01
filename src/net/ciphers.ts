@@ -124,10 +124,12 @@ export function tkipSeed(tk: Uint8Array, sender: Uint8Array, count: number): Uin
 }
 
 export type CipherName = "wep" | "tkip" | "ccmp"
+/** A TKIP key of 16 bytes leaves the Michael code to the caller. */
 export type Protection = { cipher: CipherName; key: Uint8Array; schedule?: Uint8Array }
 export const OVERHEAD: Record<CipherName, { header: number; trailer: number }> = { wep: { header: 4, trailer: 4 }, tkip: { header: 8, trailer: 12 }, ccmp: { header: 8, trailer: 8 } }
 const MIC = 8
 const ICV = 4
+const KEY_WITH_MIC = 32
 
 const addresses = (frame: Uint8Array) => {
   const from = frame[1] & 2 ? 16 : 10
@@ -155,7 +157,7 @@ export function seal(p: Protection, frame: Uint8Array): Uint8Array {
   const out = frame.slice()
   const body = out.subarray(at + header)
   const length = body.length - trailer
-  if (p.cipher === "tkip") body.set(michael(p.key.subarray(16, 24), joined(addresses(frame), body.subarray(0, length))), length)
+  if (p.cipher === "tkip" && p.key.length === KEY_WITH_MIC) body.set(michael(p.key.subarray(16, 24), joined(addresses(frame), body.subarray(0, length))), length)
   body.set(littleEndian(crc32(body.subarray(0, -ICV))), body.length - ICV)
   body.set(rc4(streamKey(p, frame, at), body))
   return out
@@ -169,7 +171,7 @@ export function open(p: Protection, frame: Uint8Array): Uint8Array | null {
   const body = out.subarray(at + header)
   body.set(rc4(streamKey(p, frame, at), body))
   if (littleEndian(crc32(body.subarray(0, -ICV))).some((v, i) => v !== body[body.length - ICV + i])) return null
-  if (p.cipher === "tkip") {
+  if (p.cipher === "tkip" && p.key.length === KEY_WITH_MIC) {
     const length = body.length - trailer
     const mic = michael(p.key.subarray(24, 32), joined(addresses(frame), body.subarray(0, length)))
     for (let i = 0; i < MIC; i++) if (mic[i] !== body[length + i]) return null

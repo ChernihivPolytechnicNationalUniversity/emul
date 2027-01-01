@@ -5,7 +5,8 @@
  *
  * Pin numbers: DS8626 Rev 9 Table 7 (STM32F405/407, LQFP64, LQFP100 and LQFP144 columns), DS10314 Rev 8
  * Table 8 (STM32F411, UFQFPN48), DS9716 Rev 11 and DS10086 Rev 5 Table 8 (STM32F401xC/xE,
- * UFQFPN48). I/O counts: Table 2 of each (F407Vx 82, F405RG 51, F411Cx and F401Cx 36).
+ * UFQFPN48), DS10198 Rev 11 Figure 16 (STM32L476, LQFP64). I/O counts: Table 2 of each (F407Vx 82, F405RG and
+ * L476Rx 51, F411Cx and F401Cx 36).
  */
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -56,6 +57,7 @@ const CHIPS = [
   { id: "stm32f407zg", name: "STM32F407ZG", pkg: "LQFP144", io: 114, at: LQFP144, vdd: [17, 30, 39, 52, 62, 72, 84, 95, 108, 121, 131, 144], vss: [16, 38, 51, 61, 83, 94, 107, 120, 130], ports: "ABCDEFGH" },
   { id: "stm32f446re", name: "STM32F446RE", pkg: "LQFP64", io: 50, at: F446_LQFP64, source: "DS10693 pp. 14, 40, 46–57", vdd: [19, 32, 48, 64], vss: [18, 31, 47, 63], ports: "ABCDH" },
   { id: "stm32f405rg", name: "STM32F405RG", pkg: "LQFP64", io: 51, at: LQFP64, vdd: [19, 32, 48, 64], vss: [18, 63], ports: "ABCDH" },
+  { id: "stm32l476rg", name: "STM32L476RG", pkg: "LQFP64", io: 51, at: { ...LQFP64, VDDUSB: 48 }, vdd: [19, 32, 64], vss: [18, 31, 47, 63], ports: "ABCDH" },
   { id: "stm32f411ce", name: "STM32F411CE", pkg: "UFQFPN48", io: 36, at: UFQFPN48, vdd: [24, 36, 48], vss: [23, 35, 47], ports: "ABCH" },
   { id: "stm32f401cc", name: "STM32F401CC", pkg: "UFQFPN48", io: 36, at: UFQFPN48, vdd: [24, 36, 48], vss: [23, 35, 47], ports: "ABCH" },
   { id: "stm32f401ce", name: "STM32F401CE", pkg: "UFQFPN48", io: 36, at: UFQFPN48, vdd: [24, 36, 48], vss: [23, 35, 47], ports: "ABCH" },
@@ -100,7 +102,7 @@ describe("STM32 bare chips", () => {
   })
 })
 
-describe.each(["stm32f401cc", "stm32f401ce", "stm32f405rg", "stm32f407vg", "stm32f407zg", "stm32f411ce", "stm32f429zi", "stm32f446re", "stm32f746ig", "stm32f767zi"])("STM32 bare chip %s with a supply pin missing", (id) => {
+describe.each(["stm32f401cc", "stm32f401ce", "stm32f405rg", "stm32f407vg", "stm32f407zg", "stm32f411ce", "stm32f429zi", "stm32f446re", "stm32f746ig", "stm32f767zi", "stm32l476rg"])("STM32 bare chip %s with a supply pin missing", (id) => {
   const firmware = "exam-pvd.elf"
   const image = patchWords(readFileSync(join(FIRMWARE, "examples", firmware)), { g_pfnVectors: 0x20010000 })
   const chipOn = (pins: string[], more?: (at: { dd: PlacedObject; gnd: PlacedObject; v33: PlacedObject } & ReturnType<typeof builder>) => void) => {
@@ -142,6 +144,21 @@ describe.each(["stm32f401cc", "stm32f401ce", "stm32f405rg", "stm32f407vg", "stm3
       return b.status().powered
     }
     expect([turn(false), turn(true), turn(false), turn(true)]).toEqual([false, true, false, true])
+  })
+})
+
+describe("STM32 bare chip past its supply's absolute maximum", () => {
+  it("an stm32l476rg burns above 4 V on VDD (DS10198 Rev 11, Table 20)", () => {
+    const damaged = (voltage: string) => {
+      const { doc, place, wire } = builder(GRID)
+      const dd = place("stm32l476rg", 0, 0)
+      const rail = place("supply", -10, 0, { voltage })
+      wire(rail, "V", dd, "VDD")
+      wire(rail, "V", dd, "VDDA")
+      wire(dd, "VSS", place("ground", -10, 10), "GND")
+      return started(doc).run(20).damage[dd.id]?.fatal ?? false
+    }
+    expect([damaged("3.6 V"), damaged("4.2 V")]).toEqual([false, true])
   })
 })
 
@@ -344,7 +361,7 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
 })
 
 /**
- * The board's starting project on the bare chip: VDD/VDDA on +3V3, the board's crystal with
+ * The board's starting project on the bare chip: VDD/VDDA on +3V3, the board's crystal, if it has one, with
  * 20 pF to ground on PH0/PH1, an LED from +3V3 through 1 kΩ into the board's LED pin, which the
  * firmware toggles. Sampled every 5 ms for 2 s.
  */
@@ -355,8 +372,9 @@ describe.each([
   { id: "stm32f411ce", elf: "blackpill-blink", xtal: "25 MHz", pin: "PC13", hclk: 100e6 },
   { id: "stm32f401cc", elf: "blackpill-f401cc-blink", xtal: "25 MHz", pin: "PC13", hclk: 84e6 },
   { id: "stm32f401ce", elf: "blackpill-f401ce-blink", xtal: "25 MHz", pin: "PC13", hclk: 84e6 },
+  { id: "stm32l476rg", elf: "nucleo-l476rg-blink", xtal: null, pin: "PA5", hclk: 4e6 },
 ])("STM32 bare chip $id running $elf", ({ id, elf, xtal, pin, hclk }) => {
-  it(`runs at ${hclk / 1e6} MHz from the ${xtal} crystal and blinks an LED on ${pin}`, () => {
+  it(`runs at ${hclk / 1e6} MHz from ${xtal ? `the ${xtal} crystal` : "its own oscillator"} and blinks an LED on ${pin}`, () => {
     const { doc, place, wire } = builder(GRID)
     const dd = place(id, 0, 0, { firmware: `${elf}.elf`, firmwareData: readFileSync(join(FIRMWARE, "prebuilt", `${elf}.U1.elf`)).toString("base64") })
     const v33 = place("supply", -10, 0, { value: "+3V3", voltage: "3.3 V" })
@@ -365,15 +383,17 @@ describe.each([
     wire(v33, "V", dd, "VDDA")
     wire(dd, "VSS", gnd, "GND")
     wire(dd, "VSSA", gnd, "GND")
-    const zq = place("crystal", 30, 0, { value: xtal })
-    const c1 = place("capacitor", 34, -4, { value: "20 pF" })
-    const c2 = place("capacitor", 34, 4, { value: "20 pF" })
-    wire(dd, "PH0", zq, "1")
-    wire(dd, "PH1", zq, "2")
-    wire(zq, "1", c1, "1")
-    wire(zq, "2", c2, "1")
-    wire(c1, "2", gnd, "GND")
-    wire(c2, "2", gnd, "GND")
+    if (xtal) {
+      const zq = place("crystal", 30, 0, { value: xtal })
+      const c1 = place("capacitor", 34, -4, { value: "20 pF" })
+      const c2 = place("capacitor", 34, 4, { value: "20 pF" })
+      wire(dd, "PH0", zq, "1")
+      wire(dd, "PH1", zq, "2")
+      wire(zq, "1", c1, "1")
+      wire(zq, "2", c2, "1")
+      wire(c1, "2", gnd, "GND")
+      wire(c2, "2", gnd, "GND")
+    }
     const r = place("resistor", 30, 20, { value: "1 kΩ" })
     const led = place("led", 36, 20, { value: "red" })
     wire(v33, "V", led, "1")

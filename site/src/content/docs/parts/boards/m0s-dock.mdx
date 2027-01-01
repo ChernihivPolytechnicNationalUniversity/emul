@@ -1,0 +1,220 @@
+---
+title: "Sipeed M0S Dock"
+description: "Run RISC-V firmware on a Sipeed M0S Dock in εmul: build for the BL616, use its two lamps and BOOT button, a serial console, interrupts, ADC, PWM, I²C and radio."
+part: m0s-dock
+notParts: [switch]
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="m0s-dock" />
+
+The M0S Dock is a board as small as a USB stick. It carries Sipeed's M0S module with the BL616 from Bouffalo Lab, a RISC-V chip that runs at 320 MHz and keeps 4 MB of flash memory in its own case. The dock adds a USB-C socket, a 3.3 V supply, three lamps and the **BOOT** button. Its radio is made for Wi-Fi 6, Bluetooth, and IEEE 802.15.4, the radio under Zigbee and Thread. εmul models Wi-Fi, Bluetooth LE and 802.15.4.
+
+## Pinout
+
+<Pinout id="m0s-dock" notes={{
+  "GND": "Ground. All three contacts are connected. Contact 1 of each row.",
+  "3V3": "Output of the 3.3 V regulator.",
+  "5V": "5 V from USB behind a 1 A fuse. Without USB, the supply input: 4.8 to 5.2 V.",
+  "IO10": "Free. I²C clock, SPI data in (MISO) or analog input 7.",
+  "IO11": "Free. I²C data or SPI data out (MOSI).",
+  "IO12": "Free. I²C clock, SPI select or analog input 6.",
+  "IO13": "Free. I²C data, SPI clock or analog input 5.",
+  "IO14": "Free. I²C clock, SPI data in (MISO) or analog input 4.",
+  "IO15": "Free. I²C data or SPI data out (MOSI).",
+  "IO16": "Free. I²C clock or SPI select.",
+  "IO17": "Free. I²C data or SPI clock.",
+  "R": "Serial input of the chip (GPIO22). Connect it to the TX of an adapter.",
+  "T": "Serial output of the chip (GPIO21). Connect it to the RX of an adapter.",
+}} />
+
+## How it works
+
+### Building a program
+
+Programs for the BL616 are built with the Bouffalo SDK and its RISC-V compiler. The SDK has no profile for the M0S Dock. Sipeed's own examples use the one for Bouffalo's BL616 board:
+
+```sh
+export BL_SDK_BASE=~/bouffalo_sdk
+make CHIP=bl616 BOARD=bl616dk
+```
+
+The result is in `build/build_out`, as a `.bin` and an `.elf` file.
+
+### Lamps
+
+One lamp shows that the board has power. The other two hang between 3.3 V and a pin, each with a 5.1 kΩ [resistor](part:resistor). They light when the pin is **low**.
+
+| Lamp | Pin | Lights |
+| --- | --- | --- |
+| D3 | None | With power |
+| D4 | GPIO27 | When low |
+| D5 | GPIO28 | When low |
+
+Sipeed's drawings do not say which of the three stands where, or what colour they are. In εmul they are green, with D3 nearest the socket.
+
+### The BOOT button
+
+**BOOT** connects GPIO2 to 3.3 V. A 33 kΩ resistor holds the pin low the rest of the time. The chip looks at this pin when it gets power. Low means that it runs your program. High means that it waits for a new one over USB or the serial pins. After that moment GPIO2 is a normal input, and a program can use the button.
+
+There is no reset button. Unplug the cable to start again.
+
+### Pins and their limits
+
+IO10 to IO17 work at 3.3 V and take at most **3.63 V**. IO10, IO12, IO13 and IO14 also measure voltage, from 0 to 3.2 V. The two rows of pins leave the board sideways, so it does not fit a breadboard. Use wires with sockets.
+
+## In the simulator
+
+**εmul does not compile code for this board.** Select it, click *Load…* under *Firmware* and pick a `.bin`, `.elf` or `.hex` file. An `.elf` file also brings what the debugger needs to show your source. Then click *Run*.
+
+The SDK prints on **R** and **T** at **2,000,000 baud**, much faster than the usual 115200. Set the same speed on the [serial terminal](part:serial-terminal). On the real board you need a [USB adapter](part:usb-uart-ft232rl) that can keep up. The USB-C socket shows a serial port only if the program makes one.
+
+εmul models the core, the timers, UART, I²C, SPI, I²S, PWM, the analog converter, DMA, USB as a device, Wi-Fi, Bluetooth LE, 802.15.4, the fuse, the regulator and the lamps. These are missing:
+
+| Missing | What happens |
+| --- | --- |
+| Classic Bluetooth | Only Bluetooth LE works |
+| Extended advertising, long range | Named in *Problems* |
+| Upload over USB or UART | Load files in *Firmware* |
+| Zigbee | Not in the public SDK |
+| USB host mode | No keyboard or USB stick |
+
+If you hold BOOT while the board gets power, the program does not start. The first click on *Run* starts it all the same.
+
+Instruction timing is approximate, because the maker does not publish it. Delays made with the chip's timer are exact.
+
+## Examples
+
+<Example id="m0s-dock-blink" title="Two lamps take turns, BOOT speeds them up">
+The board needs no other parts. D4 on GPIO27 and D5 on GPIO28 light in turn, half a second each. Hold **BOOT** and they change every 100 ms.
+
+Look at the first two lines of the loop. `bflb_gpio_reset` makes GPIO27 low, and D4 lights. `bflb_gpio_set` makes GPIO28 high, and D5 goes out. That is the reverse of a lamp between a pin and ground, because current flows from 3.3 V through the [LED](part:led) into the pin.
+
+The program reads the button only between two waits. A very short press can therefore go unnoticed. The third lesson shows how to catch every one.
+</Example>
+
+<Example id="m0s-dock-console" title="Give the board orders over a serial line">
+A serial terminal is connected to **T** and **R**, crossed: what one side sends, the other receives. Its speed is set to 2,000,000 baud.
+
+Open *Computer*. First comes a report that the SDK prints at every start, with the clock and the flash memory. Then the program asks `Type 1, 0 or t`.
+
+| You send | The board does |
+| --- | --- |
+| `1` | Lights D4, says `LED on` |
+| `0` | Puts it out, says `LED off` |
+| `t` | Tells the time since the start |
+
+Now set the terminal to 115200 baud and run again. The text turns to nonsense, because the terminal measures every bit about 17 times too long.
+</Example>
+
+<Example id="m0s-dock-button" title="Count every press with an interrupt">
+The [pushbutton](part:pushbutton) SW1 connects IO11 to [ground](part:ground), and the chip's own pull-up holds the pin high the rest of the time. LED1 hangs on IO15.
+
+*Contact bounce* of SW1 is on, so one press closes and opens the contact many times within 5 ms. The chip can watch for a falling or a rising edge, one kind at a time. `on_edge()` therefore asks for the opposite one after each change. It accepts a press only if the pin was quiet for 20 ms before it went low.
+
+Press SW1 five times and read *Computer*. In our run it said `contact changes 96, presses 5`, and LED1 changed five times. Set *Contact bounce* to *Off* and the first number grows by two for each press.
+</Example>
+
+<Example id="m0s-dock-dimmer" title="Turn a knob, dim an LED">
+The [potentiometer](part:potentiometer) RV1 divides 3.3 V, and IO13 measures the result. IO17 sends 1000 pulses a second to LED1. The measured number sets how long each pulse lasts.
+
+| Knob | Code | LED on, of 1000 µs |
+| --- | --- | --- |
+| 10 % | 424 | 103 µs |
+| 50 % | 2124 | 518 µs |
+| 100 % | 4095 | 1000 µs |
+
+At half the knob the code is above 2048, the middle of the scale. The converter compares with 3.2 V, but the knob reaches 3.32 V. For the same reason the last few per cent of the knob change nothing: the code is already at its highest. Select RV1, move its slider and watch the numbers in *Computer*.
+</Example>
+
+<Example id="m0s-dock-scanner" title="Find out who is on the I²C bus">
+I²C joins many chips with two wires, a clock on IO16 and data on IO17. Each chip has its own address. The program calls every address from 0x08 to 0x77 and notes which ones answer. *Computer* prints `0x3C answers` and `1 found`, again and again.
+
+The one that answers is the [OLED](part:oled-ssd1306-i2c). Its screen stays dark, because nobody sends it a picture.
+
+Even numbers of the pins from IO10 to IO17 can be the clock and odd ones the data. Swap the two wires at the display and run again: now the program says `0 found`. Nothing breaks, the display only does not understand the signals.
+</Example>
+
+<Example id="m0s-dock-lamp" title="Switch a lamp from the browser over Wi-Fi" app="m0s-web-lamp">
+The board joins the network `emul` and becomes a small web server. The router of the *Network* tab already has that name, so there is nothing to set up. Click *Run* and open *Browser*. After about five seconds the page *The lamp is off* appears. Click **Turn on** and D4 lights.
+
+Follow the path in the code:
+
+1. `wifi_sta_connect()` looks for the network. When the router has given the board an address, `on_wifi()` sets `online`.
+2. `serve()` opens port 80 and waits for a visitor.
+3. The button sends `POST /toggle`. `answer()` switches the lamp and sends the browser back to `/`, where it finds the new page.
+
+A network with a password needs it in `WIFI_PASSWORD`, in quotes. The chip knows every protection from WPA to WPA3. If the name or the password does not fit the router, the *Problems* list says so.
+</Example>
+
+<Example id="m0s-dock-bluetooth" title="Switch a lamp from the phone over Bluetooth">
+The circuit is the one of the third lesson: LED1 on IO15, SW1 on IO11. This time a phone switches the LED and hears the button.
+
+Click *Run* and open *Network*. After about half a second the program starts to **advertise**: many times a second it calls out its name, `M0S lamp`. A phone appears beside the router. Click it, then *Connect*. The phone asks the board what it offers and lists it.
+
+| In the list | What it is |
+| --- | --- |
+| Automation IO | A **service**, a group of values |
+| Lamp | A **characteristic** to write |
+| Button | One the board reports itself |
+
+A characteristic is a single value. The phone may read *Lamp* and *Button*, and write *Lamp*.
+
+Write `1` to *Lamp*, and LED1 lights. Write `0`, and it goes out. Then click the bell beside *Button* and press SW1. The number turns to 1 and back to 0. The phone did not ask for it: the board sends a **notification** at each change.
+
+The program names all this in `table[]`. The numbers `0x1815` and `0x2a56` come from the list of the Bluetooth SIG, so any phone knows them. *Computer* shows the other side: `connected`, `lamp on`, `disconnected`. The same program works with a real phone and a free app such as nRF Connect.
+
+The phone also has a distance to the board, 1 metre at first. Set *Metres from the phone* to 900 while they are connected. Five seconds later the connection is lost, and *Problems* says so. Bring the phone back and connect again.
+</Example>
+
+<Example id="m0s-dock-radio" title="Two boards talk without a router">
+Zigbee and Thread devices send small frames over a radio called **IEEE 802.15.4**. Here two boards use that radio directly, with no router and no stack above it.
+
+Both run the same program. A wire from IO11 to [ground](part:ground) makes U2 board 2. U1 has no wire, so the chip's own pull-up holds IO11 high and it becomes board 1. Both listen on channel 15.
+
+Click *Run* and press **BOOT** on U1. D4 lights on U2. Press again and it goes out. It works the other way round too.
+
+| In *Computer* | What happened |
+| --- | --- |
+| `Delivered` | The other board has it |
+| `Lamp on, -30 dBm` | A frame came in, this strong |
+| `No answer` | The frame is lost, D5 lights |
+
+The chip sends the answer, an **acknowledgement**, by itself. The program only asks for one, with the last argument of `lmac154_triggerTx()`.
+
+Open *Network*. A dotted line joins two boards that hear each other. Click U1, set *Metres to the others* to 900 and press BOOT again. The frame is lost, D5 lights on U1 and the line goes away.
+</Example>
+
+<Example id="m0s-dock-thread" title="Switch a lamp in a Thread network">
+**Thread** builds a home network on the radio of the last lesson. It gives every device an IPv6 address and encrypts all they say. The program runs OpenThread, which comes with the Bouffalo SDK.
+
+Both boards run the same program. U1 has a [button](part:pushbutton) on IO11, U2 a red [LED](part:led) on IO17. No wire joins the boards.
+
+Click *Run* and wait about ten seconds. At first each board starts a network of its own. Then they hear each other, and one joins the other. *Computer* shows it:
+
+| Text | What it means |
+| --- | --- |
+| `Thread: leader` | The board started a network |
+| `Thread: child` | It joined the other board |
+| `A device joined` | The other board joined it |
+| `Thread: router` | It now passes messages on too |
+
+Press SW1. LED1 lights, and D4 on both boards. Press again, and all go out. **BOOT** on either board does the same. No board is in charge. Each one sends a short CoAP message, `PUT light` with `1` or `0`, to everyone.
+
+The boards also take commands. In *Computer*, send these with the ending *CR LF*:
+
+| Command | Answer |
+| --- | --- |
+| `state` | The role of the board |
+| `ipaddr` | Its addresses |
+| `ping` and an address | The time there and back |
+| `dataset active -x` | The network with its key |
+
+Open *Network*, click U1 and set *Metres to the others* to 900. Press SW1 again. D4 on U1 changes, but LED1 does not: the message is lost.
+
+Bulbs from a shop speak Matter on top of Thread. This program does not.
+</Example>

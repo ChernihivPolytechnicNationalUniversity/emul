@@ -95,6 +95,9 @@ export const legends: Record<string, Legends> = {
   "nodemcu-devkit": { J1: "J1", J2: "J2" },
   "nodemcu-v3": { L: "L", R: "R" },
   "d1-mini": { L: "L", R: "R" },
+  "pico-2": { L: "L", R: "R", J2: "J2" },
+  "pico-2-w": { L: "L", R: "R", J2: "J2" },
+  "m0s-dock": { J3: "J3", J2: "J2", J4: "J4" },
   "d1-r1": inwardTables({
     IOH: { "IOH-10": "D15/SCL", "IOH-9": "D14/SDA", "IOH-8": null, "IOH-7": "GND", "IOH-6": "D13/SCK", "IOH-5": "D12/MISO", "IOH-4": "D11/MOSI", "IOH-3": "D10/SS", "IOH-2": "TX1/D9", "IOH-1": "D8" },
     IOL: { "IOL-8": "D11/MOSI/D7", "IOL-7": "D12/MISO/D6", "IOL-6": "D13/SCK/D5", "IOL-5": "D14/SDA/D4", "IOL-4": "D15/SCL/D3", "IOL-3": "D2", "IOL-2": "TX→D1", "IOL-1": "RX←D0" },

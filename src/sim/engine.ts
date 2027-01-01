@@ -1,5 +1,5 @@
 import { switchClosed } from "@/schematic/switch-position"
-import { partKey, type Damage, type PartState } from "@/schematic/types"
+import { partKey, type BuckBoost, type Damage, type PartState } from "@/schematic/types"
 import {
   capacityAfterAge,
   capacityAtTemp,
@@ -62,6 +62,9 @@ export const R_PULL = 40e3
 /** Output resistance of an ideal regulator: keeps two in parallel solvable and sharing. */
 const R_REG = 0.01
 const PAD_LEAK = 1e-8
+/** The key a pad's drive strength is read under, after the pad's own. */
+export const STRENGTH_OF = "$strength"
+const DEFAULT_STRENGTH = 1
 const REG_MODES = ["regulating", "dropout", "current limit", "off", "starved input"] as const
 /** A regulator in its current limit saturates over its dropout voltage, or over this (V) if that is less. */
 const REG_VSAT = 0.2
@@ -121,6 +124,7 @@ const BOOST_EN = 1.5
 const BOOST_DROOP = 1e-4
 /** The share of its droop a limited boost chip must be short of its set point by. Left sooner, neither state might hold: regulating the rest of the way within a short step would take more than the limit. */
 const BOOST_LIMITED = 0.9
+const BUCK_BOOST_LEAST = 0.05
 /** What stands between a boost chip's switch pin and its input for longer than this is the drop in the coil's own resistance. */
 const BOOST_SETTLE = 1e-4
 const TERM_SLOTS = 8
@@ -730,6 +734,8 @@ export class Engine {
   readonly outrun = new Map<string, number>()
   private readonly scaledPads: Int32Array
   private readonly padSteps: Int32Array
+  private readonly strengthPads: number[]
+  private readonly strength: Uint8Array
   private readonly branchOut = new Float64Array(2)
   private readonly marginsStart = new Float64Array(TMR_MARGINS)
   private readonly marginsEnd = new Float64Array(TMR_MARGINS)
@@ -1085,6 +1091,8 @@ export class Engine {
     this.heldUntil = new Float64Array(m)
     this.scaledPads = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "GPIO" && el.ohms > 0 && el.ohmsAt > 0 && el.vddNet !== undefined ? [i] : [])))
     this.padSteps = new Int32Array(m)
+    this.strengthPads = net.elements.flatMap((el, i) => (el.kind === "GPIO" && el.byStrength ? [i] : []))
+    this.strength = new Uint8Array(m).fill(DEFAULT_STRENGTH)
     this.arcStart = new Uint8Array(m)
     this.ctlStart = new Uint8Array(m)
     this.latchWas = new Uint8Array(m)
@@ -1723,7 +1731,7 @@ export class Engine {
             if (withZ) this.addI(el.gndNet, el.node, this.gpioVolts[i] / R_DAC)
             break
           }
-          const r = st <= 2 ? this.ohms[i] : el.pull || R_PULL
+          const r = this.padOhms(i, el, st)
           const high = st === 1 || st === 3
           if (high && el.vddNet !== undefined) {
             if (withA) this.addG(el.node, el.vddNet, 1 / r)
@@ -3138,6 +3146,25 @@ export class Engine {
     }
   }
 
+  private padOhms(i: number, el: Pad, st: number): number {
+    if (st > 2) return el.pull || R_PULL
+    const set = el.byStrength?.[this.strength[i]]
+    return set ? (st === 1 ? set.high : set.low) : this.ohms[i]
+  }
+
+  /** Reads the drive strengths the program has set; whether one moved. */
+  private readStrengths(pins: PinReader): boolean {
+    let moved = false
+    for (const i of this.strengthPads) {
+      const el = this.net.elements[i] as Pad
+      const now = pins(this.net.elements.length + i, el.object, `${el.nodeKey}${STRENGTH_OF}`)
+      if (typeof now !== "number" || now === this.strength[i]) continue
+      this.strength[i] = now
+      this.padMaskStale = moved = true
+    }
+    return moved
+  }
+
   private padHash() {
     if (!this.padMaskStale) return
     let maskA = LANE_A_SEED
@@ -3147,7 +3174,7 @@ export class Engine {
     const pads = this.maskPads
     for (let k = 0; k < pads.length; k++) {
       const i = pads[k]
-      const t = this.gpioState[i] + 7 * this.padSteps[i]
+      const t = this.gpioState[i] + 7 * this.padSteps[i] + 8 * this.strength[i]
       maskA = mixA(maskA, t)
       maskB = mixB(maskB, t)
       if (this.leafOf[i] >= 0) continue
@@ -3225,7 +3252,7 @@ export class Engine {
       this.linkV = volts
       return
     }
-    const r = st <= 2 ? this.ohms[i] : el.pull || R_PULL
+    const r = this.padOhms(i, el, st)
     this.linkG = 1 / r
     if (st === 1 || st === 3) {
       if (el.vddNet !== undefined) this.linkNode = el.vddNet
@@ -3506,6 +3533,7 @@ export class Engine {
       }
     }
     if (this.scaledPads.length && this.scalePads()) disturbed = this.breakGlobal = true
+    if (refreshPins && this.strengthPads.length && this.readStrengths(pins)) disturbed = this.breakGlobal = true
     if (this.ptcElements.length && this.ptcResistances()) disturbed = this.breakGlobal = true
     let mask = this.switchMask(parts)
     if (this.dc) {
@@ -4324,8 +4352,8 @@ export class Engine {
     for (let k = 0; k < this.converters.length; k++) {
       const i = this.converters[k]
       const el = this.net.elements[i] as Extract<Resolved, { kind: "REG" | "CHG" | "BOOST" }>
-      if (el.kind === "BOOST") {
-        this.jA[i] = this.vol(el.vcc ?? el.in, this.v) - this.vol(el.gnd, this.v)
+      if (el.kind === "BOOST" || (el.kind === "REG" && el.buckBoost)) {
+        this.jA[i] = this.vol((el.kind === "BOOST" ? el.vcc : undefined) ?? el.in, this.v) - this.vol(el.gnd, this.v)
         this.jB[i] = this.vol(el.out, this.v) - this.vol(el.gnd, this.v)
       } else {
         this.jA[i] = this.vol(el.in, this.v) - this.vol(el.kind === "CHG" ? el.bat : el.out, this.v)
@@ -4677,7 +4705,7 @@ export class Engine {
         } else if (el.kind === "REG") {
           const volts = el.live ? this.gpioVolts[i] : el.value
           const on = volts > 0 && this.regEnabled(el, i, g(el.en ?? GROUND) - g(el.gnd)) && !this.regHot[i]
-          if (this.regulator(i, el.in, el.out, el.gnd, n + el.index, volts, el.dropout, el.imax, on, el.rdrop, el.en, el.enOff)) clamped = true
+          if (el.buckBoost ? this.buckBoost(i, el, el.buckBoost, on) : this.regulator(i, el.in, el.out, el.gnd, n + el.index, volts, el.dropout, el.imax, on, el.rdrop, el.en, el.enOff)) clamped = true
           if (el.live && on && g(el.out) - g(el.gnd) > volts) {
             this.addG(el.out, el.gnd, 1 / R_REG)
             this.addI(el.gnd, el.out, volts / R_REG)
@@ -5277,6 +5305,75 @@ export class Engine {
     return clamped
   }
 
+  /**
+   * A buck-boost converter averaged over its switching: a voltage source at the output, or a current
+   * source at its limit, whose power over the efficiency the input gives. Near the lowest input the
+   * limit folds back, so that a source too weak for the load settles there.
+   */
+  private buckBoost(i: number, el: Extract<Resolved, { kind: "REG" }>, chip: BuckBoost, enabled: boolean): boolean {
+    const { A, z, x } = this
+    const g = (k: number) => (k === GROUND ? 0 : this.guess[k])
+    const r = this.net.nodes + el.index
+    const prev = this.rRegion[i]
+    const running = prev === REG_REGULATE || prev === REG_LIMIT
+    let clamped = false
+    const step = (now: number, last: number) => {
+      if (!running || Math.abs(now - last) <= BOOST_STEP) return now
+      clamped = true
+      return last + Math.sign(now - last) * BOOST_STEP
+    }
+    const vin = step(g(el.in) - g(el.gnd), this.jA[i])
+    const vout = step(g(el.out) - g(el.gnd), this.jB[i])
+    this.jA[i] = vin
+    this.jB[i] = vout
+    const xPrev = Math.max(0, x[r])
+    const from = chip.eff * Math.max(vin, BUCK_BOOST_LEAST)
+    const headroom = vin - chip.off
+    const fold = headroom > 0 ? Math.exp(-headroom / BOOST_FOLD) : 1
+    const raised = vout > from
+    const most = Math.min(el.imax, chip.ilim * (raised ? from / vout : 1))
+    const limit = most * (1 - fold)
+    let mode: number
+    if (!enabled || headroom <= 0 || (!running && vin < chip.on)) mode = REG_OPEN
+    else if (prev === REG_LIMIT) mode = vout >= el.value - 1e-3 ? REG_REGULATE : REG_LIMIT
+    else if (prev === REG_REGULATE) mode = x[r] > limit ? REG_LIMIT : x[r] < -1e-6 ? REG_OPEN : REG_REGULATE
+    else mode = vout < el.value - 2e-3 ? REG_REGULATE : REG_OPEN
+    if (this.frozen && enabled) mode = prev
+    if (mode !== prev) clamped = true
+    this.rRegion[i] = mode
+    if (mode === REG_OPEN) {
+      A[this.cell(r, r)] = 1
+      z[r] = 0
+      return clamped
+    }
+    if (el.out !== GROUND) A[this.cell(el.out, r)] -= 1
+    if (el.gnd !== GROUND) A[this.cell(el.gnd, r)] += 1
+    const made = Math.max(0, vout)
+    const [byOut, byX, byIn] = [xPrev / from, made / from, vin > BUCK_BOOST_LEAST ? (-made * xPrev) / (from * vin) : 0]
+    const rest = (made * xPrev) / from - byOut * vout - byX * xPrev - byIn * vin
+    for (const [node, s] of [[el.in, 1], [el.gnd, -1]] as const) {
+      if (node === GROUND) continue
+      if (el.out !== GROUND) A[this.cell(node, el.out)] += s * byOut
+      if (el.in !== GROUND) A[this.cell(node, el.in)] += s * byIn
+      if (el.gnd !== GROUND) A[this.cell(node, el.gnd)] -= s * (byOut + byIn)
+      A[this.cell(node, r)] += s * byX
+      z[node] -= s * rest
+    }
+    if (mode === REG_REGULATE) {
+      if (el.out !== GROUND) A[this.cell(r, el.out)] += 1
+      if (el.gnd !== GROUND) A[this.cell(r, el.gnd)] -= 1
+      A[this.cell(r, r)] += R_REG
+      z[r] = el.value
+      return clamped
+    }
+    const slope = (most / BOOST_FOLD) * fold
+    A[this.cell(r, r)] = 1
+    if (el.in !== GROUND) A[this.cell(r, el.in)] -= slope
+    if (el.gnd !== GROUND) A[this.cell(r, el.gnd)] += slope
+    z[r] = limit - slope * vin
+    return clamped
+  }
+
   private boost(i: number, el: Extract<Resolved, { kind: "BOOST" }>): boolean {
     const { A, z, x } = this
     const n = this.net.nodes
@@ -5800,7 +5897,7 @@ export class Engine {
             this.record(el, i, dt, cur, vn, Math.abs(cur * cur * R_DAC), rated, voltageMax)
             break
           }
-          const r = st <= 2 ? this.ohms[i] : el.pull || R_PULL
+          const r = this.padOhms(i, el, st)
           const high = st === 1 || st === 3
           const rail = high && el.vddNet !== undefined ? this.vol(el.vddNet, this.v) : this.vol(el.gndNet, this.v) + (high ? el.vdd : 0)
           const cur = (vn - rail) / r
@@ -5817,12 +5914,13 @@ export class Engine {
           const own = (this.regEnabled(el, i, ven) ? el.gq : el.gqOff) * vin
           const discharge = el.live && this.gpioVolts[i] > 0 ? Math.max(0, vout - this.gpioVolts[i]) / R_REG : 0
           const bleed = this.regBleed(el, i, ven, vin) * vout + discharge
-          tc[this.termOf[base]] += cur + own
+          const drawn = el.buckBoost ? (cur * Math.max(0, vout)) / (el.buckBoost.eff * Math.max(vin, BUCK_BOOST_LEAST)) : cur
+          tc[this.termOf[base]] += drawn + own
           tc[this.termOf[base + 1]] -= cur - bleed
-          tc[this.termOf[base + 2]] -= own + bleed
+          tc[this.termOf[base + 2]] -= own + bleed + drawn - cur
           if (this.converged && el.en !== undefined) this.ctl[i] = this.regEnabled(el, i, this.vol(el.en, this.v) - this.vol(el.gnd, this.v)) ? 1 : 0
           // A regulator's voltage rating is its input's: the output is what it makes.
-          this.record(el, i, dt, cur, vout, Math.max(0, (vin - vout) * cur), vin)
+          this.record(el, i, dt, cur, vout, Math.max(0, vin * drawn - vout * cur), vin)
           if (el.thermal && this.converged) this.regWarm(i, el.thermal, dt, this.rPower[i] + own * vin + bleed * vout, true)
           break
         }
@@ -6590,8 +6688,9 @@ export class Engine {
     const rhs = (this.unitRhs ??= new Float64Array(this.size))
     const out = (this.unitOut ??= new Float64Array(this.size))
     rhs.fill(0)
-    rhs[pad.node] = swing / this.ohms[index]
-    if (pad.vddNet === undefined && pad.gndNet !== GROUND) rhs[pad.gndNet] = -swing / this.ohms[index]
+    const ohms = this.padOhms(index, pad, state)
+    rhs[pad.node] = swing / ohms
+    if (pad.vddNet === undefined && pad.gndNet !== GROUND) rhs[pad.gndNet] = -swing / ohms
     let lu = this.lu
     if (this.precision) {
       lu = this.padLu ??= new SparseLU(this.size)
@@ -6638,6 +6737,7 @@ export class Engine {
         state += `${now.value},`
       }
       copy.gpioState.set(this.gpioState)
+      copy.strength.set(this.strength)
       copy.gpioVolts.set(this.gpioVolts)
       for (const [index, { drive }] of drives) {
         copy.gpioState[index] = typeof drive === "number" ? GPIO_VOLTS : drive ? GPIO_CODE[drive] : 0
@@ -6654,6 +6754,11 @@ export class Engine {
       solved.set(state, v)
       return v
     }
+  }
+
+  /** The rail an output is switched to now, null for a pad that does not drive. */
+  padSide(index: number): "high" | "low" | null {
+    return this.gpioState[index] === GPIO_CODE.high ? "high" : this.gpioState[index] === GPIO_CODE.low ? "low" : null
   }
 
   settledAmps(index: number): number {

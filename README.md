@@ -57,6 +57,8 @@ LEDs, sensors or a display, write a sketch or drop in your firmware, press Run.
 | STM32 | [Nucleo-F446RE](firmware/nucleo-f446re/), Nucleo-F429ZI, Nucleo-F767ZI, [Nucleo-L476RG](firmware/nucleo-l476rg/), STM32F4 Discovery, Open746I-C, Olimex STM32-E407 and STM32-H405, Netduino Plus 2, WeAct Black Pill (F411, F401) |
 | Arduino | Uno R3, Nano |
 | ESP8266 | NodeMCU, NodeMCU V3, D1 mini, WeMos D1 R1 and R2, ESP-01, ESP-01S, ESP-12E |
+| RP2350 | Raspberry Pi Pico 2 and Pico 2 W. Arduino sketches compile for their Arm or their RISC-V cores, and firmware you build yourself runs on both. The W has Wi-Fi and Bluetooth LE |
+| BL616 | Sipeed M0S Dock with Wi-Fi and Bluetooth LE, with firmware you build yourself |
 | PIC | PIC16F627, 628 and 648A as bare chips |
 
 ## How accurate is it?

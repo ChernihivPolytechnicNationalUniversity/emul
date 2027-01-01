@@ -16,6 +16,19 @@ export type DigitalEdge = { pin: string; level: boolean | null; time: number }
  */
 export type PartBusEvent = { kind: "stretch"; pin: string; from: number; to: number }
 
+/** A clocked bus with one data line both ways: the part's pins, and the resistors through which it answers and calls. */
+export type WordBus = {
+  clock: string
+  data: string
+  through: Readonly<Record<string, number>>
+  /** Whether the supplies and the levels are within what the part is made for, with the core's pins at `volts` and hearing a high from `high` on. */
+  sound(volts: number, high: number): boolean
+  take(value: number, count: number): void
+  give(count: number): number
+  /** What the part leaves on the data line. */
+  level(): boolean | null
+}
+
 export interface DigitalPart {
   readonly object: string
   /** Its outputs follow from its inputs alone, with no memory and no clock: a gate, a decoder. A DC analysis works those out and holds every other part as the bench has it. */
@@ -30,6 +43,10 @@ export interface DigitalPart {
   readonly out: DigitalEdge[]
   /** Bus events since the loop last drained them (drained with `out`). */
   readonly busEvents?: PartBusEvent[]
+  /** The bus on which a core may pass whole words, so long as the wiring is the one its maker asks for and nothing else is on it. */
+  readonly wordBus?: WordBus
+  /** The part leaves the bench: what it holds outside of it is let go. */
+  dispose?(): void
   /** Power-on state. */
   reset(): void
   /** Something the PC asked of the part through its USB (a CH341A's transfer), at loop time `time`. */
@@ -68,6 +85,8 @@ export interface DigitalPart {
   parts?(): Record<string, { on: boolean; level: number }>
   pressure?(): number
   pitch?(): number | null
+  /** A processor runs its program from this memory, over pins that carry no signals here. */
+  serve?(on: boolean): void
   /** The component burnt out: the die is dead. */
   burn?(): void
   /**

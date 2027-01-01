@@ -25,8 +25,8 @@ const pins = [...part.pins].sort((a: PinInfo, b: PinInfo) => {
 const numbered = pins.some((p) => p.connectorPin != null)
 const name = (p: PinInfo) => p.label || p.id
 const commonPackage = chip && pins.every(p => p.connector === pins[0]?.connector) ? pins[0]?.connector : undefined
-// A bare chip already shows its pad name in the label (e.g. RA5/MCLR).
-const withMcu = !board && pins.some((p) => p.mcu && (!chip || !name(p).split("/").includes(p.mcu)))
+// A bare chip already shows its pad name in the label (e.g. RA5/MCLR or GPIO26_ADC0).
+const withMcu = !board && pins.some((p) => p.mcu && (!chip || !name(p).split(/[/_]/).includes(p.mcu)))
 const known = new Set(pins.flatMap((p) => [name(p), p.id]))
 const stray = Object.keys(notes).filter((k) => !known.has(k))
 if (stray.length) throw new Error(`${id}: notes for pins it does not have: ${stray.join(", ")}`)

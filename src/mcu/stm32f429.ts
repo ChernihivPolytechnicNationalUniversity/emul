@@ -3,6 +3,7 @@
  * the pad interface the board model plugs into. Which part it is (F429, F746, ...) comes from
  * the chip profile: memory map, core identity, device id.
  */
+import { armRegisters, writeArmRegister } from "./arm-registers"
 import { blockName, windowAt } from "./blocks"
 import { Bus, type Peripheral } from "./bus"
 import type { Clocked } from "./periph/clocked"
@@ -12,7 +13,7 @@ import { Cpu } from "./cpu"
 import { CoreDebugger } from "./debugger"
 import { parseFirmware, type Firmware } from "./elf"
 import { CpuHalt, emulatorError } from "./faults"
-import type { BlockInfo, CoreDebugCommand, CoreRegisters, DebugStop, DebugWrite, InspectReply, InspectRequest, MemoryChunk } from "@/debug/protocol"
+import type { BlockInfo, CoreDebugCommand, DebugStop, DebugWrite, InspectReply, InspectRequest, MemoryChunk } from "@/debug/protocol"
 import { RegBlock } from "./periph/regblock"
 import { Lptim } from "./periph/lptim"
 import { Exti, f4ExtiMap, Gpio, GPIO_PORTS, L4_EXTI_MAP, type PadDrive } from "./periph/gpio"
@@ -954,29 +955,7 @@ export class Stm32 {
   inspect(req: InspectRequest): InspectReply {
     const cpu = this.cpu
     const writeErrors = req.write?.length ? this.applyWrites(req.write) : undefined
-    let regs: CoreRegisters | null = null
-    if (req.regs) {
-      const r = [...cpu.r]
-      r[15] = cpu.pc
-      regs = {
-        arch: "arm",
-        pc: cpu.pc,
-        sp: cpu.r[13],
-        r,
-        xpsr: cpu.xpsr,
-        msp: cpu.getMsp(),
-        psp: cpu.getPsp(),
-        primask: cpu.primask,
-        basepri: cpu.basepri,
-        faultmask: cpu.faultmask,
-        control: cpu.control,
-        s: [...cpu.sBits],
-        fpscr: cpu.fpscr,
-        cycles: cpu.cycles,
-        instructions: cpu.instructions,
-        sleeping: cpu.sleeping,
-      }
-    }
+    const regs = req.regs ? armRegisters(cpu) : null
     const blocks: BlockInfo[] | undefined = req.blocks
       ? this.bus.peripherals
           .filter((p) => p !== this.unmodelled)
@@ -1039,50 +1018,7 @@ export class Stm32 {
 
   /** A core register set from outside, as a probe sets it; the flags only of xPSR (IPSR and EPSR are the core's). */
   private pokeRegister(name: string, v: number): string | null {
-    const cpu = this.cpu
-    const r = /^r(\d{1,2})$/.exec(name)
-    const n = r ? Number(r[1]) : ({ sp: 13, lr: 14, pc: 15 } as Record<string, number>)[name] ?? -1
-    const s = /^s(\d{1,2})$/.exec(name)
-    if (n >= 0 && n <= 12) cpu.r[n] = v
-    else if (n === 13) cpu.r[13] = v & ~3
-    else if (n === 14) cpu.r[14] = v
-    else if (n === 15) {
-      cpu.pc = cpu.nextPc = (v & ~1) >>> 0
-      // The stop is where the core now goes on from.
-      const d = cpu.dbg
-      if (d?.stop) d.stop = { ...d.stop, pc: cpu.pc }
-    } else if (s && Number(s[1]) < 32) cpu.sBits[Number(s[1])] = v
-    else
-      switch (name) {
-        case "xpsr":
-          cpu.apsr = v
-          break
-        case "msp":
-          cpu.setMsp(v & ~3)
-          break
-        case "psp":
-          cpu.setPsp(v & ~3)
-          break
-        case "primask":
-          cpu.primask = v & 1
-          break
-        case "faultmask":
-          cpu.faultmask = v & 1
-          cpu.updateAccess()
-          break
-        case "basepri":
-          cpu.basepri = v & 0xff
-          break
-        case "control":
-          cpu.setControl(v)
-          break
-        case "fpscr":
-          cpu.fpscr = v
-          break
-        default:
-          return `no register ${name}`
-      }
-    return null
+    return writeArmRegister(this.cpu, name, v) ? null : `no register ${name}`
   }
 
   /** `size` bytes from `addr`: memories copied as they are, registers peeked a word at a time. */

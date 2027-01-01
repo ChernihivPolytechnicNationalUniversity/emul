@@ -128,7 +128,7 @@ const maker = "library option, a version of the EC11E or its shaft"
 
 export const offeredOnly: Readonly<Record<string, string>> = {
   "PrintedAntenna.trace: ESP-12E": "inside RadioModule", "PrintedAntenna.trace: D1 R2": "inside RadioModule",
-  "BoardLogo.logo: wifi": "radio shield", "BoardLogo.logo: espressif": "radio shield", "BoardLogo.logo: fcc": "radio shield",
+  "BoardLogo.logo: wifi": "radio shield", "BoardLogo.logo: espressif": "radio shield", "BoardLogo.logo: bouffaloLab": "case of a chip", "BoardLogo.logo: ce": "can of a radio module", "BoardLogo.logo: fcc": "radio shield",
   "BoardText.anchor: middle": left, "PinHeader.nameSize: 0": left, "PushButton.capColor: Ink": left,
   "Crystal.color: Auto": finish, "Crystal.color: Silver": finish, "Crystal.color: Ivory": finish,
   "Fuse.color: Auto": finish, "Fuse.color: Silver": finish, "Fuse.color: Ivory": finish, "IcPackage.color: Ink": finish, "IcPackage.color: Ivory": finish,

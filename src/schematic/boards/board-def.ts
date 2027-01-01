@@ -35,7 +35,7 @@ export type Footprint = { orientation: "Horizontal" | "Vertical"; rows: readonly
 
 const electricalKeys = [
   "id","name","retired","description","category","keywords","icon","prefix","defaults","noCopy","derive","fields","bounces","model","hideIdle",
-  "pinsAreSockets","chip","onboardBuses","analyser","nativeUsb","ethernet","mcuPower","mcuReset","mcuEnable","mcuBoot0","mcuProgramBoot","mcuVbat","mcuVref","mcuVdda",
+  "pinsAreSockets","chip","onboardBuses","analyser","nativeUsb","ethernet","radios","mcuPower","mcuReset","mcuEnable","mcuBoot0","mcuProgramBoot","mcuVbat","mcuVref","mcuVdda",
   "mcuClocks","mcuMemory","panel","info","datasheet",
 ] as const satisfies readonly (keyof ComponentDef)[]
 

@@ -6,6 +6,7 @@
  * split up. A value the program computes (a constant, an expression the compiler kept instead of
  * the variable) is stored nowhere and cannot be set.
  */
+import { REGISTER_NAMES, registerIndex } from "@/mcu/riscv/registers"
 import { AVR_DW_SP } from "./arch"
 import { DW_ATE } from "./dwarf/consts"
 import { regName, type Piece } from "./dwarf/expr"
@@ -114,7 +115,7 @@ function writesFor(env: Env, target: Value, bytes: Uint8Array): DebugWrite[] {
     case "memory":
       return [{ kind: "memory", addr: loc.addr >>> 0, bytes }]
     case "register":
-      return env.info.arch.id === "avr" ? avrRegisterWrites(env.frame, loc.reg, bytes) : env.info.arch.id === "xtensa" ? xtensaRegisterWrites(env, loc.reg, bytes, fillOf(target)) : registerWrites(env.frame, loc.reg, bytes, fillOf(target))
+      return env.info.arch.id === "avr" ? avrRegisterWrites(env.frame, loc.reg, bytes) : WORD_REGISTERS[env.info.arch.id] ? wordRegisterWrites(env, loc.reg, bytes, fillOf(target)) : registerWrites(env.frame, loc.reg, bytes, fillOf(target))
     case "pieces":
       return pieceWrites(env, loc.pieces, bytes)
     case "bytes":
@@ -181,21 +182,28 @@ function registerWrites(frame: StackFrame | null, reg: number, bytes: Uint8Array
 }
 
 /** An address register of a frame (a0–a15), set where the frame keeps it; a value wider than one goes on in the next. */
-function xtensaRegisterWrites(env: Env, reg: number, bytes: Uint8Array, fill: Fill): DebugWrite[] {
+/** Architectures whose registers are plain 32-bit words saved and restored as they are: how many, and their names. */
+const WORD_REGISTERS: Partial<Record<string, { count: number; name: (n: number) => string }>> = {
+  xtensa: { count: 16, name: (n) => `a${n}` },
+  riscv: { count: 32, name: (n) => REGISTER_NAMES[n] },
+}
+function wordRegisterWrites(env: Env, reg: number, bytes: Uint8Array, fill: Fill): DebugWrite[] {
   const words = Math.max(1, Math.ceil(bytes.length / 4))
-  if (reg + words > 16) throw new Unwritable(`a${reg} cannot hold ${bytes.length} bytes`)
+  const { count, name } = WORD_REGISTERS[env.info.arch.id]!
+  if (reg + words > count) throw new Unwritable(`${name(reg)} cannot hold ${bytes.length} bytes`)
   return Array.from({ length: words }, (_, i) => {
     const part = bytes.subarray(i * 4, i * 4 + 4)
     const rest = fill === "keep" ? (env.frame?.regs.r[reg + i] ?? 0) : fill === "sign" && part.length && part[part.length - 1] & 0x80 ? -1 : 0
     const word = leBytes(BigInt(rest >>> 0), 4)
     word.set(part)
-    return xtensaHomeWrite(env.frame, reg + i, new DataView(word.buffer, word.byteOffset).getUint32(0, true))
+    return wordHomeWrite(env, reg + i, new DataView(word.buffer, word.byteOffset).getUint32(0, true))
   })
 }
-function xtensaHomeWrite(frame: StackFrame | null, n: number, value: number): DebugWrite {
+function wordHomeWrite({ frame, info }: Env, n: number, value: number): DebugWrite {
+  const { name } = WORD_REGISTERS[info.arch.id]!
   const home: RegHome | null = frame ? frame.regs.rHome[n] : { kind: "register", reg: n }
-  if (!home) throw new Unwritable(`a${n} is not kept in this frame (#${frame?.index ?? 0}): the code it called did not save it`)
-  return home.kind === "memory" ? { kind: "memory", addr: home.addr, bytes: leBytes(BigInt(value >>> 0), 4) } : { kind: "register", reg: `a${home.reg}`, value: value >>> 0 }
+  if (!home) throw new Unwritable(`${name(n)} is not kept in this frame (#${frame?.index ?? 0}): the code it called did not save it`)
+  return home.kind === "memory" ? { kind: "memory", addr: home.addr, bytes: leBytes(BigInt(value >>> 0), 4) } : { kind: "register", reg: name(home.reg), value: value >>> 0 }
 }
 
 /** AVR registers are a byte each: a wider value goes on in the ones above (r24:r25 for an int). */
@@ -244,8 +252,14 @@ export function registerAssignment(env: Env, scope: EvalScope, name: string, tex
   }
   if (env.info.arch.id === "xtensa") {
     const a = /^a(\d{1,2})$/.exec(reg)
-    if (a && Number(a[1]) < 16) return [xtensaHomeWrite(env.frame, Number(a[1]), u32(s))]
+    if (a && Number(a[1]) < 16) return [wordHomeWrite(env, Number(a[1]), u32(s))]
     if (["pc", "sar", "ps"].includes(reg) && !env.frame?.index) return [{ kind: "register", reg, value: u32(s) }]
+    throw new Unwritable(`${name} cannot be set${env.frame?.index ? " in a caller's frame" : ""}`)
+  }
+  if (env.info.arch.id === "riscv") {
+    const n = registerIndex(reg)
+    if (n > 0) return [wordHomeWrite(env, n, u32(s))]
+    if (["pc", "mstatus", "mepc"].includes(reg) && !env.frame?.index) return [{ kind: "register", reg, value: u32(s) }]
     throw new Unwritable(`${name} cannot be set${env.frame?.index ? " in a caller's frame" : ""}`)
   }
   const fp = /^s(\d{1,2})$/.exec(reg)

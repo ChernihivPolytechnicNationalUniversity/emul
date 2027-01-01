@@ -1,3 +1,4 @@
+import { REGISTER_NAMES, registerIndex, trapName } from "@/mcu/riscv/registers"
 import * as React from "react"
 import { Splitter } from "@/components/ui/splitter"
 import { usePanelSize } from "@/hooks/use-panel-size"
@@ -95,7 +96,7 @@ export function DebugPanel(p: Props) {
         {tab === "variables" && <VariablesView debug={debug} boardId={boardId} view={view} info={info} onWatch={(e) => p.onWatches([...p.watches, e])} />}
         {tab === "watch" && <WatchView debug={debug} boardId={boardId} view={view} watches={p.watches} onWatches={p.onWatches} />}
         {tab === "stack" && <CallStackView debug={debug} boardId={boardId} view={view} />}
-        {tab === "breakpoints" && <BreakpointsView info={info} breakpoints={p.breakpoints} onBreakpoints={p.onBreakpoints} catchFaults={p.catchFaults} onCatchFaults={p.onCatchFaults} onReveal={p.onReveal} hit={view.stop?.reason === "breakpoint" ? view.stop.breakpoint : undefined} />}
+        {tab === "breakpoints" && <BreakpointsView words={wordsOf(p.chip, (info?.arch.id ?? view.regs?.arch) === "arm")} info={info} breakpoints={p.breakpoints} onBreakpoints={p.onBreakpoints} catchFaults={p.catchFaults} onCatchFaults={p.onCatchFaults} onReveal={p.onReveal} hit={view.stop?.reason === "breakpoint" ? view.stop.breakpoint : undefined} />}
         {tab === "registers" && <RegistersView debug={debug} boardId={boardId} view={view} />}
         {tab === "peripherals" && <PeripheralsView debug={debug} boardId={boardId} chip={p.chip} view={view} />}
         {tab === "memory" && <MemoryView debug={debug} boardId={boardId} view={view} at={p.memoryAt} />}
@@ -233,7 +234,8 @@ function CallStackView({ debug, boardId, view }: { debug: DebugController; board
           {f.interruptedBy && (
             <div className="flex h-5 items-center gap-2 px-2 text-muted-foreground">
               <span className="h-px flex-1 bg-border" />
-              {f.interruptedBy} exception
+              {f.interruptedBy}
+              {view.regs!.arch !== "riscv" && " exception"}
               <span className="h-px flex-1 bg-border" />
             </div>
           )}
@@ -255,7 +257,12 @@ function CallStackView({ debug, boardId, view }: { debug: DebugController; board
 
 // --- breakpoints --------------------------------------------------------------------------------------
 
-function BreakpointsView({ info, breakpoints, onBreakpoints, catchFaults, onCatchFaults, onReveal, hit }: { info: DebugInfo | null; breakpoints: BreakpointSpec[]; onBreakpoints: (l: BreakpointSpec[]) => void; catchFaults: boolean; onCatchFaults: (on: boolean) => void; onReveal: (b: BreakpointSpec) => void; hit?: string }) {
+const ARM_WORDS = { faults: "HardFault, MemManage, BusFault, UsageFault", example: "a function (HAL_GPIO_EXTI_Callback) or an address (0x08000400)" }
+const RISCV_WORDS = { faults: "illegal instruction, access fault, misaligned address", example: "a function (main) or an address (0x10000400)" }
+const ARM_RP2350_WORDS = { ...ARM_WORDS, example: RISCV_WORDS.example }
+const wordsOf = (chip: string, arm: boolean) => (!/^(rp235|bl616)/i.test(chip) ? ARM_WORDS : arm ? ARM_RP2350_WORDS : RISCV_WORDS)
+
+function BreakpointsView({ words, info, breakpoints, onBreakpoints, catchFaults, onCatchFaults, onReveal, hit }: { words: typeof ARM_WORDS; info: DebugInfo | null; breakpoints: BreakpointSpec[]; onBreakpoints: (l: BreakpointSpec[]) => void; catchFaults: boolean; onCatchFaults: (on: boolean) => void; onReveal: (b: BreakpointSpec) => void; hit?: string }) {
   const [name, setName] = React.useState("")
   const addFunction = () => {
     const n = name.trim()
@@ -269,7 +276,7 @@ function BreakpointsView({ info, breakpoints, onBreakpoints, catchFaults, onCatc
     <div className="flex flex-col py-0.5 text-[11px]">
       <label className="flex h-5 items-center gap-2 px-2 hover:bg-accent/60">
         <input type="checkbox" checked={catchFaults} onChange={(e) => onCatchFaults(e.target.checked)} />
-        <span>Stop on faults (HardFault, MemManage, BusFault, UsageFault)</span>
+        <span>Stop on faults ({words.faults})</span>
       </label>
       {breakpoints.map((b) => {
         const place = breakpointPlace(info, b)
@@ -298,7 +305,7 @@ function BreakpointsView({ info, breakpoints, onBreakpoints, catchFaults, onCatc
         <PlusIcon className="size-3 shrink-0 text-muted-foreground" />
         <input
           className="h-5 min-w-0 flex-1 rounded-sm bg-transparent px-1 font-mono text-[11px] outline-none placeholder:text-muted-foreground focus:bg-muted"
-          placeholder="Break on a function (HAL_GPIO_EXTI_Callback) or an address (0x08000400)"
+          placeholder={`Break on ${words.example}`}
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={stopUnlessAppCommand}
@@ -347,7 +354,7 @@ function RegistersView({ debug, boardId, view }: { debug: DebugController; board
   const commit = async (name: string, text: string) => {
     if (!text.trim()) return setEditing(null)
     setEditing({ name, text, busy: true })
-    const error = await debug.setRegister(boardId, name, text, (all.arch === "avr" ? /^(r\d+|sp)$/i.test(name) : all.arch === "xtensa" ? /^a\d+$/.test(name) : CORE.includes(name)) ? view.frame : 0)
+    const error = await debug.setRegister(boardId, name, text, (all.arch === "avr" ? /^(r\d+|sp)$/i.test(name) : all.arch === "xtensa" ? /^a\d+$/.test(name) : all.arch === "riscv" ? registerIndex(name) >= 0 : CORE.includes(name)) ? view.frame : 0)
     if (error) {
       toast.error(`Cannot set ${name}`, { description: error })
       setEditing({ name, text })
@@ -423,6 +430,22 @@ function RegistersView({ debug, boardId, view }: { debug: DebugController; board
         {r.slice(0, 16).map((v, i) => cell(`a${i}`, v ?? null, now ? prev?.r[i] : undefined, v === null || v === undefined ? undefined : (role[i] ?? String(v | 0)), { settable: !outer || frame.regs.rHome[i] !== null }))}
         {cell("SAR", outer ? null : all.sar, now ? prev?.sar : undefined, undefined, { settable: !outer })}
         {cell("PS", outer ? null : all.ps, now ? prev?.ps : undefined, outer ? undefined : `interrupts ${all.ps & 0x1f ? "off" : "on"}`, { settable: !outer })}
+        {cell("cycles", all.cycles, undefined, `${all.instructions.toLocaleString()} instructions${all.sleeping ? ", asleep" : ""}`, { settable: false })}
+      </div>
+    )
+  }
+  if (all.arch === "riscv") {
+    const prev = view.prevRegs?.arch === "riscv" ? view.prevRegs : null
+    const now = view.frame === 0
+    const own = (name: string, key: "mstatus" | "mepc" | "mcause" | "mtval", note?: string, settable = false) => cell(name, outer ? null : all[key], now ? prev?.[key] : undefined, outer ? undefined : note, { settable: settable && !outer })
+    return (
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] py-0.5 font-mono text-[11px]">
+        {cell("pc", outer ? frame.pc : all.pc, now ? prev?.pc : undefined, undefined, { settable: !outer })}
+        {REGISTER_NAMES.map((name, i) => (i === 0 ? null : cell(name, r[i] ?? null, now ? prev?.r[i] : undefined, r[i] === null || r[i] === undefined ? undefined : i === 1 ? "return address" : i === 2 ? "stack" : `x${i} = ${r[i]! | 0}`, { settable: !outer || frame.regs.rHome[i] !== null })))}
+        {own("mstatus", "mstatus", `interrupts ${all.mstatus & 8 ? "on" : "off"}`, true)}
+        {own("mcause", "mcause", trapName(all.mcause))}
+        {own("mepc", "mepc", undefined, true)}
+        {own("mtval", "mtval")}
         {cell("cycles", all.cycles, undefined, `${all.instructions.toLocaleString()} instructions${all.sleeping ? ", asleep" : ""}`, { settable: false })}
       </div>
     )

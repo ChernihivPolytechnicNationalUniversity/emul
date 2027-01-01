@@ -24,6 +24,15 @@ export const partPrints: PartPrints = {
   "d1-r2": {
     L101: "4R7", C5: "100 | 10V", C7: "47 | 35V",
   },
+  "m0s-dock": {
+    K1: "BOOT", U2: "BL616C50 | 2251-F2",
+  },
+  "pico-2": {
+    D2: "LED", SW1: "BOOTSEL", U1: "RP2350A0A2 19 | P6B096.00  24", U2: "03", X1: "AEL12.0 | 4821",
+  },
+  "pico-2-w": {
+    D2: "LED", SW1: "BOOTSEL", U1: "RP2350A0A2 25 | PAKV44.00  24", U2: "0E=9D | U1Q", U3: "VA4mH | JQ02CA", X1: "AEL12.0 | 4621",
+  },
   "arduino-uno": {
     ICSP: "ICSP", D1: "M7", F1: "8", PC1: "47 | 25V", PC2: "47 | 25V", RESET: "RESET", "RESET-EN": "RST EN", RN1: "103", RN2: "102", RN3: "220",
     RN4: "102", ZU4: "ATMEGA328P U", L: "L", ON: "ON", RX: "RX", TX: "TX",

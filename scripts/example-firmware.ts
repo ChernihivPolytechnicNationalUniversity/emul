@@ -55,6 +55,7 @@ function missing(target: Target): string | null {
   }
   if (target.startsWith("pic")) return "PIC images are not prebuilt yet"
   if (target === "esp8266ex") return existsSync(join(ESP8266_ROOT, "built", "libraries.json")) ? null : `no ESP8266 core at ${ESP8266_ROOT}`
+  if (target === "rp2350a") return "Pico 2 images are not prebuilt yet"
   if (!runs(`${process.env.ARM_GCC}gcc`)) return `no ${process.env.ARM_GCC}gcc`
   if (!existsSync(join(ST_ROOT, "core", "Include"))) return `no ST sources at ${ST_ROOT}`
   return existsSync(join(HAL_ROOT, target, "libhal.a")) ? null : `no ${join(HAL_ROOT, target, "libhal.a")}`

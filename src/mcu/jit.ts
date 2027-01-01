@@ -172,7 +172,7 @@ export function compileBlock(addrs: ArrayLike<number>, instrs: Instr[], lineShif
 const FLUSH = "$FLUSH;"
 const RELOAD = "$RELOAD;"
 /** Snippet calls that touch nothing but the PC (or throw): the rest of `c.…(` calls are synced. */
-const PURE_CALL = /^c\.(fpDenied|readPc|unaligned)\($/
+const PURE_CALL = /^c\.(fpDenied|readPc|unaligned|checkSp)\($/
 
 /** A snippet that calls into the core gets the locals written back before and read again after. */
 function synced(js: string) {

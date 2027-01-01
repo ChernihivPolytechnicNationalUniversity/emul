@@ -1,9 +1,7 @@
 /// <reference lib="webworker" />
 import type { PartState } from "@/schematic/types"
 import type { Circuit, FlowGraph } from "@/schematic/circuit"
-import type { Failure } from "./engine"
-import { loadEsp8266, type CoreTransport, type FromCore } from "./core-host"
-import { espChipById } from "@/mcu/esp8266/chip"
+import { loadCores, type CoreTransport, type FromCore } from "./core-host"
 import { LoadProfile, type SimLoad } from "./load-profile"
 import { SimLoop, type HeldPins, type Probe, type Snapshot } from "./loop"
 import { defIds, defsQueue, getMeta } from "@/schematic/registry"
@@ -57,7 +55,6 @@ export type ToWorker =
 
 export type FromWorker =
   | { t: "snapshot"; snapshot: Snapshot | null }
-  | { t: "failure"; failure: Failure }
   | { t: "started" }
   /** Cores stopped for the debugger; the bench is paused. */
   | { t: "debug-stop"; stops: { object: string; stop: DebugStop }[] }
@@ -97,7 +94,6 @@ const post = (msg: FromWorker) => {
   ;(self as unknown as DedicatedWorkerGlobalScope).postMessage(msg, transfer)
 }
 
-loop.onFailure = (failure) => post({ t: "failure", failure })
 
 /** The running state the UI was last told, or told us. */
 let reported = false
@@ -165,8 +161,7 @@ const inOrder = defsQueue()
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const msg = e.data
   const ids = msg.t === "circuit" ? defIds(msg.circuit) : []
-  const esp = ids.some((id) => espChipById(getMeta(id)?.chip ?? ""))
-  inOrder(ids, () => handle(msg), esp ? loadEsp8266() : undefined)
+  inOrder(ids, () => handle(msg), loadCores(ids.map((id) => getMeta(id)?.chip ?? "")))
 }
 
 function handle(msg: ToWorker) {

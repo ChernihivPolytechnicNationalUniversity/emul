@@ -145,7 +145,14 @@ const noteWords = (note: string | undefined) =>
         .flat()
     : []
 
-const pinWords = (pin: PinDef) => new Set([...words(pin.label), ...words(pin.signal), ...words(pin.fn), ...noteWords(pin.note)])
+/** An SPI block that names its data lines by direction, "SPI0 RX", means its own lines, not a UART's. */
+const SPI_LINES: Record<string, string> = { RX: "MISO", TX: "MOSI" }
+const fnWords = (fn: string | undefined) => (fn ?? "").split("/").flatMap((part) => {
+  const said = words(part)
+  return said.some((w) => /^SPI\d+$/.test(w)) ? said.map((w) => SPI_LINES[w] ?? w) : said
+})
+
+const pinWords = (pin: PinDef) => new Set([...words(pin.label), ...words(pin.signal), ...fnWords(pin.fn), ...noteWords(pin.note)])
 
 /**
  * What a wire can be found to carry: the buses, and a UART line, which the field's menu offers to
@@ -156,16 +163,17 @@ export type LineRole = BusRole | "rx" | "tx"
 export const LINE_ROLES: Record<LineProtocol, readonly LineRole[]> = { ...BUS_ROLES, uart: ["rx", "tx"] }
 const LINE_REQUIRED: Record<LineProtocol, readonly LineRole[]> = { ...REQUIRED, uart: [] }
 
-/** The signals a pin carries, by what it is called: its label, the board's signal, the MCU's function, a note that lists its names. */
+/** The signals a pin carries, by what it declares and what it is called: its label, the board's signal, the MCU's function, a note that lists its names. */
 export function pinRoles(pin: PinDef): Set<LineRole> {
   const said = pinWords(pin)
   const out = new Set<LineRole>()
-  for (const [role, names] of Object.entries(ROLE_NAMES) as [LineRole, string[]][]) if (names.some((n) => said.has(n))) out.add(role)
+  for (const [role, names] of Object.entries(ROLE_NAMES) as [LineRole, string[]][]) if (pin.bus?.role === role || names.some((n) => said.has(n))) out.add(role)
   return out
 }
 
 /** The peripherals a pin's names put it on ("USART6", "I2C1", "SPI2"): the two lines of one bus share one. */
-const instancesOf = (pin: PinDef) => new Set([...pinWords(pin)].filter((w) => /^(I2C|SPI|USART|UART|LPUART|FMPI2C)\d+$/.test(w)))
+const INSTANCES: Record<LineProtocol, RegExp> = { i2c: /^(FMP)?I2C\d+$/, spi: /^SPI\d+$/, uart: /^(US|U|LPU)ART\d+$/, onewire: /^$/ }
+const instancesOf = (pin: PinDef, protocol: LineProtocol) => new Set([...pinWords(pin)].filter((w) => INSTANCES[protocol].test(w)))
 
 /** What the label alone says: a part that prints "SDA" means it more than a board pin whose alternate function is SDA. */
 const labelSays = (pin: PinDef, role: LineRole) => words(pin.label).some((w) => (ROLE_NAMES[role] ?? []).includes(w))
@@ -226,7 +234,7 @@ function complete(protocol: LineProtocol, pins: Partial<Record<LineRole, string>
 /**
  * The device decoder a part on the bus is read with. I²C and 1-Wire route by address (Auto), but a
  * 24C32 and up takes a two-byte memory address, which the address alone does not tell: the part's
- * own size does. SPI has no addresses: none of its parts has a decoder yet.
+ * own size does. SPI has no addresses: a flash on it is the one part read by itself.
  */
 export function stackOfPart(def: ComponentDef | undefined, props: Record<string, string> | undefined, protocol: LineProtocol): StackId {
   if (protocol === "i2c" && def?.id === "eeprom-24c") {
@@ -235,6 +243,7 @@ export function stackOfPart(def: ComponentDef | undefined, props: Record<string,
     return kbit >= 32 ? "auto-eeprom2" : "auto"
   }
   if (protocol === "i2c" || protocol === "onewire") return "auto"
+  if (protocol === "spi" && def?.flashChip) return "w25q"
   return "off"
 }
 
@@ -257,9 +266,9 @@ export function detectLines(net: string, ctx: Ctx): LineGuess[] {
     const pin = def?.pins.find((p) => p.id === key.slice(cut + 1))
     if (!object || !def || !pin) continue
     const name = object.props?.ref || def.name
-    const own = instancesOf(pin)
     for (const role of pinRoles(pin)) {
       for (const protocol of protocolsOf(role)) {
+        const own = instancesOf(pin, protocol)
         const pins: Partial<Record<LineRole, string>> = { [role]: key }
         const labels: Partial<Record<LineRole, string>> = { [role]: `${name}.${pin.label}` }
         let declared = declares(pin, protocol, role)
@@ -272,7 +281,7 @@ export function detectLines(net: string, ctx: Ctx): LineGuess[] {
           const found = def.pins
             .filter((q) => q.id !== pin.id && pinRoles(q).has(other) && wired(ctx, pinKey(object.id, q.id)))
             .map((q) => {
-              const theirs = instancesOf(q)
+              const theirs = instancesOf(q, protocol)
               const shared = own.size > 0 && theirs.size > 0 ? [...own].some((i) => theirs.has(i)) : null
               return { q, shared, rank: (shared ? 4 : 0) + (labelSays(q, other) ? 2 : 0) }
             })
@@ -391,8 +400,12 @@ function firmwareLines(net: string, ctx: Ctx): BusGuess[] {
 /** The buses a net may be part of, best first (`detectLines` without the UART line). */
 export const detectBuses = (net: string, ctx: Ctx): BusGuess[] => detectLines(net, ctx).filter((g): g is BusGuess => g.protocol !== "uart")
 
-/** The UART line a net may be, with its pair from the same part. */
-export const detectUart = (net: string, ctx: Ctx): UartGuess | null => (detectLines(net, ctx).find((g) => g.protocol === "uart") as UartGuess | undefined) ?? null
+/** The UART line a net may be, with its pair from the same part; none by the pins' names alone where the firmware runs a bus. */
+export const detectUart = (net: string, ctx: Ctx): UartGuess | null => {
+  const lines = detectLines(net, ctx)
+  const uart = lines.find((g) => g.protocol === "uart") as UartGuess | undefined
+  return uart && !(uart.evidence === "board" && lines.some((g) => g.evidence === "firmware")) ? uart : null
+}
 
 /** The nets a bus reads, as a set key: a second "Watch bus…" on the same wires finds the first. */
 export function busNets(pins: Partial<Record<BusRole, string>>, nets: Pick<NetMap, "netOfPin">): string {

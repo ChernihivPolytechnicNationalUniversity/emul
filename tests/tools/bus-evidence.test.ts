@@ -10,7 +10,7 @@ import { wiringOf } from "@/schematic/wire-edits"
 import { WireGraph } from "@/schematic/wires/graph"
 import { getDef } from "@/schematic/registry"
 import { pinKey } from "@/schematic/types"
-import { DEFAULT_BUS_OPTIONS, busProbeId, detectBuses, i2cDevices, netChoices, pinsFromNets, prefillRoles, type BusWatch } from "@/components/bus/bus-model"
+import { DEFAULT_BUS_OPTIONS, busProbeId, detectBuses, detectUart, i2cDevices, netChoices, pinsFromNets, prefillRoles, type BusWatch } from "@/components/bus/bus-model"
 import { BusSession, QUIET_AFTER_S, isTraffic } from "@/components/bus/bus-session"
 import { sourceOnNet } from "@/components/computer/sources"
 import { FrameLog } from "@/components/logic/frame-log"
@@ -39,6 +39,18 @@ const I2C1: BusLine = {
 }
 
 describe("Watch bus…: the firmware's word", () => {
+  it("a Pico's GP4 runs I2C0: its UART name is not offered, nor ever paired with GP0's other UART", () => {
+    const { doc, place, wire } = builder(GRID)
+    const u = place("pico-2", 0, 0)
+    for (const [n, pin] of ["J0-6", "J0-7", "J0-1"].entries()) wire(u, pin, place("resistor", 40 + 4 * n, 0), "2")
+    const I2C0: BusLine = { name: "I2C0", protocol: "i2c", pads: [{ pad: { port: 0, pin: 4 }, role: "sda" }, { pad: { port: 0, pin: 5 }, role: "scl" }] }
+    const running = ctxOf(doc, { [u.id]: [I2C0] })
+    const sda = running.nets.netOfPin(pinKey(u.id, "J0-6"))!
+    expect(detectBuses(sda, running)[0]).toMatchObject({ protocol: "i2c", evidence: "firmware", unit: "I2C0" })
+    expect(detectUart(sda, running)).toBeNull()
+    expect(detectUart(sda, ctxOf(doc))?.pins).toEqual({ tx: pinKey(u.id, "J0-6"), rx: pinKey(u.id, "J0-7") })
+  })
+
   it("a Nucleo's D14/D15 to bare pull-ups, I2C1 switched on: on top, as U1 I2C1 on D14 and D15", () => {
     const { doc, place, wire } = builder(GRID)
     const u = place("nucleo-f429zi", 0, 0)

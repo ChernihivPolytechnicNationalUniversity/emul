@@ -223,6 +223,7 @@ describe("Wi-Fi settings", () => {
       expect(mismatch(net, wanted)?.why, `${why}`).toBe(why)
       expect(mismatch(provided(net, wanted, new Set(["router"]), "new"), wanted), `${why}`).toBeNull()
     }
+    expect(mismatch(router({ password: "12345678", security: "wpa3" }), { ...wanted, wpa3: true }), "a radio that knows WPA3").toBeNull()
   })
   it("a 5 GHz network is not offered to a 2.4 GHz board", () => {
     const network = new Network()

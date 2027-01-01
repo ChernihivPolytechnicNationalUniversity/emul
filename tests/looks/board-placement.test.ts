@@ -22,6 +22,7 @@ const asMade: Record<keyof typeof layouts,[width: number,height: number]> = {
   "nodemcu-devkit": [25.4,48.26],"nodemcu-v3": [30.85,57.65],"d1-mini": [25.6,34.2],"d1-r1": [68.6,53.4],"d1-r2": [68.6,53.4],
   "arduino-uno": [68.58,53.34],"arduino-nano": [17.78,43.18],"weact-blackpill": [52.81,20.78],"stm32f4-discovery": [66,97],
   "nucleo-f429zi": [70,133.32],"nucleo-l476rg": [70,82.5],"olimex-stm32-h405": [60.96,34.29],"olimex-stm32-e407": [101.6,85.598],"netduino-plus-2": [68.58,53.34],"open746i-c": [185,135],
+  "pico-2": [21,51],"pico-2-w": [21,51],"m0s-dock": [30.48,15.24],
 }
 
 const rightOf = [1,0], under = [0,1], leftOf = [-1,0], above = [0,-1]
@@ -29,6 +30,9 @@ const strides: Record<string,[from: string,to: string,step: number[]][]> = {
   "nodemcu-devkit": [["J1-1","J1-2",under],["J2-1","J2-2",under]],
   "nodemcu-v3": [["L-1","L-2",under],["R-1","R-2",under]],
   "d1-mini": [["L-1","L-2",under],["R-8","R-7",above]],
+  "pico-2": [["J0-1","J0-2",under],["J0-21","J0-22",above],["J2-1","J2-2",rightOf]],
+  "pico-2-w": [["J0-1","J0-2",under],["J0-21","J0-22",above],["J2-1","J2-2",rightOf]],
+  "m0s-dock": [["J2-1","J2-2",above],["J3-1","J3-2",above],["J4-1","J4-2",rightOf]],
   "d1-r1": [["IOH-10","IOH-9",rightOf],["IOL-8","IOL-7",rightOf],["POWER-1","POWER-2",rightOf],["AD-1","AD-2",rightOf]],
   "d1-r2": [["IOH-10","IOH-9",rightOf],["IOL-8","IOL-7",rightOf],["POWER-1","POWER-2",rightOf],["AD-1","AD-2",rightOf],["JP1-1","JP1-2",rightOf],["JP2-1","JP2-2",rightOf]],
   "arduino-uno": [["IOH-1","IOH-2",leftOf],["IOL-1","IOL-2",leftOf],["POWER-1","POWER-2",rightOf],["AD-1","AD-2",rightOf]],
@@ -125,7 +129,7 @@ describe("contacts outside the gate", () => {
       const loose: ComponentDef = { ...parts,id: "loose-"+id,pins: def.pins.map(p => ({ ...p,printed: undefined })),body: [...def.body,caption] }
       const labels = pinLabels(loose,{ rotation: 0,mirror: false })
       expect.soft(labels.map(label => label.id),id).toEqual(def.pins.filter(pin => pin.label).map(pin => pin.id))
-      expect.soft(labels.length,id).toBeGreaterThanOrEqual(id === "d1-mini" ? 18 : 21)
+      expect.soft(labels.length,id).toBeGreaterThanOrEqual(id === "m0s-dock" ? 15 : id === "d1-mini" ? 18 : 21)
       expect.soft(sheetTexts(loose),id).toEqual([caption])
       expect.soft(printedNames(loose),id).toHaveLength(1)
     }

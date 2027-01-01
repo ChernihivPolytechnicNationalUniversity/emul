@@ -111,6 +111,7 @@ export const esp12e: ComponentDef = {
   ],
   hideIdle: true,
   chip: ESP8266EX.id,
+  radios: ["wifi"],
   mcuPower: "VCC",
   mcuReset: "RST",
   mcuEnable: "EN",

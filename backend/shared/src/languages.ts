@@ -1,6 +1,7 @@
 import { STM32_TARGETS, isPicTarget, isUploaded, type SourceFile, type Target } from "./source.ts"
 
 const isStm32 = (t: Target) => (STM32_TARGETS as readonly Target[]).includes(t)
+const isSketchOnly = (t: Target) => t === "esp8266ex" || t === "rp2350a"
 const isAvr = (t: Target) => t === "atmega328p"
 
 type Described = {
@@ -14,10 +15,10 @@ type Described = {
 /** A project is in the first of these it has a file of, whatever its uploaded libraries are written in. */
 export const LANGUAGES = {
   rust: { name: "Rust", extensions: [".rs"], editor: "rust", main: [/^src\/main\.rs$/, /^main\.rs$/], runsOn: (t) => isStm32(t) || isAvr(t) },
-  arduino: { name: "Arduino", extensions: [".ino", ".pde"], editor: "cpp", main: [/\.ino$/], runsOn: (t) => isAvr(t) || t === "esp8266ex" },
+  arduino: { name: "Arduino", extensions: [".ino", ".pde"], editor: "cpp", main: [/\.ino$/], runsOn: (t) => isAvr(t) || isSketchOnly(t) },
   assembly: { name: "Assembly", extensions: [".asm"], editor: "plaintext", main: [/(^|\/)main\.asm$/], runsOn: isPicTarget },
   cpp: { name: "C++", extensions: [".cpp", ".cc"], editor: "cpp", main: [/(^|\/)main\.(cpp|cc)$/], runsOn: (t) => isStm32(t) || isAvr(t) },
-  c: { name: "C", extensions: [".c"], editor: "c", main: [/^Core\/Src\/main\.c$/, /(^|\/)main\.c$/], runsOn: (t) => t !== "esp8266ex" },
+  c: { name: "C", extensions: [".c"], editor: "c", main: [/^Core\/Src\/main\.c$/, /(^|\/)main\.c$/], runsOn: (t) => !isSketchOnly(t) },
 } as const satisfies Record<string, Described>
 
 export type Language = keyof typeof LANGUAGES

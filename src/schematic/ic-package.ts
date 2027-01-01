@@ -5,9 +5,9 @@ import { turnedBy } from "./oriented-box.ts"
 import { printLines, printScale, rotatedSize, type CasePrint } from "./part-label.ts"
 import { standardCase } from "./part-standard.ts"
 
-export const icLayouts = ["Two sides", "Four sides", "Leadless", "Leadless two sides", "Bumps", "DIP socket", "SOT-223", "DPAK"] as const
+export const icLayouts = ["Two sides", "Four sides", "Leadless", "Leadless two sides", "Bumps", "Shield can", "DIP socket", "SOT-223", "DPAK"] as const
 export const icColors = ["Ink", "Silver", "Ivory"] as const
-export const icLogos = ["espressif"] as const satisfies readonly (keyof typeof boardLogos)[]
+export const icLogos = ["espressif", "raspberryPi", "bouffaloLab"] as const satisfies readonly (keyof typeof boardLogos)[]
 export type IcPrint = CasePrint & { logo?: typeof icLogos[number] }
 
 export type IcPackageSpec = {
@@ -24,6 +24,7 @@ export const icPackageExamples = {
   "Netduino U5": { layout: "Two sides", width: 10.2, height: 7.8, pins: 28 },
   "Nucleo U6": { layout: "Leadless two sides", width: 3, height: 3, pins: 6 },
   "Discovery U8": { layout: "Bumps", width: 1.44, height: 1.94, pins: 11, color: "Silver" },
+  "Pico 2 W U4": { layout: "Shield can", width: 12.16, height: 10.37, pins: 63, color: "Silver" },
   "Uno ZU4": { layout: "DIP socket", width: 34.67, height: 7.24, pins: 28 },
   "Uno U1": { layout: "SOT-223", width: 6.5, height: 7, pins: 3 },
   "Netduino U1": { layout: "DPAK", width: 6.54, height: 9.91, pins: 3 },
@@ -47,8 +48,10 @@ export function icPackageSize({ layout, width, height, pins, color = "Ink" }: Ic
 const maxLeadsPerEdge = 16
 const leadlessReach = .87
 
+const hidden = (layout: IcPackageSpec["layout"]) => layout === "Bumps" || layout === "Shield can"
+
 export function icDrawnLeads({ layout, pins }: IcPackageSpec) {
-  if (layout === "Bumps") return 0
+  if (hidden(layout)) return 0
   return layout === "Four sides" ? Math.min(pins, 4 * maxLeadsPerEdge) : pins
 }
 
@@ -87,6 +90,7 @@ export function icPackagePitch(part: IcPackageSpec) {
   if (part.layout === "DIP socket") return Math.min(2.54, part.width / 13.4)
   if (tabbed(part.layout)) return .353 * part.width
   if (part.layout === "Bumps") return icBumps(part).pitch
+  if (part.layout === "Shield can") return Math.min(part.width, part.height) / 4
   return Math.min(...icBanks(part).map(row => row.grid))
 }
 
@@ -98,7 +102,7 @@ export function icIndex(part: IcPackageSpec) {
   const { width, height, layout, pins } = part
   const size = Math.min(width, height)
   if (layout === "DIP socket") return { x: -width / 2 + Math.min(1.75, width * .15), y: 0, r: Math.min(.58, size * .1) }
-  if (tabbed(layout) || layout === "Two sides" && pins === 3) return
+  if (tabbed(layout) || layout === "Shield can" || layout === "Two sides" && pins === 3) return
   if (layout === "Bumps") return { x: -width / 2 + size / 6, y: -height / 2 + size * .4 / 3, r: size * .11 / 1.44 }
   return { x: (layout === "Four sides" || layout === "Leadless" ? -.29 : .29) * width, y: -.29 * height, r: .033 * size }
 }

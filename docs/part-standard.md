@@ -141,6 +141,7 @@ Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here,
 | Varistor | 0805 | 2 × 1.25 | 2 | [Littelfuse MLA](https://www.littelfuse.com/assetdocs/littelfuse-varistor-mla-datasheet?assetguid=7092c93f-7453-48dd-8345-d10368b54a20) |
 | Varistor | 1206 | 3.2 × 1.6 | 2 | [Littelfuse MLA](https://www.littelfuse.com/assetdocs/littelfuse-varistor-mla-datasheet?assetguid=7092c93f-7453-48dd-8345-d10368b54a20) |
 | Varistor | 1210 | 3.2 × 2.5 | 2 | [Littelfuse MLA](https://www.littelfuse.com/assetdocs/littelfuse-varistor-mla-datasheet?assetguid=7092c93f-7453-48dd-8345-d10368b54a20) |
+| Fuse | 0805 | 2 × 1.25 | 2 | [Bourns MF-PSMF, p. 2](https://www.bourns.com/docs/Product-Datasheets/mfpsmf.pdf#page=2) |
 | Fuse | 1206 | 3.2 × 1.6 | 2 | [Littelfuse 1206L](https://www.littelfuse.com/assetdocs/resettable-ptcs-1206l-datasheet?assetguid=2b6a1515-d4ee-4c83-8bd4-152b4901b8f5) |
 | Fuse | 1812 | 4.5 × 3.2 | 2 | [Littelfuse 1812L](https://www.littelfuse.com/assetdocs/resettable-ptcs-1812l-datasheet?assetguid=CA5C80CB-504E-4A8A-8E74-0107520A1717) |
 | EsdSuppressor | 0402 | 1.04 × 0.51 | 2 | [Littelfuse PGB1](https://www.littelfuse.com/assetdocs/pulseguard-esd-suppressors-pgb1-datasheet?assetguid=8a337998-d54d-466b-be4e-dc5bcd1f9321) |
@@ -194,6 +195,7 @@ Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here,
 | Accelerometer | LGA-14 | 3 × 5 | 14 | [ST LIS302DL](https://www.st.com/resource/en/datasheet/lis302dl.pdf) |
 | Crystal | 1610 | 1.6 × 1 | 2 | [NDK catalogue](https://www.ndk.com/en/products/upload/lineup/pdf/2026NDK_PRODUCTCATALOG_e.pdf) |
 | Crystal | 2012 | 2 × 1.2 | 2 | [NDK catalogue](https://www.ndk.com/en/products/upload/lineup/pdf/2026NDK_PRODUCTCATALOG_e.pdf) |
+| Crystal | 2016 | 2 × 1.6 | 2 | [Abracon ABM11](https://abracon.com/Resonators/ABM11.pdf) |
 | Crystal | 3213 | 3.2 × 1.3 | 3 | [Murata CSTNE](https://cdn.sparkfun.com/assets/1/a/1/2/f/SPEC-CSTNE16M0V530000R0_resonator_COM-27917.pdf) |
 | Crystal | 3215 | 3.2 × 1.5 | 2 | [NDK catalogue](https://www.ndk.com/en/products/upload/lineup/pdf/2026NDK_PRODUCTCATALOG_e.pdf) |
 | Crystal | 3225 | 3.2 × 2.5 | 2 | [NDK NX3225GD](https://www.ndk.com/cn/products/upload/lineup/pdf/NDKX03-00009_en.pdf) |
@@ -208,6 +210,9 @@ Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here,
 | IcPackage | Flip-Chip-11 | 1.44 × 1.94 | 11 | [ST EMIF02-USB03F2](https://www.st.com/resource/en/datasheet/emif02-usb03f2.pdf) |
 | IcPackage | SC-70-5 | 2 × 2.1 | 5 | [TI LMV358](https://www.ti.com/lit/ds/symlink/lmv358.pdf) |
 | IcPackage | SC-88 | 2 × 2.1 | 6 | [onsemi NTJD4152P](https://www.onsemi.com/pdf/datasheet/ntjd4152p-d.pdf) |
+| IcPackage | XSON-8 | 2 × 3 | 8 | [Winbond W25Q32RV brief, p. 2](https://www.winbond.com/productResource-files/Winbond%20W25Q-RV%20Series%20Flash%20Memories_202503.pdf#page=2) |
+| IcPackage | WDFN-10 | 2.5 × 2.5 | 10 | [Richtek RT6150B, p. 13](https://www.richtek.com/assets/product_file/RT6150A=RT6150B/DS6150AB-06.pdf#page=13) |
+| IcPackage | WDFN-14 | 4 × 3 | 14 | [Richtek RT6154A/B, p. 18](https://www.richtek.com/content/dam/richtek/data/en/resources/product-specifications/rt61/rt6154a-rt6154b/product-data-sheets/pdf/DS6154AB-05.pdf#page=18) |
 | IcPackage | SOT-23 | 2.9 × 2.4 | 3 | [onsemi NTR4101P](https://www.onsemi.com/pdf/datasheet/ntr4101p-d.pdf) |
 | IcPackage | SOT-23-5 | 2.9 × 2.8 | 5 | [TI LP2985](https://www.ti.com/lit/ds/symlink/lp2985.pdf) |
 | IcPackage | SOT-23-6 | 2.9 × 2.8 | 6 | [ST USBLC6-2](https://www.st.com/resource/en/datasheet/usblc6-2.pdf) |
@@ -222,14 +227,17 @@ Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here,
 | IcPackage | TSSOP-14 | 5 × 6.4 | 14 | [TI LMV358](https://www.ti.com/lit/ds/symlink/lmv358.pdf) |
 | IcPackage | TSSOP-16 | 5 × 6.4 | 16 | [TI SN74HC595](https://www.ti.com/lit/ds/symlink/sn74hc595.pdf) |
 | IcPackage | QFN-40 | 6 × 6 | 40 | [Cirrus CS43L22](https://statics.cirrus.com/pubs/proDatasheet/CS43L22_F2.pdf) |
+| IcPackage | QFN-40 5 × 5 | 5 × 5 | 40 | [Bouffalo Lab BL616, table 8.1, p. 78](https://aithinker-static.oss-cn-shenzhen.aliyuncs.com/docs/Public%20Document%20Center/WiFi/ai_m61/ChipManual/bl616_bl618_ds_en_2.5_open_.pdf#page=78) |
 | IcPackage | TSSOP-20 | 6.5 × 6.4 | 20 | [TI TXB0108](https://www.ti.com/lit/ds/symlink/txb0108.pdf) |
 | IcPackage | SOT-223 | 6.5 × 7 | 3 | [ST LD1117](https://www.st.com/resource/en/datasheet/ld1117.pdf) |
 | IcPackage | SSOP-16 | 6.2 × 7.8 | 16 | [TI SN74HC595](https://www.ti.com/lit/ds/symlink/sn74hc595.pdf) |
 | IcPackage | UFQFPN-48 | 7 × 7 | 48 | [ST STM32F411CE](https://www.st.com/resource/en/datasheet/stm32f411ce.pdf) |
+| IcPackage | QFN-60 | 7 × 7 | 60 | [Raspberry Pi RP2350, §14.1, p. 1324](https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf#page=1325) |
 | IcPackage | SOIC-14 | 8.65 × 6 | 14 | [TI LMV358](https://www.ti.com/lit/ds/symlink/lmv358.pdf) |
 | IcPackage | SOIC-16 | 9.9 × 6 | 16 | [TI SN74HC595](https://www.ti.com/lit/ds/symlink/sn74hc595.pdf) |
 | IcPackage | DPAK | 6.54 × 9.91 | 3 | [onsemi MC33269](https://www.onsemi.com/pdf/datasheet/mc33269-d.pdf) |
 | IcPackage | SSOP-28 | 10.2 × 7.8 | 28 | [Microchip ENC28J60](https://ww1.microchip.com/downloads/en/DeviceDoc/39662e.pdf) |
+| IcPackage | Pico 2 W radio | 12.16 × 10.37 | 63 | [Raspberry Pi Pico 2 W, figure 12, p. 20](https://datasheets.raspberrypi.com/picow/pico-2-w-datasheet.pdf#page=21) |
 | IcPackage | TQFP-32 | 9 × 9 | 32 | [Microchip ATmega328P](https://ww1.microchip.com/downloads/en/DeviceDoc/ATmega48A-PA-88A-PA-168A-PA-328-P-DS-DS40002061B.pdf) |
 | IcPackage | LQFP-48 | 9 × 9 | 48 | [ST STM32F103C8](https://www.st.com/resource/en/datasheet/stm32f103c8.pdf) |
 | IcPackage | SOIC-16W | 10.3 × 10.3 | 16 | [TI SN74HC595](https://www.ti.com/lit/ds/symlink/sn74hc595.pdf) |

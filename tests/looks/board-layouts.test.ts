@@ -13,6 +13,9 @@ const aliases: Record<string, Record<string,string>> = {
   "d1-mini": { "LED1": "LED", "J1": "USB" },
   "d1-r1": { "S101": "RESET", "J1": "USB", "J2": "DC", "LED101": "ON", "LED102": "SCK", "MOD1:LED1": "LED" },
   "d1-r2": { "S101": "RESET", "J1": "USB", "J2": "DC", "LED101": "ON", "LED102": "SCK", "MOD1:LED1": "LED" },
+  "m0s-dock": { J1: "USB", K1: "BOOT", D3: "PWR", D4: "IO27", D5: "IO28" },
+  "pico-2": { J1: "USB", D2: "LED", SW1: "BOOTSEL" },
+  "pico-2-w": { J1: "USB", D2: "LED", SW1: "BOOTSEL" },
   "arduino-uno": { RX: "RXLED", TX: "TXLED", X1: "DC", X2: "USB" },
   "arduino-nano": { SW1: "RESET", J3: "USB", RX: "RXLED", TX: "TXLED" },
   "weact-blackpill": { SW2: "BOOT0", SW3: "NRST", D2: "C13", D3: "PWR", J1: "USB" },
@@ -30,11 +33,11 @@ const aliases: Record<string, Record<string,string>> = {
 }
 
 describe("board layouts", () => {
-  it("publishes every active board once across the fifteen reviewed top faces", () => {
+  it("publishes every active board once across the eighteen reviewed top faces", () => {
     const expected = CATALOGUE.filter(b => b.board && !b.retired).map(b => b.id).sort()
     expect(Object.values(layouts).flatMap(l => l.models).sort()).toEqual(expected)
     expect([...byModel.keys()].sort()).toEqual(expected)
-    expect(Object.keys(layouts)).toHaveLength(15)
+    expect(Object.keys(layouts)).toHaveLength(18)
   })
 
   for (const [key,layout] of Object.entries(layouts)) {

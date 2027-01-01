@@ -9,7 +9,7 @@ export type ExampleItem = { example: Example; /** Every board comes programmed: 
 export type ExampleGroup = { title: string; items: ExampleItem[] }
 
 /** The menu's sections, by the chip the example's firmware is for, in this order; circuits without code last. */
-const SECTIONS: { title: string; targets: readonly (Target | null)[] }[] = [
+const SECTIONS: { title: string; targets?: readonly (Target | null)[]; chip?: string }[] = [
   { title: "ESP8266 · NodeMCU, D1 mini, ESP-01", targets: ["esp8266ex"] },
   { title: "STM32 · Nucleo-F429ZI", targets: ["stm32f429zi"] },
   { title: "STM32 · Nucleo-F767ZI", targets: ["stm32f767zi"] },
@@ -20,6 +20,7 @@ const SECTIONS: { title: string; targets: readonly (Target | null)[] }[] = [
   { title: "STM32 · F4-Discovery", targets: ["stm32f407vg"] },
   { title: "STM32 · F405 boards", targets: ["stm32f405rg"] },
   { title: "STM32 · Black Pill (F411, F401)", targets: ["stm32f411ce", "stm32f401cc", "stm32f401ce"] },
+  { title: "RISC-V · Sipeed M0S Dock", chip: "BL616C50" },
   { title: "Arduino · Nano", targets: ["atmega328p"] },
   { title: "Circuits", targets: [null] },
 ]
@@ -30,9 +31,12 @@ function targetOf(example: Example): Target | null {
   return buildTarget(board ? getMeta(board) : undefined) ?? null
 }
 
+/** The chip of a board that comes with a ready image, for which the build service has no target. */
+const readyChip = (example: Example) => (example.projects?.some((p) => p.image) ? getMeta(EXAMPLE_BOARDS[example.id])?.chip : undefined)
+
 const item = (example: Example): ExampleItem => ({
   example,
-  ready: !!example.projects?.length && example.projects.every((p) => !!prebuilt[example.id]?.[p.ref]),
+  ready: !!example.projects?.length && example.projects.every((p) => !!p.image || !!prebuilt[example.id]?.[p.ref]),
 })
 
 let groups: ExampleGroup[] | null = null
@@ -40,10 +44,10 @@ let groups: ExampleGroup[] | null = null
 /** The Examples menu: the showcase on its own first, then a section per board. Built once, when first opened. */
 export function exampleGroups(): ExampleGroup[] {
   if (groups) return groups
-  const rest = examples.filter((e) => e !== showcase).map((e) => ({ e, target: targetOf(e) }))
+  const rest = examples.filter((e) => e !== showcase).map((e) => ({ e, target: targetOf(e), chip: readyChip(e) }))
   groups = [
     { title: "Start here", items: [item(showcase)] },
-    ...SECTIONS.map((s) => ({ title: s.title, items: rest.filter((r) => s.targets.includes(r.target)).map((r) => item(r.e)) })),
+    ...SECTIONS.map((s) => ({ title: s.title, items: rest.filter((r) => (r.chip ? r.chip === s.chip : s.targets?.includes(r.target))).map((r) => item(r.e)) })),
   ]
   // A chip with no section of its own (a PIC, a new target) still gets listed.
   const listed = new Set(groups.flatMap((g) => g.items.map((i) => i.example)))

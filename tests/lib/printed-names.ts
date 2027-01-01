@@ -22,6 +22,8 @@ const wholeBase = onOurBase("whole top side under a microscope")
 const serialLine = ours("the simulator's own serial line, not a contact of the board")
 const ring = (file: Parameters<typeof photo>[0]): PrintedNames => ({ seen: photo(file),why: "kept by the owner on 2026-12-24",rows: ["PWR=5V IN=DIN OUT=DOUT GND"] })
 const blackPill = photo("weact-blackpill")
+const picoBack = noted(photo("pico-2-back"),"printed on the back, beside the same holes. The real rows are 17.78 mm apart, ours 25.4 mm")
+const picoWBack = noted(photo("pico-2-w-back"),"printed on the back, beside the same holes. The real rows are 17.78 mm apart, ours 25.4 mm")
 const discovery = photo("stm32f4-discovery")
 const nucleo = photo("nucleo-f429zi")
 const nucleo64 = photo("nucleo-l476rg")
@@ -48,6 +50,21 @@ export const printedNames: NamesOnBoards = {
     L: { seen: photo("d1-mini"),rows: ["RST A0 D0 D5 D6 D7 D8 3V3"] },
     R: { seen: photo("d1-mini"),rows: ["TX RX D1 D2 D3 D4 GND 5V"] },
     "loose pins": { document: serialLine,rows: ["(TX) (RX)"] },
+  },
+  "m0s-dock": {
+    J3: { seen: noted(photo("m0s-dock-back"),"printed on the back, in the column nearer the socket"),rows: ["IO16 IO14 IO12 IO10 5V GND"] },
+    J2: { seen: noted(photo("m0s-dock-back"),"printed on the back, in the column nearer the pins"),rows: ["IO17 IO15 IO13 IO11 3V3 GND"] },
+    J4: { seen: noted(photo("m0s-dock-back"),"printed on the back, beside the same holes"),document: textIn("sipeed-m0s-dock-sch","J4",undefined,1),rows: ["(GND) R T"] },
+  },
+  "pico-2": {
+    L: { seen: picoBack,rows: ["GP0 GP1 GND GP2 GP3 GP4 GP5 GND GP6 GP7 GP8 GP9 GND GP10 GP11 GP12 GP13 GND GP14 GP15"] },
+    R: { seen: picoBack,document: textIn("raspberrypi-pico-2","figure 2",undefined,5),why: "the short names of the maker's pinout for the three analog inputs",rows: ["VBUS VSYS GND 3V3_EN 3V3 ADC_VREF GP28_A2=GP28 AGND GP27_A1=GP27 GP26_A0=GP26 RUN GP22 GND GP21 GP20 GP19 GP18 GND GP17 GP16"] },
+    J2: { seen: noted(photo("pico-2-back"),"printed on the back, above the same holes"),rows: ["SWCLK GND SWDIO"] },
+  },
+  "pico-2-w": {
+    L: { seen: picoWBack,rows: ["GP0 GP1 GND GP2 GP3 GP4 GP5 GND GP6 GP7 GP8 GP9 GND GP10 GP11 GP12 GP13 GND GP14 GP15"] },
+    R: { seen: picoWBack,document: textIn("raspberrypi-pico-2-w","figure 2",undefined,5),why: "the short names of the maker's pinout for the three analog inputs",rows: ["VBUS VSYS GND 3V3_EN 3V3 ADC_VREF GP28_A2=GP28 AGND GP27_A1=GP27 GP26_A0=GP26 RUN GP22 GND GP21 GP20 GP19 GP18 GND GP17 GP16"] },
+    J2: { seen: noted(photo("pico-2-w-back"),"printed on the back, beside the same holes"),rows: ["SWCLK GND SWDIO"] },
   },
   "d1-r1": {
     IOH: { seen: photo("d1-r1"),document: textIn("wemos-d1-sch","IOH",undefined,1),rows: ["D15/SCL D14/SDA (NC) GND D13/SCK D12/MISO D11/MOSI D10/SS TX1/D9 D8"] },

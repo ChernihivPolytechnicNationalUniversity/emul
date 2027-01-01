@@ -1,0 +1,35 @@
+import { readLayout, type BoardLayout } from "./layout"
+
+export default readLayout({
+  version: 1,
+  models: ["pico-2"],
+  main: "U1",
+  width: 30.48,
+  height: 53.34,
+  print: [
+    { kind: "BoardText", text: "USB", x: 15.24, y: 6.2, size: 1.3 },
+    { kind: "BoardText", text: "Pico", x: 13.34, y: 36.9, size: 2.2 },
+    { kind: "BoardText", text: "2", x: 18.39, y: 36.9, size: 2.1, inverse: true },
+    { kind: "BoardLogo", logo: "raspberryPi", x: 15.24, y: 41.5, scale: 0.48 },
+    { kind: "BoardText", text: "DEBUG", x: 15.24, y: 44.8, size: 1.12 },
+  ],
+  parts: [
+    { ref: "L", kind: "PinHeader", x: 2.54, y: 26.67, side: "Right", showName: false, nameSize: 1.12 },
+    { ref: "R", kind: "PinHeader", x: 27.94, y: 26.67, side: "Left", showName: false, nameSize: 1.12 },
+    { ref: "J2", kind: "PinHeader", x: 15.24, y: 50.8, side: "Right", showName: false, nameSize: 1.12 },
+    { ref: "J1", kind: "UsbConnector", x: 15.24, y: 1.67, bind: "USB" },
+    { ref: "D2", kind: "SmdLed", x: 9.04, y: 7.2, bind: "LED", color: "green", length: 1.6, label: { text: "LED", side: "bottom", size: 1.15 } },
+    { ref: "SW1", kind: "PushButton", x: 12.04, y: 13.17, angle: 90, bind: "BOOTSEL", package: "4.2 × 3.2, cap 3.1 × 2.25", label: { text: "BOOTSEL", side: "left", angle: 270, size: 1.15 } },
+    { ref: "U1", kind: "IcPackage", x: 15.24, y: 27.17, width: 7, height: 7, layout: "Leadless", pins: 60, print: { first: "RP2350A0A2 19", second: "P6B096.00  24", logo: "raspberryPi", angle: 0, scale: 100 } },
+    { ref: "U2", kind: "IcPackage", x: 17.44, y: 12.1, angle: 90, width: 2.5, height: 2.5, layout: "Leadless two sides", pins: 10, print: { first: "03" } },
+    { ref: "U3", kind: "IcPackage", x: 10.44, y: 20, angle: 180, width: 2, height: 3, layout: "Leadless two sides", pins: 8 },
+    { ref: "X1", kind: "Crystal", x: 11.84, y: 33.5, angle: 180, width: 3.2, height: 2.5, form: "SMD metal", print: { first: "AEL12.0", second: "4821" } },
+    { ref: "D1", kind: "ChipDiode", x: 20.74, y: 7.9, angle: 270, width: 3.5, height: 1.7 },
+    { ref: "L1", kind: "Inductor", x: 20.64, y: 12.4, angle: 90, width: 2.5, height: 2, core: "None" },
+    { ref: "L2", kind: "Inductor", x: 16.84, y: 20, width: 2, height: 1.6, core: "None" },
+    { ref: "C1", kind: "ChipCapacitor", x: 17.44, y: 9.3, width: 2, height: 1.25 },
+    { ref: "C2", kind: "ChipCapacitor", x: 17.44, y: 14.9, width: 2, height: 1.25 },
+    { ref: "Q1", kind: "Transistor", x: 20.64, y: 20, angle: 180, width: 1.6, height: 1.6, pins: 3 },
+  ],
+  soon: [],
+} satisfies BoardLayout)

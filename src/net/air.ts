@@ -1,6 +1,7 @@
 import { AccessPoint, macOf, TYPE, type ApConfig } from "./access-point"
-import { airtimeUs, bestRate, BOARD_DISTANCE, boardLevel, frameLoss, outOfReach, routerLevel, type Interference } from "./signal"
+import { airtimeUs, bestRate, BOARD_DBM, BOARD_DISTANCE, boardLevel, DEFAULT_DISTANCE, frameLoss, outOfReach, ROUTER_DBM, routerLevel, type Interference } from "./signal"
 import type { Apart } from "./doc"
+import type { WifiSource } from "./medium"
 import { Station } from "./station"
 import type { LinkPartner } from "./wire"
 
@@ -13,7 +14,7 @@ export type AirMessage =
   | { t: "joined"; board: string; ap: string; mac: string }
   | { t: "left"; board: string }
   | { t: "reset"; board: string }
-  | { t: "wants"; board: string; ssid: string; password: string }
+  | { t: "wants"; board: string; ssid: string; password: string; wpa3?: boolean }
   | { t: "up"; board: string; ap: string; frame: Uint8Array; timeUs: number }
   | { t: "clock"; board: string; timeUs: number }
   | { t: "down"; board: string; ap: string; frame: Uint8Array }
@@ -24,6 +25,7 @@ export type AirMessage =
   | { t: "guest"; board: string; mac: string; ssid: string | null }
   | { t: "guest-up"; board: string; frame: Uint8Array }
   | { t: "guest-down"; board: string; frame: Uint8Array }
+  | { t: "traffic"; board: string; channel: number; sources: WifiSource[] }
   | { t: "cabled"; boards: { board: string; partner: LinkPartner }[] }
   | { t: "wire-hello"; board: string; tenOnly: boolean }
   | { t: "wire-up"; board: string; frame: Uint8Array; timeUs: number }
@@ -58,6 +60,7 @@ export interface StationRadio {
   every: { us: number; run: () => void } | null
   readonly listening: boolean
   readonly timeUs: number
+  readonly wpa3?: boolean
 }
 
 const RSSI = -45
@@ -69,6 +72,8 @@ const SILENT_US = 3_000_000
 const WATCH_US = 102_400
 const PROBE_REQUEST = 0x40
 const SSID_AT = 36
+/** The steps in which the share of busy time is told to the other radios. */
+const BUSY_STEP = 0.05
 const TIM = 5
 const PROBE_RESPONSE = 0x50
 const FROM_AP = 2
@@ -82,6 +87,13 @@ function probeResponse(beacon: Uint8Array, to: Uint8Array): Uint8Array {
   return Uint8Array.from(out)
 }
 export const guestMac = (bssid: string) => ["02", "45", "50", ...bssid.split(":").slice(3)].join(":")
+
+/** The same address for the same board every time, in the maker's own range. */
+export function boardMac(maker: readonly number[], board: string) {
+  let h = 0x811c9dc5
+  for (const c of board) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193)
+  return [...maker, (h >>> 16) & 255, (h >>> 8) & 255, h & 255]
+}
 
 export class BoardAir {
   private readonly points = new Map<string, AccessPoint>()
@@ -101,14 +113,19 @@ export class BoardAir {
   private readonly lostAt = new Map<string, number>()
   private readonly metres = new Map<string, number>()
   private arrived = true
+  private readonly spent = new Map<string, number>()
+  private measuredAt = 0
+  private traffic: Extract<AirMessage, { t: "traffic" }>
   private seed: number
 
   constructor(board: string, line: AirLine, radio: StationRadio) {
     this.board = board
     this.line = line
     this.radio = radio
+    this.traffic = { t: "traffic", board, channel: 0, sources: [] }
     this.seed = [...board].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 0x01000193), 0x811c9dc5) || 1
     radio.onTransmit = (frame, mbps) => {
+      this.spend("", frame, mbps ?? 1)
       this.sought(frame)
       this.answered(frame)
       for (const [id, p] of this.points) if (this.near(p) && (p.config.bssid === macOf(frame, 4) ? this.arrived : this.carries(id, mbps))) p.heard(frame, radio.timeUs)
@@ -143,6 +160,32 @@ export class BoardAir {
     if (now === this.tuned) return
     this.tuned = now
     this.line.post({ t: "tuned", board: this.board, channel, addresses })
+  }
+  private spend(sender: string, frame: Uint8Array, mbps: number) {
+    this.spent.set(sender, (this.spent.get(sender) ?? 0) + airtimeUs(frame.length, mbps))
+  }
+  /** Tells the other radios of the 2.4 GHz band how long this board and its routers held the channel since the last time. */
+  private measure() {
+    const now = this.radio.timeUs
+    const span = now - this.measuredAt
+    if (span <= 0) {
+      this.measuredAt = now
+      return
+    }
+    const sources = [...this.spent].flatMap(([id, us]): WifiSource[] => {
+      const busy = Math.min(1, Math.round(us / span / BUSY_STEP) * BUSY_STEP)
+      return busy ? [id ? { dbm: ROUTER_DBM, metres: this.reach.get(id)?.distance ?? DEFAULT_DISTANCE, busy } : { dbm: BOARD_DBM.g, busy }] : []
+    })
+    this.spent.clear()
+    this.measuredAt = now
+    this.tellTraffic(sources)
+  }
+  private tellTraffic(sources: WifiSource[]) {
+    const { channel } = this.radio
+    const told = this.traffic
+    if (sources.length ? told.channel === channel && JSON.stringify(told.sources) === JSON.stringify(sources) : !told.sources.length) return
+    this.traffic = { t: "traffic", board: this.board, channel, sources }
+    this.line.post(this.traffic)
   }
   private chance() {
     let x = this.seed
@@ -222,7 +265,7 @@ export class BoardAir {
     const key = JSON.stringify([ssid, password])
     if (key === this.wanted) return
     this.wanted = key
-    this.line.post({ t: "wants", board: this.board, ssid, password })
+    this.line.post({ t: "wants", board: this.board, ssid, password, wpa3: this.radio.wpa3 })
   }
   private answered(frame: Uint8Array) {
     if (frame[0] !== PROBE_REQUEST || frame[24] !== 0) return
@@ -236,6 +279,8 @@ export class BoardAir {
   private forget() {
     this.wanted = ""
     this.tuned = ""
+    this.traffic = { ...this.traffic, sources: [] }
+    this.spent.clear()
     this.line.post({ t: "reset", board: this.board })
     this.fade()
     for (const p of this.points.values()) {
@@ -259,6 +304,7 @@ export class BoardAir {
       this.spots.delete(m.board)
       this.beacons.delete(m.board)
       if (m.t === "reset") return
+      if (this.traffic.sources.length) this.line.post(this.traffic)
       this.tuned = ""
       this.tell()
       if (this.hotspot) {
@@ -301,6 +347,7 @@ export class BoardAir {
       ? {
           us: first?.beaconUs ?? WATCH_US,
           run: () => {
+            this.measure()
             this.forgetFar()
             if (this.guest || [...this.points.values()].some((p) => p.stations.size)) this.line.post({ t: "clock", board: this.board, timeUs: this.radio.timeUs })
             if (this.hotspot && this.radio.timeUs - this.beaconAt >= SILENT_US) this.fade()
@@ -308,6 +355,7 @@ export class BoardAir {
           },
         }
       : null
+    if (!this.radio.every) this.tellTraffic([])
   }
   private forgetFar() {
     const now = this.radio.timeUs
@@ -326,8 +374,10 @@ export class BoardAir {
     const everyone = (frame[4] & 1) === 1
     const mbps = everyone || !(frame[0] & 0x0c) ? 1 : bestRate(level, p.config.onlyB, interference)
     const tries = everyone ? 1 : TRIES
-    for (let n = 1; n <= tries; n++)
+    for (let n = 1; n <= tries; n++) {
+      if (!everyone) this.spend(id, frame, mbps)
       if (this.chance() >= frameLoss(level, mbps, interference)) return this.radio.receive(frame, level, TURNAROUND_US + Math.round(n * airtimeUs(frame.length, mbps)))
+    }
   }
   private open(id: string, config: ApConfig) {
     const p = new AccessPoint(config)
@@ -337,3 +387,5 @@ export class BoardAir {
     return p
   }
 }
+
+/** Where a board's radio meets the shared air: taken when the settings name one, left when they change. */

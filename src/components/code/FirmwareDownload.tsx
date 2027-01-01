@@ -11,8 +11,9 @@ import { base64ToBytes } from "@/lib/bytes"
 
 const NOTES: Record<FirmwareFormat, string> = {
   hex: "To flash a real board",
-  bin: "Raw flash image, written from 0x08000000",
+  bin: "Raw image of the flash, from its first byte",
   elf: "With debug information, opens in εmul too",
+  uf2: "To copy onto the board's BOOTSEL drive",
 }
 const nameOf = ({ props }: PlacedObject) => (props?.firmwareBuild ? props.ref || "firmware" : (props?.firmware ?? "firmware").replace(/\.\w+$/, ""))
 

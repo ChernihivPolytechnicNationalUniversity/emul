@@ -28,7 +28,7 @@ const FROM_OXLINT = {
 const TESTS_ONLY = new Set(["jest(expect-expect)", "jest(valid-title)"])
 /** What tests are about when no single module, part or board has that name. */
 const SUBJECTS = `
-  avr pic stm32 stm32f4 stm32f7 stm32l4 stm32f401 stm32f405 stm32f407 stm32f411 stm32f429 stm32f746 stm32l476 esp8266 core adc dac dma i2c spi usart usb gpio
+  avr pic stm32 stm32f4 stm32f7 stm32l4 stm32f401 stm32f405 stm32f407 stm32f411 stm32f429 stm32f746 stm32l476 esp8266 riscv rp2350 bl616 cyw43439 core adc dac dma i2c spi usart usb gpio
   nano uno nucleo discovery blackpill olimex netduino open746 esp lab
   board module header pin part body silkscreen
   wire router junction diagonal
@@ -157,7 +157,7 @@ function copiedHelpers(count) {
 }
 
 /** Most tests written in the whole suite, a table counting as one. A change that needs more raises the number here, where a reviewer sees it. */
-const MOST_TESTS = 5731
+const MOST_TESTS = 6396
 
 function written() {
   return globSync("tests/**/*.test.{ts,tsx}").reduce((sum, file) => sum + (readFileSync(file, "utf8").match(/^\s*it(\.each|\()/gm)?.length ?? 0), 0)

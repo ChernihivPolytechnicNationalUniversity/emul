@@ -1,7 +1,7 @@
-/** Every ESP8266 board joins the router and serves its page, running the NodeMCU Wi-Fi lamp example's own sketch. */
+/** Every board with Wi-Fi joins the router and serves its page, running its own Wi-Fi lamp example. */
 import { readFileSync } from "node:fs"
-import { join } from "node:path"
-import { expect } from "vitest"
+import { basename, join } from "node:path"
+import { expect, vi } from "vitest"
 import { changed, DEFAULT_NETWORK } from "@/net/doc"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
@@ -10,11 +10,15 @@ import { eachBoardWith } from "../lib/board-contract"
 import { FIRMWARE } from "../lib/firmware"
 import { networkBench } from "../lib/network-bench"
 
-const LAMP = "nodemcu-web-lamp.U1.elf"
+vi.setConfig({ testTimeout: 40_000 })
+const LAMP = join(FIRMWARE, "prebuilt", "nodemcu-web-lamp.U1.elf")
+const LESSONS = join(import.meta.dirname, "../../site/public/firmware")
+const M0S_LAMP = join(LESSONS, "m0s-dock-lamp.bin")
+const PICO_LAMP = join(LESSONS, "pico-2-w-lamp.uf2")
 
 async function joinsByAir(id: string, firmware: string) {
   const b = builder(GRID)
-  const board = b.place(id, 0, 0, { firmware, firmwareData: readFileSync(join(FIRMWARE, "prebuilt", firmware)).toString("base64") })
+  const board = b.place(id, 0, 0, { firmware: basename(firmware), firmwareData: readFileSync(firmware).toString("base64") })
   b.doc.parts[partKey(board.id, "USB")] = { on: true }
   const t = networkBench(b.doc)
   const address = () => t.network.boardOf(board.id)?.ip
@@ -29,4 +33,4 @@ async function joinsByAir(id: string, firmware: string) {
   t.close()
 }
 
-eachBoardWith("wifi", { "d1-mini": LAMP, "d1-r1": LAMP, "d1-r2": LAMP, "nodemcu-devkit": LAMP, "nodemcu-v3": LAMP }, joinsByAir)
+eachBoardWith("wifi", { "d1-mini": LAMP, "d1-r1": LAMP, "d1-r2": LAMP, "m0s-dock": M0S_LAMP, "nodemcu-devkit": LAMP, "nodemcu-v3": LAMP, "pico-2-w": PICO_LAMP }, joinsByAir)

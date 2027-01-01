@@ -3,7 +3,7 @@
  * No Node imports here — the site bundles this file to validate a project before sending it.
  */
 
-/** Chips the emulator has a profile for (`src/mcu/chip.ts`, `src/mcu/avr/chip.ts`, `src/mcu/pic/chip.ts`); a job targets one of them. */
+/** Chips the emulator has a profile for (`src/mcu/chip.ts`, `src/mcu/avr/chip.ts`, `src/mcu/pic/chip.ts`, `src/mcu/rp2350/chip.ts`); a job targets one of them. */
 export const STM32_TARGETS = ["stm32f429zi", "stm32f446re", "stm32f746ig", "stm32f767zi", "stm32f407vg", "stm32f407zg", "stm32f405rg", "stm32f411ce", "stm32f401cc", "stm32f401ce", "stm32l476rg"] as const
 /** PIC16F62x parts, by their profile ids lower-cased: C builds with SDCC, assembly with gpasm. */
 export const PIC_TARGETS = [
@@ -20,7 +20,7 @@ export const PIC_TARGETS = [
   "pic16lf628a",
   "pic16lf648a",
 ] as const
-export const TARGETS = [...STM32_TARGETS, "atmega328p", "esp8266ex", ...PIC_TARGETS] as const
+export const TARGETS = [...STM32_TARGETS, "atmega328p", "esp8266ex", "rp2350a", ...PIC_TARGETS] as const
 export type PicTarget = (typeof PIC_TARGETS)[number]
 export const isPicTarget = (t: string | undefined): t is PicTarget => !!t && (PIC_TARGETS as readonly string[]).includes(t)
 export type Target = (typeof TARGETS)[number]
@@ -44,14 +44,22 @@ export const isOptLevel = (v: unknown): v is OptLevel => typeof v === "string" &
  * How a build job compiles; anything left out is the service's default. `fcpu` is the clock
  * an AVR program is built for (F_CPU, which avr-libc's delays and baud macros count in): the
  * board's, as its crystal and fuses make it. `arduino` is the board a sketch is built for.
+ * `arch` is the kind of an RP2350's cores it is built for, Arm when a job names none.
  */
-export type BuildOptions = { opt?: OptLevel; fcpu?: number; arduino?: ArduinoBoard; esp8266?: Esp8266Board }
+export type BuildOptions = { opt?: OptLevel; fcpu?: number; arduino?: ArduinoBoard; esp8266?: Esp8266Board; rp2350?: Rp2350Board; arch?: Rp2350Arch }
 /** The Arduino boards a sketch can be built for: its ARDUINO_AVR_* define and pin variant (the Nano when a job names none). */
 export const ARDUINO_BOARDS = ["nano", "uno"] as const
 export type ArduinoBoard = (typeof ARDUINO_BOARDS)[number]
 /** The ESP8266 boards a sketch can be built for (NodeMCU 1.0 when a job names none): their define, pin variant, LED_BUILTIN and flash layout. */
 export const ESP8266_BOARDS = ["nodemcuv2", "d1_mini", "d1", "esp01", "esp01s"] as const
 export type Esp8266Board = (typeof ESP8266_BOARDS)[number]
+/** The RP2350 boards a sketch can be built for (Pico 2 when a job names none), by their ids in arduino-pico's boards.txt. */
+export const RP2350_BOARDS = ["rpipico2", "rpipico2w"] as const
+export type Rp2350Board = (typeof RP2350_BOARDS)[number]
+/** The `arch` menu of those boards, which is the Arduino IDE's Tools, CPU Architecture. */
+export const RP2350_ARCHS = ["arm", "riscv"] as const
+export type Rp2350Arch = (typeof RP2350_ARCHS)[number]
+export const isRp2350Arch = (v: unknown): v is Rp2350Arch => typeof v === "string" && (RP2350_ARCHS as readonly string[]).includes(v)
 export const FCPU_RANGE = { min: 1_000, max: 32_000_000 } as const
 
 const SOURCE_EXTENSIONS = new Set([".ino", ".pde", ".c", ".h", ".cpp", ".hpp", ".cc", ".hh", ".hxx", ".tpp", ".ipp", ".inl", ".tcc", ".rs", ".s", ".S", ".asm", ".inc", ".ld", ".ioc", ".txt", ".md", ".vhd", ".vhdl", ".v", ".sv"])

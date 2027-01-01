@@ -14,6 +14,7 @@ import { CpuHalt, EXC, ExceptionRequest, excName } from "./faults"
 import { Scs } from "./scs"
 import { BreakpointSet } from "./breakpoints"
 import { DBG_STEP_QUIET, DBG_STOP, type CoreDebugger } from "./debugger"
+import type { V8m } from "./v8m/support"
 import { AlignedOnly, defaultMapExecutable, MemoryGuard, MPU_ENABLE, MPU_HFNMIENA, READ, WRITE } from "./mpu"
 
 export { CpuHalt, EXC, ExceptionRequest, NUM_EXC, NUM_IRQ } from "./faults"
@@ -173,6 +174,21 @@ export class Cpu {
   exclusive = false
   halted: CpuHalt | null = null
 
+  /** What an Armv8-M core adds; null on an Armv7-M one. */
+  readonly v8m: V8m | null
+  /** The debug side an external debugger halts the core by, on a chip that has one modelled. */
+  private readonly probe: V8m["debug"] | null
+  /** Where that debugger halts the core before it executes. */
+  private readonly halts: ReadonlyMap<number, number>
+  /** The stack limits of Armv8-M, 0 for none, and whether either is set. */
+  msplim = 0
+  psplim = 0
+  limited = false
+  /** Instructions below this address are kept decoded. */
+  codeEnd = 0x20000000
+  /** Told of each instruction kept decoded that stands in RAM. */
+  onRamCode: ((addr: number, size: number) => void) | null = null
+
   /** Decoded instructions by address; flushed when flash is written. */
   /**
    * Decoded instructions by address, in 4 KB pages: a page is an array indexed by halfword,
@@ -207,6 +223,9 @@ export class Cpu {
   constructor(bus = new Bus(), core: CoreProfile = CORTEX_M4F) {
     this.bus = bus
     this.mem = bus
+    this.v8m = core.v8m?.make(this) ?? null
+    this.probe = this.v8m?.debug ?? null
+    this.halts = this.probe?.stops ?? new Map()
     this.scs = new Scs(this, core)
     bus.attach(this.scs)
     this.hasFp64 = ((core.mvfr[0] >>> 8) & 0xf) === 2
@@ -226,7 +245,8 @@ export class Cpu {
     try {
       const hw1 = this.bus.fetch16(addr)
       const wide = (hw1 & 0xf800) >= 0xe800
-      return decode(hw1, wide ? this.bus.fetch16(addr + 2) : 0, addr, false)
+      const hw2 = wide ? this.bus.fetch16(addr + 2) : 0
+      return this.v8m === null ? decode(hw1, hw2, addr, false) : this.v8m.decode(hw1, hw2, addr, false)
     } catch {
       return null
     }
@@ -266,12 +286,29 @@ export class Cpu {
 
   /** Take the reset exception: SP and PC from the vector table at the given base. */
   reset(vectorBase = 0x08000000) {
+    this.clear(vectorBase)
+    this.msp = this.bus.read32(vectorBase) & ~3
+    this.r[13] = this.msp
+    const entry = this.bus.read32(vectorBase + 4)
+    // A reset vector without the Thumb bit (nothing at the boot address) locks the core up.
+    if ((entry & 1) === 0) {
+      this.pc = (entry & ~1) >>> 0
+      this.halted = new CpuHalt("fault", `reset vector 0x${entry.toString(16)} at 0x${(vectorBase + 4).toString(16)} is not Thumb code: lockup`, this.pc)
+      return
+    }
+    this.branchTo(entry)
+    this.pc = this.nextPc
+  }
+
+  /** Everything a reset clears, before the vector table is read. */
+  clear(vectorBase: number) {
     this.r.fill(0)
     this.n = this.z = this.c = this.v = this.q = this.ge = 0
     this.ipsr = 0
     this.itstate = 0
     this.primask = this.faultmask = this.basepri = 0
     this.control = 0
+    this.setStackLimits(0, 0)
     this.sBits.fill(0)
     this.fpscr = 0
     this.cycles = 0
@@ -284,22 +321,12 @@ export class Cpu {
     this.halted = null
     this.cache.clear()
     this.cachePageNo = -1
+    this.v8m?.reset()
     this.scs.reset()
     this.mpuChanged()
     this.scs.vtor = vectorBase >>> 0
-    this.msp = this.bus.read32(vectorBase) & ~3
-    this.psp = 0
-    this.r[13] = this.msp
+    this.msp = this.psp = 0
     this.r[14] = 0xffffffff
-    const entry = this.bus.read32(vectorBase + 4)
-    // A reset vector without the Thumb bit (nothing at the boot address) locks the core up.
-    if ((entry & 1) === 0) {
-      this.pc = (entry & ~1) >>> 0
-      this.halted = new CpuHalt("fault", `reset vector 0x${entry.toString(16)} at 0x${(vectorBase + 4).toString(16)} is not Thumb code: lockup`, this.pc)
-      return
-    }
-    this.branchTo(entry)
-    this.pc = this.nextPc
   }
 
   // --- program status helpers -------------------------------------------------------
@@ -377,7 +404,7 @@ export class Cpu {
       else this.msp = this.r[13]
       this.r[13] = newSel ? this.psp : this.msp
     }
-    this.control = v & 7
+    this.control = v & (this.v8m === null ? 7 : 15)
     this.updateAccess()
   }
   getMsp() {
@@ -395,6 +422,18 @@ export class Cpu {
     else this.psp = v >>> 0
   }
 
+  setStackLimits(msplim: number, psplim: number) {
+    this.msplim = (msplim & ~7) >>> 0
+    this.psplim = (psplim & ~7) >>> 0
+    this.limited = this.msplim !== 0 || this.psplim !== 0
+  }
+  /** Faults a stack pointer that would go below its limit (Armv8-M ARM). */
+  checkSp(sp: number) {
+    if (sp >>> 0 >= (this.spsel ? this.psplim : this.msplim)) return
+    this.scs.stackOverflow(`stack overflow: SP would go to 0x${(sp >>> 0).toString(16).padStart(8, "0")}, below the limit 0x${(this.spsel ? this.psplim : this.msplim).toString(16).padStart(8, "0")}`, this.pc)
+    throw new ExceptionRequest(this.scs.escalate(EXC.USAGE_FAULT))
+  }
+
   get privileged(): boolean {
     return this.ipsr !== 0 || (this.control & 1) === 0
   }
@@ -410,7 +449,7 @@ export class Cpu {
 
   updateAccess() {
     const privileged = this.privileged
-    if (this.scs.core.fpccrMask && this.scs.cpacr === 0x00500000) this.fpOn = privileged
+    if ((this.scs.core.fpccrMask || this.v8m !== null) && (this.scs.cpacr & 0x00f00000) === 0x00500000) this.fpOn = privileged
     const mpu = this.mpuInForce()
     this.guarded = !privileged || mpu
     let port: MemoryPort = this.bus
@@ -419,11 +458,12 @@ export class Cpu {
       guard.select(privileged, mpu)
       port = guard
     }
-    this.mem = this.scs.unalignedTraps() ? this.alignedOnly.over(port) : port
+    port = this.scs.unalignedTraps() ? this.alignedOnly.over(port) : port
+    this.mem = this.probe === null ? port : this.probe.over(port)
   }
 
   mpuChanged() {
-    this.guard?.configure(this.scs.mpuCtrl, this.scs.mpuRbar, this.scs.mpuRasr)
+    this.guard?.configure(this.scs.mpuCtrl, this.scs.mpuRbar, this.scs.mpuRasr, this.v8m !== null)
     this.updateAccess()
   }
 
@@ -434,7 +474,7 @@ export class Cpu {
         (addr, access, unprivilegedPpb) => this.refuseAccess(addr, access, unprivilegedPpb),
         () => this.scs.unprivilegedMayPend(),
       )
-      this.guard.configure(this.scs.mpuCtrl, this.scs.mpuRbar, this.scs.mpuRasr)
+      this.guard.configure(this.scs.mpuCtrl, this.scs.mpuRbar, this.scs.mpuRasr, this.v8m !== null)
       this.bus.onLayoutChange = () => this.mpuChanged()
     }
     return this.guard
@@ -484,6 +524,11 @@ export class Cpu {
     this.pc = this.nextPc
   }
 
+  /** A jump onto a 32-bit instruction off a word's start, in compiled code. */
+  landed() {
+    this.cycles += this.v8m!.landing(this.nextPc)
+  }
+
   /** Reading r15 within an instruction: address of the instruction + 4. */
   readPc() {
     return (this.pc + 4) >>> 0
@@ -527,11 +572,13 @@ export class Cpu {
 
   /** Whether a pending exception is taken before the next instruction. */
   exceptionDue(): boolean {
+    this.scs.reconsider()
     return this.scs.pendingCount !== 0 && this.scs.pendingToTake(this.executionPriority()) !== 0
   }
 
   /** Whether a sleeping core should resume; consumes the event register for WFE. */
   wakeup(): boolean {
+    this.scs.reconsider()
     if (this.scs.pendingToTake(this.executionPriority(true)) !== 0) return true
     if (this.sleepKind === "wfe" && this.eventRegister) {
       this.eventRegister = false
@@ -566,6 +613,10 @@ export class Cpu {
       this.deep = true
       this.onDeepSleep()
     }
+  }
+  /** Ends a sleep for a debugger that halts the core. */
+  wake() {
+    if (this.sleeping) this.leaveSleep()
   }
   /** A wake-up event: back to executing (after the SoC's deep-sleep exit, when it was one). */
   private leaveSleep() {
@@ -617,11 +668,15 @@ export class Cpu {
     this.r[14] = excReturn >>> 0
     this.itstate = 0
     this.eventRegister = true
-    this.cycles += 12
+    this.cycles += this.v8m === null ? 12 : this.v8m.entryCycles
     this.exceptionTaken(taken)
   }
 
-  private pushFrame(sp: number, frameSize: number, returnAddress: number, align: number): typeof EXC.MEM_MANAGE | typeof EXC.BUS_FAULT | null {
+  private pushFrame(sp: number, frameSize: number, returnAddress: number, align: number): typeof EXC.MEM_MANAGE | typeof EXC.BUS_FAULT | typeof EXC.USAGE_FAULT | null {
+    if (this.limited && sp >>> 0 < (this.spsel ? this.psplim : this.msplim)) {
+      this.scs.stackOverflow(`stack overflow: the exception frame would go to 0x${(sp >>> 0).toString(16).padStart(8, "0")}, below the stack's limit`, this.pc)
+      return EXC.USAGE_FAULT
+    }
     if (this.guarded && !this.guard!.allowsRange(sp, frameSize, WRITE)) {
       this.scs.stackingFault(EXC.MEM_MANAGE, `exception stacking at 0x${sp.toString(16).padStart(8, "0")}: the MPU refuses the frame`, this.pc)
       return EXC.MEM_MANAGE
@@ -685,6 +740,7 @@ export class Cpu {
     }
     this.nextPc = (vector & ~1) >>> 0
     this.updateAccess()
+    this.probe?.taken(exc)
   }
 
   private lockUp(detail: string): never {
@@ -769,6 +825,13 @@ export class Cpu {
   fpDenied(pc: number): never {
     this.pc = pc
     this.fault(EXC.USAGE_FAULT, "coprocessor access denied (CPACR)")
+  }
+
+  /** Hands a BKPT to the external debugger when one has the core, else to the page's debug unit; whether either took it. */
+  private caughtBkpt(detail: string): boolean {
+    if (this.probe?.caught()) return true
+    this.dbg?.onBkpt(detail)
+    return this.dbg !== null
   }
 
   /** Raise a synchronous fault from within an instruction. */
@@ -953,8 +1016,11 @@ export class Cpu {
     const hw1 = this.bus.fetch16(addr)
     const wide = (hw1 & 0xf800) >= 0xe800
     const hw2 = wide ? this.bus.fetch16(addr + 2) : 0
-    instr = decode(hw1, hw2, addr, this.inITBlock)
-    if (addr < 0x20000000) page.instrs[(addr & 0xfff) >>> 1] = instr
+    instr = this.v8m === null ? decode(hw1, hw2, addr, this.inITBlock) : this.v8m.decode(hw1, hw2, addr, this.inITBlock)
+    if (addr < this.codeEnd) {
+      page.instrs[(addr & 0xfff) >>> 1] = instr
+      if (addr >= 0x20000000) this.onRamCode?.(addr, instr.size)
+    }
     return instr
   }
 
@@ -964,7 +1030,7 @@ export class Cpu {
    * from that index) until it has been entered HOT times; then it gets its own block.
    */
   private blockAt(addr: number): Block | null {
-    if (addr >= 0x20000000) return null
+    if (addr >= this.codeEnd) return null
     const page = this.pageOf(addr)
     const slot = (addr & 0xfff) >>> 1
     let block = page.blocks[slot]
@@ -976,14 +1042,14 @@ export class Cpu {
       return null
     }
     const addrs: number[] = []
-    const instrs: Instr[] = []
+    let instrs: Instr[] = []
     let at = addr
     const bps = this.breakpoints
     const split = this.dbgSplit
-    for (let i = 0; i < BLOCK_MAX && at < 0x20000000; i++) {
+    for (let i = 0; i < BLOCK_MAX && at < this.codeEnd; i++) {
       // A block ends before a breakpoint (the run loop looks at each one) and, while a line is
       // being stepped, before another line starts.
-      if (i > 0 && ((bps.size !== 0 && bps.has(at)) || (split !== null && split(at, addr)))) break
+      if (i > 0 && ((bps.size !== 0 && bps.has(at)) || (this.halts.size !== 0 && this.halts.has(at)) || (split !== null && split(at, addr)))) break
       let instr: Instr
       try {
         instr = this.decodeAt(at)
@@ -1002,12 +1068,13 @@ export class Cpu {
         // fall-through otherwise. Never round into itself: a loop closes through the link.
         const follow = br.cond === null || br.target < addrs[0] ? br.target : at
         // Closing on its own start is a loop the compiled code keeps inside the block.
-        if (br.target === addrs[0] || addrs.includes(follow) || follow >= 0x20000000) break
+        if (br.target === addrs[0] || addrs.includes(follow) || follow >= this.codeEnd) break
         at = follow
         continue
       }
       if (FLOW.test(instr.text)) break
     }
+    if (this.v8m !== null) instrs = this.v8m.pace(addrs, instrs)
     block = { addrs: Float64Array.from(addrs), instrs, n: instrs.length, fn: null, lineShift: this.lineShift, link: null, linkPc: -1, fetchKey: -1, pollPrefix: pollPrefix(addrs, instrs), spin: 0 }
     if (this.jit) block.fn = compileBlock(addrs, instrs, this.lineShift)
     page.blocks[slot] = block
@@ -1176,7 +1243,7 @@ export class Cpu {
         this.service()
         if (this.dbgActive || this.cycles >= target || this.stop || this.sleeping || this.itstate !== 0 || this.scs.pendingCount !== 0 || this.bus.flashDirty) return
         const pc = this.pc
-        if (bps.size !== 0 && bps.has(pc)) return
+        if ((bps.size !== 0 && bps.has(pc)) || (this.halts.size !== 0 && this.halts.has(pc))) return
         let next: Block | null
         if (block.linkPc === pc) next = block.link
         else {
@@ -1209,9 +1276,8 @@ export class Cpu {
       let i = 0
       while (i < block.n - 1 && block.addrs[i] !== this.pc) i++
       // A BKPT with a debugger attached is a stop on the instruction, not a halt.
-      if (e instanceof CpuHalt && e.reason === "bkpt" && this.dbg !== null) {
+      if (e instanceof CpuHalt && e.reason === "bkpt" && this.caughtBkpt(e.detail)) {
         this.instructions += i
-        this.dbg.onBkpt(e.detail)
         return
       }
       const instr = block.instrs[i]
@@ -1275,10 +1341,9 @@ export class Cpu {
       } else if (e instanceof BusFault) {
         this.scs.preciseBusFault(e.address, e.message, this.pc)
         this.exceptionEntry(this.scs.escalate(EXC.BUS_FAULT))
-      } else if (e instanceof CpuHalt && e.reason === "bkpt" && this.dbg !== null) {
+      } else if (e instanceof CpuHalt && e.reason === "bkpt" && this.caughtBkpt(e.detail)) {
         // A stop on the BKPT itself: the PC stays on it.
         this.instructions += i - from
-        this.dbg.onBkpt(e.detail)
         return
       } else if (e instanceof CpuHalt) {
         this.halted = e
@@ -1306,7 +1371,7 @@ export class Cpu {
       this.exceptionEntry(pend)
       this.pc = this.nextPc
       // The debugger (or a breakpoint on it) gets to look at the handler's first instruction before it runs.
-      if (this.dbgActive || (this.breakpoints.size !== 0 && this.breakpoints.has(this.pc))) return this.cycles - before
+      if (this.dbgActive || (this.breakpoints.size !== 0 && this.breakpoints.has(this.pc)) || this.probe?.watching || this.halts.has(this.pc)) return this.cycles - before
     }
     if (this.sleeping && this.wakeup()) this.leaveSleep()
     if (this.sleeping) {
@@ -1349,10 +1414,9 @@ export class Cpu {
         } else if (e instanceof BusFault) {
           this.scs.preciseBusFault(e.address, e.message, pc)
           this.exceptionEntry(this.scs.escalate(EXC.BUS_FAULT))
-        } else if (e instanceof CpuHalt && e.reason === "bkpt" && this.dbg !== null) {
+        } else if (e instanceof CpuHalt && e.reason === "bkpt" && this.caughtBkpt(e.detail)) {
           // A stop on the BKPT itself: nothing of it happens, the PC stays on it.
           this.pc = pc
-          this.dbg.onBkpt(e.detail)
           return this.cycles - before
         } else if (e instanceof CpuHalt) {
           this.halted = e
@@ -1360,8 +1424,8 @@ export class Cpu {
         } else throw e
       }
     }
+    this.cycles += this.v8m === null ? instr.cycles : this.v8m.cost(pc, instr, execute)
     this.pc = this.nextPc
-    this.cycles += instr.cycles
     this.instructions++
     if (this.cycles >= this.scs.systDue) this.scs.sync(this.cycles)
     if (this.cycles >= this.nextEventCycle) this.onEvent()
@@ -1383,7 +1447,7 @@ export class Cpu {
           this.leaveSleep()
           // Awake: what woke the core goes at once, in this slice, unless the debugger is to
           // look at the boundary first (a step in progress, a breakpoint on the next instruction).
-          if (dbg === null || !(this.dbgActive || (bps.size !== 0 && bps.has(this.pc)))) this.step()
+          if (!this.halts.has(this.pc) && (dbg === null || !(this.dbgActive || (bps.size !== 0 && bps.has(this.pc))))) this.step()
         } else {
           const skip = Math.max(1, Math.min(target - this.cycles, this.deep ? Infinity : this.scs.systDue - this.cycles, this.nextEventCycle - this.cycles))
           this.cycles += skip
@@ -1394,6 +1458,10 @@ export class Cpu {
         continue
       }
       if (this.waitForFetch?.(this.pc)) break
+      if (this.halts.size !== 0 && this.halts.has(this.pc) && !this.exceptionDue()) {
+        this.probe!.tripped(this.pc)
+        break
+      }
       if (dbg !== null) {
         if (this.dbgActive || (bps.size !== 0 && bps.has(this.pc))) {
           const act = dbg.check()
@@ -1407,6 +1475,7 @@ export class Cpu {
         this.halted = new CpuHalt("bkpt", "breakpoint", this.pc)
         break
       }
+      if (this.v8m !== null && this.scs.pendingCount !== 0 && !this.exceptionDue()) this.scs.holdBack()
       if (this.itstate === 0 && this.scs.pendingCount === 0) {
         // The common case: nothing pending, no IT block — run the straight line as a block.
         let block: Block | null

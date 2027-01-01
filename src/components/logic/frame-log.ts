@@ -555,7 +555,7 @@ export function rateTone(khz: number): "ok" | "slow" | "odd" {
 }
 
 /** A rate as the table prints it: three figures, "99.8", "400", "1.00k". */
-export const khzText = (khz: number) => (khz >= 1000 ? `${(khz / 1000).toPrecision(3)}k` : khz.toPrecision(3).replace(/\.0+$/, ""))
+export const khzText = (khz: number) => (khz >= 999.5 ? `${(khz / 1000).toPrecision(3)}k` : khz.toPrecision(3).replace(/\.0+$/, ""))
 
 /**
  * An I²C row's bytes with its address cycles marked: "00 │ 56 34 12*" (a "│" at each repeated

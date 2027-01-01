@@ -3,6 +3,8 @@ import { ESP8266EX } from "@/mcu/esp8266/chip"
 import { SNAP, TYPE } from "@/net/access-point"
 import { BoardAir, openAir, type AirMessage, type StationRadio } from "@/net/air"
 import { AIR_PROP, OBJECT_PROP } from "@/net/air-props"
+import { Space } from "@/net/medium"
+import { PAN_PHY } from "@/net/pan"
 import { RemoteCore } from "@/sim/core-host"
 import { spawnNodeCore } from "../../scripts/lib/core-threads"
 
@@ -46,6 +48,31 @@ describe("radio between boards", () => {
       { t: "up", board: "a", timeUs: 42000 },
       { t: "clock", board: "a", timeUs: radio.timeUs },
     ])
+  })
+
+  it("loses a neighbour's 802.15.4 frames for the time Wi-Fi holds the same frequency, and no others", () => {
+    const { radio, posted, receive } = board("wifi")
+    radio.channel = 4
+    receive({ t: "offers", offers: [{ id: "router", ssid: "emul", channel: 4, bssid: "02:00:00:00:00:09" }] })
+    const space = new Space("lamp")
+    space.take({ t: "apart", apart: [{ a: "lamp", b: "hand", distance: 60 }] })
+    const [BELOW_WIFI, ABOVE_WIFI, FRAMES] = [2425, 2480, 4000]
+    const lost = (mhz: number) => Array.from({ length: FRAMES }, () => space.carries("hand", PAN_PHY, mhz)).filter((arrived) => !arrived).length / FRAMES
+    const interval = (bursts: number) => {
+      posted.length = 0
+      for (let n = 0; n < bursts; n++) radio.onTransmit(new Uint8Array(1000).fill(0xff, 4, 10), 1)
+      radio.timeUs += 102_400
+      radio.every!.run()
+      for (const m of posted) space.take(m)
+    }
+    interval(0)
+    expect.soft(lost(BELOW_WIFI), "a silent Wi-Fi").toBe(0)
+    interval(5)
+    const share = (5 * (192 + 8 * 1000)) / 102_400
+    expect.soft(Math.abs(lost(BELOW_WIFI) - share), "five frames of 8.2 ms in 102.4 ms").toBeLessThan(0.03)
+    expect.soft(lost(ABOVE_WIFI), "another frequency").toBe(0)
+    interval(0)
+    expect.soft(lost(BELOW_WIFI), "silent again").toBe(0)
   })
 
   describe("ESP-NOW peers", () => {

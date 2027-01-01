@@ -2,7 +2,7 @@ import type { RmiiPads } from "@/mcu/periph/eth"
 import type { PhyModel } from "@/mcu/periph/lan8742a"
 import type { EthernetSocket } from "./ethernet-connector"
 import type { Characteristic } from "./characteristics"
-import type { OptLevel, SourceFile } from "emul-shared/source"
+import type { OptLevel, Rp2350Arch, SourceFile } from "emul-shared/source"
 import type { HdlNetlist } from "emul-shared/hdl"
 import type { BreakpointSpec } from "@/debug/protocol"
 import type { MemoryRegion } from "@/mcu/chip"
@@ -12,6 +12,7 @@ import type { Icon } from "./icons"
 import type { WireColorKey } from "./wire-colors"
 import type { WireSegment } from "./wires/segment"
 import type { NetDoc } from "@/net/doc"
+import type { RadioKind } from "@/net/radio"
 import type { BjtModel, DiodeModel, MosModel } from "@/sim/devices"
 import type { CardKind } from "@/sim/model-card"
 
@@ -358,7 +359,7 @@ export type Spice<T> = (props: Record<string, string>) => Partial<T>
 export type Limits = { power?: Value; current?: Value; voltage?: Value; reverse?: Value; surge?: Value; tau?: Value; fail?: "open" | "short"; fatal?: boolean; aboveSupply?: Value; slow?: boolean; overstress?: { seconds: Value; surgeVoltage?: Value; reverseSurge?: Value } }
 
 export type Element =
-  /** `live` names a pin-reader key the simulation loop answers with the resistance to use right now (an MCU's supply load by power mode). */
+  /** `live` names a pin-reader key the simulation loop answers with the resistance to use right now (an MCU's supply load by power mode; "$core": the same power on the rail of its core). */
   /**
    * With `ptc`, a resettable fuse: it heats with I² toward `trip` (between Ihold and Itrip) with the
    * time constant that trips it in `within` seconds at `at` amps; tripped, its resistance keeps `pd`
@@ -473,8 +474,10 @@ export type Element =
    * `gq` / `gqOff` are the regulator's own draw from IN to GND, in siemens, while on and while shut down.
    * `discharge`: shut down by `en`, it pulls OUT to GND through `ohms` while IN is above `above`.
    * `thermal`: its junction heads for 25 °C + P · `rja` with time constant `tau`; off at `tsd` °C, back on at `tsdOff`.
+   * `buckBoost` makes it a converter: `out` stays at `value` with `in` above or below it, and `in` gives the output's power
+   * over `eff`. It starts above `on` and works down to `off`, and its coil's current stays under `ilim`.
    */
-  | { kind: "REG"; live?: string; in: NodeRef; out: NodeRef; gnd: NodeRef; value: Value; dropout?: Value; rdrop?: Value; imax?: Value; en?: NodeRef; enOn?: Value; enOff?: Value; gq?: Value; gqOff?: Value; discharge?: { ohms: Value; above: Value }; thermal?: { rja: Value; tsd: Value; tsdOff: Value; tau: Value }; limits?: Limits }
+  | { kind: "REG"; live?: string; in: NodeRef; out: NodeRef; gnd: NodeRef; value: Value; dropout?: Value; rdrop?: Value; imax?: Value; en?: NodeRef; enOn?: Value; enOff?: Value; gq?: Value; gqOff?: Value; discharge?: { ohms: Value; above: Value }; thermal?: { rja: Value; tsd: Value; tsdOff: Value; tau: Value }; buckBoost?: BuckBoost; limits?: Limits }
   | { kind: "CHG"; in: NodeRef; bat: NodeRef; gnd: NodeRef; prog: NodeRef; chrg?: NodeRef; stdby?: NodeRef; ce?: NodeRef; temp?: NodeRef; value?: Value; limits?: Limits }
   | { kind: "PROT"; vdd: NodeRef; vss: NodeRef; cs: NodeRef; od: NodeRef; oc: NodeRef; chip: ProtChip; limits?: Limits }
   | { kind: "BOOST"; in: NodeRef; out?: NodeRef; gnd: NodeRef; fb: NodeRef; vcc?: NodeRef; en?: NodeRef; vref?: Value; eff?: Value; ilim?: Value; uvlo?: Value; iq?: Value; limits?: Limits }
@@ -489,9 +492,12 @@ export type Element =
   /** Nodes that are the same conductor inside the component (a ground rail). */
   | { kind: "SHORT"; nodes: NodeRef[] }
 
+export type BuckBoost = { eff: number; on: number; off: number; ilim: number }
+
 export type ProtChip = "dw01a" | "dw03"
 
-export type CmosDrive = { ohms: Value; at?: Value }
+/** `byStrength`: the output's resistance to each rail at each setting of the pad's drive strength, in place of `ohms`. */
+export type CmosDrive = { ohms: Value; at?: Value; byStrength?: readonly { high: number; low: number }[] }
 
 export type PadClamp = { injection: Value; rail?: NodeRef }
 
@@ -638,6 +644,10 @@ export type ComponentDef = {
    * `pads`, the MCU's own MAC with a LAN8742A on those RMII pads.
    */
   ethernet?: { part: string; pads?: RmiiPads; phy?: PhyModel; phySupply?: { node: NodeRef; min: number } }
+  /** The radios it carries, in its MCU or beside it. */
+  radios?: readonly RadioKind[]
+  /** The chips on a module that has no MCU. */
+  carries?: readonly string[]
   /** Pin whose voltage powers the on-board MCU; the core holds in reset while it is low. */
   mcuPower?: string
   /** Pin that is the MCU's NRST; the core holds in reset while it is low. */
@@ -660,6 +670,10 @@ export type ComponentDef = {
    * and gets its HSE/LSE from crystals or oscillators wired to its OSC pins on the field.
    */
   mcuClocks?: { hse: ClockSource | null; hsePower?: NodeRef; lse: ClockSource | null }
+  /** What a bare MCU needs on the field around it, looked for in its nets. */
+  mcuCircuit?: McuCircuit
+  /** A serial flash an MCU can run its program from. */
+  flashChip?: FlashChip
   /**
    * Memory a board hangs on the MCU's external bus (an SDRAM on the FMC): mapped into the
    * core's address space, reachable once the firmware has set the controller up.
@@ -677,6 +691,23 @@ export type ComponentDef = {
   board?: PlacedBoard
   assembly?: PlacedAssembly
 }
+
+/** One supply of a bare MCU: below `least` (`falls` once it is up) the chip stays in reset, below `min` its datasheet promises nothing. */
+export type McuSupply = { pin: string; least?: number; falls?: number; min: number }
+/** Where a bare MCU reads its program: a flash chip on its memory pins, or one of `inside` bytes in its own package. */
+export type McuFlash = { supply: string; least: number } & ({ inside: number } | { select: string; clock: string; data: readonly [string, string, string, string] })
+export type McuCircuit = {
+  supplies: readonly McuSupply[]
+  /** The converter whose coil stands outside: from its switching pin to the rail it makes. */
+  /** `feeds`: the core's rail, when a regulator inside makes it of the converter's. */
+  coil?: { from: string; to: string; feedback?: string; feeds?: string }
+  /** `needed`: nothing starts without it. */
+  crystal?: { in: string; out: string; hz: readonly number[]; needed?: true }
+  flash?: McuFlash
+  /** Low at reset, the chip stays in its boot ROM. */
+  bootLow?: string
+}
+export type FlashChip = { bytes: number; supply: string; ground: string; least: number; select: string; clock: string; data: readonly [string, string, string, string] }
 
 export type PlacedAssembly = { readonly headers: Readonly<Record<string, readonly string[]>>; readonly numbers?: Readonly<Record<string, string>> }
 
@@ -771,7 +802,7 @@ export type PlacedObject = {
   project?: SourceFile[]
   drafts?: Drafts
   /** How the project is compiled. Outside the undo history, like the project. */
-  build?: { opt?: OptLevel }
+  build?: { opt?: OptLevel; arch?: Rp2350Arch }
   /** What the debugger keeps for the board. Outside the undo history, like the project. */
   debug?: BoardDebug
 }

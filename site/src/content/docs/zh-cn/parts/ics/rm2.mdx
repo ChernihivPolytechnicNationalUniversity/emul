@@ -1,0 +1,118 @@
+---
+title: "Raspberry Pi RM2 无线模块"
+description: "在 εmul 中用 Radio Module 2 为 Raspberry Pi Pico 2 增加 Wi-Fi 和蓝牙：如何连接唯一的数据线、在 Pico SDK 中设置引脚，以及使用模块的三个引脚。"
+part: rm2
+notParts: [switch]
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="rm2" />
+
+Radio Module 2 为没有无线功能的单片机增加 Wi-Fi 和蓝牙，例如 [Pico 2](part:pico-2) 上的单片机。屏蔽罩下是 CYW43439，也就是 [Pico 2 W](part:pico-2-w) 的无线芯片，两者可以运行相同的程序。Raspberry Pi 只支持把这个模块与自家的单片机配合使用。
+
+## 引脚
+
+<Pinout id="rm2" notes={{
+  VIN: "无线部分的电源，3.0 至 4.8 V。低于 3.2 V 时通信距离变短。",
+  VDDIO: "引脚的电源，1.8 或 3.3 V，与单片机的电压相同。",
+  GND: "接地端。模块上有六个焊盘，这里合为一个引脚。",
+  WL_ON: "高电平接通 Wi-Fi 部分和总线。",
+  BT_ON: "高电平接通蓝牙部分，通常与 WL_ON 接在同一根线上。",
+  CS: "片选。与模块通信时为低。",
+  SCLK: "来自单片机的时钟。",
+  DI: "送入模块的数据，直接接到数据引脚。",
+  DO: "模块送出的数据，经 470 Ω 接到同一个数据引脚。",
+  IRQ: "模块有新消息，经 10 kΩ 接到同一个数据引脚。",
+  GPIO0: "空闲引脚，程序通过总线设置和读取。",
+  GPIO1: "空闲引脚，程序通过总线设置和读取。",
+  GPIO2: "空闲引脚，程序通过总线设置和读取。",
+}} />
+
+## 工作原理
+
+### 一根线，三项任务
+
+模块使用只有一根数据线的 SPI。DI、DO 和 nIRQ 都接到单片机的**同一个**引脚。单片机发送时驱动这根线，然后放开，由模块通过 DO 回答。两次通信之间，nIRQ 表示模块是否有消息。
+
+两个[电阻](part:resistor)把三者隔开。如果两个输出同时驱动这根线，470 Ω 会限制电流。10 kΩ 使 nIRQ 很弱，其他任何一方都能盖过它。
+
+### 与 Pico 2 连接
+
+Pico 2 W 使用的引脚在 Pico 2 的边缘上没有引出。下面这几个引脚空闲且相邻，示例中就用它们：
+
+| RM2 | Pico 2 |
+| --- | --- |
+| DI、DO、nIRQ | GP16 |
+| CS | GP17 |
+| SCLK | GP18 |
+| WL_ON、BT_ON | GP19 |
+| VIN、VDDIO | 3V3 |
+
+发射时电流短时可达 271 mA。Pico 2 的 3V3 引脚输出不宜超过 300 mA，因此在真实电路中，这个引脚上不要再接多少其他负载。
+
+### 设置 SDK
+
+驱动程序需要知道有无线模块，以及它接在哪里。在 `CMakeLists.txt` 中写：
+
+```cmake
+set(PICO_CYW43_SUPPORTED 1)
+include(pico_sdk_import.cmake)
+
+target_compile_definitions(lamp PRIVATE
+  CYW43_PIN_WL_DYNAMIC=0
+  CYW43_WL_GPIO_COUNT=3
+  CYW43_DEFAULT_PIN_WL_DATA_IN=16u
+  CYW43_DEFAULT_PIN_WL_DATA_OUT=16u
+  CYW43_DEFAULT_PIN_WL_HOST_WAKE=16u
+  CYW43_DEFAULT_PIN_WL_CS=17u
+  CYW43_DEFAULT_PIN_WL_CLOCK=18u
+  CYW43_DEFAULT_PIN_WL_REG_ON=19u
+  CYW43_PIO_CLOCK_DIV_INT=8
+  CYW43_PIO_CLOCK_DIV_FRAC8=0)
+```
+
+最后两行把总线降到 9.4 MHz，适合用导线连接。其余与 Pico 2 W 相同，链接同样的库即可。
+
+### 三个可用的引脚
+
+在 Pico 2 W 上，这三个引脚用于 LED、电源转换器和 USB 检测。在这里它们由您使用。`cyw43_arch_gpio_put(0, true)` 设置 GPIO0。每次调用都要向模块发送消息并等待回答，所以比 `gpio_put()` 慢得多。
+
+## 在仿真器中
+
+总线经过图纸上的导线。去掉其中一根，或不接 470 Ω 电阻，`cyw43_arch_init()` 或其后的第一次调用就会报告错误，与真实电路一样。把[逻辑分析仪](part:logic-analyser-8ch)接到 SCLK 和 DI，可以看到每一位。
+
+启动需要一些时间，因为程序要通过导线发送 230 KB 固件。总线上接有逻辑分析仪时，εmul 会逐个处理每个边沿，启动约需一分钟。
+
+VDDIO 超过 3.9 V 或 VIN 超过 6 V 会损坏模块。电源只是超出规定范围时，*Problems* 会给出提示。
+
+| 缺少的功能 | 表现 |
+| --- | --- |
+| 经典蓝牙 | 只有低功耗蓝牙可用 |
+| 发射时的电流峰值 | 电流恒为 43 mA |
+| 低于 3.2 V 时距离变短 | 距离不变 |
+
+模块启动和回答所需的时间是假定值，没有文件给出使用这种总线时的数值。
+
+## 示例
+
+<Example id="rm2-pins" title="远处的两个 LED 和一个按键">
+先不使用无线功能，只使用三个空闲引脚。两个 [LED](part:led) 接在模块的 GPIO0 和 GPIO1 上，轮流点亮。[按键](part:pushbutton) SW1 把 GPIO2 接到 3.3 V，不按时由 R5 保持低电平。
+
+按住 SW1，两个 LED 停止交替，松开后继续。*Computer* 显示程序读到的状态，以及这次询问所用的时间：`left, button down, read in 1136 us`。读取单片机自己的引脚远不到一微秒，而这里要先向模块发出请求，由模块的固件查看引脚，再送回答案。
+
+因此，这些引脚适合 LED、按键和开关。需要精确时间的信号应使用 Pico 2 的引脚。
+</Example>
+
+<Example id="rm2-lamp" title="让 Pico 2 提供网页">
+Pico 2 没有无线功能，RM2 没有程序。两者合在一起就能完成 Pico 2 W 的工作：加入名为 `emul` 的网络（*Network* 标签页中的路由器本来就叫这个名字），并提供一个网页。[LED](part:led) LED1 接在模块的 GPIO0 上。
+
+点击 *Run*，再打开 *Browser*。开发板时间约两秒后，出现页面 *The lamp is off*。点击 **Turn on**，LED1 点亮。这次点击走了很长的路：先由无线电到达模块，经 GP16 传到 Pico 2，由程序作出决定，再经 GP16 回到 GPIO0。
+
+程序与 [Pico 2 W](part:pico-2-w) 的只有一行不同，即 LED 所在的引脚。接线写在编译设置中。
+
+现在停止仿真，删除 470 Ω 电阻 R2，再运行一次。模块能听到一切，却无法回答。*Computer* 显示 `No luck, trying again`，网页始终不出现。
+</Example>

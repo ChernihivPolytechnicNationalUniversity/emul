@@ -11,11 +11,12 @@ const reference = [
   ["Netduino U5", "Two sides", 28, 10.2, 7.8],
   ["Nucleo U6", "Leadless two sides", 6, 3, 3],
   ["Discovery U8", "Bumps", 11, 1.44, 1.94],
+  ["Pico 2 W U4", "Shield can", 63, 12.16, 10.37],
   ["Uno ZU4", "DIP socket", 28, 34.67, 7.24],
   ["Uno U1", "SOT-223", 3, 6.5, 7],
   ["Netduino U1", "DPAK", 3, 6.54, 9.91],
 ] as const
-const undotted = ["SOT-223", "DPAK"]
+const undotted = ["SOT-223", "DPAK", "Shield can"]
 
 const draw = (part: IcPackageSpec, tier: "full" | "simple" | "silhouette") => renderToStaticMarkup(createElement(IcPackage, {
   part, tier, name: "U1", angle: 135, mirror: true,
@@ -77,7 +78,7 @@ describe("physical packages in the eight-board inventory", () => {
     expect.soft(part).toMatchObject({ layout, width, height, pins })
     const svg = draw(part, "full")
     expect.soft(svg).toContain(`data-pins="${pins}"`)
-    expect.soft(svg.match(/data-feature="lead"/g) ?? []).toHaveLength(layout === "Bumps" ? 0 : id === "Core746I U1" ? 64 : pins)
+    expect.soft(svg.match(/data-feature="lead"/g) ?? []).toHaveLength(["Bumps", "Shield can"].includes(layout) ? 0 : id === "Core746I U1" ? 64 : pins)
     expect.soft(svg.match(/data-feature="case"/g)).toHaveLength(1)
     expect.soft(svg.match(/data-feature="index"/g) ?? []).toHaveLength(undotted.includes(layout) ? 0 : 1)
     expect.soft(svg.match(/data-feature="print"/g)).toHaveLength(2)

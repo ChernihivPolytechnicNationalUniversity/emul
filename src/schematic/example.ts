@@ -15,7 +15,8 @@ type Description = {
   opens?: "browser"
   /** The board an Ethernet cable joins to the router. */
   cabled?: string
-  projects?: { ref: string; load: ProjectLoader; opt?: OptLevel }[]
+  /** `image` names a ready file of site/public/firmware for a board the build service has no compiler for. */
+  projects?: { ref: string; load: ProjectLoader; opt?: OptLevel; image?: string }[]
 }
 
 export type Example = Description & {

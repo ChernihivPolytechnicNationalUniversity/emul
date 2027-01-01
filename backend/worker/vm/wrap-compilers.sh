@@ -1,7 +1,9 @@
 #!/bin/sh
 set -eu
 ESP=/guest/opt/esp8266/toolchain/bin/xtensa-lx106-elf
-for compiler in /guest/usr/bin/avr-gcc /guest/usr/bin/avr-g++ /guest/usr/bin/arm-none-eabi-gcc /guest/usr/bin/arm-none-eabi-g++ $ESP-gcc $ESP-g++; do
+PICO=/guest/opt/rp2350/toolchain/bin/arm-none-eabi
+PICO_RISCV=/guest/opt/rp2350/toolchain-riscv/bin/riscv32-unknown-elf
+for compiler in /guest/usr/bin/avr-gcc /guest/usr/bin/avr-g++ /guest/usr/bin/arm-none-eabi-gcc /guest/usr/bin/arm-none-eabi-g++ $ESP-gcc $ESP-g++ $PICO-gcc $PICO-g++ $PICO_RISCV-gcc $PICO_RISCV-g++; do
   [ -e "$compiler" ] || continue
   mv "$compiler" "$compiler.real"
   install -m 755 /vm/compiler.sh "$compiler"

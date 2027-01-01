@@ -1329,5 +1329,289 @@
         "core:USB.J1": [62.2, 95.39]
       }
     }
+  ],
+  "pico-2": [
+    {
+      "why": "the socket keeps its overhang past the edge of the taller drawing",
+      "shift": [4.74, -0.13],
+      "parts": {
+        "J1": [10.5, 1.8]
+      }
+    },
+    {
+      "why": "the centre in the maker's STEP model. The drawing is wider and taller for the names of the pins and the contact grid",
+      "shift": [4.74, 1.17],
+      "parts": {
+        "U1": [10.5, 26]
+      }
+    },
+    {
+      "why": "moved to clear the names of the pins and the contacts, as the owner chose",
+      "shift": [4.24, 2.4],
+      "parts": {
+        "D2": [4.8, 4.8]
+      }
+    },
+    {
+      "why": "moved to clear the names of the pins and the contacts, as the owner chose",
+      "shift": [5.04, 1.17],
+      "parts": {
+        "SW1": [7, 12, 90]
+      }
+    },
+    {
+      "why": "moved to clear the names of the pins and the contacts, as the owner chose",
+      "shift": [4.14, 0.9],
+      "parts": {
+        "U3": [6.3, 19.1, 180],
+        "C1": [13.4, 8.4],
+        "L2": [12.5, 19]
+      }
+    },
+    {
+      "why": "moved to clear the names of the pins and the contacts, as the owner chose",
+      "shift": [4.24, 0.5],
+      "parts": {
+        "X1": [7.6, 33, 180]
+      }
+    },
+    {
+      "why": "moved to clear the names of the pins and the contacts, as the owner chose",
+      "shift": [4.04, 1.2],
+      "parts": {
+        "U2": [13.4, 10.9, 90],
+        "D1": [16.5, 6.6, 270]
+      }
+    },
+    {
+      "why": "moved to clear the names of the pins and the contacts, as the owner chose",
+      "shift": [4.04, 1.5],
+      "parts": {
+        "C2": [13.4, 13.4],
+        "L1": [16.5, 10.9, 90],
+        "Q1": [16.85, 18.3, 180]
+      }
+    }
+  ],
+  "pico-2-w": [
+    {
+      "why": "the socket keeps its overhang past the edge of the taller drawing",
+      "shift": [4.74, -0.13],
+      "parts": {
+        "J1": [10.5, 1.8]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [4.24, 2.4],
+      "parts": {
+        "D2": [4.8, 4.8]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [5.04, 0.2],
+      "parts": {
+        "SW1": [7, 12, 90]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [4.74, 0.95],
+      "parts": {
+        "U1": [10.5, 22.95]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [3.86, 1.2],
+      "parts": {
+        "U2": [12.98, 10.5, 180]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [5.04, 1.0],
+      "parts": {
+        "U3": [7, 16.2, 270]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [4.74, 2.45],
+      "parts": {
+        "U4": [10.5, 37.75]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [4.25, 2.25],
+      "parts": {
+        "X1": [6.05, 29.65, 180]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [4.84, 1.6],
+      "parts": {
+        "D1": [15.9, 6.3, 270]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [3.99, 1.6],
+      "parts": {
+        "L1": [16.65, 10.5, 90]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [2.94, 1.2],
+      "parts": {
+        "L2": [12.5, 16]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [3.84, 1.7],
+      "parts": {
+        "C1": [13, 7.1]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [3.29, 0.55],
+      "parts": {
+        "C2": [12.45, 14.05]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [2.19, 0.55],
+      "parts": {
+        "C21": [16.35, 14.05]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [3.69, 0.96],
+      "parts": {
+        "Q1": [16.95, 21.9, 180]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [4.74, 2.2],
+      "parts": {
+        "E1": [10.5, 48.5]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [4.75, 2.21],
+      "parts": {
+        "E1:C101": [9.25, 46.9]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [4.73, 2.21],
+      "parts": {
+        "E1:C100": [11.75, 46.9]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [4.75, 2.19],
+      "parts": {
+        "E1:C102": [9.25, 50.1]
+      }
+    },
+    {
+      "why": "read off figure 12 of the datasheet. Moved in a drawing wider and taller than the board, to clear the names of the pins and the contacts",
+      "shift": [4.73, 2.19],
+      "parts": {
+        "E1:C103": [11.75, 50.1]
+      }
+    }
+  ],
+  "m0s-dock": [
+    {
+      "why": "the socket keeps to the edge of the wider drawing",
+      "shift": [-0.86, 3.81],
+      "parts": {
+        "J1": [3.46, 7.62]
+      }
+    },
+    {
+      "why": "set apart in a drawing roomier than the 30.48 × 15.24 mm board, as the owner chose",
+      "shift": [1.61, 5.97],
+      "parts": {
+        "K1": [10.79, 13.33]
+      }
+    },
+    {
+      "why": "the chip inside the module, drawn upright so that its marking reads from the front: on the board it is turned by 270",
+      "shift": [-0.08, 2.51],
+      "parts": {
+        "U2": [19.68, 8.39]
+      }
+    },
+    {
+      "why": "set apart in a drawing roomier than the 30.48 × 15.24 mm board, as the owner chose",
+      "shift": [-1.21, 3.65],
+      "parts": {
+        "Y1": [15.81, 7.25, 90]
+      }
+    },
+    {
+      "why": "set apart in a drawing roomier than the 30.48 × 15.24 mm board, as the owner chose",
+      "shift": [0.29, 3.22],
+      "parts": {
+        "ANT1": [19.31, 13.98]
+      }
+    },
+    {
+      "why": "set apart in a drawing roomier than the 30.48 × 15.24 mm board, as the owner chose",
+      "shift": [2.12, 0.84],
+      "parts": {
+        "F1": [9.28, 3.16, 90]
+      }
+    },
+    {
+      "why": "set apart in a drawing roomier than the 30.48 × 15.24 mm board, as the owner chose",
+      "shift": [2.41, 2.35],
+      "parts": {
+        "U1": [12.19, 1.65, 90]
+      }
+    },
+    {
+      "why": "set apart in a drawing roomier than the 30.48 × 15.24 mm board, as the owner chose",
+      "shift": [2.51, 2.74],
+      "parts": {
+        "L1": [15.49, 1.26]
+      }
+    },
+    {
+      "why": "the photograph shows three lamps in a row and the maker does not say which is which",
+      "shift": [-0.15, 2.49],
+      "parts": {
+        "D3": [20.95, 1.51, 90]
+      }
+    },
+    {
+      "why": "the photograph shows three lamps in a row and the maker does not say which is which",
+      "shift": [0.49, 2.49],
+      "parts": {
+        "D4": [22.21, 1.51, 90]
+      }
+    },
+    {
+      "why": "the photograph shows three lamps in a row and the maker does not say which is which",
+      "shift": [1.13, 2.49],
+      "parts": {
+        "D5": [23.47, 1.51, 90]
+      }
+    }
   ]
 }

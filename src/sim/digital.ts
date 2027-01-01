@@ -21,6 +21,8 @@ import { LcdBackpack, LcdParallel } from "./hd44780"
 import { OledI2c, OledSpi } from "./ssd1306"
 import { boardParts } from "./boards"
 import { Ch341Master } from "./ch341"
+import { Rm2 } from "./rm2"
+import { W25q, w25qOfDef } from "./w25q"
 import { Ds18b20 } from "./ds18b20"
 import { gasModuleOf, gasModulePart } from "./gas-module"
 import { GasSensor, gasSensorProfile } from "./gas-sensor"
@@ -388,6 +390,8 @@ export function createDigitalPart(def: string, object: string, props: Record<str
       return new Eeprom24(object, props)
     case "lcd7-f":
       return new Gt911(object, { sda: "37", scl: "38", rst: "39", int: "40" })
+    case "rm2":
+      return new Rm2(object, props)
     case "ds18b20":
       return new Ds18b20(object, props)
     case "usb-i2c-spi-ch341a":
@@ -405,6 +409,8 @@ export function createDigitalPart(def: string, object: string, props: Record<str
     case "oled-ssd1306-spi":
       return new OledSpi(object, props, { width: 128, height: 64 })
     default: {
+      const flash = w25qOfDef(def)
+      if (flash) return new W25q(object, flash, props)
       const sonar = sonarProfile(def)
       if (sonar) return new HcSr04(object, sonar, props)
       const gasSensor = gasSensorProfile(def)

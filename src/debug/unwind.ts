@@ -13,6 +13,7 @@ import type { MemorySnapshot } from "./memory"
 import { AVR_DW_RA, AVR_DW_SP } from "./arch"
 import type { ArmRegisters, AvrRegisters, CoreRegisters } from "./protocol"
 import { evaluateValue, type ExprContext } from "./dwarf/expr"
+import { unwindRiscv } from "./unwind-riscv"
 import { unwindXtensa } from "./unwind-xtensa"
 
 /**
@@ -66,7 +67,7 @@ const isExcReturn = (v: number) => (v & 0xffffffe0) >>> 0 === 0xffffffe0 && [0x1
 
 /** The frames at a stop, innermost first. */
 export function unwind(info: DebugInfo, regs: CoreRegisters, mem: MemorySnapshot): StackFrame[] {
-  return regs.arch === "avr" ? unwindAvr(info, regs, mem) : regs.arch === "xtensa" ? unwindXtensa(info, regs, mem) : unwindArm(info, regs, mem)
+  return regs.arch === "avr" ? unwindAvr(info, regs, mem) : regs.arch === "xtensa" ? unwindXtensa(info, regs, mem) : regs.arch === "riscv" ? unwindRiscv(info, regs, mem) : unwindArm(info, regs, mem)
 }
 
 function unwindArm(info: DebugInfo, regs: ArmRegisters, mem: MemorySnapshot): StackFrame[] {
@@ -324,7 +325,7 @@ export function ctx(reg: (n: number) => number | null, mem: MemorySnapshot): Exp
 }
 
 /** One physical frame, preceded by the functions inlined at its PC. */
-export function pushFrames(out: StackFrame[], info: DebugInfo, f: { pc: number; lookup: number; cfa: number | null; regs: FrameRegs; interruptedBy: string | null }) {
+export function pushFrames(out: StackFrame[], info: DebugInfo, f: { pc: number; lookup: number; cfa: number | null; regs: FrameRegs; interruptedBy: string | null; name?: string }) {
   const levels = info.inlineLevels(f.lookup)
   const fn = info.functionAt(f.lookup)
   const line = info.lines.lineAt(f.lookup)
@@ -338,7 +339,7 @@ export function pushFrames(out: StackFrame[], info: DebugInfo, f: { pc: number; 
       regs: f.regs,
       fn,
       level: null,
-      name: sym ? sym.symbol.name : `0x${f.pc.toString(16).padStart(8, "0")}`,
+      name: f.name ?? (sym ? sym.symbol.name : `0x${f.pc.toString(16).padStart(8, "0")}`),
       file: line?.path ?? null,
       line: line?.line ?? 0,
       column: line?.column ?? 0,

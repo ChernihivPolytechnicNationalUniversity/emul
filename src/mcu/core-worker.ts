@@ -13,10 +13,10 @@
  * control word so the worker knows when to yield to its event loop.
  */
 import { READS_ONLY_THE_CIRCUIT } from "./periph/gpio"
-import { espChipById } from "./esp8266/chip"
+import type { UsbCommand } from "@/usb/host"
 import type { PadRef } from "./pads"
 import type { PanelSignal } from "@/schematic/types"
-import { CMD, CMD_BACKUP, CMD_BOOT0, CMD_RESET, CMD_STEPS, CMD_SUPPLY_KEPT, CMD_YIELD, CTL, IN_RING, OUT, OUT_HALTED, OUT_LOADED, OUT_RING, OUT_RUNNING, OUT_STOPPED, PAD_KEYS, SHM, STOP_REASONS, TRAIT_KNOWN, TRAIT_NO_RESET_PIN, decodeClock, decodeSample, encodeDrive, loadEsp8266, makeCore, type CoreHost, type FromCore, type PanelWiring, type ToCore } from "@/sim/core-host"
+import { CMD, CMD_BACKUP, CMD_BOOT0, CMD_RESET, CMD_STEPS, CMD_SUPPLY_KEPT, CMD_YIELD, CTL, IN_RING, OUT, OUT_HALTED, OUT_LOADED, OUT_RING, OUT_RUNNING, OUT_STOPPED, PAD_KEYS, SHM, STOP_REASONS, TRAIT_KNOWN, TRAIT_NO_RESET_PIN, decodeClock, decodeSample, encodeDrive, loadCores, makeCore, type CoreHost, type FromCore, type PanelWiring, type ToCore } from "@/sim/core-host"
 
 type Port = { post(msg: FromCore, transfer?: ArrayBuffer[]): void; onMessage(cb: (msg: ToCore) => void): void }
 
@@ -79,7 +79,8 @@ const padOf = (key: number): PadRef => ({ port: key >>> 4, pin: key & 15 })
 
 let loading: Promise<void> | null = null
 p.onMessage((msg) => {
-  if (msg.t === "init" && espChipById(msg.chip)) loading = loadEsp8266().then(() => { loading = null })
+  const cores = msg.t === "init" ? loadCores([msg.chip]) : undefined
+  if (cores) loading = cores.then(() => { loading = null })
   if (loading) void loading.then(() => receive(msg))
   else receive(msg)
 })
@@ -107,6 +108,8 @@ function handle(msg: ToCore) {
       break
     }
     case "load":
+      handUsb()
+      clock = msg.clock
       core?.load(msg.data, msg.name)
       break
     case "image":
@@ -149,7 +152,8 @@ function handle(msg: ToCore) {
       core?.ethCommand?.(msg.cmd)
       break
     case "usb":
-      core?.usbCommand?.(msg.cmd)
+      if (msg.clock === clock) core?.usbCommand?.(msg.cmd)
+      else afterReset.push(msg.cmd)
       break
     case "reference":
       p.post({ t: "reference", seq: msg.seq, text: core?.referenceProblem?.(msg.volts, msg.wiring) ?? null })
@@ -185,6 +189,7 @@ function publish(parity: number, running: boolean, idd: number) {
     const key = padList[i]
     const pad = padOf(key)
     out[OUT.DRIVE + key] = encodeDrive(c.padDrive(pad))
+    if (c.padStrength) out[OUT.STRENGTH + key] = c.padStrength(pad)
     // Duty as cumulative high seconds: the loop differences it over its own interval.
     const d = c.takeDuty(pad, DUTY_INTERVAL)
     if (d === null) dutyAcc[key] = -1
@@ -285,9 +290,12 @@ function run(seq: number) {
   const flags = cmd[CMD.FLAGS]
   c.boot0 = (flags & CMD_BOOT0) !== 0
   if (flags & CMD_RESET) {
+    handUsb()
+    clock = cmd[CMD.CLOCK]
     if (cmd[CMD.BATTERY] > 0) c.runOnBattery(cmd[CMD.BATTERY])
     c.reset({ backup: (flags & CMD_BACKUP) !== 0, supplyKept: (flags & CMD_SUPPLY_KEPT) !== 0 })
     dutyAcc.fill(-1)
+    for (const cmd of afterReset.splice(0)) c.usbCommand?.(cmd)
   }
   c.setClockSources(decodeClock(cmd, CMD.HSE_HZ), decodeClock(cmd, CMD.LSE_HZ))
   if (Number.isFinite(cmd[CMD.VDD])) c.setSupply((vdd = cmd[CMD.VDD]), cmd[CMD.VDDA])
@@ -370,6 +378,15 @@ async function main() {
   }
 }
 
+/** The core's clock its events are stamped by. */
+let clock = 0
+/** What the PC did since a reset the core has yet to go through. */
+const afterReset: UsbCommand[] = []
+function handUsb() {
+  const events = core?.drainUsbEvents?.()
+  if (events?.length) p.post({ t: "usbEvents", events, clock })
+}
+
 /** Answer what the messages asked for: status and panel frames; and hand over the run's bus events. */
 function serve() {
   if (!core) return
@@ -377,8 +394,7 @@ function serve() {
   if (events?.length) p.post({ t: "busEvents", events })
   const eth = core.drainEthEvents?.()
   if (eth?.length) p.post({ t: "ethEvents", events: eth })
-  const usb = core.drainUsbEvents?.()
-  if (usb?.length) p.post({ t: "usbEvents", events: usb })
+  handUsb()
   if (statusWanted) {
     const seq = statusWanted
     statusWanted = 0

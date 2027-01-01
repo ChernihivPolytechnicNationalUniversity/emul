@@ -71,6 +71,7 @@ function esp01(m: Module): ComponentDef {
     ],
     hideIdle: true,
     chip: ESP8266EX_1MB.id,
+    radios: ["wifi"],
     mcuPower: "VCC",
     mcuReset: "RST",
     mcuEnable: "EN",

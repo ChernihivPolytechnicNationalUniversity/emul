@@ -68,7 +68,9 @@ export function namesOf(id: string): ReadonlyMap<string, readonly DrawnName[]> {
 export function columnClearOfNames(id: string, pins: readonly PinDef[]): number {
   const outward = pins[0].side === "left" ? -1 : pins[0].side === "right" ? 1 : 0
   const edges = pins.map((p) => {
-    const name = namesOf(id).get(p.id)?.filter((n) => (outward < 0 ? n.to < p.x : n.from > p.x)) ?? []
+    const printed = namesOf(id).get(p.id) ?? []
+    const name = printed.filter((n) => (outward < 0 ? n.to < p.x : n.from > p.x))
+    if (outward && printed.length && !name.length) return p.x
     if (!outward || p.side !== pins[0].side || !name.length) throw new Error(`${id} ${p.id}: no printed name beside it on the header's left or right side`)
     return outward < 0 ? Math.min(...name.map((n) => n.from)) : Math.max(...name.map((n) => n.to))
   })

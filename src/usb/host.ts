@@ -1,9 +1,9 @@
 /**
- * The PC's end of a board's USB cable: a full-speed root port, its host controller and the
+ * The PC's end of a board's USB cable: a high-speed root port, its host controller and the
  * drivers a desktop OS binds — enumeration, CDC ACM (a COM port / ttyACM) and HID.
  *
  * Transaction level, not bit level: each SETUP/IN/OUT is one call on the device's `UsbFunction`
- * at the time the bus would carry it, taking as long as its bytes do at 12 Mbit/s; the device
+ * at the time the bus would carry it, taking as long as its bytes do at 12 or 480 Mbit/s; the device
  * answers with data or a handshake (ACK, NAK, STALL, or nothing — a CRC error or no response).
  * Everything the host does is a coroutine (a generator yielding the transactions it wants), so
  * a run is deterministic and synchronous with the core's cycles: the device peripheral asks for
@@ -57,6 +57,10 @@ export interface UsbFunction {
   setup(addr: number, data: Uint8Array): Handshake
   inToken(addr: number, ep: number): InResult
   outToken(addr: number, ep: number, data: Uint8Array, pid: Pid): Handshake
+  /** The device chirped during the reset that just ended and runs at 480 Mbit/s. */
+  highSpeed?(): boolean
+  /** The host stops its SOFs, drives resume signalling, or sends SOFs again. Devices without it are never suspended. */
+  busPower?(state: "suspend" | "resume" | "active"): void
 }
 
 export type CdcFunction = { kind: "cdc"; fn: number; comm: number; data: number; name: string; in: EndpointDescriptor; out: EndpointDescriptor; notify: EndpointDescriptor | null }
@@ -67,6 +71,7 @@ export type UsbFunctionInfo = CdcFunction | HidFunction | OtherFunction
 
 export type UsbDeviceInfo = {
   address: number
+  speed?: "full" | "high"
   vid: number
   pid: number
   bcdDevice: number
@@ -99,6 +104,8 @@ export type UsbEvent =
 
 export type UsbCommand =
   | { kind: "vbus"; on: boolean }
+  /** Puts the port to sleep, or wakes it. */
+  | { kind: "suspend"; on: boolean }
   | { kind: "cdc-open"; fn: number; dtr: boolean; rts: boolean; coding: LineCoding }
   | { kind: "cdc-close"; fn: number }
   | { kind: "cdc-lines"; fn: number; dtr: boolean; rts: boolean }
@@ -110,22 +117,29 @@ export type UsbCommand =
 export type UsbHostState = "unpowered" | "detached" | "enumerating" | "configured" | "failed"
 
 const FS_BIT_S = 1 / 12e6
+const HS_BIT_S = 1 / 480e6
 /** Sync, PID, address/endpoint, CRCs, EOPs, the handshake and the inter-packet gaps of one transaction, in bytes on the wire. */
 const TRANSACTION_OVERHEAD_BYTES = 16
+/** The same for a high-speed bulk transaction (USB 2.0 §5.8.4, table 5-10). */
+const HS_OVERHEAD_BYTES = 55
 /** Bit stuffing: at worst one bit in seven; data is rarely worst case. */
 const STUFFING = 1.08
 /** The device's turnaround after it changed something: the next token reaches it this much later. */
 const TURNAROUND_S = 2e-6
 const FRAME_S = 1e-3
+const MICROFRAME_S = FRAME_S / 8
 const ATTACH_DEBOUNCE_S = 0.1
 const ROOT_RESET_S = 0.05
 const RESET_RECOVERY_S = 0.01
 const SET_ADDRESS_RECOVERY_S = 0.002
+/** Resume signalling and what the device then has to recover (USB 2.0 §7.1.7.7, TDRSMDN and TRSMRCY). */
+const RESUME_S = 0.02
+const RESUME_RECOVERY_S = 0.01
 const CONTROL_TIMEOUT_S = 5
 const TRANSACTION_TRIES = 3
 const ENUMERATION_TRIES = 3
-/** What a full-speed bus can take in a frame's worth of time, before the end-of-frame guard. */
-const FRAME_BUDGET_S = 0.9 * FRAME_S
+/** What the bus can take of a frame or microframe, before the end-of-frame guard. */
+const FRAME_BUDGET = 0.9
 const TRANSCRIPT_LINES = 4000
 const HOST_LANGID = 0x0409
 
@@ -163,6 +177,8 @@ export class UsbHost {
   failure: { linux: string; windows: string } | null = null
   /** When the port started sending SOFs (frame 0), or null while it does not (no device, reset, suspended). */
   sofEpoch: number | null = null
+  high = false
+  suspended = false
   /** Called when `due()` may have moved earlier (a command, a wake-up): the owner reschedules. */
   onSchedule: () => void = () => {}
 
@@ -180,8 +196,10 @@ export class UsbHost {
   /** Commands that arrived before the device was configured, per function (a port opened while it enumerates). */
   private readonly early: UsbCommand[] = []
   /** Control requests the drivers queued, done one at a time on the default pipe. */
-  private readonly controlQueue: { setup: Setup; data?: Uint8Array; done: (r: ControlResult) => void }[] = []
+  private readonly controlQueue: { setup: Setup | null; data?: Uint8Array; done: (r: ControlResult) => void }[] = []
   private controlTask: Task | null = null
+  private wakeable = false
+  private sofs = 0
 
   constructor(dev: UsbFunction) {
     this.dev = dev
@@ -327,12 +345,13 @@ export class UsbHost {
       if (this.vbus && this.dev.attached()) this.dev.busReset(false)
       this.busFree = at
       this.sofEpoch = at
+      this.high = this.dev.highSpeed?.() ?? false
       result = { kind: "ok" }
     } else {
       const seconds = this.duration(tx)
       at = this.fitFrame(at, seconds)
       result = this.execute(tx, at)
-      this.busFree = at + seconds
+      this.busFree = at + (this.high && tx.t === "in" ? highSpeedSeconds(result.kind === "data" ? result.data.length : 0) : seconds)
     }
     this.lastTime = Math.max(this.lastTime, at)
     const r = task.gen.next({ ...result, time: at } as TxResult & { time: number })
@@ -346,18 +365,21 @@ export class UsbHost {
   }
 
   private duration(tx: Tx): number {
-    const bytes = tx.t === "setup" ? 8 : tx.t === "out" ? tx.data.length : 64
+    const bytes = tx.t === "setup" ? 8 : tx.t === "out" ? tx.data.length : this.high ? 512 : 64
+    if (this.high) return highSpeedSeconds(bytes)
     return (bytes + TRANSACTION_OVERHEAD_BYTES) * 8 * STUFFING * FS_BIT_S
   }
 
   /** A transaction does not cross the end of a frame: one that would not fit waits for the next SOF. */
   private fitFrame(at: number, seconds: number): number {
-    if (this.sofEpoch === null || seconds >= FRAME_S) return at
-    const frame = Math.floor((at - this.sofEpoch) / FRAME_S)
-    const into = at - this.sofEpoch - frame * FRAME_S
+    const period = this.high ? MICROFRAME_S : FRAME_S
+    const budget = FRAME_BUDGET * period
+    if (this.sofEpoch === null || seconds >= period) return at
+    const frame = Math.floor((at - this.sofEpoch) / period)
+    const into = at - this.sofEpoch - frame * period
     if (this.frameUsed.frame !== frame) this.frameUsed = { frame, seconds: 0 }
-    if (into + seconds > FRAME_BUDGET_S || this.frameUsed.seconds + seconds > FRAME_BUDGET_S) {
-      const start = this.sofEpoch + (frame + 1) * FRAME_S + 3e-6
+    if (into + seconds > budget || this.frameUsed.seconds + seconds > budget) {
+      const start = this.sofEpoch + (frame + 1) * period + (this.high ? 2e-7 : 3e-6)
       this.frameUsed = { frame: frame + 1, seconds }
       return start
     }
@@ -404,6 +426,8 @@ export class UsbHost {
     this.cdc.clear()
     this.hid.clear()
     this.sofEpoch = null
+    this.high = this.suspended = this.wakeable = false
+    if (this.busFree === Infinity) this.busFree = now
     this.wasAttached = false
     this.address = 0
     this.early.length = 0
@@ -513,7 +537,7 @@ export class UsbHost {
     let addr = 0
     for (let attempt = 0; attempt < ENUMERATION_TRIES && !dd; attempt++) {
       yield { t: "reset", seconds: ROOT_RESET_S }
-      this.log(this.lastTime, "port 1: reset done, full speed")
+      this.log(this.lastTime, `port 1: reset done, ${this.speed} speed`)
       yield { t: "wait", seconds: RESET_RECOVERY_S }
       // Full speed: ep0's max packet is taken as 64 until the descriptor says (hub.c, "new scheme").
       const first = yield* this.control(0, getDescriptor(DESC.DEVICE, 0, 64), undefined, 64)
@@ -552,7 +576,7 @@ export class UsbHost {
     if (!dd) return this.giveUp(this.lastTime, failure ?? { linux: "unable to enumerate USB device", windows: "Unknown USB Device — Code 43" })
     this.address = addr
     const mps = dd.bMaxPacketSize0
-    this.log(this.lastTime, `usb 1-1: new full-speed USB device number ${addr}, idVendor=${hex4(dd.idVendor)}, idProduct=${hex4(dd.idProduct)}, bcdDevice=${(dd.bcdDevice >> 8).toString(16)}.${(dd.bcdDevice & 0xff).toString(16).padStart(2, "0")}`)
+    this.log(this.lastTime, `usb 1-1: new ${this.speed}-speed USB device number ${addr}, idVendor=${hex4(dd.idVendor)}, idProduct=${hex4(dd.idProduct)}, bcdDevice=${(dd.bcdDevice >> 8).toString(16)}.${(dd.bcdDevice & 0xff).toString(16).padStart(2, "0")}`)
 
     const head = yield* this.control(addr, getDescriptor(DESC.CONFIGURATION, 0, 9), undefined, mps)
     const total = head.ok && head.data.length >= 4 ? head.data[2] | (head.data[3] << 8) : 0
@@ -575,15 +599,20 @@ export class UsbHost {
         if (s.ok) strings[key] = parseString(s.data)
       }
     }
-    // A USB 2.0 device is asked whether it could run at high speed; a full-speed-only one STALLs.
-    if (dd.bcdUSB >= 0x0200) yield* this.control(addr, getDescriptor(DESC.DEVICE_QUALIFIER, 0, 10), undefined, mps)
+    // A USB 2.0 device at full speed is asked whether it could run at high speed; a full-speed-only one STALLs.
+    if (dd.bcdUSB >= 0x0200 && !this.high) yield* this.control(addr, getDescriptor(DESC.DEVICE_QUALIFIER, 0, 10), undefined, mps)
     if (cfg.maxPowerMa > 500) return this.giveUp(this.lastTime, { linux: `rejected 1 configuration due to insufficient available bus power (${cfg.maxPowerMa} mA)`, windows: "Power surge on the USB port" })
     const sc = yield* this.control(addr, { bmRequestType: 0, bRequest: REQ.SET_CONFIGURATION, wValue: cfg.bConfigurationValue, wIndex: 0, wLength: 0 }, undefined, mps)
     if (!sc.ok) return this.giveUp(this.lastTime, { linux: `can't set config #${cfg.bConfigurationValue}, error ${sc.errno}`, windows: "Unknown USB Device (Set Configuration Failed) — Code 10" })
 
     const functions = this.bind(cfg, strings.product)
+    if (this.high)
+      for (const e of cfg.interfaces.flatMap((i) => i.endpoints))
+        if (transferType(e) === "bulk" && e.wMaxPacketSize !== 512) cfg.warnings.push(`config ${cfg.bConfigurationValue} bulk endpoint 0x${e.bEndpointAddress.toString(16).toUpperCase()} has invalid maxpacket ${e.wMaxPacketSize}`)
+    this.wakeable = (cfg.bmAttributes & 0x20) !== 0
     const device: UsbDeviceInfo = {
       address: addr,
+      speed: this.speed,
       vid: dd.idVendor,
       pid: dd.idProduct,
       bcdDevice: dd.bcdDevice,
@@ -675,12 +704,16 @@ export class UsbHost {
         yield { t: "park", until: Infinity }
         continue
       }
+      if (!q.setup) {
+        q.done({ ok: true, data: new Uint8Array(0) })
+        continue
+      }
       const res = yield* this.control(this.address, q.setup, q.data, this.device?.maxPacket0 ?? 64)
       q.done(res)
     }
   }
 
-  private request(setup: Setup, data: Uint8Array | undefined, now: number, done: (r: ControlResult) => void = () => {}) {
+  private request(setup: Setup | null, data: Uint8Array | undefined, now: number, done: (r: ControlResult) => void = () => {}) {
     this.controlQueue.push({ setup, data, done })
     if (this.controlTask?.parked) {
       this.controlTask.parked = false
@@ -688,8 +721,48 @@ export class UsbHost {
     }
   }
 
+  get speed() {
+    return this.high ? ("high" as const) : ("full" as const)
+  }
+  /** Suspend as Linux does it: remote wakeup is armed first when the device offers it (usb_port_suspend). */
+  private suspend(now: number) {
+    if (this.suspended || !this.dev.busPower) return
+    this.request(this.wakeable ? featureRequest(REQ.SET_FEATURE) : null, undefined, now, () => {
+      if (this.suspended || this.sofEpoch === null) return
+      const at = this.lastTime
+      this.suspended = true
+      this.sofs = at - this.sofEpoch
+      this.sofEpoch = null
+      this.busFree = Infinity
+      this.log(at, `usb 1-1: usb suspend, wakeup ${Number(this.wakeable)}`)
+      this.dev.busPower!("suspend")
+    })
+  }
+  private resume(now: number, why: string) {
+    if (!this.suspended) return
+    this.suspended = false
+    this.log(now, `usb 1-1: ${why}`)
+    this.spawn("resume", this.resuming(), now, 0)
+    this.dev.busPower!("resume")
+  }
+  private *resuming(): Co<void> {
+    const { time } = yield { t: "wait", seconds: RESUME_S }
+    this.sofEpoch = time - this.sofs
+    this.busFree = time + RESUME_RECOVERY_S
+    this.dev.busPower!("active")
+    if (this.wakeable) this.request(featureRequest(REQ.CLEAR_FEATURE), undefined, time)
+  }
+  /** The device drives resume signalling itself. */
+  remoteWakeup(now: number) {
+    if (this.wakeable) this.resume(now, "usb wakeup-resume")
+    this.onSchedule()
+  }
+
   private apply(cmd: UsbCommand, now: number) {
     if (cmd.kind === "vbus") return
+    if (cmd.kind === "suspend" && cmd.on) return this.suspend(now)
+    this.resume(now, "usb resume")
+    if (cmd.kind === "suspend") return
     if (cmd.kind === "hid-output") {
       const h = this.hid.get(cmd.fn)
       if (!h) return
@@ -788,7 +861,7 @@ export class UsbHost {
   /** The notification endpoint, polled at its interval. */
   private *cdcNotify(p: CdcPort): Co<void> {
     const ep = p.info.notify!.bEndpointAddress & 0x0f
-    const interval = pollInterval(p.info.notify!)
+    const interval = pollInterval(p.info.notify!, this.high)
     let buf: number[] = []
     for (;;) {
       const r = yield { t: "in", addr: this.address, ep }
@@ -838,7 +911,7 @@ export class UsbHost {
 
   private *hidRead(h: HidPort): Co<void> {
     const ep = h.info.in.bEndpointAddress & 0x0f
-    const interval = pollInterval(h.info.in)
+    const interval = pollInterval(h.info.in, this.high)
     for (;;) {
       const r = yield { t: "in", addr: this.address, ep }
       if (r.kind === "stall") return
@@ -859,7 +932,7 @@ export class UsbHost {
         return
       }
       if (r.kind === "stall") return
-      yield { t: "wait", seconds: pollInterval(h.info.out!) }
+      yield { t: "wait", seconds: pollInterval(h.info.out!, this.high) }
     }
   }
 
@@ -868,8 +941,12 @@ export class UsbHost {
 /** Transactions that need the bus free; waits, parks and the end of a reset do not. */
 const onBus = (tx: Tx) => tx.t === "setup" || tx.t === "in" || tx.t === "out" || tx.t === "reset"
 
-/** A full-speed interrupt endpoint's polling period: bInterval frames, rounded down to a power of two as xHCI does. */
-function pollInterval(e: EndpointDescriptor): number {
+const highSpeedSeconds = (bytes: number) => (bytes + HS_OVERHEAD_BYTES) * 8 * STUFFING * HS_BIT_S
+const featureRequest = (bRequest: number): Setup => ({ bmRequestType: 0, bRequest, wValue: 1, wIndex: 0, wLength: 0 })
+
+/** An interrupt endpoint's polling period: bInterval frames, rounded down to a power of two as xHCI does; 2^(bInterval-1) microframes at high speed (USB 2.0 §9.6.6). */
+function pollInterval(e: EndpointDescriptor, high: boolean): number {
+  if (high) return 2 ** (Math.min(16, Math.max(1, e.bInterval)) - 1) * MICROFRAME_S
   const frames = Math.max(1, e.bInterval)
   return 2 ** Math.floor(Math.log2(frames)) * FRAME_S
 }

@@ -6,10 +6,11 @@
  * at 0x800000, EEPROM at 0x810000. A data pointer holds the 16-bit data address, a function
  * pointer the word address; SP and the frame pointer Y hold data addresses.
  */
-import { EM_AVR, EM_XTENSA } from "@/mcu/elf"
+import { EM_AVR, EM_RISCV, EM_XTENSA } from "@/mcu/elf"
+import { REGISTER_NAMES } from "@/mcu/riscv/registers"
 
 export type DebugArch = {
-  id: "arm" | "avr" | "xtensa"
+  id: "arm" | "avr" | "xtensa" | "riscv"
   /** Bytes in a pointer. */
   pointerSize: number
   /** A pointer the program holds, as a debugger address: `code` for a function pointer. */
@@ -57,6 +58,8 @@ export const AVR: DebugArch = {
 
 export const XTENSA: DebugArch = { ...ARM, id: "xtensa", regName: (n) => (n < 16 ? `a${n}` : `reg${n}`) }
 
+export const RISCV: DebugArch = { ...ARM, id: "riscv", regName: (n) => REGISTER_NAMES[n] ?? (n >= 32 && n < 64 ? `f${n - 32}` : `reg${n}`) }
+
 export function archOf(machine: number | undefined): DebugArch {
-  return machine === EM_AVR ? AVR : machine === EM_XTENSA ? XTENSA : ARM
+  return machine === EM_AVR ? AVR : machine === EM_XTENSA ? XTENSA : machine === EM_RISCV ? RISCV : ARM
 }

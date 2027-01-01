@@ -52,7 +52,16 @@ export type UsbView = {
   status: UsbStatus | null
   /** The board's cable is in on the bench (whether or not the simulation runs). */
   cable: boolean
+  /** What a program on this chip does to start its USB. */
+  toStart: string
 }
+
+/** How a program of each chip family brings its USB up. */
+const USB_START: [RegExp, string][] = [
+  [/^rp2350/i, "stdio_init_all with pico_enable_stdio_usb, or TinyUSB's tud_init, with the USB block's 48 MHz clock from PLL_USB"],
+  [/^bl616/i, "usbd_initialize of the Bouffalo SDK"],
+]
+export const usbStart = (chip: string) => USB_START.find(([name]) => name.test(chip))?.[1] ?? "USBD_Start, tud_init, USBDevice.attach, with the OTG FS clock and PA11/PA12 set up"
 
 /** The PC's one-line view of a board's own USB device. */
 export function usbTitle(status: UsbStatus | undefined, cable: boolean): string {
@@ -239,7 +248,7 @@ function nativeSources(
       frame: format.frame,
       inverted: false,
       charset: "utf-8",
-      usb: { state: status?.state ?? "unpowered", title: product, status: status ?? null, cable },
+      usb: { state: status?.state ?? "unpowered", title: product, status: status ?? null, cable, toStart: usbStart(def.chip ?? "") },
     } satisfies SerialSource
   })
   const myHids = Object.entries(hids)
@@ -262,7 +271,7 @@ function nativeSources(
       frame: "",
       inverted: false,
       charset: "utf-8",
-      usb: { state: status?.state ?? "unpowered", title: h.product ?? "USB device", status: status ?? null, cable },
+      usb: { state: status?.state ?? "unpowered", title: h.product ?? "USB device", status: status ?? null, cable, toStart: usbStart(def.chip ?? "") },
       hid: h,
     })
   // The device itself, ahead of its functions, as Device Manager lists a composite device: what the
@@ -286,7 +295,7 @@ function nativeSources(
       frame: "",
       inverted: false,
       charset: "utf-8",
-      usb: { state: gone || !status ? "unpowered" : status.state, title: usbTitle(status, cable), status: status ?? null, cable },
+      usb: { state: gone || !status ? "unpowered" : status.state, title: usbTitle(status, cable), status: status ?? null, cable, toStart: usbStart(def.chip ?? "") },
     })
   }
   return out

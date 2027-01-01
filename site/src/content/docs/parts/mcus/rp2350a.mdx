@@ -1,0 +1,112 @@
+---
+title: "RP2350A"
+description: "Wire a bare RP2350A in εmul: its supplies, the coil of its core regulator, a 12 MHz crystal and an external flash, and run a program from it."
+part: rp2350a
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="rp2350a" />
+
+The RP2350A is the microcontroller of the [Pico 2](part:pico-2), here without the board. It has 520 KB of RAM and 30 GPIO pins in a case of 7 by 7 mm. A program runs on two Arm Cortex-M33 cores or on two RISC-V ones, at 150 MHz. It has **no memory for your program**. The program lives in a second chip, a serial flash.
+
+## Pinout
+
+<Pinout id="rp2350a" notes={{
+  IOVDD: "3.3 V for the GPIO pins. Pins 1, 11, 20, 30, 38 and 45.",
+  QSPI_IOVDD: "Supply of the flash pins. The same 3.3 V as the flash.",
+  USB_OTP_VDD: "3.3 V for USB and the fuses. Needed even without USB.",
+  ADC_AVDD: "3.3 V for the analog converter, and its reference.",
+  VREG_VIN: "Input of the core regulator, 2.7 to 5.5 V.",
+  VREG_AVDD: "3.3 V for the regulator's control, through 33 Ω with 4.7 µF to ground.",
+  VREG_LX: "Switching output. The coil goes from here to DVDD.",
+  VREG_FB: "The regulator measures its output here. Wire it to DVDD.",
+  DVDD: "1.1 V for the core. Pins 6, 23 and 39. More than 1.21 V destroys the chip.",
+  GND: "Ground, the metal pad under the chip.",
+  VREG_PGND: "Ground of the regulator.",
+  XIN: "12 MHz crystal, or a clock signal.",
+  XOUT: "The other side of the crystal, through 1 kΩ.",
+  RUN: "Low stops the chip. Pulled up inside.",
+  SWCLK: "Clock of a debugger.",
+  SWDIO: "Data of a debugger.",
+  USB_DM: "USB D−, through 27 Ω.",
+  USB_DP: "USB D+, through 27 Ω.",
+  QSPI_SS: "Select line of the flash. Low at power-up starts the USB bootloader.",
+  QSPI_SCLK: "Clock of the flash.",
+  QSPI_SD0: "Flash data 0, to DI.",
+  QSPI_SD1: "Flash data 1, to DO.",
+  QSPI_SD2: "Flash data 2, to /WP.",
+  QSPI_SD3: "Flash data 3, to /HOLD.",
+  GPIO0: "UART0 output in the SDK.",
+  GPIO1: "UART0 input in the SDK.",
+  GPIO25: "The green LED on a Pico 2. Free here.",
+  GPIO26: "Also analog input 0. Not for 5 V.",
+  GPIO27: "Also analog input 1. Not for 5 V.",
+  GPIO28: "Also analog input 2. Not for 5 V.",
+  GPIO29: "Also analog input 3. Not for 5 V.",
+}} />
+
+## How it works
+
+### Supplies
+
+The pins of the chip work at 3.3 V, but its core needs **1.1 V**. A switching regulator inside the chip makes it with two outside parts, an [inductor](part:inductor) and a [capacitor](part:capacitor). It turns its input on and off about three million times a second at VREG_LX. The coil and the capacitor smooth these pulses, and VREG_FB tells the regulator what came out.
+
+| Supply | Without it |
+| --- | --- |
+| IOVDD | Reset: the pins have no power |
+| VREG_AVDD | Reset: no regulator |
+| USB_OTP_VDD | Reset: the fuses cannot be read |
+| DVDD below 0.957 V | Reset |
+
+Raspberry Pi's guide *Hardware design with RP2350* also puts 100 nF next to each supply pin. The circuits here leave these out to stay readable. Do not leave them out on a real board.
+
+### Clock
+
+The chip starts on an oscillator of its own, whose speed is not exact. A program built with the Pico SDK then switches to a 12 MHz [crystal](part:crystal) and waits for it. Without a crystal the program stays at this point for ever. USB needs the crystal too.
+
+### Program memory
+
+After reset a small program in the chip, the **boot ROM**, looks at the QSPI pins. If QSPI_SS is high, it searches the [flash](part:w25q128jv) for a program and starts it. If QSPI_SS is held low, it waits for an upload over USB. It does the same if it finds no program. Up to 16 MB of flash fit.
+
+## In the simulator
+
+Select the chip and open *Code*. **Compile** builds an Arduino sketch for it as for a Pico 2. The list beside it chooses the cores, *Arm* or *RISC-V*. Or click *Load…* under *Firmware* and pick a file built for either kind. A build for the board `pico2` fits, because the [Pico 2](part:pico-2) carries the same chip.
+
+If a part or a wire is missing, the chip does not run, and *Problems* says what it misses. This covers the supplies, the coil, the crystal and the flash.
+
+These things are missing or simplified:
+
+- the Non-secure state of the Arm cores does not run;
+- the regulator gives a steady 1.1 V without ripple, and the size of the coil does not matter;
+- the flash wires carry no signals: εmul checks where they go;
+- no cable can be plugged into the USB pins;
+- the USB bootloader shows no drive: load files under *Firmware*.
+
+The voltages at which the chip starts are typical values from the datasheet. For USB_OTP_VDD the datasheet gives no such value. εmul uses 1.62 V.
+
+## Examples
+
+<Example id="rp2350a-blink" title="What does the bare chip need to run?">
+Click *Run*. The program from the flash U1 turns GPIO25 over every 250 ms, and LED1 blinks.
+
+| Parts | What they do |
+| --- | --- |
+| L1, C2 | Make 1.1 V for the core |
+| R1, C1 | Clean supply of the regulator |
+| ZQ1, R2, C3, C4 | 12 MHz clock |
+| U1 | Holds the program |
+
+Put a probe on DVDD: it reads about 1.1 V, although only 3.3 V comes in. Now delete L1 and run again. The core has no supply, LED1 stays dark, and *Problems* says that there is no coil between VREG_LX and DVDD. Undo, and try the same with ZQ1 or with one wire of the flash.
+</Example>
+
+<Example id="rp2350a-boot" title="Choose between the program and the bootloader">
+Switch SW1 connects QSPI_SS to [ground](part:ground) through R4, 1 kΩ. This is the BOOTSEL button of a Pico 2, drawn as a [switch](part:switch).
+
+Run with SW1 open: LED1 blinks. Close SW1 while the program runs. In εmul nothing changes, because the boot ROM looks at the pin only when the chip starts. On real hardware do not hold it while the program runs, since the same line selects the flash.
+
+Now stop, leave SW1 closed and run again. LED1 stays dark. *Problems* says that the chip is in USB boot, where it waits for a file from the PC. Open SW1 and restart, and the program is back. It was in the flash the whole time.
+</Example>

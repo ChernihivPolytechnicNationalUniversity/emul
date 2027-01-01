@@ -4,9 +4,9 @@ import { Splitter } from "@/components/ui/splitter"
 import { usePanelSize } from "@/hooks/use-panel-size"
 import { toast } from "sonner"
 import { CpuIcon, FileCodeIcon, FolderTreeIcon, HammerIcon, LibraryIcon, LoaderCircleIcon, TriangleAlertIcon, XIcon } from "lucide-react"
-import { OPT_LEVELS, SOURCE_LIMITS, isPicTarget, type OptLevel, type SourceFile, type Stm32Target } from "emul-shared/source"
+import { OPT_LEVELS, RP2350_ARCHS, SOURCE_LIMITS, isPicTarget, type OptLevel, type Rp2350Arch, type SourceFile, type Stm32Target } from "emul-shared/source"
 import { LANGUAGES, languageOf } from "emul-shared/languages"
-import { catalogueOf, missingLibrary } from "emul-shared/libraries"
+import { catalogueOf, missingLibrary, withArch } from "emul-shared/libraries"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -17,7 +17,7 @@ import { parseDiagnostic, parseDiagnostics, type Diagnostic } from "@/project/di
 import { createFile, mainFile, removeFile, renameFile, renameFolder, writeFile } from "@/project/files"
 import { startersFor } from "@/project/starters"
 import { draftOpened, startedFrom } from "@/project/drafts"
-import { ARDUINO_BUILD_OPT, DEFAULT_BUILD_OPT, buildOpt, buildOptions, buildTarget, isArduinoTarget } from "@/project/board-build"
+import { ARDUINO_BUILD_OPT, DEFAULT_BUILD_OPT, buildArch, buildOpt, buildOptions, buildTarget, isArduinoTarget } from "@/project/board-build"
 import { importNotes, readCubeProject, unsupportedChip, type CubeProject, type ProjectEntry } from "@/project/cubemx"
 import { filesEntries, pickFolder } from "@/project/entries"
 import { cubeIdeProject } from "@/project/cubeide"
@@ -80,6 +80,10 @@ const OPT_NOTES: Record<OptLevel, string> = {
   "-O3": "fastest, largest",
   "-Os": "smallest",
 }
+const ARCHS: Record<Rp2350Arch, { name: string; cores: string }> = {
+  arm: { name: "Arm", cores: "Cortex-M33 · default" },
+  riscv: { name: "RISC-V", cores: "Hazard3" },
+}
 /** The select's tooltip: what the field is, and for an Arduino sketch what it does not touch. */
 const optHelp = (language: string, arduino: boolean, avr: boolean, sketch: boolean) =>
   `${language} optimization level` +
@@ -102,7 +106,7 @@ type CodePanelProps = Omit<React.ComponentProps<"div">, "ref"> & {
   progress?: BuildProgress
   onBuildJob: Builds["run"]
   onBuildCancel: (id: string) => void
-  onBuild: (id: string, build: NonNullable<PlacedObject["build"]>) => void
+  onBuild: (id: string, build: NonNullable<PlacedObject["build"]>, files?: SourceFile[]) => void
   onDebug: (id: string, fn: (d: BoardDebug) => BoardDebug, byItself?: boolean) => void
   debug: DebugController
   debugImage?: DebugImageState
@@ -158,6 +162,7 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
   const pic = isPicTarget(chip)
   const stm32 = arduino || pic ? undefined : (chip as Stm32Target | undefined)
   const opt = buildOpt(board, chip)
+  const arch = buildArch(board)
   const files = board?.project
   const language = files ? languageOf(files) : null
   const libraries = React.useMemo(() => (files ? libraryCount(files) : 0), [files])
@@ -528,6 +533,12 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
     }
   }
 
+  const pickArch = (next: Rp2350Arch) => {
+    if (!id || !board || next === arch) return
+    const named = files && withArch(files, next)
+    onBuild(id, { ...board.build, arch: next }, named && named !== files ? [...named] : undefined)
+  }
+
   const write = React.useCallback(
     (path: string, content: string) => {
       if (!id || !files) return
@@ -630,9 +641,9 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
               onCreate={create}
               onRename={rename}
               onRemove={remove}
-              onImport={arduino || pic ? undefined : () => void importFolder()}
-              onExport={arduino || pic || language === "rust" ? undefined : () => void exportCubeIde()}
-              onImportDrop={arduino || pic ? undefined : (entries) => void importProject(entries)}
+              onImport={!chip || arduino || pic ? undefined : () => void importFolder()}
+              onExport={!chip || arduino || pic || language === "rust" ? undefined : () => void exportCubeIde()}
+              onImportDrop={!chip || arduino || pic ? undefined : (entries) => void importProject(entries)}
             />
             {info && (programSources.length > 0 || !dboard?.project) && (
               <ProgramSources className="max-h-[45%]" sources={programSources} active={active} tabOf={tabOfRef} onOpen={(r) => openSource(r.image)} onAdd={(f) => void addSources(f)} />
@@ -650,7 +661,7 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
                 <XIcon />
               </Button>
             </div>
-            <div data-slot="code-actions" className="flex h-9 shrink-0 items-center gap-1.5 overflow-x-auto border-b bg-sidebar px-2 text-xs [scrollbar-width:none] *:shrink-0">
+            <div data-slot="code-actions" className="@container flex h-9 shrink-0 items-center gap-1.5 overflow-x-auto border-b bg-sidebar px-2 text-xs [scrollbar-width:none] *:shrink-0">
               <CpuIcon className="size-3.5 text-muted-foreground max-md:hidden" />
               <span className="font-medium max-md:hidden">{boardName(board)}</span>
               {chip && !starting && (
@@ -662,11 +673,11 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
               {chip && files && (
                 <Button variant="outline" size="xs" title="Libraries of this project: find, add, upload" onClick={() => openFile(LIBRARIES)}>
                   <LibraryIcon />
-                  Libraries
+                  <span className={cn(chip === "rp2350a" && "@max-[30rem]:sr-only")}>Libraries</span>
                   {libraries > 0 && <span className="text-muted-foreground tabular-nums">{libraries}</span>}
                 </Button>
               )}
-              {!pic && !starting && (
+              {chip && !pic && !starting && (
               <Select value={opt} items={OPT_LEVELS.map((o) => ({ value: o, label: o }))} onValueChange={(v) => v && onBuild(id, { ...board.build, opt: v })}>
                 <SelectTrigger size="sm" className="h-6 gap-1 rounded-md bg-background px-1.5 font-mono text-xs" title={optHelp(language === "rust" ? "Rust" : "GCC", arduino, avr, sketch)} aria-label="Optimization level">
                   <SelectValue />
@@ -684,10 +695,27 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
                 </SelectContent>
               </Select>
               )}
-              <Button size="xs" className="ml-auto" onClick={() => void compile()} disabled={!chip || !files || build?.phase === "running" || !!progress}>
-                {build?.phase === "running" || progress ? <LoaderCircleIcon className="animate-spin" /> : <HammerIcon />}
-                Compile
-              </Button>
+              {chip === "rp2350a" && !starting && (
+              <Select value={arch} items={RP2350_ARCHS.map((a) => ({ value: a, label: ARCHS[a].name }))} onValueChange={(v) => v && pickArch(v)}>
+                <SelectTrigger size="sm" className="h-6 gap-1 rounded-md bg-background px-1.5 text-xs" title="Which cores of the RP2350 Compile builds for, as CPU Architecture in the Arduino IDE's Tools menu" aria-label="CPU architecture">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end" alignItemWithTrigger={false} className="w-auto">
+                  {RP2350_ARCHS.map((a) => (
+                    <SelectItem key={a} value={a} className="text-xs">
+                      <span className="w-12">{ARCHS[a].name}</span>
+                      <span className="text-muted-foreground">{ARCHS[a].cores}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              )}
+              {chip && (
+                <Button size="xs" className="ml-auto" onClick={() => void compile()} disabled={!files || build?.phase === "running" || !!progress}>
+                  {build?.phase === "running" || progress ? <LoaderCircleIcon className="animate-spin" /> : <HammerIcon />}
+                  Compile
+                </Button>
+              )}
               {board.props?.firmwareData && <FirmwareDownload board={board} />}
               {progress && (
                 <Button variant="outline" size="xs" onClick={() => id && onBuildCancel(id)}>
@@ -750,6 +778,7 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
                 </div>
               </div>
             )}
+            {starting && !chip && <p className="p-6 text-sm text-muted-foreground">{NOT_BUILT_HERE}</p>}
             <Dialog open={choosing} onOpenChange={setChoosing}>
               <DialogContent className="sm:max-w-md">
                 <DialogHeader>
@@ -797,12 +826,12 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
               <DebugPanel
                 debug={debug}
                 boardId={id}
-                chip={chip ?? "stm32f429zi"}
+                chip={chip ?? def?.chip ?? "stm32f429zi"}
                 view={view}
                 info={info}
                 tab={panel.tab}
                 onTab={(t) => setPanel((p) => ({ ...p, tab: t }))}
-                output={output}
+                output={output ?? (chip ? null : <p className="p-3 text-xs text-muted-foreground">{NOT_BUILT_HERE}</p>)}
                 watches={watches}
                 onWatches={(list) => setDebug((d) => ({ ...d, watches: list }))}
                 breakpoints={bps}
@@ -842,6 +871,8 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
     </div>
   )
 }
+
+const NOT_BUILT_HERE = "εmul does not compile code for this board. Build the program on your computer and load the file in the board's Firmware section."
 
 function progressText({ building, percent, detail }: BuildProgress = {}): string {
   if (percent !== undefined) return `downloading firmware… ${percent}%${detail ? ` · ${detail}` : ""}`

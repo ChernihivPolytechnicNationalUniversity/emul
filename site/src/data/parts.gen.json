@@ -369,6 +369,28 @@
    ]
   },
   {
+   "id": "w25q-flash",
+   "name": "W25Q flash",
+   "variants": [
+    {
+     "id": "w25q128jv",
+     "label": "W25Q128JV 16 MB"
+    },
+    {
+     "id": "w25q64jv",
+     "label": "W25Q64JV 8 MB"
+    },
+    {
+     "id": "w25q32jv",
+     "label": "W25Q32JV 4 MB"
+    },
+    {
+     "id": "w25q16jv",
+     "label": "W25Q16JV 2 MB"
+    }
+   ]
+  },
+  {
    "id": "74hc595",
    "name": "74HC595",
    "variants": [
@@ -14422,6 +14444,2550 @@
    "noDatasheet": null
   },
   {
+   "id": "pico-2",
+   "pins": [
+    {
+     "id": "J0-1",
+     "label": "GP0",
+     "kind": "digital",
+     "mcu": "GPIO0",
+     "fn": "UART0 TX / I2C0 SDA / SPI0 RX",
+     "connector": "L",
+     "connectorPin": 1
+    },
+    {
+     "id": "J0-2",
+     "label": "GP1",
+     "kind": "digital",
+     "mcu": "GPIO1",
+     "fn": "UART0 RX / I2C0 SCL / SPI0 CSn",
+     "connector": "L",
+     "connectorPin": 2
+    },
+    {
+     "id": "J0-3",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "L",
+     "connectorPin": 3
+    },
+    {
+     "id": "J0-4",
+     "label": "GP2",
+     "kind": "digital",
+     "mcu": "GPIO2",
+     "fn": "I2C1 SDA / SPI0 SCK",
+     "connector": "L",
+     "connectorPin": 4
+    },
+    {
+     "id": "J0-5",
+     "label": "GP3",
+     "kind": "digital",
+     "mcu": "GPIO3",
+     "fn": "I2C1 SCL / SPI0 TX",
+     "connector": "L",
+     "connectorPin": 5
+    },
+    {
+     "id": "J0-6",
+     "label": "GP4",
+     "kind": "digital",
+     "mcu": "GPIO4",
+     "fn": "I2C0 SDA / UART1 TX / SPI0 RX",
+     "connector": "L",
+     "connectorPin": 6
+    },
+    {
+     "id": "J0-7",
+     "label": "GP5",
+     "kind": "digital",
+     "mcu": "GPIO5",
+     "fn": "I2C0 SCL / UART1 RX / SPI0 CSn",
+     "connector": "L",
+     "connectorPin": 7
+    },
+    {
+     "id": "J0-8",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "L",
+     "connectorPin": 8
+    },
+    {
+     "id": "J0-9",
+     "label": "GP6",
+     "kind": "digital",
+     "mcu": "GPIO6",
+     "fn": "I2C1 SDA / SPI0 SCK",
+     "connector": "L",
+     "connectorPin": 9
+    },
+    {
+     "id": "J0-10",
+     "label": "GP7",
+     "kind": "digital",
+     "mcu": "GPIO7",
+     "fn": "I2C1 SCL / SPI0 TX",
+     "connector": "L",
+     "connectorPin": 10
+    },
+    {
+     "id": "J0-11",
+     "label": "GP8",
+     "kind": "digital",
+     "mcu": "GPIO8",
+     "fn": "I2C0 SDA / UART1 TX / SPI1 RX",
+     "connector": "L",
+     "connectorPin": 11
+    },
+    {
+     "id": "J0-12",
+     "label": "GP9",
+     "kind": "digital",
+     "mcu": "GPIO9",
+     "fn": "I2C0 SCL / UART1 RX / SPI1 CSn",
+     "connector": "L",
+     "connectorPin": 12
+    },
+    {
+     "id": "J0-13",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "L",
+     "connectorPin": 13
+    },
+    {
+     "id": "J0-14",
+     "label": "GP10",
+     "kind": "digital",
+     "mcu": "GPIO10",
+     "fn": "I2C1 SDA / SPI1 SCK",
+     "connector": "L",
+     "connectorPin": 14
+    },
+    {
+     "id": "J0-15",
+     "label": "GP11",
+     "kind": "digital",
+     "mcu": "GPIO11",
+     "fn": "I2C1 SCL / SPI1 TX",
+     "connector": "L",
+     "connectorPin": 15
+    },
+    {
+     "id": "J0-16",
+     "label": "GP12",
+     "kind": "digital",
+     "mcu": "GPIO12",
+     "fn": "I2C0 SDA / UART0 TX / SPI1 RX",
+     "connector": "L",
+     "connectorPin": 16
+    },
+    {
+     "id": "J0-17",
+     "label": "GP13",
+     "kind": "digital",
+     "mcu": "GPIO13",
+     "fn": "I2C0 SCL / UART0 RX / SPI1 CSn",
+     "connector": "L",
+     "connectorPin": 17
+    },
+    {
+     "id": "J0-18",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "L",
+     "connectorPin": 18
+    },
+    {
+     "id": "J0-19",
+     "label": "GP14",
+     "kind": "digital",
+     "mcu": "GPIO14",
+     "fn": "I2C1 SDA / SPI1 SCK",
+     "connector": "L",
+     "connectorPin": 19
+    },
+    {
+     "id": "J0-20",
+     "label": "GP15",
+     "kind": "digital",
+     "mcu": "GPIO15",
+     "fn": "I2C1 SCL / SPI1 TX",
+     "connector": "L",
+     "connectorPin": 20
+    },
+    {
+     "id": "J0-21",
+     "label": "GP16",
+     "kind": "digital",
+     "mcu": "GPIO16",
+     "fn": "SPI0 RX / I2C0 SDA / UART0 TX",
+     "connector": "R",
+     "connectorPin": 21
+    },
+    {
+     "id": "J0-22",
+     "label": "GP17",
+     "kind": "digital",
+     "mcu": "GPIO17",
+     "fn": "SPI0 CSn / I2C0 SCL / UART0 RX",
+     "connector": "R",
+     "connectorPin": 22
+    },
+    {
+     "id": "J0-23",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "R",
+     "connectorPin": 23
+    },
+    {
+     "id": "J0-24",
+     "label": "GP18",
+     "kind": "digital",
+     "mcu": "GPIO18",
+     "fn": "SPI0 SCK / I2C1 SDA",
+     "connector": "R",
+     "connectorPin": 24
+    },
+    {
+     "id": "J0-25",
+     "label": "GP19",
+     "kind": "digital",
+     "mcu": "GPIO19",
+     "fn": "SPI0 TX / I2C1 SCL",
+     "connector": "R",
+     "connectorPin": 25
+    },
+    {
+     "id": "J0-26",
+     "label": "GP20",
+     "kind": "digital",
+     "mcu": "GPIO20",
+     "fn": "I2C0 SDA / UART1 TX / SPI0 RX",
+     "connector": "R",
+     "connectorPin": 26
+    },
+    {
+     "id": "J0-27",
+     "label": "GP21",
+     "kind": "digital",
+     "mcu": "GPIO21",
+     "fn": "I2C0 SCL / UART1 RX / SPI0 CSn",
+     "connector": "R",
+     "connectorPin": 27
+    },
+    {
+     "id": "J0-28",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "R",
+     "connectorPin": 28
+    },
+    {
+     "id": "J0-29",
+     "label": "GP22",
+     "kind": "digital",
+     "mcu": "GPIO22",
+     "fn": "I2C1 SDA / SPI0 SCK",
+     "connector": "R",
+     "connectorPin": 29
+    },
+    {
+     "id": "J0-30",
+     "label": "RUN",
+     "kind": "digital",
+     "connector": "R",
+     "connectorPin": 30
+    },
+    {
+     "id": "J0-31",
+     "label": "GP26",
+     "kind": "digital",
+     "mcu": "GPIO26",
+     "fn": "ADC0 / I2C1 SDA",
+     "connector": "R",
+     "connectorPin": 31
+    },
+    {
+     "id": "J0-32",
+     "label": "GP27",
+     "kind": "digital",
+     "mcu": "GPIO27",
+     "fn": "ADC1 / I2C1 SCL",
+     "connector": "R",
+     "connectorPin": 32
+    },
+    {
+     "id": "J0-33",
+     "label": "AGND",
+     "kind": "gnd",
+     "connector": "R",
+     "connectorPin": 33
+    },
+    {
+     "id": "J0-34",
+     "label": "GP28",
+     "kind": "digital",
+     "mcu": "GPIO28",
+     "fn": "ADC2",
+     "connector": "R",
+     "connectorPin": 34
+    },
+    {
+     "id": "J0-35",
+     "label": "ADC_VREF",
+     "kind": "power",
+     "connector": "R",
+     "connectorPin": 35
+    },
+    {
+     "id": "J0-36",
+     "label": "3V3",
+     "kind": "power",
+     "connector": "R",
+     "connectorPin": 36
+    },
+    {
+     "id": "J0-37",
+     "label": "3V3_EN",
+     "kind": "digital",
+     "connector": "R",
+     "connectorPin": 37
+    },
+    {
+     "id": "J0-38",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "R",
+     "connectorPin": 38
+    },
+    {
+     "id": "J0-39",
+     "label": "VSYS",
+     "kind": "power",
+     "connector": "R",
+     "connectorPin": 39
+    },
+    {
+     "id": "J0-40",
+     "label": "VBUS",
+     "kind": "power",
+     "connector": "R",
+     "connectorPin": 40
+    },
+    {
+     "id": "J2-1",
+     "label": "SWCLK",
+     "kind": "digital",
+     "mcu": "SWCLK",
+     "connector": "J2",
+     "connectorPin": 1
+    },
+    {
+     "id": "J2-2",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "J2",
+     "connectorPin": 2
+    },
+    {
+     "id": "J2-3",
+     "label": "SWDIO",
+     "kind": "digital",
+     "mcu": "SWDIO",
+     "connector": "J2",
+     "connectorPin": 3
+    }
+   ],
+   "documents": [
+    {
+     "kind": "userManual",
+     "maker": "Raspberry Pi",
+     "id": "Pico 2",
+     "title": "Raspberry Pi Pico 2 Datasheet",
+     "rev": "Release 5 (03/07/2026)",
+     "url": "https://datasheets.raspberrypi.com/pico/pico-2-datasheet.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Raspberry Pi",
+     "id": "RPI-PICO2",
+     "title": "Raspberry Pi Pico 2 schematic, appendix B of the datasheet",
+     "rev": "5 (July 19, 2024)",
+     "url": "https://datasheets.raspberrypi.com/pico/pico-2-datasheet.pdf#page=21"
+    },
+    {
+     "kind": "pinout",
+     "maker": "Raspberry Pi",
+     "id": "Pico 2 pinout",
+     "title": "Raspberry Pi Pico 2 pinout",
+     "url": "https://datasheets.raspberrypi.com/pico/Pico-2-Pinout.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Raspberry Pi",
+     "id": "RP2350",
+     "title": "RP2350 Datasheet",
+     "rev": "Release 9 (19/11/2026)",
+     "url": "https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Richtek",
+     "id": "RT6150A/B",
+     "title": "RT6150A/B buck-boost converter",
+     "rev": "DS6150A/B-06 (July 2018)",
+     "url": "https://www.richtek.com/assets/product_file/RT6150A=RT6150B/DS6150AB-06.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "pico-2-w",
+   "pins": [
+    {
+     "id": "J0-1",
+     "label": "GP0",
+     "kind": "digital",
+     "mcu": "GPIO0",
+     "fn": "UART0 TX / I2C0 SDA / SPI0 RX",
+     "connector": "L",
+     "connectorPin": 1
+    },
+    {
+     "id": "J0-2",
+     "label": "GP1",
+     "kind": "digital",
+     "mcu": "GPIO1",
+     "fn": "UART0 RX / I2C0 SCL / SPI0 CSn",
+     "connector": "L",
+     "connectorPin": 2
+    },
+    {
+     "id": "J0-3",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "L",
+     "connectorPin": 3
+    },
+    {
+     "id": "J0-4",
+     "label": "GP2",
+     "kind": "digital",
+     "mcu": "GPIO2",
+     "fn": "I2C1 SDA / SPI0 SCK",
+     "connector": "L",
+     "connectorPin": 4
+    },
+    {
+     "id": "J0-5",
+     "label": "GP3",
+     "kind": "digital",
+     "mcu": "GPIO3",
+     "fn": "I2C1 SCL / SPI0 TX",
+     "connector": "L",
+     "connectorPin": 5
+    },
+    {
+     "id": "J0-6",
+     "label": "GP4",
+     "kind": "digital",
+     "mcu": "GPIO4",
+     "fn": "I2C0 SDA / UART1 TX / SPI0 RX",
+     "connector": "L",
+     "connectorPin": 6
+    },
+    {
+     "id": "J0-7",
+     "label": "GP5",
+     "kind": "digital",
+     "mcu": "GPIO5",
+     "fn": "I2C0 SCL / UART1 RX / SPI0 CSn",
+     "connector": "L",
+     "connectorPin": 7
+    },
+    {
+     "id": "J0-8",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "L",
+     "connectorPin": 8
+    },
+    {
+     "id": "J0-9",
+     "label": "GP6",
+     "kind": "digital",
+     "mcu": "GPIO6",
+     "fn": "I2C1 SDA / SPI0 SCK",
+     "connector": "L",
+     "connectorPin": 9
+    },
+    {
+     "id": "J0-10",
+     "label": "GP7",
+     "kind": "digital",
+     "mcu": "GPIO7",
+     "fn": "I2C1 SCL / SPI0 TX",
+     "connector": "L",
+     "connectorPin": 10
+    },
+    {
+     "id": "J0-11",
+     "label": "GP8",
+     "kind": "digital",
+     "mcu": "GPIO8",
+     "fn": "I2C0 SDA / UART1 TX / SPI1 RX",
+     "connector": "L",
+     "connectorPin": 11
+    },
+    {
+     "id": "J0-12",
+     "label": "GP9",
+     "kind": "digital",
+     "mcu": "GPIO9",
+     "fn": "I2C0 SCL / UART1 RX / SPI1 CSn",
+     "connector": "L",
+     "connectorPin": 12
+    },
+    {
+     "id": "J0-13",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "L",
+     "connectorPin": 13
+    },
+    {
+     "id": "J0-14",
+     "label": "GP10",
+     "kind": "digital",
+     "mcu": "GPIO10",
+     "fn": "I2C1 SDA / SPI1 SCK",
+     "connector": "L",
+     "connectorPin": 14
+    },
+    {
+     "id": "J0-15",
+     "label": "GP11",
+     "kind": "digital",
+     "mcu": "GPIO11",
+     "fn": "I2C1 SCL / SPI1 TX",
+     "connector": "L",
+     "connectorPin": 15
+    },
+    {
+     "id": "J0-16",
+     "label": "GP12",
+     "kind": "digital",
+     "mcu": "GPIO12",
+     "fn": "I2C0 SDA / UART0 TX / SPI1 RX",
+     "connector": "L",
+     "connectorPin": 16
+    },
+    {
+     "id": "J0-17",
+     "label": "GP13",
+     "kind": "digital",
+     "mcu": "GPIO13",
+     "fn": "I2C0 SCL / UART0 RX / SPI1 CSn",
+     "connector": "L",
+     "connectorPin": 17
+    },
+    {
+     "id": "J0-18",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "L",
+     "connectorPin": 18
+    },
+    {
+     "id": "J0-19",
+     "label": "GP14",
+     "kind": "digital",
+     "mcu": "GPIO14",
+     "fn": "I2C1 SDA / SPI1 SCK",
+     "connector": "L",
+     "connectorPin": 19
+    },
+    {
+     "id": "J0-20",
+     "label": "GP15",
+     "kind": "digital",
+     "mcu": "GPIO15",
+     "fn": "I2C1 SCL / SPI1 TX",
+     "connector": "L",
+     "connectorPin": 20
+    },
+    {
+     "id": "J0-21",
+     "label": "GP16",
+     "kind": "digital",
+     "mcu": "GPIO16",
+     "fn": "SPI0 RX / I2C0 SDA / UART0 TX",
+     "connector": "R",
+     "connectorPin": 21
+    },
+    {
+     "id": "J0-22",
+     "label": "GP17",
+     "kind": "digital",
+     "mcu": "GPIO17",
+     "fn": "SPI0 CSn / I2C0 SCL / UART0 RX",
+     "connector": "R",
+     "connectorPin": 22
+    },
+    {
+     "id": "J0-23",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "R",
+     "connectorPin": 23
+    },
+    {
+     "id": "J0-24",
+     "label": "GP18",
+     "kind": "digital",
+     "mcu": "GPIO18",
+     "fn": "SPI0 SCK / I2C1 SDA",
+     "connector": "R",
+     "connectorPin": 24
+    },
+    {
+     "id": "J0-25",
+     "label": "GP19",
+     "kind": "digital",
+     "mcu": "GPIO19",
+     "fn": "SPI0 TX / I2C1 SCL",
+     "connector": "R",
+     "connectorPin": 25
+    },
+    {
+     "id": "J0-26",
+     "label": "GP20",
+     "kind": "digital",
+     "mcu": "GPIO20",
+     "fn": "I2C0 SDA / UART1 TX / SPI0 RX",
+     "connector": "R",
+     "connectorPin": 26
+    },
+    {
+     "id": "J0-27",
+     "label": "GP21",
+     "kind": "digital",
+     "mcu": "GPIO21",
+     "fn": "I2C0 SCL / UART1 RX / SPI0 CSn",
+     "connector": "R",
+     "connectorPin": 27
+    },
+    {
+     "id": "J0-28",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "R",
+     "connectorPin": 28
+    },
+    {
+     "id": "J0-29",
+     "label": "GP22",
+     "kind": "digital",
+     "mcu": "GPIO22",
+     "fn": "I2C1 SDA / SPI0 SCK",
+     "connector": "R",
+     "connectorPin": 29
+    },
+    {
+     "id": "J0-30",
+     "label": "RUN",
+     "kind": "digital",
+     "connector": "R",
+     "connectorPin": 30
+    },
+    {
+     "id": "J0-31",
+     "label": "GP26",
+     "kind": "digital",
+     "mcu": "GPIO26",
+     "fn": "ADC0 / I2C1 SDA",
+     "connector": "R",
+     "connectorPin": 31
+    },
+    {
+     "id": "J0-32",
+     "label": "GP27",
+     "kind": "digital",
+     "mcu": "GPIO27",
+     "fn": "ADC1 / I2C1 SCL",
+     "connector": "R",
+     "connectorPin": 32
+    },
+    {
+     "id": "J0-33",
+     "label": "AGND",
+     "kind": "gnd",
+     "connector": "R",
+     "connectorPin": 33
+    },
+    {
+     "id": "J0-34",
+     "label": "GP28",
+     "kind": "digital",
+     "mcu": "GPIO28",
+     "fn": "ADC2",
+     "connector": "R",
+     "connectorPin": 34
+    },
+    {
+     "id": "J0-35",
+     "label": "ADC_VREF",
+     "kind": "power",
+     "connector": "R",
+     "connectorPin": 35
+    },
+    {
+     "id": "J0-36",
+     "label": "3V3",
+     "kind": "power",
+     "connector": "R",
+     "connectorPin": 36
+    },
+    {
+     "id": "J0-37",
+     "label": "3V3_EN",
+     "kind": "digital",
+     "connector": "R",
+     "connectorPin": 37
+    },
+    {
+     "id": "J0-38",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "R",
+     "connectorPin": 38
+    },
+    {
+     "id": "J0-39",
+     "label": "VSYS",
+     "kind": "power",
+     "connector": "R",
+     "connectorPin": 39
+    },
+    {
+     "id": "J0-40",
+     "label": "VBUS",
+     "kind": "power",
+     "connector": "R",
+     "connectorPin": 40
+    },
+    {
+     "id": "J2-1",
+     "label": "SWCLK",
+     "kind": "digital",
+     "mcu": "SWCLK",
+     "connector": "J2",
+     "connectorPin": 1
+    },
+    {
+     "id": "J2-2",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "J2",
+     "connectorPin": 2
+    },
+    {
+     "id": "J2-3",
+     "label": "SWDIO",
+     "kind": "digital",
+     "mcu": "SWDIO",
+     "connector": "J2",
+     "connectorPin": 3
+    }
+   ],
+   "documents": [
+    {
+     "kind": "userManual",
+     "maker": "Raspberry Pi",
+     "id": "Pico 2 W",
+     "title": "Raspberry Pi Pico 2 W Datasheet",
+     "rev": "Release 3 (19/11/2026)",
+     "url": "https://datasheets.raspberrypi.com/picow/pico-2-w-datasheet.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Raspberry Pi",
+     "id": "RPI-PICO2W",
+     "title": "Raspberry Pi Pico 2 W schematic",
+     "rev": "2 (July 19, 2024)",
+     "url": "https://pip.raspberrypi.com/documents/RP-008306-DS"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Raspberry Pi",
+     "id": "RP2350",
+     "title": "RP2350 Datasheet",
+     "rev": "Release 9 (19/11/2026)",
+     "url": "https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Richtek",
+     "id": "RT6154A/B",
+     "title": "RT6154A/B buck-boost converter",
+     "rev": "DS6154A/B-05 (November 2024)",
+     "url": "https://www.richtek.com/content/dam/richtek/data/en/resources/product-specifications/rt61/rt6154a-rt6154b/product-data-sheets/pdf/DS6154AB-05.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "m0s-dock",
+   "pins": [
+    {
+     "id": "J3-6",
+     "label": "IO16",
+     "kind": "digital",
+     "mcu": "GPIO16",
+     "fn": "SPI SS / I2C0 SCL / PWM CH0",
+     "connector": "J3",
+     "connectorPin": 6
+    },
+    {
+     "id": "J3-5",
+     "label": "IO14",
+     "kind": "digital",
+     "mcu": "GPIO14",
+     "fn": "SPI MISO / I2C0 SCL / PWM CH2 / ADC",
+     "connector": "J3",
+     "connectorPin": 5
+    },
+    {
+     "id": "J3-4",
+     "label": "IO12",
+     "kind": "digital",
+     "mcu": "GPIO12",
+     "fn": "SPI SS / I2C0 SCL / PWM CH0 / ADC",
+     "connector": "J3",
+     "connectorPin": 4
+    },
+    {
+     "id": "J3-3",
+     "label": "IO10",
+     "kind": "digital",
+     "mcu": "GPIO10",
+     "fn": "SPI MISO / I2C0 SCL / PWM CH2 / ADC",
+     "connector": "J3",
+     "connectorPin": 3
+    },
+    {
+     "id": "J3-2",
+     "label": "5V",
+     "kind": "power",
+     "connector": "J3",
+     "connectorPin": 2
+    },
+    {
+     "id": "J3-1",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "J3",
+     "connectorPin": 1
+    },
+    {
+     "id": "J2-6",
+     "label": "IO17",
+     "kind": "digital",
+     "mcu": "GPIO17",
+     "fn": "SPI SCLK / I2C0 SDA / PWM CH1",
+     "connector": "J2",
+     "connectorPin": 6
+    },
+    {
+     "id": "J2-5",
+     "label": "IO15",
+     "kind": "digital",
+     "mcu": "GPIO15",
+     "fn": "SPI MOSI / I2C0 SDA / PWM CH3",
+     "connector": "J2",
+     "connectorPin": 5
+    },
+    {
+     "id": "J2-4",
+     "label": "IO13",
+     "kind": "digital",
+     "mcu": "GPIO13",
+     "fn": "SPI SCLK / I2C0 SDA / PWM CH1 / ADC",
+     "connector": "J2",
+     "connectorPin": 4
+    },
+    {
+     "id": "J2-3",
+     "label": "IO11",
+     "kind": "digital",
+     "mcu": "GPIO11",
+     "fn": "SPI MOSI / I2C0 SDA / PWM CH3",
+     "connector": "J2",
+     "connectorPin": 3
+    },
+    {
+     "id": "J2-2",
+     "label": "3V3",
+     "kind": "power",
+     "connector": "J2",
+     "connectorPin": 2
+    },
+    {
+     "id": "J2-1",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "J2",
+     "connectorPin": 1
+    },
+    {
+     "id": "J4-1",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "J4",
+     "connectorPin": 1
+    },
+    {
+     "id": "J4-2",
+     "label": "R",
+     "kind": "digital",
+     "mcu": "GPIO22",
+     "fn": "UART0 RX",
+     "connector": "J4",
+     "connectorPin": 2
+    },
+    {
+     "id": "J4-3",
+     "label": "T",
+     "kind": "digital",
+     "mcu": "GPIO21",
+     "fn": "UART0 TX",
+     "connector": "J4",
+     "connectorPin": 3
+    }
+   ],
+   "documents": [
+    {
+     "kind": "userManual",
+     "maker": "Sipeed",
+     "id": "M0S Dock",
+     "title": "Sipeed M0S Dock Specification",
+     "rev": "1.0",
+     "url": "https://dl.sipeed.com/shareURL/Maix-Zero/M0S/M0S_Dock/1_Specification"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Sipeed",
+     "id": "M0S-Dock",
+     "title": "Sipeed M0S Dock schematic",
+     "rev": "1.0 (14/01/2023)",
+     "url": "https://dl.sipeed.com/shareURL/Maix-Zero/M0S/M0S_Dock/2_Schematic"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Sipeed",
+     "id": "M0S",
+     "title": "Sipeed M0S module schematic",
+     "rev": "1.0",
+     "url": "https://dl.sipeed.com/shareURL/Maix-Zero/M0S/M0S/2_Schematic"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Bouffalo Lab",
+     "id": "BL616/BL618",
+     "title": "BL616/BL618 Datasheet",
+     "rev": "2.5",
+     "url": "https://aithinker-static.oss-cn-shenzhen.aliyuncs.com/docs/Public%20Document%20Center/WiFi/ai_m61/ChipManual/bl616_bl618_ds_en_2.5_open_.pdf"
+    },
+    {
+     "kind": "referenceManual",
+     "maker": "Bouffalo Lab",
+     "id": "BL616/BL618",
+     "title": "BL616/BL618 Reference Manual",
+     "rev": "0.98 (15/01/2025)",
+     "url": "https://aithinker-static.oss-cn-shenzhen.aliyuncs.com/docs/Public%20Document%20Center/WiFi/ai_m61/ChipManual/bl616_bl618_rm_en_0.98_open_.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "rp2350a",
+   "pins": [
+    {
+     "id": "IOVDD",
+     "label": "IOVDD",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 1
+    },
+    {
+     "id": "QSPI_IOVDD",
+     "label": "QSPI_IOVDD",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 54
+    },
+    {
+     "id": "USB_OTP_VDD",
+     "label": "USB_OTP_VDD",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 53
+    },
+    {
+     "id": "ADC_AVDD",
+     "label": "ADC_AVDD",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 44
+    },
+    {
+     "id": "VREG_VIN",
+     "label": "VREG_VIN",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 49
+    },
+    {
+     "id": "VREG_AVDD",
+     "label": "VREG_AVDD",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 46
+    },
+    {
+     "id": "VREG_LX",
+     "label": "VREG_LX",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 48
+    },
+    {
+     "id": "VREG_FB",
+     "label": "VREG_FB",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 50
+    },
+    {
+     "id": "DVDD",
+     "label": "DVDD",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 6
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "QFN-60",
+     "connectorPin": 61
+    },
+    {
+     "id": "VREG_PGND",
+     "label": "VREG_PGND",
+     "kind": "gnd",
+     "connector": "QFN-60",
+     "connectorPin": 47
+    },
+    {
+     "id": "XIN",
+     "label": "XIN",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 21
+    },
+    {
+     "id": "XOUT",
+     "label": "XOUT",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 22
+    },
+    {
+     "id": "RUN",
+     "label": "RUN",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 26
+    },
+    {
+     "id": "SWCLK",
+     "label": "SWCLK",
+     "kind": "digital",
+     "mcu": "SWCLK",
+     "connector": "QFN-60",
+     "connectorPin": 24
+    },
+    {
+     "id": "SWDIO",
+     "label": "SWDIO",
+     "kind": "digital",
+     "mcu": "SWDIO",
+     "connector": "QFN-60",
+     "connectorPin": 25
+    },
+    {
+     "id": "USB_DM",
+     "label": "USB_DM",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 51
+    },
+    {
+     "id": "USB_DP",
+     "label": "USB_DP",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 52
+    },
+    {
+     "id": "QSPI_SS",
+     "label": "QSPI_SS",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 60
+    },
+    {
+     "id": "QSPI_SCLK",
+     "label": "QSPI_SCLK",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 56
+    },
+    {
+     "id": "QSPI_SD0",
+     "label": "QSPI_SD0",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 57
+    },
+    {
+     "id": "QSPI_SD1",
+     "label": "QSPI_SD1",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 59
+    },
+    {
+     "id": "QSPI_SD2",
+     "label": "QSPI_SD2",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 58
+    },
+    {
+     "id": "QSPI_SD3",
+     "label": "QSPI_SD3",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 55
+    },
+    {
+     "id": "GPIO0",
+     "label": "GPIO0",
+     "kind": "digital",
+     "mcu": "GPIO0",
+     "fn": "SPI0 RX / UART0 TX / I2C0 SDA / PWM0 A / QMI CS1n / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 2
+    },
+    {
+     "id": "GPIO1",
+     "label": "GPIO1",
+     "kind": "digital",
+     "mcu": "GPIO1",
+     "fn": "SPI0 CSn / UART0 RX / I2C0 SCL / PWM0 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 3
+    },
+    {
+     "id": "GPIO2",
+     "label": "GPIO2",
+     "kind": "digital",
+     "mcu": "GPIO2",
+     "fn": "SPI0 SCK / UART0 CTS or TX / I2C1 SDA / PWM1 A / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 4
+    },
+    {
+     "id": "GPIO3",
+     "label": "GPIO3",
+     "kind": "digital",
+     "mcu": "GPIO3",
+     "fn": "SPI0 TX / UART0 RTS or RX / I2C1 SCL / PWM1 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 5
+    },
+    {
+     "id": "GPIO4",
+     "label": "GPIO4",
+     "kind": "digital",
+     "mcu": "GPIO4",
+     "fn": "SPI0 RX / UART1 TX / I2C0 SDA / PWM2 A / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 7
+    },
+    {
+     "id": "GPIO5",
+     "label": "GPIO5",
+     "kind": "digital",
+     "mcu": "GPIO5",
+     "fn": "SPI0 CSn / UART1 RX / I2C0 SCL / PWM2 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 8
+    },
+    {
+     "id": "GPIO6",
+     "label": "GPIO6",
+     "kind": "digital",
+     "mcu": "GPIO6",
+     "fn": "SPI0 SCK / UART1 CTS or TX / I2C1 SDA / PWM3 A / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 9
+    },
+    {
+     "id": "GPIO7",
+     "label": "GPIO7",
+     "kind": "digital",
+     "mcu": "GPIO7",
+     "fn": "SPI0 TX / UART1 RTS or RX / I2C1 SCL / PWM3 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 10
+    },
+    {
+     "id": "GPIO8",
+     "label": "GPIO8",
+     "kind": "digital",
+     "mcu": "GPIO8",
+     "fn": "SPI1 RX / UART1 TX / I2C0 SDA / PWM4 A / QMI CS1n / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 12
+    },
+    {
+     "id": "GPIO9",
+     "label": "GPIO9",
+     "kind": "digital",
+     "mcu": "GPIO9",
+     "fn": "SPI1 CSn / UART1 RX / I2C0 SCL / PWM4 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 13
+    },
+    {
+     "id": "GPIO10",
+     "label": "GPIO10",
+     "kind": "digital",
+     "mcu": "GPIO10",
+     "fn": "SPI1 SCK / UART1 CTS or TX / I2C1 SDA / PWM5 A / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 14
+    },
+    {
+     "id": "GPIO11",
+     "label": "GPIO11",
+     "kind": "digital",
+     "mcu": "GPIO11",
+     "fn": "SPI1 TX / UART1 RTS or RX / I2C1 SCL / PWM5 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 15
+    },
+    {
+     "id": "GPIO12",
+     "label": "GPIO12",
+     "kind": "digital",
+     "mcu": "GPIO12",
+     "fn": "SPI1 RX / UART0 TX / I2C0 SDA / PWM6 A / HSTX / CLOCK GPIN0 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 16
+    },
+    {
+     "id": "GPIO13",
+     "label": "GPIO13",
+     "kind": "digital",
+     "mcu": "GPIO13",
+     "fn": "SPI1 CSn / UART0 RX / I2C0 SCL / PWM6 B / HSTX / CLOCK GPOUT0 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 17
+    },
+    {
+     "id": "GPIO14",
+     "label": "GPIO14",
+     "kind": "digital",
+     "mcu": "GPIO14",
+     "fn": "SPI1 SCK / UART0 CTS or TX / I2C1 SDA / PWM7 A / HSTX / CLOCK GPIN1 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 18
+    },
+    {
+     "id": "GPIO15",
+     "label": "GPIO15",
+     "kind": "digital",
+     "mcu": "GPIO15",
+     "fn": "SPI1 TX / UART0 RTS or RX / I2C1 SCL / PWM7 B / HSTX / CLOCK GPOUT1 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 19
+    },
+    {
+     "id": "GPIO16",
+     "label": "GPIO16",
+     "kind": "digital",
+     "mcu": "GPIO16",
+     "fn": "SPI0 RX / UART0 TX / I2C0 SDA / PWM0 A / HSTX / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 27
+    },
+    {
+     "id": "GPIO17",
+     "label": "GPIO17",
+     "kind": "digital",
+     "mcu": "GPIO17",
+     "fn": "SPI0 CSn / UART0 RX / I2C0 SCL / PWM0 B / HSTX / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 28
+    },
+    {
+     "id": "GPIO18",
+     "label": "GPIO18",
+     "kind": "digital",
+     "mcu": "GPIO18",
+     "fn": "SPI0 SCK / UART0 CTS or TX / I2C1 SDA / PWM1 A / HSTX / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 29
+    },
+    {
+     "id": "GPIO19",
+     "label": "GPIO19",
+     "kind": "digital",
+     "mcu": "GPIO19",
+     "fn": "SPI0 TX / UART0 RTS or RX / I2C1 SCL / PWM1 B / HSTX / QMI CS1n / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 31
+    },
+    {
+     "id": "GPIO20",
+     "label": "GPIO20",
+     "kind": "digital",
+     "mcu": "GPIO20",
+     "fn": "SPI0 RX / UART1 TX / I2C0 SDA / PWM2 A / CLOCK GPIN0 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 32
+    },
+    {
+     "id": "GPIO21",
+     "label": "GPIO21",
+     "kind": "digital",
+     "mcu": "GPIO21",
+     "fn": "SPI0 CSn / UART1 RX / I2C0 SCL / PWM2 B / CLOCK GPOUT0 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 33
+    },
+    {
+     "id": "GPIO22",
+     "label": "GPIO22",
+     "kind": "digital",
+     "mcu": "GPIO22",
+     "fn": "SPI0 SCK / UART1 CTS or TX / I2C1 SDA / PWM3 A / CLOCK GPIN1 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 34
+    },
+    {
+     "id": "GPIO23",
+     "label": "GPIO23",
+     "kind": "digital",
+     "mcu": "GPIO23",
+     "fn": "SPI0 TX / UART1 RTS or RX / I2C1 SCL / PWM3 B / CLOCK GPOUT1 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 35
+    },
+    {
+     "id": "GPIO24",
+     "label": "GPIO24",
+     "kind": "digital",
+     "mcu": "GPIO24",
+     "fn": "SPI1 RX / UART1 TX / I2C0 SDA / PWM4 A / CLOCK GPOUT2 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 36
+    },
+    {
+     "id": "GPIO25",
+     "label": "GPIO25",
+     "kind": "digital",
+     "mcu": "GPIO25",
+     "fn": "SPI1 CSn / UART1 RX / I2C0 SCL / PWM4 B / CLOCK GPOUT3 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 37
+    },
+    {
+     "id": "GPIO26",
+     "label": "GPIO26_ADC0",
+     "kind": "digital",
+     "mcu": "GPIO26",
+     "fn": "ADC0 / SPI1 SCK / UART1 CTS or TX / I2C1 SDA / PWM5 A / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 40
+    },
+    {
+     "id": "GPIO27",
+     "label": "GPIO27_ADC1",
+     "kind": "digital",
+     "mcu": "GPIO27",
+     "fn": "ADC1 / SPI1 TX / UART1 RTS or RX / I2C1 SCL / PWM5 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 41
+    },
+    {
+     "id": "GPIO28",
+     "label": "GPIO28_ADC2",
+     "kind": "digital",
+     "mcu": "GPIO28",
+     "fn": "ADC2 / SPI1 RX / UART0 TX / I2C0 SDA / PWM6 A / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 42
+    },
+    {
+     "id": "GPIO29",
+     "label": "GPIO29_ADC3",
+     "kind": "digital",
+     "mcu": "GPIO29",
+     "fn": "ADC3 / SPI1 CSn / UART0 RX / I2C0 SCL / PWM6 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 43
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Raspberry Pi",
+     "id": "RP2350",
+     "title": "RP2350 Datasheet",
+     "rev": "Release 9 (19/11/2026)",
+     "url": "https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf"
+    },
+    {
+     "kind": "errata",
+     "maker": "Raspberry Pi",
+     "id": "RP2350 errata",
+     "title": "RP2350 errata, appendix D of the datasheet",
+     "rev": "Release 9 (19/11/2026)",
+     "url": "https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf#page=1352"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Raspberry Pi",
+     "id": "Hardware design with RP2350",
+     "title": "Hardware design with RP2350: the minimal boards",
+     "rev": "Release 3 (20/08/2026)",
+     "url": "https://datasheets.raspberrypi.com/rp2350/hardware-design-with-rp2350.pdf"
+    },
+    {
+     "kind": "coreManual",
+     "maker": "RISC-V International",
+     "id": "RISC-V ISA, volume I",
+     "title": "The RISC-V Instruction Set Manual, volume I: unprivileged architecture",
+     "url": "https://docs.riscv.org/reference/isa/_attachments/riscv-unprivileged.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Winbond",
+     "id": "W25Q128JV",
+     "title": "W25Q128JV 3V 128M-bit serial flash memory",
+     "rev": "I (August 23, 2021)",
+     "url": "https://www.winbond.com/resource-files/W25Q128JV%20RevI%2008232021%20Plus.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "rp2354a",
+   "pins": [
+    {
+     "id": "IOVDD",
+     "label": "IOVDD",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 1
+    },
+    {
+     "id": "QSPI_IOVDD",
+     "label": "QSPI_IOVDD",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 54
+    },
+    {
+     "id": "USB_OTP_VDD",
+     "label": "USB_OTP_VDD",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 53
+    },
+    {
+     "id": "ADC_AVDD",
+     "label": "ADC_AVDD",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 44
+    },
+    {
+     "id": "VREG_VIN",
+     "label": "VREG_VIN",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 49
+    },
+    {
+     "id": "VREG_AVDD",
+     "label": "VREG_AVDD",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 46
+    },
+    {
+     "id": "VREG_LX",
+     "label": "VREG_LX",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 48
+    },
+    {
+     "id": "VREG_FB",
+     "label": "VREG_FB",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 50
+    },
+    {
+     "id": "DVDD",
+     "label": "DVDD",
+     "kind": "power",
+     "connector": "QFN-60",
+     "connectorPin": 6
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "QFN-60",
+     "connectorPin": 61
+    },
+    {
+     "id": "VREG_PGND",
+     "label": "VREG_PGND",
+     "kind": "gnd",
+     "connector": "QFN-60",
+     "connectorPin": 47
+    },
+    {
+     "id": "XIN",
+     "label": "XIN",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 21
+    },
+    {
+     "id": "XOUT",
+     "label": "XOUT",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 22
+    },
+    {
+     "id": "RUN",
+     "label": "RUN",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 26
+    },
+    {
+     "id": "SWCLK",
+     "label": "SWCLK",
+     "kind": "digital",
+     "mcu": "SWCLK",
+     "connector": "QFN-60",
+     "connectorPin": 24
+    },
+    {
+     "id": "SWDIO",
+     "label": "SWDIO",
+     "kind": "digital",
+     "mcu": "SWDIO",
+     "connector": "QFN-60",
+     "connectorPin": 25
+    },
+    {
+     "id": "USB_DM",
+     "label": "USB_DM",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 51
+    },
+    {
+     "id": "USB_DP",
+     "label": "USB_DP",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 52
+    },
+    {
+     "id": "QSPI_SS",
+     "label": "QSPI_SS",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 60
+    },
+    {
+     "id": "QSPI_SCLK",
+     "label": "QSPI_SCLK",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 56
+    },
+    {
+     "id": "QSPI_SD0",
+     "label": "QSPI_SD0",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 57
+    },
+    {
+     "id": "QSPI_SD1",
+     "label": "QSPI_SD1",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 59
+    },
+    {
+     "id": "QSPI_SD2",
+     "label": "QSPI_SD2",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 58
+    },
+    {
+     "id": "QSPI_SD3",
+     "label": "QSPI_SD3",
+     "kind": "digital",
+     "connector": "QFN-60",
+     "connectorPin": 55
+    },
+    {
+     "id": "GPIO0",
+     "label": "GPIO0",
+     "kind": "digital",
+     "mcu": "GPIO0",
+     "fn": "SPI0 RX / UART0 TX / I2C0 SDA / PWM0 A / QMI CS1n / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 2
+    },
+    {
+     "id": "GPIO1",
+     "label": "GPIO1",
+     "kind": "digital",
+     "mcu": "GPIO1",
+     "fn": "SPI0 CSn / UART0 RX / I2C0 SCL / PWM0 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 3
+    },
+    {
+     "id": "GPIO2",
+     "label": "GPIO2",
+     "kind": "digital",
+     "mcu": "GPIO2",
+     "fn": "SPI0 SCK / UART0 CTS or TX / I2C1 SDA / PWM1 A / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 4
+    },
+    {
+     "id": "GPIO3",
+     "label": "GPIO3",
+     "kind": "digital",
+     "mcu": "GPIO3",
+     "fn": "SPI0 TX / UART0 RTS or RX / I2C1 SCL / PWM1 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 5
+    },
+    {
+     "id": "GPIO4",
+     "label": "GPIO4",
+     "kind": "digital",
+     "mcu": "GPIO4",
+     "fn": "SPI0 RX / UART1 TX / I2C0 SDA / PWM2 A / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 7
+    },
+    {
+     "id": "GPIO5",
+     "label": "GPIO5",
+     "kind": "digital",
+     "mcu": "GPIO5",
+     "fn": "SPI0 CSn / UART1 RX / I2C0 SCL / PWM2 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 8
+    },
+    {
+     "id": "GPIO6",
+     "label": "GPIO6",
+     "kind": "digital",
+     "mcu": "GPIO6",
+     "fn": "SPI0 SCK / UART1 CTS or TX / I2C1 SDA / PWM3 A / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 9
+    },
+    {
+     "id": "GPIO7",
+     "label": "GPIO7",
+     "kind": "digital",
+     "mcu": "GPIO7",
+     "fn": "SPI0 TX / UART1 RTS or RX / I2C1 SCL / PWM3 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 10
+    },
+    {
+     "id": "GPIO8",
+     "label": "GPIO8",
+     "kind": "digital",
+     "mcu": "GPIO8",
+     "fn": "SPI1 RX / UART1 TX / I2C0 SDA / PWM4 A / QMI CS1n / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 12
+    },
+    {
+     "id": "GPIO9",
+     "label": "GPIO9",
+     "kind": "digital",
+     "mcu": "GPIO9",
+     "fn": "SPI1 CSn / UART1 RX / I2C0 SCL / PWM4 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 13
+    },
+    {
+     "id": "GPIO10",
+     "label": "GPIO10",
+     "kind": "digital",
+     "mcu": "GPIO10",
+     "fn": "SPI1 SCK / UART1 CTS or TX / I2C1 SDA / PWM5 A / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 14
+    },
+    {
+     "id": "GPIO11",
+     "label": "GPIO11",
+     "kind": "digital",
+     "mcu": "GPIO11",
+     "fn": "SPI1 TX / UART1 RTS or RX / I2C1 SCL / PWM5 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 15
+    },
+    {
+     "id": "GPIO12",
+     "label": "GPIO12",
+     "kind": "digital",
+     "mcu": "GPIO12",
+     "fn": "SPI1 RX / UART0 TX / I2C0 SDA / PWM6 A / HSTX / CLOCK GPIN0 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 16
+    },
+    {
+     "id": "GPIO13",
+     "label": "GPIO13",
+     "kind": "digital",
+     "mcu": "GPIO13",
+     "fn": "SPI1 CSn / UART0 RX / I2C0 SCL / PWM6 B / HSTX / CLOCK GPOUT0 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 17
+    },
+    {
+     "id": "GPIO14",
+     "label": "GPIO14",
+     "kind": "digital",
+     "mcu": "GPIO14",
+     "fn": "SPI1 SCK / UART0 CTS or TX / I2C1 SDA / PWM7 A / HSTX / CLOCK GPIN1 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 18
+    },
+    {
+     "id": "GPIO15",
+     "label": "GPIO15",
+     "kind": "digital",
+     "mcu": "GPIO15",
+     "fn": "SPI1 TX / UART0 RTS or RX / I2C1 SCL / PWM7 B / HSTX / CLOCK GPOUT1 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 19
+    },
+    {
+     "id": "GPIO16",
+     "label": "GPIO16",
+     "kind": "digital",
+     "mcu": "GPIO16",
+     "fn": "SPI0 RX / UART0 TX / I2C0 SDA / PWM0 A / HSTX / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 27
+    },
+    {
+     "id": "GPIO17",
+     "label": "GPIO17",
+     "kind": "digital",
+     "mcu": "GPIO17",
+     "fn": "SPI0 CSn / UART0 RX / I2C0 SCL / PWM0 B / HSTX / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 28
+    },
+    {
+     "id": "GPIO18",
+     "label": "GPIO18",
+     "kind": "digital",
+     "mcu": "GPIO18",
+     "fn": "SPI0 SCK / UART0 CTS or TX / I2C1 SDA / PWM1 A / HSTX / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 29
+    },
+    {
+     "id": "GPIO19",
+     "label": "GPIO19",
+     "kind": "digital",
+     "mcu": "GPIO19",
+     "fn": "SPI0 TX / UART0 RTS or RX / I2C1 SCL / PWM1 B / HSTX / QMI CS1n / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 31
+    },
+    {
+     "id": "GPIO20",
+     "label": "GPIO20",
+     "kind": "digital",
+     "mcu": "GPIO20",
+     "fn": "SPI0 RX / UART1 TX / I2C0 SDA / PWM2 A / CLOCK GPIN0 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 32
+    },
+    {
+     "id": "GPIO21",
+     "label": "GPIO21",
+     "kind": "digital",
+     "mcu": "GPIO21",
+     "fn": "SPI0 CSn / UART1 RX / I2C0 SCL / PWM2 B / CLOCK GPOUT0 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 33
+    },
+    {
+     "id": "GPIO22",
+     "label": "GPIO22",
+     "kind": "digital",
+     "mcu": "GPIO22",
+     "fn": "SPI0 SCK / UART1 CTS or TX / I2C1 SDA / PWM3 A / CLOCK GPIN1 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 34
+    },
+    {
+     "id": "GPIO23",
+     "label": "GPIO23",
+     "kind": "digital",
+     "mcu": "GPIO23",
+     "fn": "SPI0 TX / UART1 RTS or RX / I2C1 SCL / PWM3 B / CLOCK GPOUT1 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 35
+    },
+    {
+     "id": "GPIO24",
+     "label": "GPIO24",
+     "kind": "digital",
+     "mcu": "GPIO24",
+     "fn": "SPI1 RX / UART1 TX / I2C0 SDA / PWM4 A / CLOCK GPOUT2 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 36
+    },
+    {
+     "id": "GPIO25",
+     "label": "GPIO25",
+     "kind": "digital",
+     "mcu": "GPIO25",
+     "fn": "SPI1 CSn / UART1 RX / I2C0 SCL / PWM4 B / CLOCK GPOUT3 / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 37
+    },
+    {
+     "id": "GPIO26",
+     "label": "GPIO26_ADC0",
+     "kind": "digital",
+     "mcu": "GPIO26",
+     "fn": "ADC0 / SPI1 SCK / UART1 CTS or TX / I2C1 SDA / PWM5 A / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 40
+    },
+    {
+     "id": "GPIO27",
+     "label": "GPIO27_ADC1",
+     "kind": "digital",
+     "mcu": "GPIO27",
+     "fn": "ADC1 / SPI1 TX / UART1 RTS or RX / I2C1 SCL / PWM5 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 41
+    },
+    {
+     "id": "GPIO28",
+     "label": "GPIO28_ADC2",
+     "kind": "digital",
+     "mcu": "GPIO28",
+     "fn": "ADC2 / SPI1 RX / UART0 TX / I2C0 SDA / PWM6 A / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 42
+    },
+    {
+     "id": "GPIO29",
+     "label": "GPIO29_ADC3",
+     "kind": "digital",
+     "mcu": "GPIO29",
+     "fn": "ADC3 / SPI1 CSn / UART0 RX / I2C0 SCL / PWM6 B / PIO",
+     "connector": "QFN-60",
+     "connectorPin": 43
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Raspberry Pi",
+     "id": "RP2350",
+     "title": "RP2350 Datasheet",
+     "rev": "Release 9 (19/11/2026)",
+     "url": "https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf"
+    },
+    {
+     "kind": "errata",
+     "maker": "Raspberry Pi",
+     "id": "RP2350 errata",
+     "title": "RP2350 errata, appendix D of the datasheet",
+     "rev": "Release 9 (19/11/2026)",
+     "url": "https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf#page=1352"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Raspberry Pi",
+     "id": "Hardware design with RP2350",
+     "title": "Hardware design with RP2350: the minimal boards",
+     "rev": "Release 3 (20/08/2026)",
+     "url": "https://datasheets.raspberrypi.com/rp2350/hardware-design-with-rp2350.pdf"
+    },
+    {
+     "kind": "coreManual",
+     "maker": "RISC-V International",
+     "id": "RISC-V ISA, volume I",
+     "title": "The RISC-V Instruction Set Manual, volume I: unprivileged architecture",
+     "url": "https://docs.riscv.org/reference/isa/_attachments/riscv-unprivileged.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "bl616",
+   "pins": [
+    {
+     "id": "AVDD33_AON",
+     "label": "AVDD33_AON",
+     "kind": "power",
+     "connector": "QFN-40",
+     "connectorPin": 18
+    },
+    {
+     "id": "PVDD33_DCDC",
+     "label": "PVDD33_DCDC",
+     "kind": "power",
+     "connector": "QFN-40",
+     "connectorPin": 20
+    },
+    {
+     "id": "VDDIO1",
+     "label": "VDDIO1",
+     "kind": "power",
+     "connector": "QFN-40",
+     "connectorPin": 8
+    },
+    {
+     "id": "VDDIO2",
+     "label": "VDDIO2",
+     "kind": "power",
+     "connector": "QFN-40",
+     "connectorPin": 30
+    },
+    {
+     "id": "VDDIO_USB",
+     "label": "VDDIO_USB",
+     "kind": "power",
+     "connector": "QFN-40",
+     "connectorPin": 24
+    },
+    {
+     "id": "AVDD33_RF1",
+     "label": "AVDD33_RF1",
+     "kind": "power",
+     "connector": "QFN-40",
+     "connectorPin": 2
+    },
+    {
+     "id": "AVDD33_RF2",
+     "label": "AVDD33_RF2",
+     "kind": "power",
+     "connector": "QFN-40",
+     "connectorPin": 3
+    },
+    {
+     "id": "AVDD33_RF3",
+     "label": "AVDD33_RF3",
+     "kind": "power",
+     "connector": "QFN-40",
+     "connectorPin": 37
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "QFN-40",
+     "connectorPin": 41
+    },
+    {
+     "id": "SW_DCDC",
+     "label": "SW_DCDC",
+     "kind": "power",
+     "connector": "QFN-40",
+     "connectorPin": 21
+    },
+    {
+     "id": "DCDC_OUT",
+     "label": "DCDC_OUT",
+     "kind": "power",
+     "connector": "QFN-40",
+     "connectorPin": 22
+    },
+    {
+     "id": "AVDD18_RF",
+     "label": "AVDD18_RF",
+     "kind": "power",
+     "connector": "QFN-40",
+     "connectorPin": 38
+    },
+    {
+     "id": "AVDD15_RF1",
+     "label": "AVDD15_RF1",
+     "kind": "power",
+     "connector": "QFN-40",
+     "connectorPin": 40
+    },
+    {
+     "id": "AVDD15_RF2",
+     "label": "AVDD15_RF2",
+     "kind": "power",
+     "connector": "QFN-40",
+     "connectorPin": 39
+    },
+    {
+     "id": "VDD18_FLASH",
+     "label": "VDD18_FLASH",
+     "kind": "power",
+     "connector": "QFN-40",
+     "connectorPin": 19
+    },
+    {
+     "id": "DVDD11",
+     "label": "DVDD11",
+     "kind": "power",
+     "connector": "QFN-40",
+     "connectorPin": 23
+    },
+    {
+     "id": "CHIP_EN",
+     "label": "CHIP_EN",
+     "kind": "digital",
+     "connector": "QFN-40",
+     "connectorPin": 17
+    },
+    {
+     "id": "XTAL_IN",
+     "label": "XTAL_IN",
+     "kind": "digital",
+     "connector": "QFN-40",
+     "connectorPin": 35
+    },
+    {
+     "id": "XTAL_OUT",
+     "label": "XTAL_OUT",
+     "kind": "digital",
+     "connector": "QFN-40",
+     "connectorPin": 36
+    },
+    {
+     "id": "ANT",
+     "label": "ANT",
+     "kind": "analog",
+     "connector": "QFN-40",
+     "connectorPin": 1
+    },
+    {
+     "id": "USB_DM",
+     "label": "USB_DM",
+     "kind": "digital",
+     "connector": "QFN-40",
+     "connectorPin": 26
+    },
+    {
+     "id": "USB_DP",
+     "label": "USB_DP",
+     "kind": "digital",
+     "connector": "QFN-40",
+     "connectorPin": 25
+    },
+    {
+     "id": "GPIO0",
+     "label": "GPIO0",
+     "kind": "digital",
+     "mcu": "GPIO0",
+     "fn": "ADC CH9 / SPI SS / I2C0/1 SCL / PWM CH0 / I2S BCLK / JTAG TMS / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 4
+    },
+    {
+     "id": "GPIO1",
+     "label": "GPIO1",
+     "kind": "digital",
+     "mcu": "GPIO1",
+     "fn": "ADC CH8 / SPI SCLK / I2C0/1 SDA / PWM CH1 / I2S FS / JTAG TCK / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 5
+    },
+    {
+     "id": "GPIO2",
+     "label": "GPIO2/BOOT",
+     "kind": "digital",
+     "mcu": "GPIO2",
+     "fn": "ADC CH2 / SPI MISO / I2C0/1 SCL / PWM CH2 / I2S DI / JTAG TDO / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 6
+    },
+    {
+     "id": "GPIO3",
+     "label": "GPIO3",
+     "kind": "digital",
+     "mcu": "GPIO3",
+     "fn": "ADC CH3 / SPI MOSI / I2C0/1 SDA / PWM CH3 / I2S DO / JTAG TDI / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 7
+    },
+    {
+     "id": "GPIO10",
+     "label": "GPIO10",
+     "kind": "digital",
+     "mcu": "GPIO10",
+     "fn": "ADC CH7 / SPI MISO / I2C0/1 SCL / PWM CH2 / I2S DI / SDH DAT1 / JTAG TDO / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 9
+    },
+    {
+     "id": "GPIO11",
+     "label": "GPIO11",
+     "kind": "digital",
+     "mcu": "GPIO11",
+     "fn": "SPI MOSI / I2C0/1 SDA / PWM CH3 / I2S DO / SDH DAT0 / JTAG TDI / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 10
+    },
+    {
+     "id": "GPIO12",
+     "label": "GPIO12",
+     "kind": "digital",
+     "mcu": "GPIO12",
+     "fn": "ADC CH6 / SPI SS / I2C0/1 SCL / PWM CH0 / I2S BCLK / SDH CLK / JTAG TMS / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 11
+    },
+    {
+     "id": "GPIO13",
+     "label": "GPIO13",
+     "kind": "digital",
+     "mcu": "GPIO13",
+     "fn": "ADC CH5 / SPI SCLK / I2C0/1 SDA / PWM CH1 / I2S FS / SDH CMD / JTAG TCK / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 12
+    },
+    {
+     "id": "GPIO14",
+     "label": "GPIO14",
+     "kind": "digital",
+     "mcu": "GPIO14",
+     "fn": "ADC CH4 / SPI MISO / I2C0/1 SCL / PWM CH2 / I2S DI / SDH DAT3 / JTAG TDO / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 13
+    },
+    {
+     "id": "GPIO15",
+     "label": "GPIO15",
+     "kind": "digital",
+     "mcu": "GPIO15",
+     "fn": "SPI MOSI / I2C0/1 SDA / PWM CH3 / I2S DO / SDH DAT2 / JTAG TDI / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 14
+    },
+    {
+     "id": "GPIO16",
+     "label": "GPIO16",
+     "kind": "digital",
+     "mcu": "GPIO16",
+     "fn": "SPI SS / I2C0/1 SCL / PWM CH0 / I2S BCLK / XTAL32K_IN / JTAG TMS / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 15
+    },
+    {
+     "id": "GPIO17",
+     "label": "GPIO17",
+     "kind": "digital",
+     "mcu": "GPIO17",
+     "fn": "SPI SCLK / I2C0/1 SDA / PWM CH1 / I2S FS / XTAL32K_OUT / JTAG TCK / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 16
+    },
+    {
+     "id": "GPIO20",
+     "label": "GPIO20",
+     "kind": "digital",
+     "mcu": "GPIO20",
+     "fn": "ADC CH0 / SPI SS / I2C0/1 SCL / PWM CH0 / I2S BCLK / JTAG TMS / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 27
+    },
+    {
+     "id": "GPIO21",
+     "label": "GPIO21",
+     "kind": "digital",
+     "mcu": "GPIO21",
+     "fn": "SPI SCLK / I2C0/1 SDA / PWM CH1 / I2S FS / JTAG TCK / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 28
+    },
+    {
+     "id": "GPIO22",
+     "label": "GPIO22",
+     "kind": "digital",
+     "mcu": "GPIO22",
+     "fn": "SPI MISO / I2C0/1 SCL / PWM CH2 / I2S DI / JTAG TDO / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 29
+    },
+    {
+     "id": "GPIO27",
+     "label": "GPIO27",
+     "kind": "digital",
+     "mcu": "GPIO27",
+     "fn": "ADC CH10 / SPI MOSI / I2C0/1 SDA / PWM CH3 / I2S DO / JTAG TDI / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 31
+    },
+    {
+     "id": "GPIO28",
+     "label": "GPIO28",
+     "kind": "digital",
+     "mcu": "GPIO28",
+     "fn": "SPI SS / I2C0/1 SCL / PWM CH0 / I2S BCLK / JTAG TMS / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 32
+    },
+    {
+     "id": "GPIO29",
+     "label": "GPIO29",
+     "kind": "digital",
+     "mcu": "GPIO29",
+     "fn": "SPI SCLK / I2C0/1 SDA / PWM CH1 / I2S FS / JTAG TCK / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 33
+    },
+    {
+     "id": "GPIO30",
+     "label": "GPIO30",
+     "kind": "digital",
+     "mcu": "GPIO30",
+     "fn": "SPI MISO / I2C0/1 SCL / PWM CH2 / I2S DI / JTAG TDO / any UART signal",
+     "connector": "QFN-40",
+     "connectorPin": 34
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Bouffalo Lab",
+     "id": "BL616/BL618",
+     "title": "BL616/BL618 Datasheet",
+     "rev": "2.5",
+     "url": "https://aithinker-static.oss-cn-shenzhen.aliyuncs.com/docs/Public%20Document%20Center/WiFi/ai_m61/ChipManual/bl616_bl618_ds_en_2.5_open_.pdf"
+    },
+    {
+     "kind": "referenceManual",
+     "maker": "Bouffalo Lab",
+     "id": "BL616/BL618",
+     "title": "BL616/BL618 Reference Manual",
+     "rev": "0.98 (15/01/2025)",
+     "url": "https://aithinker-static.oss-cn-shenzhen.aliyuncs.com/docs/Public%20Document%20Center/WiFi/ai_m61/ChipManual/bl616_bl618_rm_en_0.98_open_.pdf"
+    },
+    {
+     "kind": "coreManual",
+     "maker": "RISC-V International",
+     "id": "RISC-V ISA, volume I",
+     "title": "The RISC-V Instruction Set Manual, volume I: unprivileged architecture",
+     "url": "https://docs.riscv.org/reference/isa/_attachments/riscv-unprivileged.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "m0s",
+   "pins": [
+    {
+     "id": "3V3",
+     "label": "3V3",
+     "kind": "power",
+     "connector": "M0S",
+     "connectorPin": 2
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "M0S",
+     "connectorPin": 1
+    },
+    {
+     "id": "CHIP_EN",
+     "label": "CHIP_EN",
+     "kind": "digital",
+     "connector": "M0S",
+     "connectorPin": 3
+    },
+    {
+     "id": "USB_DM",
+     "label": "USB_DM",
+     "kind": "digital",
+     "connector": "M0S",
+     "connectorPin": 13
+    },
+    {
+     "id": "USB_DP",
+     "label": "USB_DP",
+     "kind": "digital",
+     "connector": "M0S",
+     "connectorPin": 12
+    },
+    {
+     "id": "GPIO0",
+     "label": "GPIO0",
+     "kind": "digital",
+     "mcu": "GPIO0",
+     "fn": "ADC CH9 / SPI SS / I2C0/1 SCL / PWM CH0 / I2S BCLK / JTAG TMS / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 21
+    },
+    {
+     "id": "GPIO1",
+     "label": "GPIO1",
+     "kind": "digital",
+     "mcu": "GPIO1",
+     "fn": "ADC CH8 / SPI SCLK / I2C0/1 SDA / PWM CH1 / I2S FS / JTAG TCK / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 22
+    },
+    {
+     "id": "GPIO2",
+     "label": "GPIO2/BOOT",
+     "kind": "digital",
+     "mcu": "GPIO2",
+     "fn": "ADC CH2 / SPI MISO / I2C0/1 SCL / PWM CH2 / I2S DI / JTAG TDO / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 23
+    },
+    {
+     "id": "GPIO3",
+     "label": "GPIO3",
+     "kind": "digital",
+     "mcu": "GPIO3",
+     "fn": "ADC CH3 / SPI MOSI / I2C0/1 SDA / PWM CH3 / I2S DO / JTAG TDI / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 24
+    },
+    {
+     "id": "ANT",
+     "label": "ANT",
+     "kind": "analog",
+     "connector": "M0S",
+     "connectorPin": 26
+    },
+    {
+     "id": "GPIO10",
+     "label": "GPIO10",
+     "kind": "digital",
+     "mcu": "GPIO10",
+     "fn": "ADC CH7 / SPI MISO / I2C0/1 SCL / PWM CH2 / I2S DI / SDH DAT1 / JTAG TDO / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 4
+    },
+    {
+     "id": "GPIO11",
+     "label": "GPIO11",
+     "kind": "digital",
+     "mcu": "GPIO11",
+     "fn": "SPI MOSI / I2C0/1 SDA / PWM CH3 / I2S DO / SDH DAT0 / JTAG TDI / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 5
+    },
+    {
+     "id": "GPIO12",
+     "label": "GPIO12",
+     "kind": "digital",
+     "mcu": "GPIO12",
+     "fn": "ADC CH6 / SPI SS / I2C0/1 SCL / PWM CH0 / I2S BCLK / SDH CLK / JTAG TMS / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 6
+    },
+    {
+     "id": "GPIO13",
+     "label": "GPIO13",
+     "kind": "digital",
+     "mcu": "GPIO13",
+     "fn": "ADC CH5 / SPI SCLK / I2C0/1 SDA / PWM CH1 / I2S FS / SDH CMD / JTAG TCK / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 7
+    },
+    {
+     "id": "GPIO14",
+     "label": "GPIO14",
+     "kind": "digital",
+     "mcu": "GPIO14",
+     "fn": "ADC CH4 / SPI MISO / I2C0/1 SCL / PWM CH2 / I2S DI / SDH DAT3 / JTAG TDO / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 8
+    },
+    {
+     "id": "GPIO15",
+     "label": "GPIO15",
+     "kind": "digital",
+     "mcu": "GPIO15",
+     "fn": "SPI MOSI / I2C0/1 SDA / PWM CH3 / I2S DO / SDH DAT2 / JTAG TDI / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 9
+    },
+    {
+     "id": "GPIO16",
+     "label": "GPIO16",
+     "kind": "digital",
+     "mcu": "GPIO16",
+     "fn": "SPI SS / I2C0/1 SCL / PWM CH0 / I2S BCLK / XTAL32K_IN / JTAG TMS / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 10
+    },
+    {
+     "id": "GPIO17",
+     "label": "GPIO17",
+     "kind": "digital",
+     "mcu": "GPIO17",
+     "fn": "SPI SCLK / I2C0/1 SDA / PWM CH1 / I2S FS / XTAL32K_OUT / JTAG TCK / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 11
+    },
+    {
+     "id": "GPIO20",
+     "label": "GPIO20",
+     "kind": "digital",
+     "mcu": "GPIO20",
+     "fn": "ADC CH0 / SPI SS / I2C0/1 SCL / PWM CH0 / I2S BCLK / JTAG TMS / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 14
+    },
+    {
+     "id": "GPIO21",
+     "label": "GPIO21",
+     "kind": "digital",
+     "mcu": "GPIO21",
+     "fn": "SPI SCLK / I2C0/1 SDA / PWM CH1 / I2S FS / JTAG TCK / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 15
+    },
+    {
+     "id": "GPIO22",
+     "label": "GPIO22",
+     "kind": "digital",
+     "mcu": "GPIO22",
+     "fn": "SPI MISO / I2C0/1 SCL / PWM CH2 / I2S DI / JTAG TDO / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 16
+    },
+    {
+     "id": "GPIO27",
+     "label": "GPIO27",
+     "kind": "digital",
+     "mcu": "GPIO27",
+     "fn": "ADC CH10 / SPI MOSI / I2C0/1 SDA / PWM CH3 / I2S DO / JTAG TDI / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 17
+    },
+    {
+     "id": "GPIO28",
+     "label": "GPIO28",
+     "kind": "digital",
+     "mcu": "GPIO28",
+     "fn": "SPI SS / I2C0/1 SCL / PWM CH0 / I2S BCLK / JTAG TMS / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 18
+    },
+    {
+     "id": "GPIO29",
+     "label": "GPIO29",
+     "kind": "digital",
+     "mcu": "GPIO29",
+     "fn": "SPI SCLK / I2C0/1 SDA / PWM CH1 / I2S FS / JTAG TCK / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 19
+    },
+    {
+     "id": "GPIO30",
+     "label": "GPIO30",
+     "kind": "digital",
+     "mcu": "GPIO30",
+     "fn": "SPI MISO / I2C0/1 SCL / PWM CH2 / I2S DI / JTAG TDO / any UART signal",
+     "connector": "M0S",
+     "connectorPin": 20
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Bouffalo Lab",
+     "id": "BL616/BL618",
+     "title": "BL616/BL618 Datasheet",
+     "rev": "2.5",
+     "url": "https://aithinker-static.oss-cn-shenzhen.aliyuncs.com/docs/Public%20Document%20Center/WiFi/ai_m61/ChipManual/bl616_bl618_ds_en_2.5_open_.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Sipeed",
+     "id": "M0S",
+     "title": "Sipeed M0S module schematic",
+     "rev": "1.0",
+     "url": "https://dl.sipeed.com/shareURL/Maix-Zero/M0S/M0S/2_Schematic"
+    },
+    {
+     "kind": "referenceManual",
+     "maker": "Bouffalo Lab",
+     "id": "BL616/BL618",
+     "title": "BL616/BL618 Reference Manual",
+     "rev": "0.98 (15/01/2025)",
+     "url": "https://aithinker-static.oss-cn-shenzhen.aliyuncs.com/docs/Public%20Document%20Center/WiFi/ai_m61/ChipManual/bl616_bl618_rm_en_0.98_open_.pdf"
+    },
+    {
+     "kind": "coreManual",
+     "maker": "RISC-V International",
+     "id": "RISC-V ISA, volume I",
+     "title": "The RISC-V Instruction Set Manual, volume I: unprivileged architecture",
+     "url": "https://docs.riscv.org/reference/isa/_attachments/riscv-unprivileged.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
    "id": "esp-12e",
    "pins": [
     {
@@ -22134,6 +24700,518 @@
    "noDatasheet": null
   },
   {
+   "id": "stm32l476rg",
+   "pins": [
+    {
+     "id": "VDD",
+     "label": "VDD",
+     "kind": "power",
+     "connector": "LQFP64",
+     "connectorPin": 19
+    },
+    {
+     "id": "VDDA",
+     "label": "VDDA",
+     "kind": "power",
+     "connector": "LQFP64",
+     "connectorPin": 13
+    },
+    {
+     "id": "VDDUSB",
+     "label": "VDDUSB",
+     "kind": "power",
+     "connector": "LQFP64",
+     "connectorPin": 48
+    },
+    {
+     "id": "VBAT",
+     "label": "VBAT",
+     "kind": "power",
+     "connector": "LQFP64",
+     "connectorPin": 1
+    },
+    {
+     "id": "VSS",
+     "label": "VSS",
+     "kind": "gnd",
+     "connector": "LQFP64",
+     "connectorPin": 18
+    },
+    {
+     "id": "VSSA",
+     "label": "VSSA",
+     "kind": "gnd",
+     "connector": "LQFP64",
+     "connectorPin": 12
+    },
+    {
+     "id": "NRST",
+     "label": "NRST",
+     "kind": "digital",
+     "connector": "LQFP64",
+     "connectorPin": 7
+    },
+    {
+     "id": "BOOT0",
+     "label": "BOOT0",
+     "kind": "digital",
+     "connector": "LQFP64",
+     "connectorPin": 60
+    },
+    {
+     "id": "PA0",
+     "label": "PA0",
+     "kind": "digital",
+     "mcu": "PA0",
+     "connector": "LQFP64",
+     "connectorPin": 14
+    },
+    {
+     "id": "PA1",
+     "label": "PA1",
+     "kind": "digital",
+     "mcu": "PA1",
+     "connector": "LQFP64",
+     "connectorPin": 15
+    },
+    {
+     "id": "PA2",
+     "label": "PA2",
+     "kind": "digital",
+     "mcu": "PA2",
+     "connector": "LQFP64",
+     "connectorPin": 16
+    },
+    {
+     "id": "PA3",
+     "label": "PA3",
+     "kind": "digital",
+     "mcu": "PA3",
+     "connector": "LQFP64",
+     "connectorPin": 17
+    },
+    {
+     "id": "PA4",
+     "label": "PA4",
+     "kind": "digital",
+     "mcu": "PA4",
+     "connector": "LQFP64",
+     "connectorPin": 20
+    },
+    {
+     "id": "PA5",
+     "label": "PA5",
+     "kind": "digital",
+     "mcu": "PA5",
+     "connector": "LQFP64",
+     "connectorPin": 21
+    },
+    {
+     "id": "PA6",
+     "label": "PA6",
+     "kind": "digital",
+     "mcu": "PA6",
+     "connector": "LQFP64",
+     "connectorPin": 22
+    },
+    {
+     "id": "PA7",
+     "label": "PA7",
+     "kind": "digital",
+     "mcu": "PA7",
+     "connector": "LQFP64",
+     "connectorPin": 23
+    },
+    {
+     "id": "PA8",
+     "label": "PA8",
+     "kind": "digital",
+     "mcu": "PA8",
+     "connector": "LQFP64",
+     "connectorPin": 41
+    },
+    {
+     "id": "PA9",
+     "label": "PA9",
+     "kind": "digital",
+     "mcu": "PA9",
+     "connector": "LQFP64",
+     "connectorPin": 42
+    },
+    {
+     "id": "PA10",
+     "label": "PA10",
+     "kind": "digital",
+     "mcu": "PA10",
+     "connector": "LQFP64",
+     "connectorPin": 43
+    },
+    {
+     "id": "PA11",
+     "label": "PA11",
+     "kind": "digital",
+     "mcu": "PA11",
+     "connector": "LQFP64",
+     "connectorPin": 44
+    },
+    {
+     "id": "PA12",
+     "label": "PA12",
+     "kind": "digital",
+     "mcu": "PA12",
+     "connector": "LQFP64",
+     "connectorPin": 45
+    },
+    {
+     "id": "PA13",
+     "label": "PA13",
+     "kind": "digital",
+     "mcu": "PA13",
+     "connector": "LQFP64",
+     "connectorPin": 46
+    },
+    {
+     "id": "PA14",
+     "label": "PA14",
+     "kind": "digital",
+     "mcu": "PA14",
+     "connector": "LQFP64",
+     "connectorPin": 49
+    },
+    {
+     "id": "PA15",
+     "label": "PA15",
+     "kind": "digital",
+     "mcu": "PA15",
+     "connector": "LQFP64",
+     "connectorPin": 50
+    },
+    {
+     "id": "PB0",
+     "label": "PB0",
+     "kind": "digital",
+     "mcu": "PB0",
+     "connector": "LQFP64",
+     "connectorPin": 26
+    },
+    {
+     "id": "PB1",
+     "label": "PB1",
+     "kind": "digital",
+     "mcu": "PB1",
+     "connector": "LQFP64",
+     "connectorPin": 27
+    },
+    {
+     "id": "PB2",
+     "label": "PB2",
+     "kind": "digital",
+     "mcu": "PB2",
+     "connector": "LQFP64",
+     "connectorPin": 28
+    },
+    {
+     "id": "PB3",
+     "label": "PB3",
+     "kind": "digital",
+     "mcu": "PB3",
+     "connector": "LQFP64",
+     "connectorPin": 55
+    },
+    {
+     "id": "PB4",
+     "label": "PB4",
+     "kind": "digital",
+     "mcu": "PB4",
+     "connector": "LQFP64",
+     "connectorPin": 56
+    },
+    {
+     "id": "PB5",
+     "label": "PB5",
+     "kind": "digital",
+     "mcu": "PB5",
+     "connector": "LQFP64",
+     "connectorPin": 57
+    },
+    {
+     "id": "PB6",
+     "label": "PB6",
+     "kind": "digital",
+     "mcu": "PB6",
+     "connector": "LQFP64",
+     "connectorPin": 58
+    },
+    {
+     "id": "PB7",
+     "label": "PB7",
+     "kind": "digital",
+     "mcu": "PB7",
+     "connector": "LQFP64",
+     "connectorPin": 59
+    },
+    {
+     "id": "PB8",
+     "label": "PB8",
+     "kind": "digital",
+     "mcu": "PB8",
+     "connector": "LQFP64",
+     "connectorPin": 61
+    },
+    {
+     "id": "PB9",
+     "label": "PB9",
+     "kind": "digital",
+     "mcu": "PB9",
+     "connector": "LQFP64",
+     "connectorPin": 62
+    },
+    {
+     "id": "PB10",
+     "label": "PB10",
+     "kind": "digital",
+     "mcu": "PB10",
+     "connector": "LQFP64",
+     "connectorPin": 29
+    },
+    {
+     "id": "PB11",
+     "label": "PB11",
+     "kind": "digital",
+     "mcu": "PB11",
+     "connector": "LQFP64",
+     "connectorPin": 30
+    },
+    {
+     "id": "PB12",
+     "label": "PB12",
+     "kind": "digital",
+     "mcu": "PB12",
+     "connector": "LQFP64",
+     "connectorPin": 33
+    },
+    {
+     "id": "PB13",
+     "label": "PB13",
+     "kind": "digital",
+     "mcu": "PB13",
+     "connector": "LQFP64",
+     "connectorPin": 34
+    },
+    {
+     "id": "PB14",
+     "label": "PB14",
+     "kind": "digital",
+     "mcu": "PB14",
+     "connector": "LQFP64",
+     "connectorPin": 35
+    },
+    {
+     "id": "PB15",
+     "label": "PB15",
+     "kind": "digital",
+     "mcu": "PB15",
+     "connector": "LQFP64",
+     "connectorPin": 36
+    },
+    {
+     "id": "PC0",
+     "label": "PC0",
+     "kind": "digital",
+     "mcu": "PC0",
+     "connector": "LQFP64",
+     "connectorPin": 8
+    },
+    {
+     "id": "PC1",
+     "label": "PC1",
+     "kind": "digital",
+     "mcu": "PC1",
+     "connector": "LQFP64",
+     "connectorPin": 9
+    },
+    {
+     "id": "PC2",
+     "label": "PC2",
+     "kind": "digital",
+     "mcu": "PC2",
+     "connector": "LQFP64",
+     "connectorPin": 10
+    },
+    {
+     "id": "PC3",
+     "label": "PC3",
+     "kind": "digital",
+     "mcu": "PC3",
+     "connector": "LQFP64",
+     "connectorPin": 11
+    },
+    {
+     "id": "PC4",
+     "label": "PC4",
+     "kind": "digital",
+     "mcu": "PC4",
+     "connector": "LQFP64",
+     "connectorPin": 24
+    },
+    {
+     "id": "PC5",
+     "label": "PC5",
+     "kind": "digital",
+     "mcu": "PC5",
+     "connector": "LQFP64",
+     "connectorPin": 25
+    },
+    {
+     "id": "PC6",
+     "label": "PC6",
+     "kind": "digital",
+     "mcu": "PC6",
+     "connector": "LQFP64",
+     "connectorPin": 37
+    },
+    {
+     "id": "PC7",
+     "label": "PC7",
+     "kind": "digital",
+     "mcu": "PC7",
+     "connector": "LQFP64",
+     "connectorPin": 38
+    },
+    {
+     "id": "PC8",
+     "label": "PC8",
+     "kind": "digital",
+     "mcu": "PC8",
+     "connector": "LQFP64",
+     "connectorPin": 39
+    },
+    {
+     "id": "PC9",
+     "label": "PC9",
+     "kind": "digital",
+     "mcu": "PC9",
+     "connector": "LQFP64",
+     "connectorPin": 40
+    },
+    {
+     "id": "PC10",
+     "label": "PC10",
+     "kind": "digital",
+     "mcu": "PC10",
+     "connector": "LQFP64",
+     "connectorPin": 51
+    },
+    {
+     "id": "PC11",
+     "label": "PC11",
+     "kind": "digital",
+     "mcu": "PC11",
+     "connector": "LQFP64",
+     "connectorPin": 52
+    },
+    {
+     "id": "PC12",
+     "label": "PC12",
+     "kind": "digital",
+     "mcu": "PC12",
+     "connector": "LQFP64",
+     "connectorPin": 53
+    },
+    {
+     "id": "PC13",
+     "label": "PC13",
+     "kind": "digital",
+     "mcu": "PC13",
+     "connector": "LQFP64",
+     "connectorPin": 2
+    },
+    {
+     "id": "PC14",
+     "label": "PC14",
+     "kind": "digital",
+     "mcu": "PC14",
+     "connector": "LQFP64",
+     "connectorPin": 3
+    },
+    {
+     "id": "PC15",
+     "label": "PC15",
+     "kind": "digital",
+     "mcu": "PC15",
+     "connector": "LQFP64",
+     "connectorPin": 4
+    },
+    {
+     "id": "PD2",
+     "label": "PD2",
+     "kind": "digital",
+     "mcu": "PD2",
+     "connector": "LQFP64",
+     "connectorPin": 54
+    },
+    {
+     "id": "PH0",
+     "label": "PH0",
+     "kind": "digital",
+     "mcu": "PH0",
+     "connector": "LQFP64",
+     "connectorPin": 5
+    },
+    {
+     "id": "PH1",
+     "label": "PH1",
+     "kind": "digital",
+     "mcu": "PH1",
+     "connector": "LQFP64",
+     "connectorPin": 6
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "STMicroelectronics",
+     "id": "DS10198",
+     "title": "STM32L476xx datasheet",
+     "rev": "11 (July 2024)",
+     "url": "https://www.st.com/resource/en/datasheet/stm32l476rg.pdf"
+    },
+    {
+     "kind": "referenceManual",
+     "maker": "STMicroelectronics",
+     "id": "RM0351",
+     "title": "STM32L47xxx and STM32L48xxx reference manual",
+     "rev": "11 (April 2026)",
+     "url": "https://www.st.com/resource/en/reference_manual/dm00083560-stm32l47xxx-and-stm32l48xxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf"
+    },
+    {
+     "kind": "errata",
+     "maker": "STMicroelectronics",
+     "id": "ES0250",
+     "title": "STM32L476xx and STM32L486xx device errata",
+     "url": "https://www.st.com/resource/en/errata_sheet/es0250-stm32l476xxstm32l486xx-device-errata-stmicroelectronics.pdf"
+    },
+    {
+     "kind": "coreManual",
+     "maker": "Arm",
+     "id": "DDI 0403E",
+     "title": "ARMv7-M Architecture Reference Manual",
+     "rev": "DDI 0403E.e (2021)",
+     "url": "https://documentation-service.arm.com/static/606dc36485368c4c2b1bf62f",
+     "archive": "https://web.archive.org/web/20250505171009/https://documentation-service.arm.com/static/606dc36485368c4c2b1bf62f"
+    },
+    {
+     "kind": "coreManual",
+     "maker": "Arm",
+     "id": "DDI0439",
+     "title": "Cortex-M4 Technical Reference Manual",
+     "rev": "DDI 0439B (r0p0, 2009-2010)",
+     "url": "https://web.archive.org/web/20260724230159/https://documentation-service.arm.com/static/5f19da2a20b7cf4bc524d99a"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
    "id": "atmega328p",
    "pins": [
     {
@@ -25201,6 +28279,377 @@
      "rev": "M (2004)",
      "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/21203M.pdf",
      "archive": "https://web.archive.org/web/20261003185809/http://ww1.microchip.com/downloads/en/DeviceDoc/21203M.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "w25q128jv",
+   "pins": [
+    {
+     "id": "CS",
+     "label": "/CS",
+     "kind": "digital"
+    },
+    {
+     "id": "CLK",
+     "label": "CLK",
+     "kind": "digital"
+    },
+    {
+     "id": "IO0",
+     "label": "DI/IO0",
+     "kind": "digital"
+    },
+    {
+     "id": "IO1",
+     "label": "DO/IO1",
+     "kind": "digital"
+    },
+    {
+     "id": "IO2",
+     "label": "/WP/IO2",
+     "kind": "digital"
+    },
+    {
+     "id": "IO3",
+     "label": "/HOLD/IO3",
+     "kind": "digital"
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winbond",
+     "id": "W25Q128JV",
+     "title": "W25Q128JV 3V 128M-bit serial flash memory",
+     "rev": "I (August 23, 2021)",
+     "url": "https://www.winbond.com/resource-files/W25Q128JV%20RevI%2008232021%20Plus.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Raspberry Pi",
+     "id": "Hardware design with RP2350",
+     "title": "Hardware design with RP2350: the minimal boards",
+     "rev": "Release 3 (20/08/2026)",
+     "url": "https://datasheets.raspberrypi.com/rp2350/hardware-design-with-rp2350.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "w25q64jv",
+   "pins": [
+    {
+     "id": "CS",
+     "label": "/CS",
+     "kind": "digital"
+    },
+    {
+     "id": "CLK",
+     "label": "CLK",
+     "kind": "digital"
+    },
+    {
+     "id": "IO0",
+     "label": "DI/IO0",
+     "kind": "digital"
+    },
+    {
+     "id": "IO1",
+     "label": "DO/IO1",
+     "kind": "digital"
+    },
+    {
+     "id": "IO2",
+     "label": "/WP/IO2",
+     "kind": "digital"
+    },
+    {
+     "id": "IO3",
+     "label": "/HOLD/IO3",
+     "kind": "digital"
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winbond",
+     "id": "W25Q64JV",
+     "title": "W25Q64JV 3V 64M-bit serial flash memory",
+     "rev": "K (March 10, 2021)",
+     "url": "https://media.digikey.com/pdf/Data%20Sheets/Winbond%20PDFs/W25Q64JV_RevK_3-10-21.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Raspberry Pi",
+     "id": "Hardware design with RP2350",
+     "title": "Hardware design with RP2350: the minimal boards",
+     "rev": "Release 3 (20/08/2026)",
+     "url": "https://datasheets.raspberrypi.com/rp2350/hardware-design-with-rp2350.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "w25q32jv",
+   "pins": [
+    {
+     "id": "CS",
+     "label": "/CS",
+     "kind": "digital"
+    },
+    {
+     "id": "CLK",
+     "label": "CLK",
+     "kind": "digital"
+    },
+    {
+     "id": "IO0",
+     "label": "DI/IO0",
+     "kind": "digital"
+    },
+    {
+     "id": "IO1",
+     "label": "DO/IO1",
+     "kind": "digital"
+    },
+    {
+     "id": "IO2",
+     "label": "/WP/IO2",
+     "kind": "digital"
+    },
+    {
+     "id": "IO3",
+     "label": "/HOLD/IO3",
+     "kind": "digital"
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winbond",
+     "id": "W25Q32JV",
+     "title": "W25Q32JV 3V 32M-bit serial flash memory",
+     "rev": "I (May 4, 2021)",
+     "url": "https://media.digikey.com/pdf/Data%20Sheets/Winbond%20PDFs/W25Q32JV_RevI_5-4-21.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Raspberry Pi",
+     "id": "Hardware design with RP2350",
+     "title": "Hardware design with RP2350: the minimal boards",
+     "rev": "Release 3 (20/08/2026)",
+     "url": "https://datasheets.raspberrypi.com/rp2350/hardware-design-with-rp2350.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "w25q16jv",
+   "pins": [
+    {
+     "id": "CS",
+     "label": "/CS",
+     "kind": "digital"
+    },
+    {
+     "id": "CLK",
+     "label": "CLK",
+     "kind": "digital"
+    },
+    {
+     "id": "IO0",
+     "label": "DI/IO0",
+     "kind": "digital"
+    },
+    {
+     "id": "IO1",
+     "label": "DO/IO1",
+     "kind": "digital"
+    },
+    {
+     "id": "IO2",
+     "label": "/WP/IO2",
+     "kind": "digital"
+    },
+    {
+     "id": "IO3",
+     "label": "/HOLD/IO3",
+     "kind": "digital"
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winbond",
+     "id": "W25Q16JV",
+     "title": "W25Q16JV 3V 16M-bit serial flash memory",
+     "rev": "G (March 22, 2018)",
+     "url": "https://s3.amazonaws.com/snapeda/datasheet/W25Q16JVUXIQ_TR_Winbond.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Raspberry Pi",
+     "id": "Hardware design with RP2350",
+     "title": "Hardware design with RP2350: the minimal boards",
+     "rev": "Release 3 (20/08/2026)",
+     "url": "https://datasheets.raspberrypi.com/rp2350/hardware-design-with-rp2350.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "rm2",
+   "pins": [
+    {
+     "id": "VIN",
+     "label": "VIN",
+     "kind": "power",
+     "connector": "RM2",
+     "connectorPin": 16
+    },
+    {
+     "id": "VDDIO",
+     "label": "VDDIO",
+     "kind": "power",
+     "connector": "RM2",
+     "connectorPin": 14
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "RM2",
+     "connectorPin": 1
+    },
+    {
+     "id": "WL_ON",
+     "label": "WL_ON",
+     "kind": "digital",
+     "connector": "RM2",
+     "connectorPin": 12
+    },
+    {
+     "id": "BT_ON",
+     "label": "BT_ON",
+     "kind": "digital",
+     "connector": "RM2",
+     "connectorPin": 13
+    },
+    {
+     "id": "CS",
+     "label": "CS",
+     "kind": "digital",
+     "connector": "RM2",
+     "connectorPin": 9
+    },
+    {
+     "id": "SCLK",
+     "label": "SCLK",
+     "kind": "digital",
+     "connector": "RM2",
+     "connectorPin": 3
+    },
+    {
+     "id": "DI",
+     "label": "DI",
+     "kind": "digital",
+     "connector": "RM2",
+     "connectorPin": 5
+    },
+    {
+     "id": "DO",
+     "label": "DO",
+     "kind": "digital",
+     "connector": "RM2",
+     "connectorPin": 6
+    },
+    {
+     "id": "IRQ",
+     "label": "nIRQ",
+     "kind": "digital",
+     "connector": "RM2",
+     "connectorPin": 10
+    },
+    {
+     "id": "GPIO0",
+     "label": "GPIO0",
+     "kind": "digital",
+     "connector": "RM2",
+     "connectorPin": 8
+    },
+    {
+     "id": "GPIO1",
+     "label": "GPIO1",
+     "kind": "digital",
+     "connector": "RM2",
+     "connectorPin": 18
+    },
+    {
+     "id": "GPIO2",
+     "label": "GPIO2",
+     "kind": "digital",
+     "connector": "RM2",
+     "connectorPin": 17
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Raspberry Pi",
+     "id": "RP-008943-DS",
+     "title": "Raspberry Pi Radio Module 2 datasheet",
+     "rev": "Release 7 (20/02/2026)",
+     "url": "https://pip-assets.raspberrypi.com/categories/1216-raspberry-pi-radio-module-2/documents/RP-008943-DS-7-Radio%20Module%202%20Datasheet.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Infineon",
+     "id": "CYW43439",
+     "title": "CYW43439 single-chip IEEE 802.11 b/g/n and Bluetooth 5.2",
+     "rev": "002-30348 Rev. *D (April 17, 2023)",
+     "url": "https://datacapturecontrol.com/docs/datasheets/cyw43439-datasheet.pdf"
     }
    ],
    "noDatasheet": null

@@ -141,7 +141,7 @@ export function partBoxes(p: Placement, source?: ComponentDef): OrientedBox[] {
 }
 
 const shells = new Set<string>(["Membrane","InstrumentCase"])
-const modules = new Set<string>(["RadioModule"])
+const modules = new Set<string>(["RadioModule","PrintedAntenna"])
 export const isShell = (p: { kind: string }) => shells.has(p.kind)
 export const isCarrier = (p: { kind: string }) => isShell(p) || modules.has(p.kind)
 

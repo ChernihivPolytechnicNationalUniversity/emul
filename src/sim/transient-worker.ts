@@ -1,7 +1,6 @@
 /// <reference lib="webworker" />
-import { espChipById } from "@/mcu/esp8266/chip"
 import { defIds, defsQueue, getMeta } from "@/schematic/registry"
-import { loadEsp8266 } from "./core-host"
+import { loadCores } from "./core-host"
 import { TransientRun, type TransientNews, type TransientSetup, type TransientState } from "./transient"
 
 /** How long a run goes on between two reports to the page. */
@@ -22,7 +21,6 @@ const inOrder = defsQueue(failed)
 self.onmessage = (e: MessageEvent<TransientSetup>) => {
   const setup = e.data
   const ids = defIds(setup.circuit)
-  const esp = ids.some((id) => espChipById(getMeta(id)?.chip ?? ""))
   inOrder(
     ids,
     () => {
@@ -32,7 +30,7 @@ self.onmessage = (e: MessageEvent<TransientSetup>) => {
         failed(error)
       }
     },
-    esp ? loadEsp8266() : undefined,
+    loadCores(ids.map((id) => getMeta(id)?.chip ?? "")),
   )
 }
 

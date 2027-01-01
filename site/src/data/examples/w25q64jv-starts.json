@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "ground",
+  "nodemcu-devkit",
+  "w25q64jv"
+ ]
+}

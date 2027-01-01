@@ -10,4 +10,4 @@ any() { echo "$files" | grep -qE "$1" && echo true || echo false; }
 always='^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.github/|scripts/ci-)'
 echo "code=$(echo "$files" | grep -qvE '\.md$|^docs/|^\.github/assets/|^LICENSE$' && echo true || echo false)"
 echo "site=$(any "$always|^(site|src|shared|public)/|^nginx\.conf|^security-headers\.conf|^scripts/(docs|model-dates)")"
-echo "compilers=$(any "$always|^(backend|firmware)/|^src/(project|mcu|net|debug)/|^tests/(compilers/|lib/(cubemx|nucleo-l476rg|esp8266))")"
+echo "compilers=$(any "$always|^(backend|firmware)/|^src/(project|mcu|net|debug)/|^tests/(compilers/|lib/(cubemx|nucleo-l476rg|esp8266|board-bench|debug-session|network-bench))")"

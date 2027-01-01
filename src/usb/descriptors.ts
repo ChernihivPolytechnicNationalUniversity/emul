@@ -78,6 +78,8 @@ export function describeSetup(s: Setup): string {
         return `SET_INTERFACE ${s.wIndex} alt ${s.wValue}`
       case REQ.CLEAR_FEATURE:
         return `CLEAR_FEATURE ${s.wValue} on ${hex(s.wIndex, 2)}`
+      case REQ.SET_FEATURE:
+        return `SET_FEATURE ${s.wValue} on ${hex(s.wIndex, 2)}`
     }
   }
   if (kind === 1) {

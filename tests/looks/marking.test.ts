@@ -173,7 +173,7 @@ describe("markings",() => {
       const dot = icIndex(part)
       return dot ? [{ name,part,dot }] : []
     })
-    expect(Object.keys(icPackageExamples).filter(name => !dotted.some(at => at.name === name))).toEqual(["Uno U1","Netduino U1"])
+    expect(Object.keys(icPackageExamples).filter(name => !dotted.some(at => at.name === name))).toEqual(["Pico 2 W U4","Uno U1","Netduino U1"])
     for (const { name,part,dot } of dotted) for (const mirror of [false,true])
       for (const mark of [{ first: "STM32F411CEU6" },{ first: "STM32F405",second: "RGT6" },{ first: "TK" }]) for (let angle = -180; angle < 180; angle += 15) {
         const print = icPackagePrint(part,{ ...mark,angle },mirror)!

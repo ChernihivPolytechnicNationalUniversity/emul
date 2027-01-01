@@ -74,7 +74,7 @@ export default function BrowserTab({ doc, network, boards, running, onRun, onPro
             : seeking
               ? `${wifiProblem(seeking, seeking.wanted).title}.`
             : router
-              ? `Waiting for the board to join Wi-Fi. Its sketch has to call WiFi.begin("${ssidOf(router)}"${router.password ? ", password" : ""}).`
+              ? `Waiting for the board to join Wi-Fi. ${boards.every((b) => b.flash) ? `Its sketch has to call WiFi.begin("${ssidOf(router)}"${router.password ? ", password" : ""})` : `Its program has to join “${ssidOf(router)}”${router.password ? " with its password" : ""}`}.`
               : "No router has Wi-Fi on. Turn it on in the Network tab."
       }
     />

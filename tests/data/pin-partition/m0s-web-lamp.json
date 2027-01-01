@@ -1,0 +1,7 @@
+{
+  "source": "example m0s-web-lamp",
+  "objects": [
+    "U1 (m0s-dock)"
+  ],
+  "nets": []
+}

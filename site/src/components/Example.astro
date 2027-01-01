@@ -38,6 +38,7 @@ const ld = JSON.stringify({ "@context": "https://schema.org", "@type": "ImageObj
     <details class="example-parts example-code">
       <summary>{t.program} · {program.path}</summary>
       <p>{t.setup[program.setup]}</p>
+      {program.image && <p><a href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/firmware/${program.image}`} download data-track="docs-firmware-download" data-track-example={id}>{t.builtFile} {program.image}</a></p>}
       <Code code={program.content} lang={program.path.endsWith(".c") ? "c" : program.path.endsWith(".asm") ? "asm" : "cpp"} locale={lang} wrap />
     </details>
   )}

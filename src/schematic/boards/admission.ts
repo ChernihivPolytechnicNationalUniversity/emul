@@ -1,5 +1,5 @@
 export const placedParts: readonly string[] = Object.freeze([
-  "nodemcu-devkit","nodemcu-v3","d1-mini","d1-r1","d1-r2",
+  "nodemcu-devkit","nodemcu-v3","d1-mini","d1-r1","d1-r2","pico-2","pico-2-w","m0s-dock",
   "open746i-c","nucleo-f429zi","nucleo-f767zi","nucleo-l476rg","nucleo-f446re","stm32f4-discovery","olimex-stm32-h405","olimex-stm32-e407","netduino-plus-2","weact-blackpill-f411","weact-blackpill-f401ce",
   "weact-blackpill-f401cc","arduino-uno","arduino-nano","lcd7-f","led-stick-8","led-ring-12","led-ring-16","led-ring-24","led-matrix-8x8","lx-lcbst",
   "usb-uart-ch340g","usb-uart-cp2102","usb-uart-ft232rl","logic-analyser-8ch","usb-i2c-spi-ch341a","hc-sr04","hc-sr04-slow","hc-sr04p","rcwl-1601",
@@ -13,10 +13,10 @@ export const placedParts: readonly string[] = Object.freeze([
 ])
 
 export const drawnByHand: readonly string[] = Object.freeze([
-  "esp-12e","esp-01","esp-01s",
-  "stm32f746ig","stm32f767zi","stm32f429zi","stm32f446re","stm32f407vg","stm32f407zg","stm32f405rg","stm32f411ce","stm32f401ce","stm32f401cc","atmega328p","atmega328p-au","pic16f627",
+  "rp2350a","rp2354a","bl616","m0s","esp-12e","esp-01","esp-01s",
+  "stm32f746ig","stm32f767zi","stm32f429zi","stm32f446re","stm32f407vg","stm32f407zg","stm32f405rg","stm32f411ce","stm32f401ce","stm32f401cc","stm32l476rg","atmega328p","atmega328p-au","pic16f627",
   "pic16f627-04","pic16f628","pic16f628-04","pic16lf627","pic16lf628","pic16f627a","pic16f628a","pic16f648a","pic16lf627a","pic16lf628a",
-  "pic16lf648a","crystal","resonator","oscillator","eeprom-24c","hc595","hct595",
+  "pic16lf648a","crystal","resonator","oscillator","eeprom-24c","w25q128jv","w25q64jv","w25q32jv","w25q16jv","rm2","hc595","hct595",
   "74ls00","74ls04","74ls08","74ls32","74ls47","74ls74","74ls76","74ls86","74ls90","74ls93","ne555","opamp-generic","opamp-lm358","opamp-lm741","opamp-tl072",
   "opamp-mcp6002","opamp-lmv358","buzzer-cem-1203-42","buzzer-at-1224-twt-5v-2","buzzer-cmt-0904-83t","buzzer-tmb12a05","buzzer-sdc1610m5-01",
   "buzzer-cmi-9650c-030","buzzer-pkm13epyh4000-a0","buzzer-pkm17epp-2002-b0","buzzer-pkb24spch3601-b0","ws2812b","ws2812","ws2812-6pin","ws2812s",

@@ -1,4 +1,5 @@
 import type { EepromSnapshot } from "@/sim/digital"
+import { FlashPanel } from "./FlashPanel"
 import { docsLink } from "@/lib/docs-link"
 import { isPaletteCategory } from "@/schematic/categories"
 import { track } from "@/lib/analytics"
@@ -29,6 +30,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { rpChipById } from "@/mcu/rp2350/chip"
 import { familyOf, variantChoices, type VariantChoice } from "@/schematic/families"
 import { damageText } from "@/schematic/damage"
 import { getDef, hdlModule } from "@/schematic/registry"
@@ -253,6 +255,11 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
           {def.id === "eeprom-24c" && (
             <Section id="memory" label="Memory" sections={sections}>
               <EepromPanel object={object} sim={sim} />
+            </Section>
+          )}
+          {def.flashChip && (
+            <Section id="memory" label="Memory" sections={sections}>
+              <FlashPanel object={object} sim={sim} />
             </Section>
           )}
           {shiftRegisterOfDef(def.id) && (
@@ -762,7 +769,7 @@ function FirmwarePanel({ object, chip, sim, sections, onChange, onFirmware, onCo
         </ButtonGroup>
       }
     >
-      <input ref={input} type="file" accept=".elf,.hex,.bin,.axf,.out" className="hidden" onChange={onFile} />
+      <input ref={input} type="file" accept=".elf,.hex,.bin,.axf,.out,.uf2" className="hidden" onChange={onFile} />
       {data ? (
         <div className="flex flex-col gap-1.5 rounded-md border bg-muted/30 px-2.5 py-2 text-xs">
           <div className="flex items-center gap-1.5 font-mono">
@@ -774,7 +781,7 @@ function FirmwarePanel({ object, chip, sim, sections, onChange, onFirmware, onCo
           {status && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
               <dt className="text-muted-foreground">Core</dt>
-              <dd className={cn("text-right font-mono", (status.halted || !status.powered) && "text-destructive")}>{!status.powered ? "no power" : status.halted ? "halted" : status.running ? "running" : "stopped"}</dd>
+              <dd className={cn("text-right font-mono", (status.halted || (!status.powered && !status.heldInReset)) && "text-destructive")}>{!status.powered && !status.halted ? (status.heldInReset ? "in reset" : "no power") : status.halted ? "halted" : status.waiting ? status.waiting.state : status.running ? "running" : "stopped"}</dd>
               <dt className="text-muted-foreground">SYSCLK</dt>
               <dd className="text-right font-mono tabular-nums" title="System clock source; HSE/LSE come from the crystal or oscillator wired to the OSC pins (a board brings its own)">
                 {status.sysclk ? `${formatSI(status.sysclk, "Hz", 4)} · ${status.labels?.clock ?? clockLabel(status.clock)}` : "—"}
@@ -879,7 +886,7 @@ function FirmwarePanel({ object, chip, sim, sections, onChange, onFirmware, onCo
           </AlertDescription>
         </Alert>
       ) : null}
-      {!data && <div className="text-xs text-muted-foreground">No program: the MCU pins float. Load an .elf, .hex or .bin built for the {chip}.</div>}
+      {!data && <div className="text-xs text-muted-foreground">No program: the MCU pins float. Load an {rpChipById(chip) ? ".elf, .uf2, .hex or .bin built for the RP2350, for its Arm or its RISC-V cores" : `.elf, .hex or .bin built for the ${chip}`}.</div>}
     </Section>
   )
 }

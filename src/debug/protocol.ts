@@ -27,6 +27,8 @@ export type StopReason =
 export type DebugStop = {
   reason: StopReason
   pc: number
+  /** Which core of a chip with several. */
+  core?: number
   /** Which breakpoint, for `breakpoint`. */
   breakpoint?: string
   /** The exception number, for `exception`. */
@@ -52,7 +54,7 @@ export type CoreDebugCommand =
   | { op: "step"; step: StepRequest }
 
 /** The core's registers at a stop, by architecture; `r` holds them by DWARF register number. */
-export type CoreRegisters = ArmRegisters | AvrRegisters | XtensaRegisters
+export type CoreRegisters = ArmRegisters | AvrRegisters | XtensaRegisters | RiscvRegisters
 
 type CommonRegisters = {
   /** The next instruction, a byte address. */
@@ -102,11 +104,26 @@ export type XtensaRegisters = CommonRegisters & {
   s: null
 }
 
+export type RiscvRegisters = CommonRegisters & {
+  arch: "riscv"
+  /** x0–x31: x1 holds the return address, x2 is the stack pointer. */
+  r: number[]
+  mstatus: number
+  /** Where the last trap came from, and what it was. */
+  mepc: number
+  mcause: number
+  mtval: number
+  mtvec: number
+  /** Single-precision registers as bit patterns; null without an FPU. */
+  s: number[] | null
+  fcsr: number
+}
+
 /**
  * A change the debugger makes at a stop: bytes stored into memory as the core's own stores
  * would go (RAM and peripherals; flash, ROM and memory not set up refuse), or a core register
  * by name (ARM: r0–r12, sp, lr, pc, xpsr for its flags, msp, psp, primask, basepri, faultmask,
- * control, fpscr, s0–s31; AVR: r0–r31, sp, pc, sreg; Xtensa: a0–a15, pc, sar, ps).
+ * control, fpscr, s0–s31; AVR: r0–r31, sp, pc, sreg; Xtensa: a0–a15, pc, sar, ps; RISC-V: the ABI names or x1–x31, pc, mstatus, mepc).
  */
 export type DebugWrite = { kind: "memory"; addr: number; bytes: Uint8Array } | { kind: "register"; reg: string; value: number }
 

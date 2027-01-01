@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "m0s-dock",
+  "oled-ssd1306-i2c",
+  "serial-terminal"
+ ]
+}

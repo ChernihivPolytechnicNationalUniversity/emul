@@ -15,5 +15,7 @@ const mixedSizes: Record<string,Record<string,string>> = {
 export function pendingHeaderFaults(layout: string) {
   if (layout === "weact-blackpill") return ["P1","P2"].flatMap(ref => printedNames[layout][ref].rows[0].split(" ").map(text =>
     ({ rule: "pin side",ref,detail: text+" between the header and the board edge" })))
+  if (layout === "m0s-dock") return printedNames[layout].J2.rows[0].split(" ").map(text =>
+    ({ rule: "pin side",ref: "J2",detail: text+" between the header and the board edge" }))
   return Object.entries(mixedSizes[layout] ?? {}).map(([ref,sizes]) => ({ rule: "pin name size",ref,detail: sizes+" mm" }))
 }

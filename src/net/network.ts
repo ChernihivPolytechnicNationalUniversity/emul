@@ -147,7 +147,7 @@ export class Network {
         break
       }
       case "wants":
-        this.wants.set(m.board, { ssid: m.ssid, password: m.password })
+        this.wants.set(m.board, { ssid: m.ssid, password: m.password, ...(m.wpa3 && { wpa3: true }) })
         break
       case "reset": {
         const station = this.stations.get(m.board)

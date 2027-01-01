@@ -1,7 +1,7 @@
 import { parse as parseToml } from "smol-toml"
 import { parseDocument, YAMLMap, YAMLSeq } from "yaml"
 import { languageOf } from "./languages.ts"
-import { isUploaded, type BuildOptions, type SourceFile, type Target } from "./source.ts"
+import { isUploaded, type BuildOptions, type Rp2350Arch, type SourceFile, type Target } from "./source.ts"
 
 export type LibraryPick = { name: string; version: string; features?: string[]; defaultFeatures?: boolean }
 export type LibraryHit = LibraryPick & { about: string; page?: string }
@@ -42,7 +42,7 @@ function profileOf(text: string) {
   const name = typeof chosen === "string" && names.includes(chosen) ? chosen : names[0]
   const path = name === undefined ? null : ["profiles", name, "libraries"]
   const list = path && doc.getIn(path)
-  return { doc, path, list: list instanceof YAMLSeq ? list : null }
+  return { doc, name, path, list: list instanceof YAMLSeq ? list : null }
 }
 
 function sketchLibraries(text: string): LibraryPick[] {
@@ -80,11 +80,19 @@ export function librariesOf(files: readonly SourceFile[]): LibraryPick[] {
 
 const ESP8266_INDEX = "https://arduino.esp8266.com/stable/package_esp8266com_index.json"
 
+const RISCV = ":arch=riscv"
+const RP2350_INDEX = "https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json"
+
+function platformOf(target: Target, options: BuildOptions): { platform: string; version: string; index?: string; board: string } {
+  if (target === "esp8266ex") return { platform: "esp8266:esp8266", version: "3.1.2", index: ESP8266_INDEX, board: ESP8266_FQBN[options.esp8266 ?? "nodemcuv2"] }
+  if (target === "rp2350a") return { platform: "rp2040:rp2040", version: "6.5.0", index: RP2350_INDEX, board: (options.rp2350 ?? "rpipico2") + (options.arch === "riscv" ? RISCV : "") }
+  return { platform: "arduino:avr", version: "1.8.6", board: options.arduino ?? "nano" }
+}
+
 function newSketchManifest(target: Target, options: BuildOptions): string {
-  const esp = target === "esp8266ex"
-  const fqbn = esp ? `esp8266:esp8266:${ESP8266_FQBN[options.esp8266 ?? "nodemcuv2"]}` : `arduino:avr:${options.arduino ?? "nano"}`
-  const platform = esp ? `      - platform: esp8266:esp8266 (3.1.2)\n        platform_index_url: ${ESP8266_INDEX}\n` : "      - platform: arduino:avr (1.8.6)\n"
-  return `profiles:\n  main:\n    fqbn: ${fqbn}\n    platforms:\n${platform}    libraries: []\ndefault_profile: main\n`
+  const { platform, version, index, board } = platformOf(target, options)
+  const from = index ? `        platform_index_url: ${index}\n` : ""
+  return `profiles:\n  main:\n    fqbn: ${platform}:${board}\n    platforms:\n      - platform: ${platform} (${version})\n${from}    libraries: []\ndefault_profile: main\n`
 }
 const ESP8266_FQBN = { nodemcuv2: "nodemcuv2", d1_mini: "d1_mini", d1: "d1", esp01: "generic", esp01s: "generic" } as const
 
@@ -106,6 +114,24 @@ function setSketchLibraries(text: string, change: (list: LibraryPick[]) => Libra
   for (const l of after) if (!before.some((b) => b.name === l.name && b.version === l.version)) seq.add(doc.createNode(l.version ? `${l.name} (${l.version})` : l.name))
   doc.setIn(path, seq)
   return doc.toString()
+}
+
+/** The project for another kind of the RP2350's cores: its sketch.yaml names them too, so the Arduino CLI builds what Compile does. */
+export function withArch(files: readonly SourceFile[], arch: Rp2350Arch): readonly SourceFile[] {
+  const own = manifestOf(files, "arduino")
+  if (!own) return files
+  try {
+    const { doc, name } = profileOf(own.content)
+    const path = ["profiles", name, "fqbn"]
+    const [vendor, platform, board, options = ""] = String(name && doc.getIn(path)).split(":")
+    if (vendor !== "rp2040" || !board) return files
+    const others = options.split(",").filter((o) => o && !o.startsWith("arch="))
+    const menu = [...others, ...(arch === "riscv" ? ["arch=riscv"] : [])].join()
+    doc.setIn(path, [vendor, platform, board, ...(menu ? [menu] : [])].join(":"))
+    return withManifest(files, SKETCH_MANIFEST, doc.toString())
+  } catch {
+    return files
+  }
 }
 
 const quotedKey = (line: string) => /^\s*(?:"([^"]+)"|([A-Za-z0-9_-]+))\s*(?:=|\.)/.exec(line)

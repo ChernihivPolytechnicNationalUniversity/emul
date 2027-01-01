@@ -138,12 +138,16 @@ export function aesDecryptSchedule(key: Uint8Array): Uint8Array {
   for (let at = AES_BLOCK; at < out.length - AES_BLOCK; at += 4) unmix(out, at)
   return out
 }
+const [BY_9, BY_11, BY_13, BY_14] = [9, 11, 13, 14].map((by) => Uint8Array.from({ length: 256 }, (_, v) => times(v, by)))
 function unmix(s: Uint8Array, at: number) {
-  const [a, b, c, d] = s.slice(at, at + 4)
-  s[at] = times(a, 14) ^ times(b, 11) ^ times(c, 13) ^ times(d, 9)
-  s[at + 1] = times(a, 9) ^ times(b, 14) ^ times(c, 11) ^ times(d, 13)
-  s[at + 2] = times(a, 13) ^ times(b, 9) ^ times(c, 14) ^ times(d, 11)
-  s[at + 3] = times(a, 11) ^ times(b, 13) ^ times(c, 9) ^ times(d, 14)
+  const a = s[at]
+  const b = s[at + 1]
+  const c = s[at + 2]
+  const d = s[at + 3]
+  s[at] = BY_14[a] ^ BY_11[b] ^ BY_13[c] ^ BY_9[d]
+  s[at + 1] = BY_9[a] ^ BY_14[b] ^ BY_11[c] ^ BY_13[d]
+  s[at + 2] = BY_13[a] ^ BY_9[b] ^ BY_14[c] ^ BY_11[d]
+  s[at + 3] = BY_11[a] ^ BY_13[b] ^ BY_9[c] ^ BY_14[d]
 }
 const DOUBLED = Uint8Array.from({ length: 256 }, (_, v) => twice(v))
 export function aesEncrypt(keys: Uint8Array, block: Uint8Array): Uint8Array {
@@ -166,8 +170,8 @@ export function aesEncrypt(keys: Uint8Array, block: Uint8Array): Uint8Array {
   }
   return s.slice()
 }
-export function aesDecrypt(key: Uint8Array, block: Uint8Array): Uint8Array {
-  const keys = aesKeySchedule(key)
+export const aesDecrypt = (key: Uint8Array, block: Uint8Array) => aesDecryptBy(aesKeySchedule(key), block)
+export function aesDecryptBy(keys: Uint8Array, block: Uint8Array): Uint8Array {
   const s = block.map((v, i) => v ^ keys[keys.length - AES_BLOCK + i])
   for (let at = keys.length - AES_BLOCK * 2; at >= 0; at -= AES_BLOCK) {
     const t = s.slice()
@@ -207,21 +211,17 @@ export function aesUnwrap(key: Uint8Array, wrapped: Uint8Array): Uint8Array | nu
 
 const HEADER = 8
 const MIC = 8
+const MANAGEMENT_NONCE = 0x10
 export const CCMP_OVERHEAD = HEADER + MIC
 export const PROTECTED = 0x40
-export const headerLength = (frame: Uint8Array) => 24 + ((frame[1] & 3) === 3 ? 6 : 0) + ((frame[0] & 0x8c) === 0x88 ? 2 : 0)
+const HT_CONTROL = 0x80
+export const headerLength = (frame: Uint8Array) => 24 + ((frame[1] & 3) === 3 ? 6 : 0) + ((frame[0] & 0x8c) === 0x88 ? (frame[1] & HT_CONTROL ? 6 : 2) : 0)
 
-function ccm(keys: Uint8Array, frame: Uint8Array, at: number, opening: boolean): Uint8Array {
-  const qos = (frame[0] & 0x8c) === 0x88
-  const four = (frame[1] & 3) === 3
-  const priority = qos ? frame[four ? 30 : 24] & 15 : 0
-  const iv = frame.subarray(at, at + HEADER)
-  const nonce = joined([priority], frame.subarray(10, 16), [iv[7], iv[6], iv[5], iv[4], iv[1], iv[0]])
-  const aad = joined([frame[0] & 0x8f, (frame[1] & 0xc7) | PROTECTED], frame.subarray(4, 22), [frame[22] & 15, 0], four ? frame.subarray(24, 30) : [], qos ? [priority, 0] : [])
-  const body = frame.subarray(at + HEADER)
-  const length = body.length - MIC
-  const out = new Uint8Array(length + MIC)
-  let x = aesEncrypt(keys, joined([0x59], nonce, [length >> 8, length & 255]))
+/** CCM with a two-byte length (RFC 3610; CCM* of IEEE 802.15.4-2020, annex B): the text, then `mic` bytes of its check. */
+export function ccm(keys: Uint8Array, nonce: Uint8Array, aad: Uint8Array, text: Uint8Array, mic: number, opening: boolean): Uint8Array {
+  const { length } = text
+  const out = new Uint8Array(length + mic)
+  let x = aesEncrypt(keys, joined([(aad.length ? 0x40 : 0) | (((mic - 2) >> 1) << 3) | 1], nonce, [length >> 8, length & 255]))
   const absorb = (data: Uint8Array) => {
     for (let i = 0; i < data.length; i += AES_BLOCK) {
       for (let k = 0; k < AES_BLOCK && i + k < data.length; k++) x[k] ^= data[i + k]
@@ -229,27 +229,37 @@ function ccm(keys: Uint8Array, frame: Uint8Array, at: number, opening: boolean):
     }
   }
   const pad = (n: number) => aesEncrypt(keys, joined([1], nonce, [n >> 8, n & 255]))
-  absorb(joined([0, aad.length], aad))
-  if (!opening) absorb(body.subarray(0, length))
+  if (aad.length) absorb(joined([aad.length >> 8, aad.length & 255], aad))
+  if (!opening) absorb(text)
   for (let i = 0, n = 1; i < length; i += AES_BLOCK, n++) {
     const key = pad(n)
-    for (let k = 0; k < AES_BLOCK && i + k < length; k++) out[i + k] = body[i + k] ^ key[k]
+    for (let k = 0; k < AES_BLOCK && i + k < length; k++) out[i + k] = text[i + k] ^ key[k]
   }
   if (opening) absorb(out.subarray(0, length))
   const key = pad(0)
-  for (let k = 0; k < MIC; k++) out[length + k] = x[k] ^ key[k]
+  for (let k = 0; k < mic; k++) out[length + k] = x[k] ^ key[k]
   return out
+}
+function ccmp(keys: Uint8Array, frame: Uint8Array, at: number, opening: boolean): Uint8Array {
+  const qos = (frame[0] & 0x8c) === 0x88
+  const four = (frame[1] & 3) === 3
+  const priority = qos ? frame[four ? 30 : 24] & 15 : 0
+  const managing = !(frame[0] & 0x0c)
+  const iv = frame.subarray(at, at + HEADER)
+  const nonce = joined([managing ? MANAGEMENT_NONCE : priority], frame.subarray(10, 16), [iv[7], iv[6], iv[5], iv[4], iv[1], iv[0]])
+  const aad = joined([managing ? frame[0] : frame[0] & 0x8f, (frame[1] & (qos ? 0x47 : 0xc7)) | PROTECTED], frame.subarray(4, 22), [frame[22] & 15, 0], four ? frame.subarray(24, 30) : [], qos ? [priority, 0] : [])
+  return ccm(keys, nonce, aad, frame.subarray(at + HEADER, frame.length - MIC), MIC, opening)
 }
 export function ccmpSeal(keys: Uint8Array, frame: Uint8Array): Uint8Array {
   const at = headerLength(frame)
   const out = frame.slice()
-  out.set(ccm(keys, frame, at, false), at + HEADER)
+  out.set(ccmp(keys, frame, at, false), at + HEADER)
   return out
 }
 export function ccmpOpen(keys: Uint8Array, frame: Uint8Array): Uint8Array | null {
   const at = headerLength(frame)
   if (frame.length < at + CCMP_OVERHEAD) return null
-  const opened = ccm(keys, frame, at, true)
+  const opened = ccmp(keys, frame, at, true)
   const mic = frame.length - MIC
   for (let i = 0; i < MIC; i++) if (opened[opened.length - MIC + i] !== frame[mic + i]) return null
   const out = frame.slice()

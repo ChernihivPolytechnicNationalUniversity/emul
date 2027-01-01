@@ -281,7 +281,7 @@ describe("the bus clock of a transaction", () => {
 
   it("reads a rate against the standard ones and prints three figures", () => {
     expect([99.8, 400, 1000, 250, 1200, 71].map(rateTone)).toEqual(["ok", "ok", "ok", "odd", "odd", "slow"])
-    expect([99.83, 400, 1000, 12.345].map(khzText)).toEqual(["99.8", "400", "1.00k", "12.3"])
+    expect([99.83, 400, 999.9, 1000, 12.345].map(khzText)).toEqual(["99.8", "400", "1.00k", "1.00k", "12.3"])
   })
 })
 

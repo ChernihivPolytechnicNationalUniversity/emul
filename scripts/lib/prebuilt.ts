@@ -30,7 +30,8 @@ const filesIn = (dir: string) =>
 
 /** The worker's files a build for `target` reads or is made with; a change to any is a new image. */
 export function toolchainFiles(target: Target): string[] {
-  if (target === "esp8266ex") return [join(WORKER, "src", "esp8266.ts"), join(WORKER, "src", "arduino.ts"), join(WORKER, "toolchain", "stage-esp8266.sh"), join(WORKER, "scripts", "prepare-esp8266.ts")]
+  const core = { esp8266ex: "esp8266", rp2350a: "rp2350" }[target as string]
+  if (core) return [...[core, "prepared-core", "arduino"].map((name) => join(WORKER, "src", `${name}.ts`)), join(WORKER, "toolchain", `stage-${core}.sh`), ...(core === "rp2350" ? [join(WORKER, "toolchain", "hazard3-strings.c")] : []), join(WORKER, "scripts", `prepare-${core}.ts`)]
   const avr = target === "atmega328p"
   return [
     join(WORKER, "src", "build.ts"),

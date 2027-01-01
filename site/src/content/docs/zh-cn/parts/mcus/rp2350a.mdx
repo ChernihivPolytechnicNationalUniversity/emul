@@ -1,0 +1,112 @@
+---
+title: "RP2350A"
+description: "在 εmul 中连接裸片 RP2350A：电源、内核稳压器的电感、12 MHz 晶体和外部闪存，并从中运行程序。"
+part: rp2350a
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="rp2350a" />
+
+RP2350A 就是 [Pico 2](part:pico-2) 上的单片机，这里不带开发板。它有 520 KB 内存和 30 个 GPIO 引脚，封装为 7 × 7 mm。程序运行在两个 Arm Cortex-M33 核心或两个 RISC-V 核心上，主频 150 MHz。它**没有存放程序的存储器**，程序放在另一颗串行闪存芯片中。
+
+## 引脚
+
+<Pinout id="rp2350a" notes={{
+  IOVDD: "GPIO 引脚的 3.3 V 电源。引脚 1、11、20、30、38、45。",
+  QSPI_IOVDD: "闪存引脚的电源，与闪存使用同一个 3.3 V。",
+  USB_OTP_VDD: "USB 和熔丝的 3.3 V 电源。不用 USB 也必须连接。",
+  ADC_AVDD: "模数转换器的 3.3 V 电源，也是它的基准。",
+  VREG_VIN: "内核稳压器的输入，2.7 至 5.5 V。",
+  VREG_AVDD: "稳压器控制电路的 3.3 V，经 33 Ω 接入，并用 4.7 µF 接地。",
+  VREG_LX: "开关输出。电感从这里接到 DVDD。",
+  VREG_FB: "稳压器在此测量输出电压。接到 DVDD。",
+  DVDD: "内核的 1.1 V 电源。引脚 6、23、39。超过 1.21 V 会损坏芯片。",
+  GND: "接地端，芯片底部的金属焊盘。",
+  VREG_PGND: "稳压器的接地端。",
+  XIN: "12 MHz 晶体，或外部时钟信号。",
+  XOUT: "晶体的另一端，经 1 kΩ 连接。",
+  RUN: "低电平使芯片停止。内部已上拉。",
+  SWCLK: "调试器的时钟线。",
+  SWDIO: "调试器的数据线。",
+  USB_DM: "USB D−，经 27 Ω 连接。",
+  USB_DP: "USB D+，经 27 Ω 连接。",
+  QSPI_SS: "闪存的片选。上电时为低则启动 USB 引导程序。",
+  QSPI_SCLK: "闪存时钟。",
+  QSPI_SD0: "闪存数据 0，接 DI。",
+  QSPI_SD1: "闪存数据 1，接 DO。",
+  QSPI_SD2: "闪存数据 2，接 /WP。",
+  QSPI_SD3: "闪存数据 3，接 /HOLD。",
+  GPIO0: "SDK 中的 UART0 输出。",
+  GPIO1: "SDK 中的 UART0 输入。",
+  GPIO25: "在 Pico 2 上接绿色 LED，这里可自由使用。",
+  GPIO26: "也是模拟输入 0。不耐受 5 V。",
+  GPIO27: "也是模拟输入 1。不耐受 5 V。",
+  GPIO28: "也是模拟输入 2。不耐受 5 V。",
+  GPIO29: "也是模拟输入 3。不耐受 5 V。",
+}} />
+
+## 工作原理
+
+### 供电
+
+芯片的引脚按 3.3 V 工作，但内核需要 **1.1 V**。芯片内的开关稳压器配合外部的[电感](part:inductor)和[电容](part:capacitor)产生这个电压。它在 VREG_LX 上每秒约三百万次接通和断开输入，电感与电容把脉冲变得平滑，VREG_FB 则把实际输出告诉稳压器。
+
+| 电源 | 缺少时 |
+| --- | --- |
+| IOVDD | 复位：引脚没有电源 |
+| VREG_AVDD | 复位：稳压器不工作 |
+| USB_OTP_VDD | 复位：无法读取熔丝 |
+| DVDD 低于 0.957 V | 复位 |
+
+Raspberry Pi 的指南 *Hardware design with RP2350* 还在每个电源引脚旁放置 100 nF 电容。为了让图更清楚，这里的电路省略了它们，实际电路板上不能省略。
+
+### 时钟
+
+芯片先使用自己的振荡器启动，但它的频率不准确。用 Pico SDK 编译的程序随后切换到 12 MHz [晶体](part:crystal)，并等待它起振。没有晶体时，程序会一直停在这里。USB 同样需要晶体。
+
+### 程序存储器
+
+复位后，芯片内的一小段程序（**引导 ROM**）检查 QSPI 引脚。QSPI_SS 为高时，它在[闪存](part:w25q128jv)中寻找程序并启动；QSPI_SS 被拉低时，它等待通过 USB 上传。找不到程序时也会等待上传。闪存最大支持 16 MB。
+
+## 在仿真器中
+
+选中芯片并打开 *Code*。点击 **Compile**，Arduino 程序会像用于 Pico 2 那样编译。旁边的列表用来选择核心：*Arm* 或 *RISC-V*。也可以在 *Firmware* 下点击 *Load…*，选择为任一种核心编译的文件。按开发板 `pico2` 编译的文件可以直接使用，因为 [Pico 2](part:pico-2) 上就是这颗芯片。
+
+缺少元件或导线时，芯片不会运行，*Problems* 会说明缺少什么，包括电源、电感、晶体和闪存。
+
+以下内容没有建模或经过简化：
+
+- Arm 核心的非安全状态不能运行；
+- 稳压器输出稳定的 1.1 V，没有纹波，电感的大小不影响结果；
+- 闪存导线上没有信号，εmul 只检查它们接到哪里；
+- USB 引脚上不能接电缆；
+- USB 引导程序不会显示为磁盘，请在 *Firmware* 中载入文件。
+
+芯片启动所需的电压取自数据手册的典型值。手册没有给出 USB_OTP_VDD 的启动电压，εmul 使用 1.62 V。
+
+## 示例
+
+<Example id="rp2350a-blink" title="裸片需要什么才能运行？">
+点击 *Run*。闪存 U1 中的程序每 250 ms 切换一次 GPIO25，[LED1](part:led) 随之闪烁。
+
+| 元件 | 作用 |
+| --- | --- |
+| L1、C2 | 为内核产生 1.1 V |
+| R1、C1 | 为稳压器提供干净的电源 |
+| ZQ1、R2、C3、C4 | 12 MHz 时钟 |
+| U1 | 存放程序 |
+
+把探针放在 DVDD 上：虽然输入只有 3.3 V，读数却约为 1.1 V。现在删除 L1 再运行，内核失去电源，LED1 不亮，*Problems* 提示 VREG_LX 与 DVDD 之间没有电感。撤销后，再用 ZQ1 或闪存的一根导线做同样的试验。
+</Example>
+
+<Example id="rp2350a-boot" title="选择运行程序还是引导程序">
+[开关](part:switch) SW1 经 1 kΩ [电阻](part:resistor) R4 把 QSPI_SS 接到[地](part:ground)。它相当于 Pico 2 上的 BOOTSEL 按键。
+
+断开 SW1 并运行，LED1 闪烁。在程序运行时闭合 SW1，εmul 中没有变化，因为引导 ROM 只在芯片启动时检查这个引脚。在实物上，程序运行时不要按住它，因为同一条线还用来选中闪存。
+
+现在停止，保持 SW1 闭合再运行。LED1 不亮，*Problems* 提示芯片处于 USB 引导状态，正在等待电脑发送文件。断开 SW1 并重新启动，程序又开始运行，因为它一直保存在闪存中。
+</Example>

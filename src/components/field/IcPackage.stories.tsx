@@ -94,7 +94,7 @@ const meta = preview.meta({
     showPrint: { name: "Show print", control: "boolean", description: "Hide both lines and keep their settings." },
     first: { name: "First line", if: print, control: "text", description: "Print a part number on the case." },
     second: { name: "Second line", if: print, control: "text", mapping: { "Netduino U5": "-I/SS" }, description: "Fit another line below the first." },
-    logo: { name: "Logo", if: print, options: ["None", ...icLogos], control: { type: "select", labels: { espressif: "Espressif" } }, description: "Print a maker's mark above the lines. It turns with them." },
+    logo: { name: "Logo", if: print, options: ["None", ...icLogos], control: { type: "select", labels: { espressif: "Espressif", raspberryPi: "Raspberry Pi", bouffaloLab: "Bouffalo Lab" } }, description: "Print a maker's mark above the lines. It turns with them." },
     printX: { name: "Print X (%)", if: print, control: offset, description: "Shift the print horizontally within the case." },
     printY: { name: "Print Y (%)", if: print, control: offset, description: "Shift the print vertically within the case." },
     printScale: { name: "Print scale (%)", if: print, control: limits.printScale, description: "Scale both lines inside the print area." },
@@ -147,8 +147,8 @@ export const Packages = meta.story({
   play: async ({ canvasElement }) => {
     const counts = Array.from(canvasElement.querySelectorAll("[data-ic-package]"), node => node.querySelectorAll('[data-feature="lead"]').length)
     const pins = Array.from(canvasElement.querySelectorAll("[data-ic-package]"), node => Number(node.getAttribute("data-pins")))
-    await expect(pins).toEqual([48, 176, 28, 6, 11, 28, 3, 3])
-    await expect(counts).toEqual([48, 64, 28, 6, 0, 28, 3, 3])
+    await expect(pins).toEqual([48, 176, 28, 6, 11, 63, 28, 3, 3])
+    await expect(counts).toEqual([48, 64, 28, 6, 0, 0, 28, 3, 3])
   },
 })
 

@@ -231,6 +231,13 @@ export const HdlIcon = make(
   </>,
 )
 
+export const UsbIcon = make(
+  "UsbIcon",
+  <>
+    <path d="M9 3h6v6H9zM7 9h10v7a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3zM12 19v3M11 5.5v1M13 5.5v1" />
+  </>,
+)
+
 export const MemoryIcon = make(
   "MemoryIcon",
   <>

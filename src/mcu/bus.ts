@@ -138,6 +138,18 @@ export class Memory {
   dirty = false
   /** Set by a store that changed what a spied-on block held. */
   changed = false
+  private coded: Uint8Array | null = null
+  private onCoded: () => void = () => {}
+  /** Calls back on a store over decoded code: a mark for each halfword that is. */
+  guardCode(marks: Uint8Array, rewritten: () => void) {
+    this.coded = marks
+    this.onCoded = rewritten
+    this.watch = true
+  }
+
+  get guarded() {
+    return this.coded !== null
+  }
 
   /** A store of `size` bytes of `v` at `off`, before it lands: flags the framebuffer, and a change while spied on. */
   stored(off: number, v: number, size: 1 | 2 | 4) {
@@ -146,14 +158,15 @@ export class Memory {
       const old = size === 4 ? this.view.getUint32(off, true) : size === 2 ? this.view.getUint16(off, true) : this.bytes[off]
       if (old !== (size === 4 ? v >>> 0 : size === 2 ? v & 0xffff : v & 0xff)) this.changed = true
     }
+    if (this.coded !== null && (this.coded[off >> 1] || (size === 4 && this.coded[(off >> 1) + 1]))) this.onCoded()
   }
 
   constructor(r: MemoryRegion) {
     this.name = r.name
     this.base = r.base
     this.bases = [r.base, ...(r.aliases ?? [])]
-    this.bytes = new Uint8Array(r.size)
-    this.view = new DataView(this.bytes.buffer)
+    this.bytes = r.bytes ?? new Uint8Array(r.size)
+    this.view = new DataView(this.bytes.buffer, this.bytes.byteOffset, this.bytes.length)
     this.isFlash = r.kind === "flash"
     this.kind = r.kind
     this.external = r.external
@@ -518,7 +531,7 @@ export class Bus {
     for (const m of this.memories) {
       m.spy = on
       m.changed = false
-      m.watch = m.shown || on
+      m.watch = m.shown || on || m.guarded
     }
   }
   storesChanged(): boolean {

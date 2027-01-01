@@ -1,10 +1,15 @@
+import { RP2350_BLOCKS } from "./rp2350/blocks"
+
+/** Where each block starts, and how far one reaches when `sizes` does not say. */
+export type BlockMap = { blocks: readonly [base: number, name: string][]; span: number; sizes?: Record<string, number> }
+
 /**
  * Names of the peripheral blocks in the STM32F4/F7 memory map, so an access to something the
  * emulator does not model can be reported as "SPI1" rather than as an address. Bases are the
  * same on both families for every block listed (RM0090 Table 1, RM0385 Table 1); the few
  * family-specific blocks carry both names.
  */
-const BLOCKS: [number, string][] = [
+const BLOCKS: BlockMap["blocks"] = [
   [0x40000000, "TIM2"], [0x40000400, "TIM3"], [0x40000800, "TIM4"], [0x40000c00, "TIM5"],
   [0x40001000, "TIM6"], [0x40001400, "TIM7"], [0x40001800, "TIM12"], [0x40001c00, "TIM13"],
   [0x40002000, "TIM14"], [0x40002400, "LPTIM1"], [0x40002800, "RTC"], [0x40002c00, "WWDG"],
@@ -26,7 +31,9 @@ const BLOCKS: [number, string][] = [
   [0x40040000, "USB OTG HS"], [0x50000000, "USB OTG FS"], [0x50050000, "DCMI"], [0x50060000, "CRYP"],
   [0x50060400, "HASH"], [0x50060800, "RNG"],
 ]
-const SIZES: Record<string, number> = { "USB OTG HS": 0x40000, "USB OTG FS": 0x40000, ETH: 0x2000, DMA1: 0x400, DMA2: 0x400 }
+const STM32: BlockMap = { blocks: BLOCKS, span: 0x400, sizes: { "USB OTG HS": 0x40000, "USB OTG FS": 0x40000, ETH: 0x2000, DMA1: 0x400, DMA2: 0x400 } }
+/** The maps of the chips that are not an STM32, by the start of the chip's name. */
+const MAPS: [RegExp, BlockMap][] = [[/^rp2350/i, RP2350_BLOCKS]]
 
 export type BlockWindow = [base: number, name: string, size?: number]
 
@@ -50,11 +57,12 @@ export function windowAt(addr: number, windows?: BlockWindow[]) {
 }
 
 /** Block name for a peripheral-window address, or the address in hex when none is known. */
-export function blockName(addr: number, windows?: BlockWindow[]): string {
+export function blockName(addr: number, windows?: BlockWindow[], chip = ""): string {
   const override = windowAt(addr, windows)
   if (override) return override[1] || `0x${(addr >>> 0).toString(16).padStart(8, "0")}`
+  const { blocks, span, sizes } = MAPS.find(([name]) => name.test(chip))?.[1] ?? STM32
   let best: [number, string] | null = null
-  for (const b of BLOCKS) if (b[0] <= addr && (!best || b[0] > best[0])) best = b
-  if (best && addr < best[0] + (SIZES[best[1]] ?? 0x400)) return best[1]
+  for (const b of blocks) if (b[0] <= addr && (!best || b[0] > best[0])) best = b
+  if (best && addr < best[0] + (sizes?.[best[1]] ?? span)) return best[1]
   return `0x${(addr >>> 0).toString(16).padStart(8, "0")}`
 }

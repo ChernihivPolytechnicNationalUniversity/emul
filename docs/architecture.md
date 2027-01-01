@@ -2,7 +2,7 @@
 
 ## Layout
 
-- `src/mcu/` — the emulator: `cpu.ts`, `decode.ts`, `jit.ts` (blocks compiled to JavaScript), `scs.ts` (NVIC/SysTick/SCB), `mpu.ts` (the MPU and the unprivileged PPB rule, checked in front of the bus only while they can refuse something), `bus.ts`, `periph/*`, `chip.ts` (profiles), `supply.ts` (the supply-current tables a profile may carry: base by HCLK, per-peripheral µA/MHz, low-power and VBAT rows), `stm32f429.ts` (the SoC class `Stm32`), `debugger.ts` (breakpoints and stepping, beside the core), `core-worker.ts` (one core in a worker of its own)
+- `src/mcu/` — the emulator: `cpu.ts`, `decode.ts`, `jit.ts` (blocks compiled to JavaScript), `scs.ts` (NVIC/SysTick/SCB), `mpu.ts` (the MPU and the unprivileged PPB rule, checked in front of the bus only while they can refuse something), `bus.ts`, `periph/*`, `chip.ts` (profiles), `supply.ts` (the supply-current tables a profile may carry: base by HCLK, per-peripheral µA/MHz, low-power and VBAT rows), `stm32f429.ts` (the SoC class `Stm32`), `debugger.ts` (breakpoints and stepping, beside the core), `core-worker.ts` (one core in a worker of its own); `riscv/` is the RISC-V core (`decode.ts`, `timing.ts`, its own JIT) and `rp2350/` the chip of the Pico 2 around it (`mcu.ts`, `image.ts` for ELF, UF2 and the IMAGE_DEF, `rom.ts` for the boot ROM's functions, `periph/*`), `bl616/` the chip of the M0S Dock around the same core
 - `src/sim/` — analog engine (`engine.ts`), netlist, the current on wires and in pin leads (`flow.ts`), the co-simulation loop (`loop.ts`) and its worker, `core-host.ts` (a core in this thread or in a worker, over a SharedArrayBuffer), digital parts (`digital.ts`), the graph's runs (`transient.ts`, `graph-curve.ts`)
 - `src/schematic/` — component definitions (`components/*`, each file loaded the first time one of its parts is wanted: listed in `parts.ts`, named in the generated `catalogue.gen.ts` that the palette and search run on; `pnpm catalogue` after changing a part or an example, a test fails while it is stale), examples, `mcu-model.ts`, and the schematic model:
   - `wires/` — wiring stored as segments on the half-cell lattice: `segment.ts` (the segment, exact integer geometry at any angle), `normal-form.ts` (the normal form after every edit, and `commitEdit`'s delta), `graph.ts` (nets, junction dots, dangling ends and the pin partition, updated from each delta), `sheet.ts` (the index of segments and pins by row, column and slope), `drag.ts` (the rubber band: a plan at pointer-down, a frame per offset, the release audit), `router.ts` (A* over whole cells and headings: the completion while drawing, re-route, the upgrade) with `headers.ts` (a board header's sides and printed names), `lattice-route.ts` (a dragged wire's private run laid again), `clear-path.ts` and `conductors.ts` (the half-cell search that lays a wire clear of other nets), `relay.ts` and `pressed-route.ts` (the board step's wires: each net keeps the segments that still fit and is joined up again by a search from both ends at once over 32 × 32 tiles made only where it passes, and in the last resort, `set-out.ts`, from one end; nets that want the same place push one another aside at a rising price), `overlay-map.ts` (immutable layered maps for the kept indexes)
@@ -188,9 +188,21 @@ adding a folder, and a new family is also its two repositories in `toolchain/sta
 
 `worker/src/esp8266.ts` builds ESP8266 sketches (`esp8266ex`) with the ESP8266 Arduino core 3.1.2 and its own GCC 10.3, with the switches
 of the core's `platform.txt` for `nodemcuv2`. `toolchain/stage-esp8266.sh` fetches the pinned core, compiler and libraries;
-`scripts/prepare-esp8266.ts` compiles the core and every library once. A build finds its libraries by asking the preprocessor which
-header is missing, compiles the project's files and links; debug sections are stripped. The core carries Espressif's
+`scripts/prepare-esp8266.ts` compiles the core and every library once. A build (`worker/src/prepared-core.ts`, shared with the Pico 2)
+finds its libraries by asking the preprocessor which header is missing, compiles the project's files and links; debug sections are stripped. The core carries Espressif's
 closed-source SDK; an image built with `--build-arg ESP8266=0` leaves the core out, and the build answers that it is not installed.
+
+`worker/src/rp2350.ts` builds sketches for the Pico 2 and Pico 2 W (`rp2350a`) the same way, with arduino-pico 6.5.0, its own GCC 16.1
+and the choices the Arduino IDE starts with: 150 MHz, no file system in flash, IPv4 without Bluetooth, no FreeRTOS. A header
+that asks for another choice is refused by name. The bare RP2350A and RP2354A get the Pico 2's build. It is for the Arm cores unless the
+job's `arch` is `riscv`, which the editor asks for beside the optimization level. The core and its libraries are compiled once for each
+board and kind of core by `scripts/prepare-rp2350.ts`; they keep their call frame rules (`.debug_frame`), so a stop inside `delay()`
+shows its caller. The RISC-V compiler's newlib reads words at any address, which Hazard3 traps, so `toolchain/hazard3-strings.c` stands in for
+its nine functions that do. An image built with `--build-arg RP2350=0` leaves it all out.
+
+The service has no target for the BL616. The editor hides Compile for an M0S Dock and asks for a file. The programs
+of the docs pages of these boards are built from `site/src/data/firmware/pico-2-*.c` with `firmware/pico/CMakeLists.txt` and the Pico SDK (`-DPICO_BOARD=pico2_w` for `pico-2-w-*.c`, `-DRM2=ON` for `rm2-*.c`), and from
+`m0s-dock-*.c` with `firmware/m0s/lessons/build.sh` and the Bouffalo SDK. They are served from `site/public/firmware/`.
 
 ## HDL components
 

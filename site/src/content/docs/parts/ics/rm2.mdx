@@ -1,0 +1,118 @@
+---
+title: "Raspberry Pi RM2"
+description: "Give a Raspberry Pi Pico 2 Wi-Fi and Bluetooth in εmul with the Radio Module 2: how to wire its one data line, set the pins in the Pico SDK and use its three pins."
+part: rm2
+notParts: [switch]
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="rm2" />
+
+The Radio Module 2 adds Wi-Fi and Bluetooth to a microcontroller that has no radio, such as the one on a [Pico 2](part:pico-2). Under its can sits the CYW43439, the radio chip of the [Pico 2 W](part:pico-2-w), and the same programs run with it. Raspberry Pi supports the module with its own microcontrollers only.
+
+## Pinout
+
+<Pinout id="rm2" notes={{
+  VIN: "Supply of the radio, 3.0 to 4.8 V. Below 3.2 V it reaches less far.",
+  VDDIO: "Supply of the pins, 1.8 or 3.3 V. Give it the voltage of the microcontroller.",
+  GND: "Ground. Six pads of the module, one pin here.",
+  WL_ON: "High switches the Wi-Fi half on, and with it the bus.",
+  BT_ON: "High switches the Bluetooth half on. Usually on the same wire as WL_ON.",
+  CS: "Select line. Low while the module is spoken to.",
+  SCLK: "Clock from the microcontroller.",
+  DI: "Data into the module. Straight to the data pin.",
+  DO: "Data out of the module. To the same data pin through 470 Ω.",
+  IRQ: "The module has news. To the same data pin through 10 kΩ.",
+  GPIO0: "Free pin. The program sets and reads it over the bus.",
+  GPIO1: "Free pin. The program sets and reads it over the bus.",
+  GPIO2: "Free pin. The program sets and reads it over the bus.",
+}} />
+
+## How it works
+
+### One wire, three jobs
+
+The module speaks a form of SPI with a single data line. DI, DO and nIRQ all go to **one** pin of the microcontroller. While the microcontroller sends, it drives the line. Then it lets go, and the module answers on DO. Between two exchanges nIRQ tells whether the module has something to say.
+
+The two [resistors](part:resistor) keep the three apart. If two outputs ever drive the line against each other, 470 Ω limits the current. The 10 kΩ make nIRQ so weak that anyone else wins.
+
+### Wiring to a Pico 2
+
+The usual pins of the Pico 2 W are not on the edge of a Pico 2. These are free, stand side by side and are used in the lesson below:
+
+| RM2 | Pico 2 |
+| --- | --- |
+| DI, DO, nIRQ | GP16 |
+| CS | GP17 |
+| SCLK | GP18 |
+| WL_ON, BT_ON | GP19 |
+| VIN, VDDIO | 3V3 |
+
+The transmitter takes up to 271 mA for short moments. The Pico 2 should give no more than 300 mA from 3V3, so on a real board leave little else on that pin.
+
+### Tell the SDK
+
+The driver has to know that there is a radio and where. In `CMakeLists.txt`:
+
+```cmake
+set(PICO_CYW43_SUPPORTED 1)
+include(pico_sdk_import.cmake)
+
+target_compile_definitions(lamp PRIVATE
+  CYW43_PIN_WL_DYNAMIC=0
+  CYW43_WL_GPIO_COUNT=3
+  CYW43_DEFAULT_PIN_WL_DATA_IN=16u
+  CYW43_DEFAULT_PIN_WL_DATA_OUT=16u
+  CYW43_DEFAULT_PIN_WL_HOST_WAKE=16u
+  CYW43_DEFAULT_PIN_WL_CS=17u
+  CYW43_DEFAULT_PIN_WL_CLOCK=18u
+  CYW43_DEFAULT_PIN_WL_REG_ON=19u
+  CYW43_PIO_CLOCK_DIV_INT=8
+  CYW43_PIO_CLOCK_DIV_FRAC8=0)
+```
+
+The last two lines slow the bus down to 9.4 MHz, which suits loose wires. After that link the same libraries as for the Pico 2 W.
+
+### Three pins to spare
+
+On the Pico 2 W these pins hold the LED, the converter and the USB sense. Here they are yours. `cyw43_arch_gpio_put(0, true)` sets GPIO0. Each call is a message to the module and back, so it takes far longer than `gpio_put()`.
+
+## In the simulator
+
+The bus runs through the wires on the sheet. Take one away, or leave out the 470 Ω, and `cyw43_arch_init()` or the first call after it reports an error, as on a real board. A [logic analyser](part:logic-analyser-8ch) on SCLK and DI shows every bit.
+
+Starting takes a while: the program sends 230 KB of firmware through the wires. With an analyser on the bus εmul works through each edge by itself, and the start takes about a minute.
+
+More than 3.9 V at VDDIO destroys the module, and so do more than 6 V at VIN. If a supply is merely outside its range, *Problems* says so.
+
+| Missing | What happens |
+| --- | --- |
+| Classic Bluetooth | Only Bluetooth LE answers |
+| Peaks of the transmitter | It draws an even 43 mA |
+| Reach below 3.2 V | It stays the same |
+
+How long the module takes to start and to answer is an assumption: no document gives it for this bus.
+
+## Examples
+
+<Example id="rm2-pins" title="Two lamps and a button far away">
+No radio yet, only the three spare pins. Two [LEDs](part:led) hang on GPIO0 and GPIO1 of the module and take turns. The [pushbutton](part:pushbutton) SW1 connects GPIO2 to 3.3 V, and R5 holds it low the rest of the time.
+
+Hold SW1 down. The lamps stop taking turns until you let go. *Computer* prints what the program saw and how long the question took: `left, button down, read in 1136 us`. A pin of the microcontroller itself is read in far less than a microsecond. Here a request goes to the module, its firmware looks at the pin and an answer comes back.
+
+So these pins suit lamps, buttons and switches. For a signal that has to be exact, use a pin of the Pico 2.
+</Example>
+
+<Example id="rm2-lamp" title="Give a Pico 2 a web page">
+The Pico 2 has no radio, the RM2 has no program. Together they do what a Pico 2 W does: they join the network `emul`, which the router of the *Network* tab has already, and serve a page. The [LED](part:led) LED1 hangs on GPIO0 of the module.
+
+Click *Run* and open *Browser*. After about two seconds of board time the page *The lamp is off* appears. Click **Turn on**, and LED1 lights. The click travels a long way: by radio to the module, through GP16 to the Pico 2, where the program decides, and back through GP16 to GPIO0.
+
+The program differs from the one of the [Pico 2 W](part:pico-2-w) in one line, the pin of the lamp. The wiring is in the settings of the build.
+
+Now stop, delete the 470 Ω resistor R2 and run again. The module hears everything and cannot answer. *Computer* prints `No luck, trying again`, and the page never comes.
+</Example>

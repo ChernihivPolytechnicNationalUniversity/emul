@@ -102,6 +102,9 @@ eachBoardWith<Setup>("power", {
   "olimex-stm32-e407": { from: { plus: ["PD-1"], minus: ["PD-2"], volts: 3.3 }, image: "prebuilt/e407-blink.U1.elf", reset: "RESET", set: { DC: { on: false }, PWR_DC: { on: false }, PWR_OTG1: { on: true } }, cables: ["USB_OTG1"] },
   "olimex-stm32-h405": { from: { plus: ["EXT2-5"], minus: ["EXT2-3"], volts: 3.3 }, image: "prebuilt/discovery-running-light.U1.elf", reset: "RESET" },
   "open746i-c": { from: { plus: ["P23-4"], minus: ["P24-1"], volts: 3.3 }, image: "examples/lab1-f746.elf", reset: "RESET", set: { BOOT: { on: false } } }, // to FLASH: it ships at SYSTEM
+  "m0s-dock": { from: { plus: ["J3-2"], minus: ["J3-1"], volts: 5 }, image: "../tests/data/m0s/m0s_blink.bin", reset: null }, // its button is BOOT
+  "pico-2": { from: { plus: ["J0-39"], minus: ["J0-38"], volts: 5 }, image: "../tests/data/pico2/usb_echo.bin", reset: null }, // no reset button: RUN is on the header alone
+  "pico-2-w": { from: { plus: ["J0-39"], minus: ["J0-38"], volts: 5 }, image: "../tests/data/pico2/usb_echo.bin", reset: null },
   "stm32f4-discovery": { from: { plus: ["P2-3"], minus: ["P1-1"], volts: 5 }, image: "prebuilt/discovery-running-light.U1.elf", reset: "B2" },
   "weact-blackpill-f401cc": { from: { plus: ["P1-1"], minus: ["P1-2"], volts: 5 }, image: "prebuilt/blackpill-f401cc-blink.U1.elf", reset: "NRST" },
   "weact-blackpill-f401ce": { from: { plus: ["P1-1"], minus: ["P1-2"], volts: 5 }, image: "prebuilt/blackpill-f401ce-blink.U1.elf", reset: "NRST" },

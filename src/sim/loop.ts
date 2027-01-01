@@ -2,7 +2,7 @@ import { isWithoutDebug } from "emul-shared/elf"
 import { getDef, setLibrary } from "@/schematic/registry"
 import type { LoadProfile } from "./load-profile"
 import { LOGIC_UNKNOWN } from "./logic-codes"
-import { partKey, pinKey, type ComponentDef, type Damage, type PadDiode, type PartState, type Schematic, type SwitchContact } from "@/schematic/types"
+import { partKey, pinKey, type ComponentDef, type Damage, type McuSupply, type PadDiode, type PartState, type Schematic, type SwitchContact } from "@/schematic/types"
 import { circuitIn, type Circuit, type FlowGraph } from "@/schematic/circuit"
 import type { ChipElectrical } from "@/mcu/chip"
 import { padName, parsePad, type PadRef } from "@/mcu/stm32f429"
@@ -12,7 +12,7 @@ import { crystalStartup, RESONATOR_STARTUP } from "@/schematic/clock-startup"
 import { parseValue } from "./units"
 import { DT } from "./speeds"
 import { DEFAULT_PRECISION, PRECISIONS, precisionAt, type Precision, type TimingMode, type TimingSettings } from "./timing"
-import { currentEnds, Engine, GMIN, R_GPIO, R_PULL, switchClosed, type Crossing, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type SmallSignal, type TraceChunk } from "./engine"
+import { currentEnds, Engine, GMIN, R_GPIO, R_PULL, STRENGTH_OF, switchClosed, type Crossing, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type SmallSignal, type TraceChunk } from "./engine"
 import { FlowSolver } from "./flow"
 import type { CurveReader, CurveSource } from "./graph-curve"
 import { atDc, buildNetlist, GROUND, metered, nodesOf, type GpioState, type Resolved } from "./netlist"
@@ -30,10 +30,11 @@ import { createDigitalPart, type DigitalPart } from "./digital"
 import type { PartBusEvent } from "./digital-part"
 import { PanelInstance } from "./display"
 import { isAdcPad } from "@/mcu/periph/adc"
-import { AIR_PROP, EXACT_PROP, OBJECT_PROP } from "@/net/air-props"
+import { AIR_PROP, EXACT_PROP, FLASH_PROP, OBJECT_PROP } from "@/net/air-props"
+import { coilTrouble, crystalSide, crystalTrouble, flashOf, supplyTrouble, type CircuitTrouble, type FoundFlash } from "./mcu-circuit"
 import { BoardWires, type EthernetMac } from "@/net/wire"
 import { CoreEthernet } from "./core-ethernet"
-import { makeCore, PAD_KEYS, RemoteCore, type CoreHost, type CoreStatus, type CoreTransport, type PanelWiring } from "./core-host"
+import { makeCore, PAD_KEYS, RemoteCore, runsEmpty, type CoreHost, type CoreStatus, type CoreTransport, type PanelWiring } from "./core-host"
 import { NO_READBACK, PadRelease, releaseKind, Surroundings } from "./readback"
 import { ledLight } from "./led-light"
 import type { BreakpointSpec, CoreDebugCommand, DebugStop, InspectReply, InspectRequest } from "@/debug/protocol"
@@ -43,6 +44,8 @@ import type { BreakpointSpec, CoreDebugCommand, DebugStop, InspectReply, Inspect
  * between two solver batches; a finger on a real button cannot, so the release is held back.
  */
 const MIN_PRESS = 0.05
+/** What stands for the image of a chip that runs with an empty flash. */
+const NO_PROGRAM = "none"
 
 /** An encoder shaft: its contacts' part keys, quarter-cycles per detent, seconds per quarter, bounce time (0: none). */
 type Knob = { a: string; b: string; phases: number; quarter: number; bounce: number; seedKey: string }
@@ -91,6 +94,7 @@ const EDGE_EPS = 1e-12
 const LET_GO_AT_REST_VOLTS = 1e-3
 const ADC_FOLLOWS_WITHIN = 10e-9
 const SOURCE_REFRESH = 1e-3
+const feedsAdc = (chip: CoreHost["chip"], { port, pin }: PadRef) => ("adcPads" in chip ? chip.adcPads.includes(port * 16 + pin) : isAdcPad(port, pin))
 
 /**
  * Adaptive timing (`src/sim/timing.ts`). The longest step the solver takes however still the
@@ -373,6 +377,18 @@ function encodeText(text: string, charset: string): Uint8Array {
 
 export type DiodeOverload = { pin: string; to: PadDiode; amps: number; chip: string; safeAmps: number; burnAmps: number }
 
+/** What the circuit does to a chip's pins that its datasheet does not allow. `pin` is a node of the board. */
+export type PinTrouble =
+  | { kind: "total"; way: "source" | "sink"; amps: number; max: number; chip: string }
+  | { kind: "conflict"; pin: string; other: { object: string; pin: string }; amps: number }
+  | { kind: "unpowered"; pin: string; volts: number; max: number; chip: string }
+/** A pin trouble that comes and goes with the program stays reported this long, s. */
+const TROUBLE_SHOWN = 1
+/** A supply still down after this long is off, and not on its way up, s. */
+const POWER_UP = 0.02
+/** A regulator giving this share of its current limit is held at it. */
+const AT_LIMIT = 0.95
+
 /** What the UI shows about an MCU: where its core is and how it is doing. */
 export type McuStatus = CoreStatus & {
   firmware: string
@@ -381,14 +397,25 @@ export type McuStatus = CoreStatus & {
   reference: string | null
   weakBootPins?: string[]
   diodeOverload?: DiodeOverload
+  /** The reset pin holds the core, the supply being up. */
+  heldInReset?: boolean
+  pinTroubles?: PinTrouble[]
+  /** The regulator behind the chip's supply is at its current limit and the chip off for it. */
+  railShort?: { pin: string; amps: number; volts: number }
   analogSupply: string | null
+  /** What a bare chip misses around it to run, or to run right. */
+  circuit?: CircuitTrouble & { severity: "error" | "warning" }
 }
 
 const VREF_UNDER_VDDA_MAX_VOLTS = 1.2
 const VREF_OVER_VDDA_TOLERANCE_VOLTS = 0.01
 
 const ESP_BOOT_PINS = [0, 2, 15]
+/** Families whose oscillator is on the board or inside, never on pins of the circuit. */
+const ownClock = (family: string | undefined) => family === "esp8266" || family === "rp2350" || family === "bl616"
 const ESP_BOOT_PINS_AFTER = 100e-6
+/** A crystal this far off its value is another crystal. */
+const CRYSTAL_TOLERANCE = 0.01
 
 export type ReferenceWiring = { grounded: boolean; wired: boolean }
 export type ReferenceRules = { minVolts: number; maxVolts?: number; minSource: string; vddaSource: string }
@@ -407,6 +434,9 @@ export function referenceProblem(volts: number, vdda: number, { grounded, wired 
   if (vdda - volts >= VREF_UNDER_VDDA_MAX_VOLTS) return `VREF+ at ${at(volts)}: ${VREF_UNDER_VDDA_MAX_VOLTS} V or more under VDDA (${at(vdda)}), outside ${rules.vddaSource}`
   return null
 }
+
+/** What its core rail sees of a chip that takes `amps` in all: the power its converter leaves of the supply's, at the rail's voltage. */
+const coreOhms = ({ electrical: e }: CoreHost["chip"], amps: number) => ("core" in e && e.core ? (e.core.volts * e.core.volts) / (e.vdd * amps * e.core.efficiency) : e.vdd / amps)
 
 /** A clock source found on an MCU's oscillator pins; an oscillator module only runs while its VCC net is up. */
 type ClockFeed = { source: ClockSource | null; vccNet?: number }
@@ -467,6 +497,7 @@ class McuInstance {
   reset(time: number, opts?: { backup?: boolean; supplyKept?: boolean }) {
     this.resets++
     this.held = false
+    this.beforeReset()
     this.mcu.reset(opts)
     this.base = time
   }
@@ -497,10 +528,14 @@ class McuInstance {
     this.resets++
     this.applyDebug()
     if (this.data) this.mcu.load(this.data.slice(0), this.name)
+    this.starts.clear()
+    this.base = time
     if (this.settings) this.mcu.configure?.(this.settings)
     if (this.rc) this.mcu.setRcNetwork?.(...this.rc)
     this.moved()
   }
+  /** The core's clock is about to start from zero: what it has made so far goes out by the old one. */
+  beforeReset = () => {}
   /** The board has a new core: what hangs on the old one (the PHY behind its MAC) goes to it. */
   moved = () => {}
   /** The part's own settings from the object (an AVR's fuses) and the RC network on its oscillator pin, for a new core. */
@@ -516,7 +551,19 @@ class McuInstance {
   data: ArrayBuffer | null = null
   readonly defId: string
   /** Engine time the core last started from zero, so it can be driven to the engine's clock. */
-  base = 0
+  get base() {
+    return this.started
+  }
+  set base(time: number) {
+    this.started = time
+    if (this.mcu.clock !== undefined) this.starts.set(this.mcu.clock, time)
+  }
+  private started = 0
+  /** When each of the core's clocks started, by its number: what a remote core reports may be older than its last reset. */
+  private readonly starts = new Map<number, number>()
+  startOf(clock: number | undefined) {
+    return (clock === undefined ? undefined : this.starts.get(clock)) ?? this.started
+  }
   /** Dead silicon: stays halted through power cycles and resets until the next run. */
   burnt = false
   /** What the pads last read as, for the engine to skip its scan while nothing changed. */
@@ -524,6 +571,19 @@ class McuInstance {
   idd = 0
   coreVoltage: number | undefined
   padsLive = false
+  /** What a bare chip has around it (`ComponentDef.mcuCircuit`), read from the nets on every rebuild. */
+  supplies: { need: McuSupply; net: number | undefined; up: boolean; volts: number }[] = []
+  coil: ReturnType<typeof coilTrouble> = null
+  memory: FoundFlash | CircuitTrouble | null = null
+  bootLowNet: number | undefined = undefined
+  trouble: CircuitTrouble | null = null
+  /** The settings with the program memory found on the pins, sent to the core when either changes. */
+  settle() {
+    this.settings = { ...this.settings, ...(this.memory && { [FLASH_PROP]: this.fitted > 0 ? String(this.fitted) : "" }) }
+    this.mcu.configure?.(this.settings)
+  }
+  fitted = -1
+  memoryOff: CircuitTrouble | null = null
   /** Net of the pin that powers the MCU (undefined: unsolved, treated as powered), and whether it is up. */
   powerNet: number | undefined = undefined
   groundNet = GROUND
@@ -547,6 +607,10 @@ class McuInstance {
   /** Engine time VDD went down, while the backup domain is living on VBAT. */
   offAt: number | null = null
   heldByResetPin = false
+  resetHeld = false
+  readonly troubles = new Map<string, { at: number; trouble: PinTrouble }>()
+  /** Engine time the supply went down, null while it is up. */
+  downSince: number | null = null
   bootPinsAt: number | null = null
   weakBootPins: string[] = []
   /** The core has run since the bench started: a later outage is news, the first power-up is the run itself. */
@@ -585,6 +649,10 @@ class McuInstance {
     return minimum === undefined ? sampled > VBAT_MIN : volts >= minimum - SOLVER_ROUNDING_VOLTS
   }
 
+  bootAsked(engine: Engine) {
+    return (this.boot0Net !== undefined && this.volts(engine, this.boot0Net) > BOOT_HIGH) || (this.bootLowNet !== undefined && this.volts(engine, this.bootLowNet) < BOOT_HIGH)
+  }
+
   resetAsserted(nrst: number, vdd: number) {
     const { rising, falling, designOffsets } = this.thresholdsOfVdd
     if (designOffsets) return this.powered ? nrst <= vdd * falling + designOffsets.falling : nrst < vdd * rising + designOffsets.rising
@@ -615,7 +683,9 @@ class McuInstance {
     const rules = "line" in chip ? chip.electrical.reference ?? (chip.line === "f40x" ? DS8626_REFERENCE : DS10916_REFERENCE) : DS10916_REFERENCE
     const reference = this.vref === undefined || this.vrefNet === undefined || this.vddDown || this.vddaDown ? null : this.mcu.referenceProblem ? this.mcu.referenceProblem(this.vref, wiring) : referenceProblem(this.vref, this.vdda, wiring, rules)
     const analogSupply = this.vddaDown && !this.vddDown ? `VDDA is at ${this.vdda.toFixed(2)} V` : null
-    const status = { ...this.mcu.status(), firmware: this.name, powered: this.powered, reference, analogSupply, ...(this.weakBootPins.length ? { weakBootPins: this.weakBootPins } : {}) }
+    const core = this.mcu.status()
+    const circuit = this.circuitStatus(core)
+    const status = { ...core, ...(circuit && { circuit }), firmware: this.name, powered: this.powered, reference, analogSupply, ...(this.resetHeld ? { heldInReset: true } : {}), ...(this.weakBootPins.length ? { weakBootPins: this.weakBootPins } : {}) }
     if (!this.powered || !("line" in chip)) return status
     const pads = chip.electrical.pads
     const limits = pads?.inputLimits
@@ -631,6 +701,19 @@ class McuInstance {
       status.unmodelled = [...status.unmodelled, { block, reads: 0, writes: 0 }]
     }
     return status
+  }
+
+  private circuitStatus(core: CoreStatus): McuStatus["circuit"] {
+    const def = getDef(this.defId)
+    const crystal = def?.mcuCircuit?.crystal
+    if (!def?.mcuCircuit) return undefined
+    if (!this.powered) return this.trouble && !this.resetHeld ? { ...this.trouble, severity: "error" } : undefined
+    if (core.waiting && this.memoryOff) return { ...this.memoryOff, severity: "error" }
+    const hz = this.hse.source?.hz ?? null
+    if (crystal && core.clock.problems.length && hz === null) return { ...crystalTrouble(def, null), severity: "error" }
+    if (crystal && hz !== null && !crystal.hz.some((fit) => Math.abs(hz / fit - 1) < CRYSTAL_TOLERANCE)) return { ...crystalTrouble(def, hz), severity: "warning" }
+    const low = this.supplies.find((s) => s.volts < s.need.min)
+    return low && { pin: low.need.pin, severity: "warning", title: `${low.need.pin} has only ${low.volts.toFixed(2)} V`, detail: `Its datasheet asks for ${low.need.min} V at least. A real chip may not start.`, fix: `Raise the supply of ${low.need.pin}.` }
   }
 
   setReference(volts: number) {
@@ -662,6 +745,8 @@ const LINK_OHMS = 1
  * with a capacitor behind it that the line then waits for, keeps the nets apart.
  */
 const SERIES_OHMS = 1000
+/** How far a resistor may be off the value its maker asks for and still pass for it. */
+const SERIES_WITHIN = 0.1
 const isOpenCircuit = (ohms: number) => ohms > 1 / GMIN
 /** Most steps a core runs ahead of the solver in one go (`quietSteps`). */
 const QUIET_STEPS = 500
@@ -1228,11 +1313,12 @@ export class SimLoop {
     const held = new Set(Object.keys(this.held?.pins ?? {}).map((key) => key.slice(0, key.indexOf(":"))))
     for (const obj of this.doc.objects) {
       if (held.has(obj.id)) continue
-      const props = obj.props ?? {}
+      const props = this.air && getDef(obj.def)?.radios ? { ...obj.props, [AIR_PROP]: this.air, [OBJECT_PROP]: obj.id } : (obj.props ?? {})
       let part = this.digitalParts.get(obj.id)
       if (!part || this.partDefs.get(obj.id) !== obj.def || part.outdated?.(props)) {
         const made = this.createPart(obj.def, obj.id, props)
         if (!made) continue
+        part?.dispose?.()
         part = made
         this.partDefs.set(obj.id, obj.def)
         this.digitalParts.set(obj.id, part)
@@ -1241,6 +1327,7 @@ export class SimLoop {
       seen.add(obj.id)
     }
     for (const id of [...this.digitalParts.keys()]) if (!seen.has(id)) {
+      this.digitalParts.get(id)!.dispose?.()
       this.digitalParts.delete(id)
       this.partDefs.delete(id)
     }
@@ -1382,12 +1469,12 @@ export class SimLoop {
     if (this.dc) return
     const seen = new Set<string>()
     for (const obj of this.doc.objects) {
-      const data = obj.props?.firmwareData
+      const def = getDef(obj.def)
+      const data = obj.props?.firmwareData || (def?.chip && runsEmpty(def.chip) ? NO_PROGRAM : "")
       if (!data) continue
       seen.add(obj.id)
-      const def = getDef(obj.def)
       let inst = this.mcus.get(obj.id)
-      if (inst && inst.mcu.chip.id !== def?.chip) {
+      if (inst && (inst.mcu.chip.id !== def?.chip || (inst.loadedFrom === NO_PROGRAM) !== (data === NO_PROGRAM))) {
         this.dropMcu(inst)
         inst = undefined
       }
@@ -1395,6 +1482,8 @@ export class SimLoop {
       if (!inst) {
         inst = new McuInstance(obj.id, obj.def, this.coreSpawner)
         inst.moved = () => this.syncWires()
+        const owner = inst
+        inst.beforeReset = () => this.takeUsb(owner)
         const cfg = this.debugConfig.get(obj.id)
         if (cfg) {
           inst.debug = cfg
@@ -1404,9 +1493,9 @@ export class SimLoop {
       }
       if (inst.loadedFrom !== data) {
         const had = inst.data
-        const image = decodeBase64(data)
+        const image = data === NO_PROGRAM ? new ArrayBuffer(0) : decodeBase64(data)
         inst.loadedFrom = data
-        inst.name = obj.props?.firmware ?? "firmware"
+        inst.name = data === NO_PROGRAM ? "" : (obj.props?.firmware ?? "firmware")
         inst.data = image
         if (had && isWithoutDebug(new Uint8Array(had), new Uint8Array(image))) {
           inst.mcu.attachImage?.(image.slice(0), inst.name)
@@ -1425,9 +1514,9 @@ export class SimLoop {
           this.mapInputs()
         }
       }
-      inst.settings = { ...def?.defaults, ...obj.props, ...(this.observed && { [EXACT_PROP]: "1" }), ...("factory" in inst.mcu.chip && { [OBJECT_PROP]: obj.id }), ...(this.air && inst.mcu.chip.family === "esp8266" && { [AIR_PROP]: this.air, [OBJECT_PROP]: obj.id }) }
+      inst.settings = { ...def?.defaults, ...obj.props, ...(this.observed && { [EXACT_PROP]: "1" }), ...("factory" in inst.mcu.chip && { [OBJECT_PROP]: obj.id }), ...(this.air && getDef(obj.def)?.radios && { [AIR_PROP]: this.air, [OBJECT_PROP]: obj.id }) }
       const ranFor = inst.mcu.time
-      inst.mcu.configure?.(inst.settings)
+      inst.settle()
       if (inst.mcu.time < ranFor) {
         inst.base = this.engine?.time ?? 0
         inst.digitalPads.clear()
@@ -1444,12 +1533,14 @@ export class SimLoop {
    */
   private oscillatorFeed(object: string, def: ComponentDef, inPad: string, outPad: string): ClockFeed {
     const pinNet = this.engine?.net.pinNet
-    const inPin = def.pins.find((p) => p.mcu === inPad)
-    const outPin = def.pins.find((p) => p.mcu === outPad)
+    const inPin = def.pins.find((p) => (p.mcu ?? p.id) === inPad)
+    const outPin = def.pins.find((p) => (p.mcu ?? p.id) === outPad)
     if (!pinNet || !inPin || !outPin) return { source: null }
     const oscIn = pinNet.get(pinKey(object, inPin.id))
     const oscOut = pinNet.get(pinKey(object, outPin.id))
     if (oscIn === undefined || oscIn === GROUND) return { source: null }
+    const driven = oscOut === undefined || oscOut === GROUND ? new Set<number>() : crystalSide(this.engine!.net, oscOut)
+    const across = (a: number | undefined, b: number | undefined) => a === oscIn && b !== undefined && b !== GROUND && b !== oscIn && driven.has(b)
     for (const obj of this.doc.objects) {
       if (obj.def !== "crystal" && obj.def !== "resonator" && obj.def !== "oscillator") continue
       const props = { ...getDef(obj.def)?.defaults, ...obj.props }
@@ -1460,7 +1551,7 @@ export class SimLoop {
         // A resonator's outer pins are 1 and 3; its middle pin is the built-in capacitors' ground.
         const a = pinNet.get(pinKey(obj.id, "1"))
         const b = pinNet.get(pinKey(obj.id, obj.def === "resonator" ? "3" : "2"))
-        if (oscOut !== undefined && oscOut !== GROUND && ((a === oscIn && b === oscOut) || (a === oscOut && b === oscIn)))
+        if (across(a, b) || across(b, a))
           return { source: { hz, kind: "crystal", startup: obj.def === "resonator" ? RESONATOR_STARTUP : crystalStartup(hz) } }
       } else if (pinNet.get(pinKey(obj.id, "OUT")) === oscIn) {
         return { source: { hz, kind: "clock", startup: 0 }, vccNet: pinNet.get(pinKey(obj.id, "VCC")) ?? GROUND }
@@ -1496,7 +1587,7 @@ export class SimLoop {
   }
 
   /** Bind each MCU pad to the matrix node of its GPIO element, if that node is solved. */
-  private mapInputs(relink = false) {
+  private mapInputs(relink = false, adopted = false) {
     const engine = this.engine
     this.gpioAt.clear()
     engine?.net.elements.forEach((el, i) => {
@@ -1526,12 +1617,21 @@ export class SimLoop {
         // OSC1/OSC2 (RA7/RA6) and T1OSI/T1OSO (RB7/RB6) on a PIC.
         const family = inst.mcu.chip.family
         const [hseIn, hseOut] = family === "avr" ? ["PB6", "PB7"] : family === "pic" ? ["RA7", "RA6"] : ["PH0", "PH1"]
+        const circuit = def.mcuCircuit
+        const bench = { net: engine.net, objects: this.doc.objects, object: inst.object, def }
+        const wasUp = new Set(inst.supplies.filter((s) => s.up).map((s) => s.need.pin))
+        inst.supplies = (circuit?.supplies ?? []).map((need) => ({ need, net: netOf(need.pin), up: wasUp.has(need.pin), volts: 0 }))
+        inst.coil = circuit ? coilTrouble(bench) : null
+        inst.memory = circuit ? flashOf(bench) : null
+        inst.bootLowNet = circuit?.bootLow ? netOf(circuit.bootLow) : undefined
         inst.hse = def.mcuClocks
           ? { source: def.mcuClocks.hse, vccNet: def.mcuClocks.hsePower ? netOf(def.mcuClocks.hsePower) ?? GROUND : undefined }
-          : family === "esp8266" ? { source: null } : this.oscillatorFeed(inst.object, def, hseIn, hseOut)
+          : circuit?.crystal
+            ? this.oscillatorFeed(inst.object, def, circuit.crystal.in, circuit.crystal.out)
+            : ownClock(family) ? { source: null } : this.oscillatorFeed(inst.object, def, hseIn, hseOut)
         inst.lse = def.mcuClocks
           ? { source: def.mcuClocks.lse }
-          : family === "avr" || family === "esp8266"
+          : family === "avr" || ownClock(family)
             ? { source: null }
             : family === "pic"
               ? this.oscillatorFeed(inst.object, def, "RB7", "RB6")
@@ -1769,6 +1869,14 @@ export class SimLoop {
           net?.keepLettingGoOf(old)
         }
     }
+    if (adopted && engine)
+      for (const old of this.digitalNets.values())
+        for (const [id, d] of old.drivers) {
+          const at = this.driverPlace(engine, id)
+          const net = at && nets.get(lineAt(at.node, groundOf(at.object)))
+          net?.drivers.set(id, { ...d, node: at!.node, output: at!.output })
+          net?.keepLettingGoOf(old)
+        }
     this.digitalNets = nets
     if (this.freshParts.size && engine) {
       const live = [...this.freshParts].filter((part) => this.digitalParts.get(part.object) === part)
@@ -1815,6 +1923,7 @@ export class SimLoop {
       inst.mcu.setPads(inst.inputs.map((i) => i.pad.port * 16 + i.pad.pin))
       // A part answers an edge at the edge's own time, so the core must hand edges over as it makes them.
       inst.mcu.yieldOnOutput = inst.coupled || inst.partPads.size > 0
+      inst.mcu.setWordBus?.(engine ? this.wordBus(engine, inst, nets, root, drawn) : null)
     }
     this.mapLandedDrivers(engine, nets, root, drawn)
     this.mapCrossings(engine, nets)
@@ -1847,7 +1956,7 @@ export class SimLoop {
       for (const a of inst.exactAnalog) if (!now.some((b) => b.pad.port === a.pad.port && b.pad.pin === a.pad.pin)) inst.mcu.setAnalogLevels?.(a.pad, NaN, NaN)
       inst.exactAnalog = now
     }
-    if (relink && engine)
+    if ((relink || adopted) && engine)
       for (const n of nets.values()) {
         if (!n.drivers.size || n.spansGrounds() || n.followsCircuit()) continue
         const level = n.resolve()
@@ -2019,6 +2128,39 @@ export class SimLoop {
       for (const i of on.get(net) ?? []) for (const other of between[i]) if (!rails.has(other)) next.push(other)
     }
     return seen
+  }
+
+  /** The part a core may pass whole words to: alone with it on both lines, wired as its maker asks, with nothing listening or connected besides. */
+  private wordBus(engine: Engine, inst: McuInstance, nets: ReadonlyMap<number, DigitalNet>, root: (node: number) => number, drawn: ReadonlySet<number>) {
+    for (const part of this.digitalParts.values()) {
+      const { wordBus: words } = part
+      if (!words) continue
+      const at = (pin: string) => this.nodeOf(engine, part, pin)
+      const lineOf = (pin: string) => [...nets.values()].find((n) => n.parts.some((p) => p.part === part && p.pin === pin))
+      const [clock, data] = [lineOf(words.clock), lineOf(words.data)]
+      if (!clock || !data || clock === data) continue
+      const alone = (n: DigitalNet) => n.pads.length === 1 && n.pads[0].inst === inst && n.parts.every((p) => p.part === part) && !n.logic.length && !n.rx.length && !n.terminal && !n.source && !n.slow && !n.spansGrounds() && !drawn.has(n.node)
+      if (!alone(clock) || !alone(data)) continue
+      const own = new Set([part.object, inst.object])
+      const direct = new Joints()
+      for (const el of engine.net.elements) if (el.kind === "R" && !el.live && el.value <= LINK_OHMS) direct.join(el.a, el.b)
+      const [pad, pin] = [direct.find(inst.padNode.get(data.pads[0].pad.port * 16 + data.pads[0].pad.pin)!), direct.find(at(words.data)!)]
+      const branches = Object.entries(words.through).map(([name, ohms]) => ({ node: at(name), ohms }))
+      if (pad !== pin || branches.some(({ node }) => node === undefined || direct.find(node) === pad)) continue
+      const lines = new Set([root(clock.node), root(data.node), ...branches.map(({ node }) => root(node!))])
+      const touching = engine.net.elements.filter((el) => !own.has(el.object) && !(el.kind === "R" && !el.live && el.value <= LINK_OHMS) && nodesOf(el).some((node) => node !== undefined && node !== GROUND && lines.has(root(node))))
+      const plain = touching.length === branches.length && branches.every(({ node, ohms }) => touching.some((el) => el.kind === "R" && !el.live && Math.abs(el.value / ohms - 1) <= SERIES_WITHIN && [direct.find(el.a), direct.find(el.b)].sort().join() === [pad, direct.find(node!)].sort().join()))
+      if (!plain) continue
+      const { pad: hears } = data.pads[0]
+      return {
+        clock: clock.pads[0].pad, data: hears, part: words,
+        sound: () => {
+          const volts = inst.supply(engine)
+          return words.sound(volts, inst.inputThresholds(hears, volts).high)
+        },
+      }
+    }
+    return null
   }
 
   private mapLandedDrivers(engine: Engine | null, nets: Map<number, DigitalNet>, root: (node: number) => number, drawn: ReadonlySet<number>) {
@@ -2512,6 +2654,18 @@ export class SimLoop {
         for (const e of t.txEdges) inst.drive(p.pad, e.level, e.time - inst.base)
       }
     }
+  }
+
+  /** Where the driver of a line stands in a circuit built anew; null when it is gone or starts afresh. */
+  private driverPlace(engine: Engine, id: string): { object: string; node: number; output?: number } | null {
+    const cut = id.indexOf("/")
+    const object = id.slice(0, cut)
+    const pin = id.slice(cut + 1)
+    const inst = this.mcus.get(object)
+    const part = this.digitalParts.get(object)
+    const node = inst ? inst.padNode.get(Number(pin)) : part && !this.freshParts.has(part) ? (engine.net.pinNet.get(pinKey(object, pin)) ?? engine.net.nodeNet.get(pinKey(object, pin))) : undefined
+    if (node === undefined) return null
+    return { object, node, output: inst ? inst.inputByPad.get(Number(pin))?.output : this.gpioAt.get(pinKey(object, pin)) }
   }
 
   private setDriver(net: DigitalNet, driver: string, now: NetDriver, time: number) {
@@ -3199,7 +3353,7 @@ export class SimLoop {
         this.usbVbus.set(core, plugged)
         core.usbCommand({ kind: "vbus", on: plugged })
       }
-      for (const e of core.drainUsbEvents!()) this.usbEvent(inst, native.part, e)
+      this.takeUsb(inst)
     }
     for (const p of this.usbPorts.values())
       if (p.pulseUntil > 0 && time >= p.pulseUntil) {
@@ -3208,8 +3362,13 @@ export class SimLoop {
       }
   }
 
-  private usbEvent(inst: McuInstance, part: string, e: UsbEvent) {
-    const time = e.time + inst.base
+  private takeUsb(inst: McuInstance) {
+    const part = getDef(inst.defId)?.nativeUsb?.part
+    if (part) for (const e of inst.mcu.drainUsbEvents?.() ?? []) this.usbEvent(inst, part, e)
+  }
+
+  private usbEvent(inst: McuInstance, part: string, e: UsbEvent & { clock?: number }) {
+    const time = e.time + inst.startOf(e.clock)
     const mine = [...this.usbPorts.values()].filter((p) => p.board === inst.object)
     switch (e.kind) {
       case "log": {
@@ -3391,10 +3550,15 @@ export class SimLoop {
       }
     }
     const inst = this.mcus.get(object)
+    if (node.endsWith(STRENGTH_OF)) {
+      const pad = inst?.pads.get(node.slice(0, -STRENGTH_OF.length))
+      return () => (pad && inst!.mcu.loaded ? (inst!.mcu.padStrength?.(pad) ?? null) : null)
+    }
     // A board's own chips (not its MCU's pads) answer below, as any digital part does.
     if (inst?.mcu.loaded && (node === "$idd" || node === "$vbat" || node === "$vcap" || inst.pads.has(node) || !this.digitalParts.has(object))) {
       // The supply load follows the power mode: the resistance that draws the mode's current.
       if (node === "$idd") return () => (!inst.mcu.loaded ? null : inst.idd > 0 ? inst.mcu.chip.electrical.vdd / inst.idd : UNPOWERED_CHIP_OHMS)
+      if (node === "$core") return () => (!inst.mcu.loaded ? null : inst.idd > 0 ? coreOhms(inst.mcu.chip, inst.idd) : UNPOWERED_CHIP_OHMS)
       if (node === "$vbat") return () => inst.vbatOhms
       if (node === "$vcap") return () => inst.coreVoltage ?? null
       const pad = inst.pads.get(node)
@@ -3487,6 +3651,48 @@ export class SimLoop {
     return worst && { diodeOverload: worst }
   }
 
+  private pinTroubles(inst: McuInstance): { pinTroubles?: PinTrouble[] } | null {
+    const { engine } = this
+    const { chip } = inst.mcu
+    if (!engine || inst.burnt || !("pinsTotalMax" in chip.electrical)) return null
+    const { pinsTotalMax: max, pinVoltageMax, unpoweredPinMax, analogPinAboveVdd } = chip.electrical
+    const { elements } = engine.net
+    const { troubles } = inst
+    for (const [key, { at }] of troubles) if (at > engine.time || engine.time - at > TROUBLE_SHOWN) troubles.delete(key)
+    const note = (trouble: PinTrouble) => troubles.set(trouble.kind === "total" ? trouble.way : `${trouble.kind} ${trouble.pin}`, { at: engine.time, trouble })
+    const off = inst.downSince !== null && engine.time - inst.downSince >= POWER_UP
+    const supply = inst.supply(engine)
+    let source = 0
+    let sink = 0
+    for (const { gpio, key, node, output } of inst.inputs) {
+      const amps = engine.drawnFrom(output, 0)
+      if (amps < 0) source -= amps
+      else sink += amps
+      const volts = inst.volts(engine, node)
+      const least = (gpio.limits?.voltage ?? 0) < pinVoltageMax ? Math.max(0, supply) + analogPinAboveVdd : unpoweredPinMax
+      if (off && volts > least && !key.startsWith("$")) note({ kind: "unpowered", pin: key, volts, max: least, chip: chip.name })
+      if (engine.padSide(output) !== "high" || node === GROUND) continue
+      const other = elements.findIndex((el, i) => el.kind === "GPIO" && el !== gpio && el.node === node && engine.padSide(i) === "low")
+      const el = elements[other]
+      if (el?.kind === "GPIO") note({ kind: "conflict", pin: key, other: { object: el.object, pin: el.nodeKey }, amps: Math.abs(amps) })
+    }
+    if (source > max) note({ kind: "total", way: "source", amps: source, max, chip: chip.name })
+    if (sink > max) note({ kind: "total", way: "sink", amps: sink, max, chip: chip.name })
+    return troubles.size ? { pinTroubles: [...troubles.values()].map((t) => t.trouble) } : null
+  }
+
+  private railShort(inst: McuInstance): { railShort: NonNullable<McuStatus["railShort"]> } | null {
+    const { engine } = this
+    const pin = getDef(inst.defId)?.mcuPower
+    if (!engine || !pin || inst.powered || inst.powerNet === undefined) return null
+    for (const [i, el] of engine.net.elements.entries()) {
+      if (el.kind !== "REG" || el.object !== inst.object || el.out !== inst.powerNet || !(el.imax < Infinity)) continue
+      const amps = engine.drawnFrom(i, 0)
+      if (amps > AT_LIMIT * el.imax) return { railShort: { pin, amps, volts: inst.volts(engine, el.out) } }
+    }
+    return null
+  }
+
   private sampleInputs(engine: Engine) {
     for (const inst of this.mcus.values()) {
       if (!inst.mcu.loaded) continue
@@ -3498,7 +3704,7 @@ export class SimLoop {
         const [fraction, offset] = inst.mcu.boot0 ? levels.falling : levels.rising
         const threshold = supply * fraction + offset
         inst.mcu.boot0 = levels.inclusiveHigh && !inst.mcu.boot0 ? boot >= threshold : boot > threshold
-      } else inst.mcu.boot0 = boot > BOOT_HIGH
+      } else inst.mcu.boot0 = inst.bootAsked(engine)
       if (inst.bootPinsAt !== null && engine.time >= inst.bootPinsAt) {
         inst.bootPinsAt = null
         inst.weakBootPins = inst.inputs.flatMap(({ pad, node }) => {
@@ -3513,7 +3719,7 @@ export class SimLoop {
         // The ADC samples the pad's net as the last solve left it (a step old at most).
         inst.mcu.setAnalog(pad, v)
         const padKey = pad.port * 16 + pad.pin
-        if (isAdcPad(pad.port, pad.pin)) this.refreshSource(inst, engine, pad, node)
+        if (feedsAdc(inst.mcu.chip, pad)) this.refreshSource(inst, engine, pad, node)
         if (digital && inst.digitalPads.has(padKey)) {
           const net = this.digitalNet(node, inst.object)
           if (!net?.padsReadCircuit()) continue
@@ -3998,6 +4204,7 @@ export class SimLoop {
   dispose() {
     this.air = null
     for (const inst of this.mcus.values()) inst.mcu.dispose()
+    for (const part of this.digitalParts.values()) part.dispose?.()
     this.mcus.clear()
   }
 
@@ -4015,6 +4222,7 @@ export class SimLoop {
       inst.vddDown = true
       inst.everPowered = false
       inst.heldByResetPin = false
+      inst.downSince = null
       inst.reset(0)
       inst.digitalPads.clear()
     }
@@ -4077,7 +4285,7 @@ export class SimLoop {
     this.stale = false
     this.applyProbes()
     this.buildFlow(next)
-    this.mapInputs()
+    this.mapInputs(false, adopt && prev !== null && prev !== undefined)
     next.setTrace(this.traceBucket)
     if (adopt && prev) next.adoptProbes(prev)
   }
@@ -4380,10 +4588,14 @@ export class SimLoop {
       const analogThreshold = bor ? (inst.vddaDown || inst.vddDown ? bor.rising[3] : bor.falling[3]) : VDD_POR
       inst.vdda = inst.vddaNet === undefined ? vdd : inst.volts(engine, inst.vddaNet)
       inst.vddDown = vddDown
+      inst.downSince = vddDown ? (inst.downSince ?? engine.time) : null
       inst.vddaDown = inst.vdda < analogThreshold && inst.vddaNet !== undefined
-      const outage = vddDown || inst.vddaDown
+      inst.trouble = this.circuitTrouble(engine, inst, vdd, vddDown)
+      const outage = vddDown || inst.vddaDown || inst.trouble !== null
       const backupKept = vbatUp || !vddDown
+      inst.resetHeld = false
       if (outage || inst.resetAsserted(nrst, vdd)) {
+        inst.resetHeld = !outage
         if (inst.powered) {
           inst.powered = false
           if (outage) this.mark(inst.object, "power-off", `${this.refOf(inst.object)} lost power`)
@@ -4410,7 +4622,8 @@ export class SimLoop {
         // Back from an outage (not the first power-up, which is the run itself; nor a reset pin let go, marked as it went low).
         if (inst.everPowered && !inst.heldByResetPin) this.mark(inst.object, "power-on", `${this.refOf(inst.object)} powered up`)
         inst.everPowered = true
-        if (inst.go) inst.mcu.boot0 = false
+        if (getDef(inst.defId)?.mcuCircuit) inst.mcu.boot0 = inst.bootAsked(engine)
+        else if (inst.go) inst.mcu.boot0 = false
         inst.go = false
         if (inst.offAt !== null) inst.mcu.runOnBattery(engine.time - inst.offAt)
         inst.reset(engine.time, inst.heldByResetPin ? { backup: true, supplyKept: true } : { backup: inst.offAt !== null })
@@ -4418,7 +4631,7 @@ export class SimLoop {
         inst.offAt = null
         inst.bootPinsAt = inst.mcu.chip.family === "esp8266" ? engine.time + ESP_BOOT_PINS_AFTER : null
         inst.weakBootPins = []
-        this.resyncResetPads(inst, restart || inst.mcu.chip.family === "esp8266")
+        this.resyncResetPads(inst, restart || ownClock(inst.mcu.chip.family))
       }
       if (Number.isFinite(vdd)) inst.mcu.setSupply(vdd, inst.vdda)
       // A part that reads its reset pin itself (a PIC's MCLR/VPP) gets the voltage on it.
@@ -4431,6 +4644,38 @@ export class SimLoop {
       if (inst.mcu.running) active.push(inst)
     }
     return active
+  }
+
+  /** What keeps a bare chip in reset besides its main supply, as the circuit is now; and the program memory it finds, when that has come or gone. */
+  private circuitTrouble(engine: Engine, inst: McuInstance, vdd: number, vddDown: boolean): CircuitTrouble | null {
+    const def = getDef(inst.defId)
+    if (!def?.mcuCircuit) return null
+    if (inst.memory) {
+      const { memory } = inst
+      inst.memoryOff = "title" in memory ? memory : (memory.supplies.find((s) => engine.vol(s.net) - engine.vol(s.ground) < s.least)?.off ?? null)
+      const bytes = "bytes" in memory && !inst.memoryOff ? memory.bytes : 0
+      if ("bytes" in memory && memory.chip) this.digitalParts.get(memory.chip)?.serve?.(bytes > 0 && inst.mcu.running)
+      if (bytes !== inst.fitted) {
+        inst.fitted = bytes
+        inst.settle()
+      }
+    }
+    if (vddDown) return def.mcuPower ? supplyTrouble(def, def.mcuPower, vdd, inst.mcu.porThreshold) : null
+    let trouble: CircuitTrouble | null = null
+    for (const s of inst.supplies) {
+      s.volts = s.net === undefined ? 0 : inst.volts(engine, s.net)
+      const { least, falls } = s.need
+      if (least === undefined) continue
+      s.up = s.volts >= (s.up ? (falls ?? least) : least)
+      if (!s.up) trouble ??= inst.coil && s.need.pin === (def.mcuCircuit.coil?.feeds ?? def.mcuCircuit.coil?.to) ? inst.coil : supplyTrouble(def, s.need.pin, s.volts, least)
+    }
+    if (inst.coil?.wrong) trouble = inst.coil
+    const { crystal } = def.mcuCircuit
+    if (!trouble && crystal?.needed) {
+      const hz = inst.hse.source?.hz ?? null
+      if (hz === null || !crystal.hz.some((fit) => Math.abs(hz / fit - 1) < CRYSTAL_TOLERANCE)) trouble = crystalTrouble(def, hz)
+    }
+    return trouble
   }
 
   /**
@@ -5242,7 +5487,7 @@ export class SimLoop {
       marks: this.drainMarks(),
       damage: this.damage,
       rate: this.rate,
-      mcus: Object.fromEntries([...this.mcus].map(([id, inst]) => [id, { ...inst.status(engine), ...this.diodeOverload(inst) }])),
+      mcus: Object.fromEntries([...this.mcus].map(([id, inst]) => [id, { ...inst.status(engine), ...this.diodeOverload(inst), ...this.pinTroubles(inst), ...this.railShort(inst) }])),
       terminals: Object.fromEntries([...this.terminals].map(([id, t]) => [id, { text: t.text, framingErrors: t.decoder.framingErrors, parityErrors: t.decoder.parityErrors, breaks: t.decoder.breaks }])),
       ports: Object.fromEntries(
         [...this.ports].map(([id, p]) => [

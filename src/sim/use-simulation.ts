@@ -5,7 +5,7 @@ import type { Circuit } from "@/schematic/circuit"
 import { benchAudio } from "./audio"
 import { useTimingSettings } from "./timing-settings"
 import { getDef } from "@/schematic/registry"
-import type { Failure, ProbeReading, Reading, TraceChunk } from "./engine"
+import type { ProbeReading, Reading, TraceChunk } from "./engine"
 import type { BenchMark, HeldPins, LinePad, LogicChunk, McuStatus, PortStatus, Probe, Snapshot, UsbLogLine } from "./loop"
 import { reportError, stage } from "@/lib/telemetry/report"
 import type { FromWorker, SimSecond, ToWorker } from "./worker"
@@ -145,7 +145,6 @@ export type SimOptions = {
   air?: string
   /** Voltages to track across every solver step; the array identity drives the update. */
   probes?: Probe[]
-  onFailure?: (f: Failure) => void
   /** Oscilloscope resolution, seconds per sample; 0 collects nothing. */
   traceBucket?: number
   /** Called with every run of oscilloscope samples the worker sends, with the probe ids in order. */
@@ -183,7 +182,7 @@ export function useSimulation(
   doc: Schematic,
   circuit: Circuit,
   running: boolean,
-  { speed = 1, autoOpen = false, dtrOnOpen = true, air, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning, onSecond }: SimOptions = {},
+  { speed = 1, autoOpen = false, dtrOnOpen = true, air, probes = NO_PROBES, traceBucket = 0, onTrace, logic = false, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning, onSecond }: SimOptions = {},
 ) {
   const [readout, setReadout] = React.useState<SimReadout>(idle)
   /** True once the worker has taken a step: there is then state a restart would throw away. */
@@ -191,7 +190,6 @@ export function useSimulation(
   const workerRef = React.useRef<Worker | null>(null)
   /** Last frame per display object: the worker sends a frame only when it changed. */
   const displaysRef = React.useRef(new Map<string, DisplayFrame>())
-  const onFailureRef = React.useRef(onFailure)
   const onTraceRef = React.useRef(onTrace)
   const onLogicRef = React.useRef(onLogic)
   const onMarksRef = React.useRef(onMarks)
@@ -202,7 +200,6 @@ export function useSimulation(
   const onRunningRef = React.useRef(onRunning)
   const onSecondRef = React.useRef(onSecond)
   React.useEffect(() => {
-    onFailureRef.current = onFailure
     onTraceRef.current = onTrace
     onLogicRef.current = onLogic
     onMarksRef.current = onMarks
@@ -212,7 +209,7 @@ export function useSimulation(
     onDebugStopRef.current = onDebugStop
     onRunningRef.current = onRunning
     onSecondRef.current = onSecond
-  }, [onFailure, onTrace, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning, onSecond])
+  }, [onTrace, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning, onSecond])
   /**
    * What the worker last said about running (or was last told): the `running` prop is sent
    * only when it differs, so a state the worker reached by itself (a stop, a step) is not
@@ -276,11 +273,11 @@ export function useSimulation(
         const done = inspecting.current.get(msg.id)
         inspecting.current.delete(msg.id)
         done?.(msg.reply)
-      } else if (msg.t === "held") {
+      } else {
         const done = holding.current.get(msg.id)
         holding.current.delete(msg.id)
         done?.(msg.held)
-      } else onFailureRef.current?.(msg.failure)
+      }
     }
     return () => {
       workerRef.current = null

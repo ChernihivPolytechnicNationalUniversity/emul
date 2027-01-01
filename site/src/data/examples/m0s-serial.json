@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "ground",
+  "led",
+  "m0s",
+  "resistor",
+  "supply",
+  "usb-uart-ft232rl"
+ ]
+}

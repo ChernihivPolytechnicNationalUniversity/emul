@@ -69,6 +69,13 @@ function Housing({ part, tier }: Pick<IcPackageProps, "part" | "tier">) {
       {index}
     </>
   }
+  if (layout === "Shield can") {
+    const lid = .035 * size
+    return <>
+      <rect data-feature="case" x={-w/2} y={-h/2} width={w} height={h} rx={.02*size} fill={fill} stroke={lead} vectorEffect="non-scaling-stroke" />
+      {full && <rect data-feature="lid" x={-w/2+lid} y={-h/2+lid} width={w-2*lid} height={h-2*lid} rx={.03*size} fill="none" stroke={rim} vectorEffect="non-scaling-stroke" />}
+    </>
+  }
   const bare = layout === "Leadless" || layout === "Leadless two sides"
   const four = layout === "Leadless" || layout === "Four sides"
   const reach = size * (bare ? .08 : full ? .234 : .218)

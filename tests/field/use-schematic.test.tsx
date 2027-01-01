@@ -35,6 +35,26 @@ describe("useSchematic", () => {
     expect(held.current!.doc.parts).toEqual({})
   })
 
+  it("the cores a Pico 2 compiles for are saved, and one undo takes back them and sketch.yaml", () => {
+    const held = hold()
+    const yaml = (content: string) => [{ path: "sketch.yaml", content }]
+    const board = (build: unknown) => ({ id: "B", def: "pico-2", x: 0, y: 0, props: { ref: "B" }, project: yaml("Arm"), build }) as PlacedObject
+    const load = (build: unknown) => flushSync(() => held.current!.load({ objects: [board(build)], wires: [], parts: {} }))
+    const now = () => held.current!.doc.objects[0]
+    load({ opt: "-O0", arch: "sparc" })
+    expect(now().build).toEqual({ opt: "-O0" })
+    load({ arch: "riscv" })
+    expect(now().build).toEqual({ arch: "riscv" })
+    load({ opt: "-O0" })
+    flushSync(() => held.current!.setBuild("B", { opt: "-O0", arch: "riscv" }, yaml("RISC-V")))
+    expect(now()).toMatchObject({ build: { opt: "-O0", arch: "riscv" }, project: yaml("RISC-V") })
+    flushSync(() => held.current!.undo())
+    expect(now()).toMatchObject({ build: { opt: "-O0" }, project: yaml("Arm") })
+    expect(held.current!.undoes).toBeNull()
+    flushSync(() => held.current!.redo())
+    expect(now()).toMatchObject({ build: { opt: "-O0", arch: "riscv" }, project: yaml("RISC-V") })
+  })
+
   it.each([30, 300, 5010])("moving one field among %i parts leaves every other part and what is known of its pins as they were", (count) => {
     const held = hold()
     const objects = Array.from({ length: count }, (_, i): PlacedObject => ({ id: `R${i}`, def: "resistor", x: i * 64 * GRID, y: 0, props: { ref: `R${i}`, value: "1k" } }))

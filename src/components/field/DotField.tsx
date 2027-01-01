@@ -29,8 +29,6 @@ import { labelsOnTheirWires, wiresAtPins } from "./pin-label"
 import { monoAdvanceEm, namesUnderDocked } from "./printed-names"
 import { savedTextScale, saveTextScale } from "./text-scale"
 import { autoNetColor, semanticNetColor, wireColorVar, AUTO_COLOR_ORDER, DEFAULT_SIGNAL_COLOR, wireColorFor, type WireColorKey } from "@/schematic/wire-colors"
-import { damageText } from "@/schematic/damage"
-import type { Failure } from "@/sim/engine"
 import { MAX_BUSES, partKey, pinKey, type PinRef, type PlacedObject, type Schematic } from "@/schematic/types"
 import { defIds, defsQueue, ensureDefs, getDef, getMeta, notifyLibrary, partInitial, pinName, setLibrary } from "@/schematic/registry"
 import { newModuleId, TEMPLATES } from "@/schematic/hdl"
@@ -98,7 +96,7 @@ import { UsbLogStore } from "@/components/computer/usb-log-store"
 import { diagnosePort, diagnoseUsbPort, padLabel } from "@/components/computer/port-diagnosis"
 import { espChipById } from "@/mcu/esp8266/chip"
 import { cabledBoards, DEFAULT_NETWORK, onField, placedApart, provided, type NetDoc } from "@/net/doc"
-import { networkProblems, wifiKey } from "@/components/network/problems"
+import { bluetoothProblems, networkProblems, wifiKey } from "@/components/network/problems"
 import type { NetBoard } from "@/components/network/NetworkPanel"
 import type { Page } from "@/components/network/page"
 import { useNetwork } from "@/net/use-network"
@@ -371,10 +369,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   /** A click on a pin or a wire reads it, for the probe or for the graph. */
   const probing = measure.active || measure.picking !== null
   const [simRunning, setSimRunning] = React.useState(false)
-  const onFailure = React.useCallback(
-    (f: Failure) => toast.error(`${f.ref} burnt out`, { description: damageText(getDef(sch.doc.objects.find((o) => o.id === f.object)?.def ?? ""), f.damage) }),
-    [sch.doc.objects],
-  )
   // Simulated seconds per real second; 1 is real time.
   const [speed, setSpeed] = React.useState(1)
   const [showPinNumbers, setShowPinNumbers] = React.useState(DEFAULT_PIN_NUMBERS)
@@ -564,6 +558,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     const obj = sch.doc.objects.find((o) => o.id === id)
     const def = obj && getDef(obj.def)
     const boot = def?.mcuProgramBoot
+    if (!bytes.length) {
+      toast.error(`${obj?.props?.ref || def?.name} not programmed`, { description: `${name} is empty. The board keeps the program it had.` })
+      return false
+    }
     if (def && boot && !(sch.doc.parts[partKey(id, boot)] ?? partInitial(def, boot)).on) {
       toast.error(`${obj.props?.ref || getDef(obj.def)?.name} not programmed`, {
         description: "Flashing goes through the ST bootloader. Set BOOT to SYSTEM and compile again.",
@@ -637,7 +635,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         const def = getDef(o.def)
         const chip = espChipById(def?.chip ?? "")
         const wired = !!def?.ethernet
-        return chip || wired ? [{ id: o.id, ref: o.props?.ref, name: [o.props?.ref, def?.name].filter(Boolean).join(" · "), flash: chip?.flash, wired }] : []
+        return def?.radios || wired ? [{ id: o.id, ref: o.props?.ref, name: [o.props?.ref, def?.name].filter(Boolean).join(" · "), flash: chip?.flash, wired, radios: def?.radios ?? [] }] : []
       }),
     [docObjects],
   )
@@ -647,7 +645,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const setNetwork = useEvent((fn: (net: NetDoc) => NetDoc, merge?: string) => sch.setNetwork((net) => fn(onField(net, objectIds)), merge))
   const drawnParts = React.useMemo(() => withCables(schParts, docObjects, cabledBoards(netDoc), getDef), [schParts, docObjects, netDoc])
   const needsNetwork = !!sch.doc.network || netBoards.length > 0 || isVisible(dock, "network") || isVisible(dock, "browser") || isVisible(dock, "mqtt")
-  const { network, air, version: networkVersion, resetNetwork } = useNetwork(netDoc, needsNetwork)
+  const { network, bluetooth, pan, air, version: networkVersion, resetNetwork } = useNetwork(netDoc, needsNetwork)
   const [networkBench, setNetworkBench] = React.useState(sch.bench)
   if (networkBench !== sch.bench) {
     setNetworkBench(sch.bench)
@@ -663,7 +661,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     dtrOnOpen: computerPrefs.dtrOnOpen,
     air,
     probes: simProbes,
-    onFailure,
     traceBucket,
     onTrace,
     logic: logicCapture,
@@ -2365,9 +2362,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   // The solver reports many times a second; the list follows a few times a second.
   const runtimeSim = useSampled(sim, 250)
   const networkFound = React.useMemo(
-    () => (network && (wirelessBoards.length || sch.doc.network) ? networkProblems(netDoc, network, wirelessBoards, sim.live) : []),
+    () => (network && (wirelessBoards.length || sch.doc.network) ? [...networkProblems(netDoc, network, wirelessBoards, sim.live), ...(bluetooth ? bluetoothProblems(bluetooth.phones, wirelessBoards) : [])] : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [netDoc, network, networkVersion, wirelessBoards, sim.live],
+    [netDoc, network, bluetooth, networkVersion, wirelessBoards, sim.live],
   )
   const problems = React.useMemo(() => sortProblems([...staticFound, ...checkFound, ...networkFound, ...runtimeProblems(docObjects, runtimeSim, groundless)], docObjects), [staticFound, checkFound, networkFound, docObjects, runtimeSim, groundless])
   const [activeProblem, setActiveProblem] = React.useState<string | null>(null)
@@ -2420,10 +2417,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     else if (p.at) show({ x: p.at.x - 2 * grid, y: p.at.y - 2 * grid, w: 4 * grid, h: 4 * grid }, { minPx: 24 })
   })
   const onProblemAction = useEvent((action: ProblemAction) => provideNetwork(action.board))
-  const showWifiProblem = useEvent((board: string) => {
+  const showNetworkProblem = useEvent((key: string) => {
     showField(true)
-    goToProblem(wifiKey(board))
+    goToProblem(key)
   })
+  const showWifiProblem = useEvent((board: string) => showNetworkProblem(wifiKey(board)))
   /** F8 / Shift+F8: the next or previous problem, round the list. */
   const stepProblem = useEvent((delta: 1 | -1) => {
     if (!problems.length) return
@@ -2995,7 +2993,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         if (!network) return null
         return (
           <React.Suspense fallback={null}>
-            <NetworkPanel doc={netDoc} network={network} version={networkVersion} boards={netBoards} running={simRunning} onRun={setSimRunning} onChange={setNetwork} history={{ undo, redo, canUndo, canRedo }} onProblem={showWifiProblem} onBrowse={browse} fullScreen={benchHidden} />
+            <NetworkPanel doc={netDoc} network={network} bluetooth={bluetooth} pan={pan} version={networkVersion} boards={netBoards} running={simRunning} onRun={setSimRunning} onChange={setNetwork} history={{ undo, redo, canUndo, canRedo }} onProblem={showNetworkProblem} onBrowse={browse} fullScreen={benchHidden} />
           </React.Suspense>
         )
       case "bus":

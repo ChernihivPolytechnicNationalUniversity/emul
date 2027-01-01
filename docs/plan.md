@@ -15,7 +15,6 @@ a firmware or circuit test, and its row in `docs/coverage.md` flipped; then it l
   column 2, page addressing only, its own command set (Sino Wealth SH1106 sheet).
 - [ ] **Sensors** — potentiometer exists; add LDR/thermistor (parameter-driven resistors), DHT11/22 (one-wire
   protocol), HC-SR04 (trigger/echo timing), DS18B20 (1-Wire).
-- [ ] **SPI flash** — 25Qxx.
 - [ ] **Open746I-C tech debt** — what the stand still cannot do, in order of how soon a lab will need it:
   - the accessory boards from the box as components: DP83848 Ethernet, USB3300 ULPI, WM8960 audio, Micro SD, OV2640
     camera, W25QXX flash, 10 DOF IMU, SN65HVD230 CAN, Analog Test Board — each with its firmware and a scenario;

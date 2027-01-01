@@ -1,5 +1,5 @@
 name: "Compilers"
-description: "Projects built by the real STM32, PIC, ESP8266 and Rust compilers, then run on the bench."
+description: "Projects built by the real STM32, PIC, ESP8266, Pico 2 and Rust compilers, then run on the bench."
 
 runs:
   using: "composite"
@@ -23,12 +23,24 @@ runs:
       id: esp8266
       with:
         path: /opt/esp8266
-        key: sdk-esp8266-${{ hashFiles('backend/worker/Dockerfile', 'backend/worker/toolchain/stage-esp8266.sh', 'backend/worker/scripts/prepare-esp8266.ts', 'backend/worker/src/esp8266.ts', 'backend/worker/src/arduino.ts') }}
+        key: sdk-esp8266-${{ hashFiles('backend/worker/Dockerfile', 'backend/worker/toolchain/stage-esp8266.sh', 'backend/worker/scripts/prepare-esp8266.ts', 'backend/worker/src/esp8266.ts', 'backend/worker/src/prepared-core.ts', 'backend/worker/src/arduino.ts') }}
     - if: steps.esp8266.outputs.cache-hit != 'true'
       shell: bash
       run: |
         docker build -q -t emul-esp8266-sdk --target esp8266 -f backend/worker/Dockerfile .
         docker cp "$(docker create emul-esp8266-sdk)":/opt/esp8266/. /opt/esp8266
+    - shell: bash
+      run: sudo install -d -o "$(id -un)" /opt/rp2350
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: rp2350
+      with:
+        path: /opt/rp2350
+        key: sdk-rp2350-${{ hashFiles('backend/worker/Dockerfile', 'backend/worker/toolchain/stage-rp2350.sh', 'backend/worker/toolchain/hazard3-strings.c', 'backend/worker/scripts/prepare-rp2350.ts', 'backend/worker/src/rp2350.ts', 'backend/worker/src/prepared-core.ts', 'backend/worker/src/arduino.ts') }}
+    - if: steps.rp2350.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        docker build -q -t emul-rp2350-sdk --target rp2350 -f backend/worker/Dockerfile .
+        docker cp "$(docker create emul-rp2350-sdk)":/opt/rp2350/. /opt/rp2350
     - shell: bash
       run: |
         sudo install -d -o "$(id -un)" /opt/rust

@@ -1,0 +1,18 @@
+{
+  "L": "PinHeader",
+  "R": "PinHeader",
+  "J2": "PinHeader",
+  "J1": "UsbConnector",
+  "D2": "SmdLed",
+  "SW1": "PushButton",
+  "U1": "IcPackage",
+  "U2": "IcPackage",
+  "U3": "IcPackage",
+  "X1": "Crystal",
+  "D1": "ChipDiode",
+  "L1": "Inductor",
+  "L2": "Inductor",
+  "C1": "ChipCapacitor",
+  "C2": "ChipCapacitor",
+  "Q1": "Transistor"
+}

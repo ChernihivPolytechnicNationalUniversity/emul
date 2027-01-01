@@ -1,0 +1,16 @@
+{
+  "J3": "PinHeader",
+  "J2": "PinHeader",
+  "J4": "PinHeader",
+  "J1": "UsbConnector",
+  "K1": "PushButton",
+  "U2": "IcPackage",
+  "Y1": "Crystal",
+  "ANT1": "ChipCapacitor",
+  "F1": "Fuse",
+  "U1": "IcPackage",
+  "L1": "Inductor",
+  "D3": "SmdLed",
+  "D4": "SmdLed",
+  "D5": "SmdLed"
+}

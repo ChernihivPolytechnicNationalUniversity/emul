@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { librariesOf, missingLibrary, withLibrary, withoutLibrary, type LibraryBoard } from "emul-shared/libraries"
-import type { SourceFile } from "emul-shared/source"
+import { librariesOf, missingLibrary, withArch, withLibrary, withoutLibrary, type LibraryBoard } from "emul-shared/libraries"
+import type { Rp2350Arch, SourceFile } from "emul-shared/source"
 
 const UNO: LibraryBoard = { target: "atmega328p", options: { arduino: "uno" } }
 const NODEMCU: LibraryBoard = { target: "esp8266ex", options: { esp8266: "nodemcuv2" } }
@@ -8,7 +8,7 @@ const F411: LibraryBoard = { target: "stm32f411ce", options: {} }
 const file = (path: string, content = ""): SourceFile => ({ path, content })
 const sketch = file("sketch.ino", "void setup() {}\nvoid loop() {}\n")
 const rust = file("src/main.rs", "#![no_std]")
-const textOf = (files: SourceFile[], path: string) => files.find((f) => f.path === path)?.content
+const textOf = (files: readonly SourceFile[], path: string) => files.find((f) => f.path === path)?.content
 
 describe("libraries of an Arduino sketch", () => {
   it("writes the first one into a sketch.yaml the Arduino CLI reads, for the board it is on", () => {
@@ -17,6 +17,19 @@ describe("libraries of an Arduino sketch", () => {
       "profiles:\n  main:\n    fqbn: arduino:avr:uno\n    platforms:\n      - platform: arduino:avr (1.8.6)\n    libraries:\n      - FastLED (3.7.0)\ndefault_profile: main\n",
     )
     expect(textOf(withLibrary([sketch], { name: "FastLED", version: "3.7.0" }, NODEMCU), "sketch.yaml")).toContain("fqbn: esp8266:esp8266:nodemcuv2\n")
+    const pico = textOf(withLibrary([sketch], { name: "FastLED", version: "3.7.0" }, { target: "rp2350a", options: { rp2350: "rpipico2w" } }), "sketch.yaml")
+    expect(pico).toContain("fqbn: rp2040:rp2040:rpipico2w\n")
+    expect(pico).toContain("platform: rp2040:rp2040 (6.5.0)\n")
+    const riscv = withLibrary([sketch], { name: "FastLED", version: "3.7.0" }, { target: "rp2350a", options: { arch: "riscv" } })
+    expect(textOf(riscv, "sketch.yaml")).toContain("fqbn: rp2040:rp2040:rpipico2:arch=riscv\n")
+  })
+
+  it("name an RP2350's cores in sketch.yaml as they are chosen, and leave its other options alone", () => {
+    const fqbn = (was: string, arch: Rp2350Arch) => /fqbn: (.*)/.exec(textOf(withArch([sketch, { path: "sketch.yaml", content: `profiles:\n  main:\n    fqbn: ${was} # mine\n` }], arch), "sketch.yaml") ?? "")?.[1]
+    expect(fqbn("rp2040:rp2040:rpipico2", "riscv")).toBe("rp2040:rp2040:rpipico2:arch=riscv # mine")
+    expect(fqbn("rp2040:rp2040:rpipico2w:arch=riscv,freq=200", "arm")).toBe("rp2040:rp2040:rpipico2w:freq=200 # mine")
+    expect(fqbn("arduino:avr:uno", "riscv")).toBe("arduino:avr:uno # mine")
+    expect(withArch([sketch], "riscv")).toEqual([sketch])
   })
 
   it("changes a version in place and removes a library, keeping comments and the other profiles", () => {

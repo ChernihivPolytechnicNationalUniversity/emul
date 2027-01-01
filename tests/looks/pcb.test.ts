@@ -133,6 +133,10 @@ describe("PCB", () => {
   })
 
   it("reads outline numbers written with an exponent", () => {
+    const arch = outlinePoints("M0 0C0 4 4 4 4 0")
+    expect(arch.at(-1)).toEqual({ x: 4, y: 0 })
+    expect(Math.max(...arch.map(({ y }) => y))).toBeCloseTo(3, 8)
+    expect(outlinePoints("m1 1c0 4 4 4 4 0").at(-1)).toEqual({ x: 5, y: 1 })
     expect(outlinePoints("M1e1 0L2E+1 5e-1L-1.5e-7 2")).toEqual([{ x: 10, y: 0 }, { x: 20, y: .5 }, { x: -1.5e-7, y: 2 }])
   })
 
