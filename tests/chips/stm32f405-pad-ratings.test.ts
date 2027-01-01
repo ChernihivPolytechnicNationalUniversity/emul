@@ -14,9 +14,9 @@ const TTA_PA4 = "EXT2-11"
 
 const BOARD_UP_MS = 20
 
-function bench(volts: number, pin: string, ohms = 0, { usb = true, fromStart = false, vdd }: { usb?: boolean; fromStart?: boolean; vdd?: number } = {}) {
+function bench(volts: number, pin: string, ohms = 0, { usb = true, fromStart = false, vdd, chip = "stm32f767zi" }: { usb?: boolean; fromStart?: boolean; vdd?: number; chip?: string } = {}) {
   const { place, wire, doc } = builder(GRID)
-  const u = place(vdd === undefined ? "olimex-stm32-h405" : "stm32f767zi", 0, 0)
+  const u = place(vdd === undefined ? "olimex-stm32-h405" : chip, 0, 0)
   const supply = place("dc-source", 40, 30, { value: `${volts} V` })
   const sw = place("switch", 37, 30)
   const gnd = place("ground", 40, 40)
@@ -67,14 +67,21 @@ describe("STM32F405 pad ratings (DS8626 Rev 12)", () => {
 describe("STM32 pads without firmware", () => {
   it.each([
     { pin: FT_PB6, vdd: undefined, input: 5, expected: { damage: undefined, volts: expect.closeTo(5, 1) }, source: "DS8626 Table 11" },
+    { chip: "stm32f446re", pin: "PA9", vdd: 0, input: 5, expected: { damage: expect.stringContaining("4.00 V rating") }, source: "DS10693 pp. 53, 73" },
+    { chip: "stm32f446re", pin: "PC6", vdd: 3.3, input: 5.6, expected: { damage: undefined, volts: expect.closeTo(5.6, 1) }, source: "DS10693 pp. 52, 73, 76" },
+    { chip: "stm32f446re", pin: "PB6", vdd: 3.3, input: -0.4, expected: { damage: undefined }, source: "DS10693 pp. 73–74" },
+    { chip: "stm32f446re", pin: "PB6", vdd: 3.3, input: -1.5, expected: { damage: expect.stringContaining("5.00 mA rating") }, source: "DS10693 p. 74" },
+    { chip: "stm32f446re", pin: "NRST", vdd: 3.3, input: 4.1, expected: { damage: expect.stringContaining("4.00 V rating") }, source: "DS10693 pp. 47, 73" },
+    { chip: "stm32f446re", pin: "BOOT0", vdd: 3.3, input: -1.5, expected: { damage: expect.stringContaining("5.00 mA rating") }, source: "DS10693 p. 74" },
+    { chip: "stm32f446re", pin: "BOOT0", vdd: 3.3, input: 9.1, expected: { damage: expect.stringContaining("9.00 V rating") }, source: "DS10693 p. 73" },
     { pin: "PB6", vdd: 3.3, input: 5.4, expected: { damage: undefined, volts: expect.closeTo(5.4, 1) }, source: "DS11532 p. 107" },
     { pin: "PB6", vdd: 3.3, input: 5.6, expected: { damage: expect.stringContaining("5.50 V rating") }, source: "DS11532 p. 107" },
     { pin: "PB6", vdd: 0, input: 3.7, expected: { damage: expect.stringContaining("3.60 V rating") }, source: "DS11532 p. 107" },
     { pin: "PA4", vdd: 3.3, input: 4.1, expected: { damage: expect.stringContaining("4.00 V rating") }, source: "DS11532 pp. 107–108" },
     { pin: "NRST", vdd: 3.3, input: 4.1, expected: { damage: expect.stringContaining("4.00 V rating") }, source: "DS11532 p. 107" },
     { pin: "BOOT0", vdd: 3.3, input: 9.1, expected: { damage: expect.stringContaining("9.00 V rating") }, source: "DS11532 p. 107" },
-  ])("checks $pin at $input V against its stress limit ($source)", ({ pin, vdd, input, expected }) => {
-    const got = bench(input, pin, 0, { vdd })
+  ])("checks $pin at $input V against its stress limit ($source)", ({ pin, vdd, input, expected, chip }) => {
+    const got = bench(input, pin, 0, { vdd, chip })
     expect.soft(got, pin).toMatchObject(expected)
   })
 
@@ -92,10 +99,11 @@ describe("STM32 pads without firmware", () => {
 
   it.each([
     { pin: TTA_PA4, vdd: undefined, source: "DS8626 Tables 11–12" },
+    { chip: "stm32f446re", pin: "PA5", vdd: 3.3, source: "DS10693 pp. 48, 73–74" },
     { pin: "PA5", vdd: 3.3, source: "DS11532 pp. 107–108" },
-  ])("burns with 5 V on TTa $pin and clamps under 4 V through 10 kΩ ($source)", ({ pin, vdd }) => {
-    expect.soft(bench(5, pin, 0, { vdd }).damage, "direct").toBeTruthy()
-    const through = bench(5, pin, 10e3, { vdd })
+  ])("burns with 5 V on TTa $pin and clamps under 4 V through 10 kΩ ($source)", ({ pin, vdd, chip }) => {
+    expect.soft(bench(5, pin, 0, { vdd, chip }).damage, "direct").toBeTruthy()
+    const through = bench(5, pin, 10e3, { vdd, chip })
     expect.soft(through.damage, "through 10 kΩ").toBeUndefined()
     expect.soft(through.volts, "clamped").toBeLessThan(4)
   })

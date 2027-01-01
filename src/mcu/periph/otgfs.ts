@@ -36,7 +36,6 @@ import { RegBlock, type RegDef } from "./regblock"
 export type OtgProfile = {
   base: number
   irq: number
-  /** Device endpoints, EP0 included: 4 on the F4's FS core, 6 on the F7's. */
   endpoints: number
   /** FIFO RAM in 32-bit words (1.25 KB on both). */
   fifoWords: number
@@ -48,18 +47,19 @@ export type OtgProfile = {
    */
   snpsid: number
   hwcfg: [number, number, number, number]
-  /** GCCFG's layout: the F4's VBUS comparators, or the F7's battery-charging/VBDEN one. */
-  gccfg: "f4" | "f7"
+  gccfg: "f4" | "f7" | "f446"
 }
 
 export const OTG_FS_F4: OtgProfile = { base: 0x50000000, irq: 67, endpoints: 4, fifoWords: 320, cid: 0x00001200, snpsid: 0x4f54281a, hwcfg: [0x00000000, 0x229dcd20, 0x020001e8, 0x0ff08030], gccfg: "f4" }
 export const OTG_FS_F7: OtgProfile = { base: 0x50000000, irq: 67, endpoints: 6, fifoWords: 320, cid: 0x00002000, snpsid: 0x4f54320a, hwcfg: [0x00000000, 0x229ed520, 0x0200d1e8, 0x17f08030], gccfg: "f7" }
+export const OTG_FS_F446: OtgProfile = { ...OTG_FS_F7, gccfg: "f446" }
 
 /** DP/DM on PA12/PA11 in AF10 (DS10314 Table 9, DS8626 Table 9, DS10916 Table 12). */
 export const OTG_FS_PADS = { dp: "PA12", dm: "PA11", vbus: "PA9", af: 10 }
 
 /** Volts on VBUS that make a B session valid (DS8626 Table 61: VBUS 4.4–5.25 V). */
 export const VBUS_VALID_VOLTS = 4.4
+export const B_SESSION_END_VOLTS = 0.8
 const PHY_HZ = 48e6
 /** USB 2.0 §7.1.11: a full-speed function's data rate is 12 Mb/s ±0.25 %. */
 export const FS_CLOCK_TOLERANCE = 0.0025
@@ -99,6 +99,7 @@ const BVALOVAL = 1 << 7
 const FHMOD = 1 << 29
 // GRSTCTL
 const CSRST = 1 << 0
+const PSRST = 1 << 1
 const RXFFLSH = 1 << 4
 const TXFFLSH = 1 << 5
 const AHBIDL = 1 << 31
@@ -106,7 +107,7 @@ const AHBIDL = 1 << 31
 const PWRDWN = 1 << 16
 const F4_VBUSBSEN = 1 << 19
 const F4_NOVBUSSENS = 1 << 21
-const F7_VBDEN = 1 << 21
+const VBDEN = 1 << 21
 // DCTL
 const RWUSIG = 1 << 0
 const SDIS = 1 << 1
@@ -139,9 +140,28 @@ const B2BSTUP = 1 << 6
 const GINT = 1 << 0
 const TXFELVL = 1 << 7
 
-const PKT = { OUT_DATA: 2, OUT_DONE: 3, SETUP_DONE: 4, SETUP_DATA: 6 } as const
+const PKT = { GLOBAL_NAK: 1, OUT_DATA: 2, OUT_DONE: 3, SETUP_DONE: 4, SETUP_DATA: 6 } as const
 
 type RxEntry = { status: number; words: number[] }
+
+const RM0390_FS_REGS: Record<string, Pick<RegDef, "reset" | "rw">> = {
+  GOTGCTL: { reset: 0x10000, rw: 0x101efe },
+  GAHBCFG: { rw: 0x181 },
+  GUSBCFG: { reset: 0x1440, rw: 0x60003f07 },
+  GRSTCTL: { rw: 0x7f7 },
+  GINTMSK: { rw: 0xffbcfcfe },
+  GCCFG: { rw: VBDEN | PWRDWN },
+  HPTXFSIZ: { reset: 0x02000400 },
+  DCFG: { rw: 0x9ff7 },
+  DCTL: { reset: SDIS, rw: 0x40ff3 },
+  DIEPMSK: { rw: 0x207b },
+  DOEPMSK: { rw: 0x313b },
+  DAINTMSK: { rw: 0x003f003f },
+  DVBUSDIS: { rw: 0xffff },
+  DVBUSPULSE: { rw: 0xffff },
+  DIEPEMPMSK: { rw: 0x3f },
+  PCGCCTL: { reset: 0x200b8000, rw: 0x23 },
+}
 
 type InEp = { ctl: number; int: number; tsiz: number; nak: boolean; toggle: Pid }
 type OutEp = { ctl: number; int: number; tsiz: number; nak: boolean; toggle: Pid }
@@ -164,6 +184,7 @@ export class OtgFs extends RegBlock {
   reschedule: () => void = () => {}
   /** The core's clock gate (RCC AHB2ENR.OTGFSEN). */
   clocked: () => boolean = () => true
+  private packetWordsLeft = 0
   /** PLL48CLK in Hz, 0 while the PLL is off. */
   clock48: () => number = () => PHY_HZ
   /** The F7's 48 MHz mux (RCC_DCKCFGR2.CK48MSEL): which PLL output PLL48CLK is; null on a chip where it is PLLQ alone. */
@@ -179,6 +200,7 @@ export class OtgFs extends RegBlock {
    * whatever the core is doing.
    */
   dpPin: () => number | null = () => null
+  dmPin: () => number | null = () => null
   /** Simulated time now. */
   now: () => number = () => 0
   /** The host on the other end of the cable, told when the pull-up or the endpoints change. */
@@ -190,6 +212,14 @@ export class OtgFs extends RegBlock {
   private rx: RxEntry[] = []
   /** Data words of the RX entry last popped by GRXSTSP, read through the FIFO window. */
   private rxData: number[] = []
+  private draining = 0
+  private controlWriteLeft = 0
+  private outNakEffective = false
+  private sessionStarted = false
+
+  private get rm0390() {
+    return this.profile.gccfg === "f446"
+  }
   private gintsts = 0
   private gotgint = 0
   private dctl = 0
@@ -209,6 +239,7 @@ export class OtgFs extends RegBlock {
   private warned = new Set<string>()
 
   constructor(profile: OtgProfile) {
+    const rm0390 = profile.gccfg === "f446"
     const defs: RegDef[] = [
       { name: "GOTGCTL", offset: 0x000, reset: 0x00000800 },
       { name: "GOTGINT", offset: 0x004 },
@@ -225,10 +256,11 @@ export class OtgFs extends RegBlock {
       { name: "GCCFG", offset: 0x038 },
       { name: "CID", offset: 0x03c, reset: profile.cid },
       { name: "GSNPSID", offset: 0x040, reset: profile.snpsid, rw: 0 },
-      { name: "GHWCFG1", offset: 0x044, reset: profile.hwcfg[0], rw: 0 },
-      { name: "GHWCFG2", offset: 0x048, reset: profile.hwcfg[1], rw: 0 },
-      { name: "GHWCFG3", offset: 0x04c, reset: profile.hwcfg[2], rw: 0 },
-      { name: "GHWCFG4", offset: 0x050, reset: profile.hwcfg[3], rw: 0 },
+      ...profile.hwcfg.map((reset, i) => ({ name: `GHWCFG${i + 1}`, offset: 0x044 + 4 * i, reset, rw: 0 })),
+      ...(rm0390 ? [
+        { name: "GLPMCFG", offset: 0x054, rw: 0x11fe1fff },
+        { name: "GDFIFOCFG", offset: 0x05c, reset: 0x03f40140 },
+      ] : []),
       { name: "HPTXFSIZ", offset: 0x100, reset: 0x02000600 },
       // Host mode's registers hold what is written; the host role itself is not modelled.
       { name: "HCFG", offset: 0x400 },
@@ -250,7 +282,11 @@ export class OtgFs extends RegBlock {
       { name: "DIEPEMPMSK", offset: 0x834, rw: 0xffff },
       { name: "PCGCCTL", offset: 0xe00 },
     ]
-    for (let n = 1; n < profile.endpoints; n++) defs.push({ name: `DIEPTXF${n}`, offset: 0x100 + 4 * n, reset: 0x02000400 })
+    if (rm0390) for (const def of defs) Object.assign(def, RM0390_FS_REGS[def.name])
+    for (let n = 1; n < profile.endpoints; n++) {
+      const reset = rm0390 ? 0x02000200 + n * 0x200 : 0x02000400
+      defs.push({ name: `DIEPTXF${n}`, offset: 0x100 + 4 * n, reset })
+    }
     for (let n = 0; n < (profile.endpoints > 4 ? 12 : 8); n++) {
       const at = 0x500 + 0x20 * n
       defs.push({ name: `HCCHAR${n}`, offset: at }, { name: `HCINT${n}`, offset: at + 8 }, { name: `HCINTMSK${n}`, offset: at + 0xc }, { name: `HCTSIZ${n}`, offset: at + 0x10 })
@@ -281,36 +317,82 @@ export class OtgFs extends RegBlock {
     if (this.profile) this.resetCore()
     this.gintsts = 0
     this.gotgint = 0
-    this.dctl = 0
+    this.dctl = this.regs[0x804 >>> 2]
+    if (this.profile?.gccfg === "f446") {
+      this.enumerated = false
+      this.sessionStarted = false
+    }
     this.suspended = false
     this.idleSince = null
     this.lastSofSeen = -1
+    this.packetWordsLeft = 0
     this.lineChanged()
   }
 
   /** What CSRST clears (the core's state machines and FIFOs); the configuration registers stay. */
   private resetCore() {
     if (!this.inEp) return
+    const nak = this.profile.gccfg !== "f446"
     for (let n = 0; n < this.profile.endpoints; n++) {
-      this.inEp[n] = { ctl: n === 0 ? USBAEP : 0, int: TXFE, tsiz: 0, nak: true, toggle: 0 }
-      this.outEp[n] = { ctl: n === 0 ? USBAEP : 0, int: 0, tsiz: 0, nak: true, toggle: 0 }
+      this.inEp[n] = { ctl: n === 0 ? USBAEP : 0, int: TXFE, tsiz: 0, nak, toggle: 0 }
+      this.outEp[n] = { ctl: n === 0 ? USBAEP : 0, int: 0, tsiz: 0, nak, toggle: 0 }
       this.txFifo[n] = []
     }
-    this.rx = []
-    this.rxData = []
+    this.flushRx()
+    this.outNakEffective = false
+    this.controlWriteLeft = 0
     this.setupPending = false
     this.backToBack = 0
     this.oldAddress = null
   }
 
+  private flushRx() {
+    this.rx = []
+    this.rxData = []
+    this.draining = 0
+  }
+
+  private softReset() {
+    const power = this.regs[0xe00 >>> 2] & 3
+    const speed = this.regs[0x800 >>> 2] & 3
+    const phy = this.regs[0x38 >>> 2]
+    this.dctl &= SDIS
+    super.reset()
+    this.resetCore()
+    this.regs[0xe00 >>> 2] |= power
+    this.regs[0x800 >>> 2] |= speed
+    this.regs[0x804 >>> 2] = this.dctl
+    this.regs[0x38 >>> 2] = phy
+    this.gintsts = this.gotgint = 0
+    this.suspended = this.earlySuspend = this.enumerated = false
+    this.idleSince = null
+    this.lastSofSeen = -1
+  }
+
+  private partialReset() {
+    this.setupPending = false
+    this.backToBack = this.controlWriteLeft = 0
+    this.outNakEffective = false
+    this.dctl &= ~(GINSTS | GONSTS)
+    for (const ep of [...this.inEp, ...this.outEp]) ep.ctl &= ~EPENA
+    this.flushRx()
+    for (const fifo of this.txFifo) fifo.length = 0
+  }
+
+  acceptsSubword() {
+    return false
+  }
+
   read(offset: number, size: 1 | 2 | 4): number {
     if (!this.clocked()) return 0
     this.sync()
+    this.noteFifoSequenceBroken(offset)
     return super.read(offset, size)
   }
   write(offset: number, value: number, size: 1 | 2 | 4): void {
     if (!this.clocked()) return
     this.sync()
+    this.noteFifoSequenceBroken(offset)
     super.write(offset, value, size)
     this.afterAccess(offset)
   }
@@ -343,8 +425,8 @@ export class OtgFs extends RegBlock {
       } else {
         const e = this.outEp[ep.n]
         if (ep.reg === 0) {
-          const mps = ep.n === 0 ? this.inEp[0].ctl & 3 : 0
-          return ((e.ctl & ~3) | mps | (e.nak ? NAKSTS : 0) | (e.toggle ? DPID : 0) | (ep.n === 0 ? USBAEP : 0)) >>> 0
+          const ctl = ep.n === 0 ? (e.ctl & ~3) | (this.inEp[0].ctl & 3) : this.rm0390 ? e.ctl : e.ctl & ~3
+          return (ctl | (e.nak ? NAKSTS : 0) | (e.toggle ? DPID : 0) | (ep.n === 0 ? USBAEP : 0)) >>> 0
         }
         if (ep.reg === 8) return e.int
         if (ep.reg === 0x10) return e.tsiz
@@ -354,7 +436,9 @@ export class OtgFs extends RegBlock {
     switch (d.name) {
       case "GOTGCTL": {
         // CIDSTS: the ID pin high (no OTG A plug: a B-device); BSVLD from the session.
-        return ((current & 0x0000ffff) | (1 << 16) | (this.bSessionValid() ? 1 << 19 : 0)) >>> 0
+        const writable = this.profile.gccfg === "f446" ? current : current & 0xffff
+        const aValid = this.rm0390 && (current & 0x30) === 0x30 ? 1 << 18 : 0
+        return (writable | aValid | (1 << 16) | (this.bSessionValid() ? 1 << 19 : 0)) >>> 0
       }
       case "GOTGINT":
         return this.gotgint
@@ -370,7 +454,9 @@ export class OtgFs extends RegBlock {
         return (this.dctl & ~(SGINAK | CGINAK | SGONAK | CGONAK)) >>> 0
       case "DSTS": {
         const frame = this.frameNow()
-        return (this.suspended ? 1 : 0) | (this.enumerated ? 3 << 1 : 0) | ((frame ?? 0) << 8)
+        const dp = this.rm0390 && (this.dpPin() ?? (this.wantsPullUp() ? DP_ATTACH_VOLTS : 0)) >= DP_ATTACH_VOLTS
+        const dm = this.rm0390 && (this.dmPin() ?? 0) >= DP_ATTACH_VOLTS
+        return (dp ? 1 << 23 : 0) | (dm ? 1 << 22 : 0) | (this.suspended ? 1 : 0) | (this.enumerated ? 3 << 1 : 0) | ((frame ?? 0) << 8)
       }
       case "DAINT":
         return this.daint()
@@ -393,21 +479,27 @@ export class OtgFs extends RegBlock {
         if (next & FHMOD) this.warn("OTG_FS host mode (FHMOD)")
         return next
       case "GRSTCTL":
+        if (this.rm0390 && written & CSRST) {
+          this.softReset()
+          return AHBIDL
+        }
+        if (this.rm0390 && written & PSRST) {
+          this.partialReset()
+          next &= ~PSRST
+        }
         if (written & CSRST) {
           this.resetCore()
           this.gintsts &= ~(USBRST | ENUMDNE | USBSUSP | ESUSP | SOF)
         }
-        if (written & RXFFLSH) {
-          this.rx = []
-          this.rxData = []
-        }
+        if (written & RXFFLSH) this.flushRx()
         if (written & TXFFLSH) {
+          this.packetWordsLeft = 0
           const n = (written >>> 6) & 0x1f
           for (let i = 0; i < this.txFifo.length; i++) if (n === 0x10 || this.fifoOf(i) === n) this.txFifo[i] = []
         }
         return (next & ~(CSRST | RXFFLSH | TXFFLSH)) >>> 0
       case "GINTSTS":
-        this.gintsts &= ~(written & GINTSTS_W1C)
+        this.gintsts &= ~(written & (this.rm0390 ? GINTSTS_W1C | (1 << 27) | (1 << 23) : GINTSTS_W1C))
         return 0
       case "GAHBCFG":
         if (next & (1 << 5)) this.warn("OTG_FS DMA (GAHBCFG.DMAEN): the FS core has none")
@@ -418,8 +510,14 @@ export class OtgFs extends RegBlock {
         v |= keep
         if (written & SGINAK) v |= GINSTS
         if (written & CGINAK) v &= ~GINSTS
-        if (written & SGONAK) v |= GONSTS
-        if (written & CGONAK) v &= ~GONSTS
+        if (written & SGONAK) {
+          if (this.rm0390 && !(v & GONSTS)) this.pushRx(PKT.GLOBAL_NAK, 0, null, 0)
+          v |= GONSTS
+        }
+        if (written & CGONAK) {
+          v &= ~GONSTS
+          this.outNakEffective = false
+        }
         if (written & RWUSIG && this.suspended) this.resume()
         this.dctl = v >>> 0
         return this.dctl
@@ -430,14 +528,21 @@ export class OtgFs extends RegBlock {
         if (was !== now) this.oldAddress = was
         return next
       }
+      case "GLPMCFG":
+        if (next & 1) this.warn("OTG_FS link power management (LPM)")
+        return next
       case "PCGCCTL":
-        return next & 0x13
+        return this.profile.gccfg === "f446" ? next : next & 0x13
     }
     return next
   }
 
   private writeEp(ep: { dir: "in" | "out"; n: number; reg: number }, written: number): number {
     const n = ep.n
+    if (this.rm0390 && ep.reg === 0x10) {
+      const current = ep.dir === "in" ? this.inEp[n] : this.outEp[n]
+      if (current.ctl & EPENA) return current.tsiz
+    }
     if (ep.dir === "in") {
       const e = this.inEp[n]
       if (ep.reg === 0) {
@@ -461,7 +566,7 @@ export class OtgFs extends RegBlock {
         return e.ctl
       }
       if (ep.reg === 8) {
-        e.int &= ~(written & 0x7b)
+        e.int &= ~(written & (this.profile.gccfg === "f446" ? 0x287b : 0x7b))
         return e.int
       }
       if (ep.reg === 0x10) {
@@ -472,7 +577,7 @@ export class OtgFs extends RegBlock {
     }
     const e = this.outEp[n]
     if (ep.reg === 0) {
-      const rw = n === 0 ? STALL : 0x003f87ff | (1 << 20)
+      const rw = n === 0 ? STALL | (this.profile.gccfg === "f446" ? 1 << 20 : 0) : 0x003f87ff
       let ctl = (e.ctl & ~rw) | (written & rw)
       if (written & CNAK) e.nak = false
       if (written & SNAK) e.nak = true
@@ -488,11 +593,12 @@ export class OtgFs extends RegBlock {
       return e.ctl
     }
     if (ep.reg === 8) {
-      e.int &= ~written
+      e.int &= ~(this.rm0390 ? written & 0x303b : written)
       return e.int
     }
     if (ep.reg === 0x10) {
-      e.tsiz = (n === 0 ? written & 0x6008007f : written & 0x7fffffff) >>> 0
+      const mask = n === 0 ? 0x6008007f : this.profile.gccfg === "f446" ? 0x1fffffff : 0x7fffffff
+      e.tsiz = written & mask
       return e.tsiz
     }
     return 0
@@ -534,9 +640,21 @@ export class OtgFs extends RegBlock {
     const last = left - whole * mps
     return last <= 0 || (last < mps && words - whole * Math.ceil(mps / 4) >= Math.ceil(last / 4)) ? left : whole * mps
   }
+  private wordsOfNextPacket(n: number, queued: number) {
+    const mps = n === 0 ? ep0Mps(this.inEp[0].ctl) : this.inEp[n].ctl & 0x7ff
+    return Math.min(Math.ceil(mps / 4), Math.ceil((this.inEp[n].tsiz & 0x7ffff) / 4) - queued)
+  }
+  private noteFifoSequenceBroken(offset: number) {
+    if (!this.packetWordsLeft || !this.epOf(offset)) return
+    this.packetWordsLeft = 0
+    this.warn("OTG_FS endpoint register accessed in the middle of a packet written to the TX FIFO: the next word is corrupted on the chip (silicon erratum ES0298 2.16.1)")
+  }
   private txSpace(n: number) {
     const f = this.fifoOf(n)
-    return Math.max(0, this.fifoDepth(f) - (this.txFifo[f]?.length ?? 0))
+    const used = this.txFifo[f]?.length ?? 0
+    const mps = n === 0 ? ep0Mps(this.inEp[0].ctl) : this.inEp[n].ctl & 0x7ff
+    if (this.rm0390 && mps && used >= 8 * Math.ceil(mps / 4)) return 0
+    return Math.max(0, this.fifoDepth(f) - used)
   }
   private txEmpty(n: number) {
     const f = this.fifoOf(n)
@@ -545,8 +663,12 @@ export class OtgFs extends RegBlock {
   }
   private rxFree() {
     const depth = this.regs[0x24 >>> 2] & 0xffff
-    let used = this.rxData.length
-    for (const e of this.rx) used += 1 + e.words.length
+    let used = this.rm0390 ? 13 + (this.draining ? this.rxData.length : 0) : this.rxData.length
+    for (const e of this.rx) {
+      const kind = (e.status >>> 17) & 15
+      if (this.rm0390 && (kind === PKT.SETUP_DATA || kind === PKT.SETUP_DONE)) continue
+      used += 1 + e.words.length
+    }
     return depth - used
   }
 
@@ -557,10 +679,15 @@ export class OtgFs extends RegBlock {
     if (window >= this.profile.endpoints) return
     const f = this.fifoOf(window)
     const fifo = this.txFifo[f]
-    if (fifo.length >= this.fifoDepth(f)) {
+    if (!fifo || fifo.length >= this.fifoDepth(f)) {
       this.warn(`OTG_FS TX FIFO ${f} written past its ${this.fifoDepth(f)} words`)
       return
     }
+    if (this.rm0390 && !this.txSpace(window)) {
+      this.warn(`OTG_FS TX FIFO ${f} already holds eight packets`)
+      return
+    }
+    if (this.rm0390) this.packetWordsLeft = Math.max(0, (this.packetWordsLeft || this.wordsOfNextPacket(window, fifo.length)) - 1)
     fifo.push(value >>> 0)
     this.peer?.wake(this.now())
     this.updateIrq()
@@ -570,6 +697,7 @@ export class OtgFs extends RegBlock {
     if (!this.clocked()) return 0
     this.sync()
     const v = this.rxData.shift() ?? 0
+    if (this.draining && this.rxData.length === 0) this.finishPacket()
     this.updateIrq()
     return v
   }
@@ -580,19 +708,44 @@ export class OtgFs extends RegBlock {
     this.rxData = e.words
     const ep = e.status & 0xf
     const kind = (e.status >>> 17) & 0xf
-    if (kind === PKT.OUT_DONE) this.outEp[ep].int |= XFRC
-    if (kind === PKT.SETUP_DONE) this.outEp[0].int |= STUP
+    if (kind === PKT.GLOBAL_NAK) this.outNakEffective = !!(this.dctl & GONSTS)
+    if (this.rm0390 && kind === PKT.OUT_DATA) {
+      this.draining = e.status
+      if (!this.rxData.length) this.finishPacket()
+    }
+    if (kind === PKT.OUT_DONE || kind === PKT.SETUP_DONE) {
+      this.outEp[ep].int |= kind === PKT.OUT_DONE ? XFRC : STUP
+      if (this.rm0390) this.outEp[ep].ctl &= ~EPENA
+    }
     // Room in the RX FIFO: an OUT it NAKed for want of space can come now.
     this.peer?.wake(this.now())
     this.updateIrq()
     return e.status
   }
 
-  private pushRx(kind: number, ep: number, data: Uint8Array | null, pid: Pid) {
+  private finishPacket() {
+    const n = this.draining & 15
+    const bytes = (this.draining >>> 4) & 0x7ff
+    this.draining = 0
+    const e = this.outEp[n]
+    const mask = n ? 0x7ffff : 0x7f
+    const left = Math.max(0, (e.tsiz & mask) - bytes)
+    e.tsiz = (e.tsiz & ~mask) | left
+    const packets = (e.tsiz >>> 19) & (n ? 0x3ff : 1)
+    const mps = n ? e.ctl & 0x7ff : ep0Mps(this.inEp[0].ctl)
+    const controlWrite = n === 0 && this.controlWriteLeft > 0
+    if (controlWrite) this.controlWriteLeft = Math.max(0, this.controlWriteLeft - bytes)
+    if (bytes < mps || (!packets && !left)) {
+      const statusPhase = controlWrite && (!this.controlWriteLeft || bytes < mps)
+      this.pushRx(PKT.OUT_DONE, n, null, 0, statusPhase)
+    }
+  }
+
+  private pushRx(kind: number, ep: number, data: Uint8Array | null, pid: Pid, statusPhase = false) {
     const words: number[] = []
     if (data) for (let i = 0; i < data.length; i += 4) words.push((data[i] | ((data[i + 1] ?? 0) << 8) | ((data[i + 2] ?? 0) << 16) | ((data[i + 3] ?? 0) << 24)) >>> 0)
     const frame = (this.frameNow() ?? 0) & 0xf
-    this.rx.push({ status: (ep | ((data?.length ?? 0) << 4) | ((pid ? 2 : 0) << 15) | (kind << 17) | (frame << 21)) >>> 0, words })
+    this.rx.push({ status: (ep | ((data?.length ?? 0) << 4) | ((pid ? 2 : 0) << 15) | (kind << 17) | (frame << 21) | (statusPhase ? 1 << 27 : 0)) >>> 0, words })
   }
 
   // --- interrupts ----------------------------------------------------------------------------
@@ -619,15 +772,19 @@ export class OtgFs extends RegBlock {
     if (this.gotgint) v |= OTGINT
     if (this.rx.length) v |= RXFLVL
     if (this.dctl & GINSTS) v |= GINAKEFF
-    if (this.dctl & GONSTS) v |= GONAKEFF
+    if (this.rm0390 ? this.outNakEffective : this.dctl & GONSTS) v |= GONAKEFF
     if (daint & 0xffff) v |= IEPINT
     if (daint >>> 16) v |= OEPINT
     return (v | NPTXFE | PTXFE) >>> 0
   }
 
+  irqAsserted() {
+    const mask = this.rm0390 ? ~(NPTXFE | PTXFE) : -1
+    return !!(this.regs[0x08 >>> 2] & GINT && this.gintstsNow() & this.regs[0x18 >>> 2] & mask)
+  }
+
   private updateIrq() {
-    if (!(this.regs[0x08 >>> 2] & GINT)) return
-    if (this.gintstsNow() & this.regs[0x18 >>> 2]) this.raiseIrq(this.profile.irq)
+    if (this.irqAsserted()) this.raiseIrq(this.profile.irq)
   }
 
   private warn(what: string) {
@@ -639,7 +796,7 @@ export class OtgFs extends RegBlock {
   // --- the line ------------------------------------------------------------------------------
 
   private bSessionValid(): boolean {
-    if (!this.peer?.powered) return false
+    if (!this.rm0390 && !this.peer?.powered) return false
     const gccfg = this.regs[0x38 >>> 2]
     if (this.profile.gccfg === "f4") {
       if (gccfg & F4_NOVBUSSENS) return true
@@ -647,7 +804,7 @@ export class OtgFs extends RegBlock {
     } else {
       const ctl = this.regs[0]
       if (ctl & BVALOEN) return (ctl & BVALOVAL) !== 0
-      if (!(gccfg & F7_VBDEN)) return false
+      if (!(gccfg & VBDEN)) return false
     }
     return (this.vbusPin() ?? 0) >= VBUS_VALID_VOLTS
   }
@@ -691,13 +848,25 @@ export class OtgFs extends RegBlock {
   /** Something that sets the pull-up changed (a register, a pad's AF, the cable): tell the host, raise session events. */
   lineChanged() {
     if (!this.profile) return
+    if (this.rm0390 && (!this.sensing() || this.regs[0] & BVALOEN)) this.sessionStarted = false
+    if (this.rm0390 && this.sensing() && !(this.regs[0] & BVALOEN)) {
+      const volts = this.vbusPin() ?? 0
+      if (volts >= VBUS_VALID_VOLTS) this.sessionStarted = true
+      if (this.sessionStarted && volts < B_SESSION_END_VOLTS) {
+        this.sessionStarted = false
+        this.gotgint |= SEDET
+        this.enumerated = false
+      }
+    }
     const powered = this.peer?.powered ?? false
     if (powered !== this.wasPowered) {
       this.wasPowered = powered
       if (!powered) {
         if (this.sensing()) {
-          this.gotgint |= SEDET
-          this.enumerated = false
+          if (!this.rm0390) {
+            this.gotgint |= SEDET
+            this.enumerated = false
+          }
         } else if (this.wasPulledUp) {
           this.idleSince = this.now()
           this.earlySuspend = false
@@ -718,7 +887,7 @@ export class OtgFs extends RegBlock {
 
   private sensing(): boolean {
     const gccfg = this.regs[0x38 >>> 2]
-    return this.profile.gccfg === "f4" ? !(gccfg & F4_NOVBUSSENS) && (gccfg & F4_VBUSBSEN) !== 0 : (gccfg & F7_VBDEN) !== 0
+    return this.profile.gccfg === "f4" ? !(gccfg & F4_NOVBUSSENS) && (gccfg & F4_VBUSBSEN) !== 0 : (gccfg & VBDEN) !== 0
   }
 
   /** The link: whether the PHY's clock lets a packet of `bytes` through. */
@@ -751,7 +920,8 @@ export class OtgFs extends RegBlock {
         if (err > FS_CLOCK_TOLERANCE)
           problems.push(`PLL48CLK${mux ? ` from ${mux}` : ""} is ${(f / 1e6).toFixed(3)} MHz (${((f / PHY_HZ - 1) * 100).toFixed(2)} %): USB full speed allows ±0.25 % — ${err > FS_CLOCK_LOST ? "nothing gets through" : "long packets fail CRC"}${hint}`)
       }
-      if (this.hclk() < AHB_MIN_HZ) problems.push(`HCLK ${(this.hclk() / 1e6).toFixed(1)} MHz: the FS core needs 14.2 MHz or more`)
+      if (this.rm0390 && this.hclk() <= AHB_MIN_HZ) problems.push("OTG_FS requires HCLK above 14.2 MHz (RM0390 p. 1069)")
+      else if (this.hclk() < AHB_MIN_HZ) problems.push(`HCLK ${(this.hclk() / 1e6).toFixed(1)} MHz: the FS core needs 14.2 MHz or more`)
       if (this.peer?.powered && !this.wantsPullUp() && !(this.dctl & SDIS) && this.sensing() && (this.vbusPin() ?? 0) < VBUS_VALID_VOLTS)
         problems.push(`VBUS sensing is on but ${OTG_FS_PADS.vbus} is at ${(this.vbusPin() ?? 0).toFixed(1)} V: no B session, no pull-up on D+`)
       problems.push(...this.fifoProblems())
@@ -776,6 +946,7 @@ export class OtgFs extends RegBlock {
       const v = this.regs[(0x100 + 4 * n) >>> 2]
       spans.push({ name: `TX${n}`, start: v & 0xffff, depth: v >>> 16 })
     }
+    if (this.rm0390) for (const s of spans) if (s.depth < 16) out.push(`OTG_FS ${s.name} FIFO needs at least 16 words`)
     for (const s of spans) if (s.start + s.depth > this.profile.fifoWords) out.push(`OTG_FS ${s.name} FIFO ends at word ${s.start + s.depth}, past the ${this.profile.fifoWords}-word RAM`)
     for (let i = 0; i < spans.length; i++)
       for (let j = i + 1; j < spans.length; j++) {
@@ -807,6 +978,10 @@ export class OtgFs extends RegBlock {
       this.setupPending = false
       this.oldAddress = null
       this.idleSince = null
+      if (this.rm0390) {
+        for (const e of [...this.inEp.slice(1), ...this.outEp.slice(1)]) e.ctl &= ~(EPENA | USBAEP)
+        this.controlWriteLeft = 0
+      }
       for (const e of this.inEp) e.toggle = 0
       for (const e of this.outEp) e.toggle = 0
     } else {
@@ -824,12 +999,13 @@ export class OtgFs extends RegBlock {
     if (this.setupPending) this.backToBack++
     else this.backToBack = 0
     // The core always takes a SETUP (it keeps room for three in the RX FIFO).
+    if (this.rm0390) this.controlWriteLeft = data[0] & 0x80 ? 0 : data[6] | (data[7] << 8)
     this.pushRx(PKT.SETUP_DATA, 0, data, 0)
     this.setupPending = true
     const o = this.outEp[0]
     const stupcnt = (o.tsiz >>> 29) & 3
     o.tsiz = ((o.tsiz & ~(3 << 29)) | ((stupcnt > 0 ? stupcnt - 1 : 0) << 29)) >>> 0
-    if (this.backToBack >= 3) o.int |= B2BSTUP
+    if (this.profile.gccfg !== "f446" && this.backToBack >= 3) o.int |= B2BSTUP
     // A SETUP ends a STALL on EP0 and NAKs both directions until the firmware answers it.
     this.inEp[0].ctl &= ~STALL
     o.ctl &= ~STALL
@@ -861,8 +1037,9 @@ export class OtgFs extends RegBlock {
       return { kind: "nak" }
     }
     if (e.ctl & STALL) return { kind: "stall" }
-    if (!(e.ctl & EPENA) || e.nak || this.dctl & GINSTS) {
-      if (!this.fifoWordsOf(n).length) e.int |= ITTXFE
+    const empty = this.rm0390 && !((e.tsiz >>> 19) & (n ? 0x3ff : 3))
+    if (!(e.ctl & EPENA) || e.nak || this.dctl & GINSTS || empty) {
+      if (!this.fifoWordsOf(n).length && (!this.rm0390 || (empty && !e.nak && !(this.dctl & GINSTS)))) e.int |= ITTXFE
       this.updateIrq()
       return { kind: "nak" }
     }
@@ -920,6 +1097,12 @@ export class OtgFs extends RegBlock {
     const pktMask = n === 0 ? 1 : 0x3ff
     const xfrMask = n === 0 ? 0x7f : 0x7ffff
     const pkt = Math.max(0, ((e.tsiz >>> 19) & pktMask) - 1)
+    if (this.rm0390) {
+      e.tsiz = (e.tsiz & ~(pktMask << 19)) | (pkt << 19)
+      if (!pkt || data.length < mps) e.nak = true
+      this.updateIrq()
+      return "ack"
+    }
     const xfr = Math.max(0, (e.tsiz & xfrMask) - data.length)
     e.tsiz = ((e.tsiz & ~((pktMask << 19) | xfrMask)) | (pkt << 19) | xfr) >>> 0
     if (pkt === 0 || data.length < mps) {
@@ -1005,6 +1188,9 @@ export class OtgFifo {
   constructor(core: OtgFs) {
     this.core = core
     this.base = core.base + 0x1000
+  }
+  acceptsSubword() {
+    return false
   }
   read(_offset: number, size: 1 | 2 | 4): number {
     const v = this.core.fifoRead()

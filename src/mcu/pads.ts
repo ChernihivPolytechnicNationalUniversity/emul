@@ -32,6 +32,13 @@ export function padName(p: PadRef, family?: string) {
 
 export type AfPadTable = Record<string, string | string[]>
 
+export const F446RE_GPIO_MASKS = [0xffff, 0xf7ff, 0xffff, 4, 0, 0, 0, 3]
+
+export function bondedF446RE(pad: string) {
+  const ref = parsePad(pad)
+  return !!ref && !!(F446RE_GPIO_MASKS[ref.port] & (1 << ref.pin))
+}
+
 export function bondedF767ZI(pad: string) {
   return /^P(?:[A-G]\d+|H[01])(?:$|\/)/.test(pad)
 }
@@ -46,6 +53,7 @@ export function parseAfPads(spec: string | string[] | undefined, map?: AfMap) {
       const [tag, ...pads] = group.trim().split(/\s+/)
       for (const entry of pads) {
         const [pad, override] = entry.split("@")
+        if (map === "f446" && !bondedF446RE(pad)) continue
         if (map === "f76x" && !bondedF767ZI(pad)) continue
         out.push({ tag, ...parsePad(pad)!, af: override ? Number(override) : af })
       }

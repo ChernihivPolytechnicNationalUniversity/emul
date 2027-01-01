@@ -29,6 +29,10 @@ export function eachBoardWith<T>(capability: Capability, setups: Record<string, 
       const files = globSync("**/*.test.{ts,tsx}", { cwd: root }).filter((file) => new RegExp(`eachBoardWith(<\\w+>)?\\("${capability}"`).test(readFileSync(join(root, file), "utf8")))
       expect(files, "files that test it").toHaveLength(1)
     })
-    it.each(Object.entries(setups))("%s", async (board, setup) => test(board, setup))
+    const cases = Object.entries(setups).map(([board, setup]) => {
+      const source = setup && typeof setup === "object" && "source" in setup && setup.source
+      return { board, setup, title: source ? `${board} (${source})` : board }
+    })
+    it.each(cases)("$title", async ({ board, setup }) => test(board, setup))
   })
 }

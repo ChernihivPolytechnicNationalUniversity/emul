@@ -17,3 +17,6 @@ RUN git clone -q --depth 1 -b v2.11.6 https://github.com/STMicroelectronics/stm3
 RUN git clone -q https://github.com/libopencm3/libopencm3 /opt/libopencm3 \
   && git -C /opt/libopencm3 checkout -q a3977e14519e4cff8d1feb96445655465797908b \
   && make -s -C /opt/libopencm3 TARGETS=stm32/f4 -j"$(nproc)" && rm -rf /opt/libopencm3/.git
+# The FreeRTOS kernel (MIT), pinned to V11.3.4.
+RUN git clone -q --depth 1 -b V11.3.4 https://github.com/FreeRTOS/FreeRTOS-Kernel /opt/freertos \
+  && test "$(git -C /opt/freertos rev-parse HEAD)" = 42f31723b1badb1cf23dbf05934d3d0d8ad65435 && rm -rf /opt/freertos/.git

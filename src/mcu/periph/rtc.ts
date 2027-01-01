@@ -145,8 +145,21 @@ export class Rtc extends RegBlock implements Clocked {
   backupDomainWritable: () => boolean = () => true
   shadowRegistersClocked: () => boolean = () => true
 
-  constructor(backupRegisters = 20, generation: RtcGeneration = "f4") {
+  private readonly rm0390: boolean
+  private shadowPhase = 0
+  private prescalerWrites = 0
+  private alarmDelay = [0, 0]
+  private clearDelays: { flags: number; cycles: number }[] = []
+  private apbCycles = 1
+  private clocksSinceInit = Infinity
+
+  constructor(backupRegisters = 20, generation: RtcGeneration = "f4", rm0390 = false) {
     super("RTC", 0x40002800, 0x400, [...COMMON_REGS, ...GENERATION_REGS[generation], ...Array.from({ length: backupRegisters }, (_, i) => ({ name: `BKP${i}R`, offset: 0x50 + i * 4 }))])
+    this.rm0390 = rm0390
+  }
+
+  acceptsSubword() {
+    return false
   }
 
   get running() {
@@ -157,7 +170,8 @@ export class Rtc extends RegBlock implements Clocked {
     return this.lines.alarm || this.lines.wakeup
   }
 
-  setClock(hclkHz: number) {
+  setClock(hclkHz: number, pclk1Hz = hclkHz) {
+    this.apbCycles = hclkHz / pclk1Hz
     this.acc *= hclkHz / this.hclkHz
     this.hclkHz = hclkHz
   }
@@ -184,6 +198,8 @@ export class Rtc extends RegBlock implements Clocked {
     this.year = 0
     this.asyncPrescaler = this.subTicks = this.initDelay = this.restartDelay = 0
     this.wutCount = this.wutPrescaler = this.wutStopDelay = 0
+    this.alarmDelay.fill(0)
+    this.clearDelays.length = 0
     this.acc = 0
     this.key = "locked"
     this.resetShadow()
@@ -201,6 +217,7 @@ export class Rtc extends RegBlock implements Clocked {
 
   private resetShadow() {
     this.regs[ISR_WORD] &= ~ISR_RSF
+    this.shadowPhase = this.prescalerWrites = 0
     this.shadow = { SSR: 0, TR: 0, DR: DR_RESET }
     this.held = { TR: false, DR: false }
   }
@@ -229,8 +246,10 @@ export class Rtc extends RegBlock implements Clocked {
   private wakeupWritable() {
     return !(this.cr() & CR_WUTE) && this.wutStopDelay === 0
   }
-  private alarmWritable(alarm: Alarm) {
-    return !(this.cr() & alarm.enable) || this.inInit()
+  private alarmWritable(alarm: Alarm, subsecond = false) {
+    if (this.inInit()) return true
+    if (this.cr() & alarm.enable) return false
+    return subsecond || !this.alarmDelay[alarm.name === "A" ? 0 : 1]
   }
 
   read(offset: number, size: 1 | 2 | 4): number {
@@ -274,8 +293,8 @@ export class Rtc extends RegBlock implements Clocked {
     let status = isr & ~ISR_COMPUTED
     if (this.year !== 0) status |= ISR_INITS
     if (this.wakeupWritable()) status |= ISR_WUTWF
-    if (!this.inInit() && !(this.cr() & CR_ALRAE)) status |= ISR_ALRAWF
-    if (!this.inInit() && !(this.cr() & CR_ALRBE)) status |= ISR_ALRBWF
+    if (!this.inInit() && this.alarmWritable(ALARMS[0])) status |= ISR_ALRAWF
+    if (!this.inInit() && this.alarmWritable(ALARMS[1])) status |= ISR_ALRBWF
     return status
   }
 
@@ -296,17 +315,19 @@ export class Rtc extends RegBlock implements Clocked {
         if (this.inInit()) this.setDate(next)
         return old
       case "PRER":
-        return this.inInit() ? next : old
+        if (!this.inInit()) return old
+        if (this.rm0390) this.prescalerWrites++
+        return next
       case "CR":
         return this.writeControl(next, old)
       case "WUTR":
         return this.wakeupWritable() ? next : old
       case "ALRMAR":
       case "ALRMASSR":
-        return this.alarmWritable(ALARMS[0]) ? next : old
+        return this.alarmWritable(ALARMS[0], d.name === "ALRMASSR") ? next : old
       case "ALRMBR":
       case "ALRMBSSR":
-        return this.alarmWritable(ALARMS[1]) ? next : old
+        return this.alarmWritable(ALARMS[1], d.name === "ALRMBSSR") ? next : old
       case "CALIBR":
         if (!this.inInit()) return old
         if (next !== old) this.onUnsupported("RTC calibration")
@@ -326,16 +347,27 @@ export class Rtc extends RegBlock implements Clocked {
   }
 
   private writeStatus(old: number, written: number) {
-    let isr = old & ~(~written & ISR_EVENT_FLAGS)
+    const clear = old & ~written & ISR_EVENT_FLAGS
+    const delayed = this.rm0390 ? clear & 0x0f00 : 0
+    if (delayed) this.clearDelays.push({ flags: delayed, cycles: 2 * this.apbCycles })
+    let isr = (old & ~clear) | delayed
     if (this.key === "open") {
-      if (!(written & ISR_RSF)) isr &= ~ISR_RSF
+      if (!(written & ISR_RSF)) {
+        isr &= ~ISR_RSF
+        this.shadowPhase = 0
+      }
       if (written & ISR_INIT && !(old & ISR_INIT)) {
         isr |= ISR_INIT
+        this.prescalerWrites = 0
         this.initDelay = CLOCKS_TO_ENTER_INIT
+        if (this.rm0390 && this.running && this.clocksSinceInit >= 1 && this.clocksSinceInit <= 2) this.onUnsupported("RTC initialization mode entered again 1–2 RTCCLK after leaving it: the calendar may stay wrong (silicon erratum ES0298 2.10.4)")
       }
       if (!(written & ISR_INIT) && old & ISR_INIT) {
+        if (this.prescalerWrites === 1) this.onUnsupported("RTC_PRER requires separate synchronous and asynchronous writes (RM0390 pp. 647–648)")
+        this.shadowPhase = 0
         isr &= ~(ISR_INIT | ISR_INITF)
         this.restartDelay = CLOCKS_TO_RESTART
+        this.clocksSinceInit = 0
       }
     }
     this.regs[ISR_WORD] = isr
@@ -348,8 +380,15 @@ export class Rtc extends RegBlock implements Clocked {
     let cr = next & ~(CR_ADD1H | CR_SUB1H)
     if (!this.inInit()) cr = keepBits(cr, old, CR_INIT_MODE_ONLY)
     if (!this.wakeupWritable()) cr = keepBits(cr, old, CR_WUCKSEL)
-    if (next & CR_ADD1H) this.hourShift = 1
-    if (next & CR_SUB1H && this.hour !== 0) this.hourShift = -1
+    if (!this.rm0390 || !this.inInit()) {
+      if (next & CR_ADD1H) this.hourShift = 1
+      if (next & CR_SUB1H && this.hour !== 0) this.hourShift = -1
+    }
+    if (this.rm0390) {
+      if (old & ~cr & CR_ALRAE) this.alarmDelay[0] = 2
+      if (old & ~cr & CR_ALRBE) this.alarmDelay[1] = 2
+      if (cr & CR_BYPSHAD) this.shadowPhase = 0
+    }
     for (const [bits, what] of UNMODELLED_CONTROLS) if (cr & ~old & bits) this.onUnsupported(what)
     this.regs[CR_WORD] = cr
     if (cr & CR_WUTE && !(old & CR_WUTE)) this.reloadWakeupTimer()
@@ -452,15 +491,42 @@ export class Rtc extends RegBlock implements Clocked {
   }
 
   tick(cycles: number) {
+    if (this.clearDelays.length) {
+      for (const clear of this.clearDelays) {
+        clear.cycles -= cycles
+        if (clear.cycles > 0) continue
+        for (const alarm of ALARMS) if (this.isr() & clear.flags & alarm.flag) this.onAlarm(alarm.name, false)
+        this.regs[ISR_WORD] &= ~clear.flags
+        this.driveLines()
+      }
+      this.clearDelays = this.clearDelays.filter((c) => c.cycles > 0)
+    }
     if (!this.running) return
     this.acc += cycles * this.rtcHz
+    this.clocksSinceInit += (cycles * this.rtcHz) / this.hclkHz
     const clocks = Math.floor(this.acc / this.hclkHz)
     if (clocks <= 0) return
     this.acc -= clocks * this.hclkHz
     this.wutStopDelay = Math.max(0, this.wutStopDelay - clocks)
     this.clockWakeupPrescaler(clocks)
-    this.clockCalendar(this.clocksOutsideInitMode(clocks))
-    this.copyToShadow()
+    const calendar = this.clocksOutsideInitMode(clocks)
+    if (!this.rm0390) {
+      this.clockCalendar(calendar)
+      this.copyToShadow()
+      return
+    }
+    this.alarmDelay[0] = Math.max(0, this.alarmDelay[0] - clocks)
+    this.alarmDelay[1] = Math.max(0, this.alarmDelay[1] - clocks)
+    if (this.initRequested() || this.bypassesShadow() || !this.shadowRegistersClocked()) {
+      this.clockCalendar(calendar)
+      return
+    }
+    const elapsed = this.shadowPhase + clocks
+    this.shadowPhase = elapsed % 2
+    const tail = Math.min(calendar, this.shadowPhase)
+    this.clockCalendar(calendar - tail)
+    if (elapsed >= 2) this.copyToShadow()
+    this.clockCalendar(tail)
   }
 
   tickSeconds(seconds: number) {
@@ -535,7 +601,8 @@ export class Rtc extends RegBlock implements Clocked {
   cyclesUntilEvent(): number {
     if (!this.running) return Infinity
     const clocks = Math.min(this.clocksUntilWakeup(), this.clocksUntilCalendarEvent())
-    return Math.max(1, Math.ceil((clocks * this.hclkHz - this.acc) / this.rtcHz))
+    const clear = this.clearDelays[0]?.cycles ?? Infinity
+    return Math.max(1, Math.ceil(Math.min(clear, (clocks * this.hclkHz - this.acc) / this.rtcHz)))
   }
   private clocksUntilWakeup() {
     const cr = this.cr()

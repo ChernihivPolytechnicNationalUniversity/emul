@@ -54,7 +54,7 @@ LEDs, sensors or a display, write a sketch or drop in your firmware, press Run.
 
 | Family | Boards |
 |---|---|
-| STM32 | Nucleo-F429ZI, Nucleo-F767ZI, [Nucleo-L476RG](firmware/nucleo-l476rg/), STM32F4 Discovery, Open746I-C, Olimex STM32-E407 and STM32-H405, Netduino Plus 2, WeAct Black Pill (F411, F401) |
+| STM32 | [Nucleo-F446RE](firmware/nucleo-f446re/), Nucleo-F429ZI, Nucleo-F767ZI, [Nucleo-L476RG](firmware/nucleo-l476rg/), STM32F4 Discovery, Open746I-C, Olimex STM32-E407 and STM32-H405, Netduino Plus 2, WeAct Black Pill (F411, F401) |
 | Arduino | Uno R3, Nano |
 | ESP8266 | NodeMCU, NodeMCU V3, D1 mini, WeMos D1 R1 and R2, ESP-01, ESP-01S, ESP-12E |
 | PIC | PIC16F627, 628 and 648A as bare chips |

@@ -5,7 +5,7 @@ import { LOGIC_UNKNOWN } from "./logic-codes"
 import { partKey, pinKey, type ComponentDef, type Damage, type PadDiode, type PartState, type Schematic, type SwitchContact } from "@/schematic/types"
 import { circuitIn, type Circuit, type FlowGraph } from "@/schematic/circuit"
 import type { ChipElectrical } from "@/mcu/chip"
-import { parsePad, type PadRef } from "@/mcu/stm32f429"
+import { padName, parsePad, type PadRef } from "@/mcu/stm32f429"
 import { rcFrequency } from "@/mcu/pic/chip"
 import type { ClockSource } from "@/mcu/periph/rcc"
 import { crystalStartup, RESONATOR_STARTUP } from "@/schematic/clock-startup"
@@ -67,6 +67,7 @@ const AVR_RESET_FRACTION = 0.5
 /** VBAT keeps the backup domain above this (the datasheet's 1.65 V minimum). */
 const VBAT_MIN = 1.65
 const VBAT_LOAD_RESOLUTION = 0.01
+const SOLVER_ROUNDING_VOLTS = 1e-9
 /** BOOT0 counts as high above this (a TTL-ish threshold on the 3.3 V part). */
 const BOOT_HIGH = 0.5 * 3.3
 /** Below this on its VCC an oscillator module puts out nothing. */
@@ -578,6 +579,12 @@ class McuInstance {
     return this.mcu.chip.electrical.inputThresholdsOfVdd
   }
 
+  batteryPowered(volts: number, sampled = volts) {
+    const chip = this.mcu.chip
+    const minimum = "line" in chip ? chip.electrical.supply?.vbat.minVolts : undefined
+    return minimum === undefined ? sampled > VBAT_MIN : volts >= minimum - SOLVER_ROUNDING_VOLTS
+  }
+
   resetAsserted(nrst: number, vdd: number) {
     const { rising, falling, designOffsets } = this.thresholdsOfVdd
     if (designOffsets) return this.powered ? nrst <= vdd * falling + designOffsets.falling : nrst < vdd * rising + designOffsets.rising
@@ -602,13 +609,28 @@ class McuInstance {
     return this.mcu.inputThresholds?.(pad, supply) ?? { high: rising * supply + (designOffsets?.rising ?? 0), low: falling * supply + (designOffsets?.falling ?? 0) }
   }
 
-  status(): McuStatus {
+  status(engine: Engine): McuStatus {
     const wiring = { grounded: this.vrefNet === this.groundNet, wired: this.vrefWired }
     const chip = this.mcu.chip
     const rules = "line" in chip ? chip.electrical.reference ?? (chip.line === "f40x" ? DS8626_REFERENCE : DS10916_REFERENCE) : DS10916_REFERENCE
     const reference = this.vref === undefined || this.vrefNet === undefined || this.vddDown || this.vddaDown ? null : this.mcu.referenceProblem ? this.mcu.referenceProblem(this.vref, wiring) : referenceProblem(this.vref, this.vdda, wiring, rules)
     const analogSupply = this.vddaDown && !this.vddDown ? `VDDA is at ${this.vdda.toFixed(2)} V` : null
-    return { ...this.mcu.status(), firmware: this.name, powered: this.powered, reference, analogSupply, ...(this.weakBootPins.length ? { weakBootPins: this.weakBootPins } : {}) }
+    const status = { ...this.mcu.status(), firmware: this.name, powered: this.powered, reference, analogSupply, ...(this.weakBootPins.length ? { weakBootPins: this.weakBootPins } : {}) }
+    if (!this.powered || !("line" in chip)) return status
+    const pads = chip.electrical.pads
+    const limits = pads?.inputLimits
+    if (!pads || !limits) return status
+    const ftMax = this.supply(engine) <= limits.lowThroughVolts ? limits.lowMax : chip.electrical.pinVoltageMax
+    for (const { pad, node } of this.inputs) {
+      const pin = padName(pad)
+      const tta = pads.tta.pads.includes(pin)
+      const maximum = tta ? this.vdda + limits.aboveVdda : ftMax
+      if (this.volts(engine, node) <= maximum) continue
+      const kind = tta ? "TTa" : limits.ftf.includes(pin) ? "FTf" : "FT"
+      const block = `${kind} ${pin} operation above ${maximum.toFixed(2)} V (DS10693 Table 16)`
+      status.unmodelled = [...status.unmodelled, { block, reads: 0, writes: 0 }]
+    }
+    return status
   }
 
   setReference(volts: number) {
@@ -3432,8 +3454,9 @@ export class SimLoop {
   private backupDomainOhms(inst: McuInstance): number | null {
     const engine = this.engine
     if (!engine || !inst.mcu.loaded || !inst.vddDown || inst.vbatNet === undefined) return null
-    const vbat = Math.round(inst.volts(engine, inst.vbatNet) / VBAT_LOAD_RESOLUTION) * VBAT_LOAD_RESOLUTION
-    if (!(vbat > VBAT_MIN)) return null
+    const volts = inst.volts(engine, inst.vbatNet)
+    const vbat = Math.round(volts / VBAT_LOAD_RESOLUTION) * VBAT_LOAD_RESOLUTION
+    if (!inst.batteryPowered(volts, vbat)) return null
     const amps = inst.mcu.backupDomainCurrent?.(vbat) ?? 0
     return amps > 0 ? vbat / amps : null
   }
@@ -3473,7 +3496,8 @@ export class SimLoop {
       const levels = "line" in inst.mcu.chip ? inst.mcu.chip.electrical.bootThresholds : undefined
       if (levels) {
         const [fraction, offset] = inst.mcu.boot0 ? levels.falling : levels.rising
-        inst.mcu.boot0 = boot > supply * fraction + offset
+        const threshold = supply * fraction + offset
+        inst.mcu.boot0 = levels.inclusiveHigh && !inst.mcu.boot0 ? boot >= threshold : boot > threshold
       } else inst.mcu.boot0 = boot > BOOT_HIGH
       if (inst.bootPinsAt !== null && engine.time >= inst.bootPinsAt) {
         inst.bootPinsAt = null
@@ -4348,7 +4372,7 @@ export class SimLoop {
       const enable = inst.enableNet === undefined ? Infinity : inst.volts(engine, inst.enableNet)
       const nrst = Math.min(enable, inst.resetNet === undefined || inst.mcu.resetPin === false ? Infinity : inst.volts(engine, inst.resetNet))
       // The backup domain lives on VBAT: with it up through an outage the RTC keeps counting.
-      const vbatUp = inst.vbatNet !== undefined && inst.volts(engine, inst.vbatNet) > VBAT_MIN
+      const vbatUp = inst.vbatNet !== undefined && inst.batteryPowered(inst.volts(engine, inst.vbatNet))
       // An AVR has its own power-on threshold (VPOT) and brown-out detector, handled in its model.
       const bor = "line" in inst.mcu.chip ? inst.mcu.chip.electrical.bor : undefined
       const threshold = bor && inst.vddDown ? inst.mcu.porRelease ?? inst.mcu.porThreshold : inst.mcu.porThreshold
@@ -5218,7 +5242,7 @@ export class SimLoop {
       marks: this.drainMarks(),
       damage: this.damage,
       rate: this.rate,
-      mcus: Object.fromEntries([...this.mcus].map(([id, inst]) => [id, { ...inst.status(), ...this.diodeOverload(inst) }])),
+      mcus: Object.fromEntries([...this.mcus].map(([id, inst]) => [id, { ...inst.status(engine), ...this.diodeOverload(inst) }])),
       terminals: Object.fromEntries([...this.terminals].map(([id, t]) => [id, { text: t.text, framingErrors: t.decoder.framingErrors, parityErrors: t.decoder.parityErrors, breaks: t.decoder.breaks }])),
       ports: Object.fromEntries(
         [...this.ports].map(([id, p]) => [

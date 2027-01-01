@@ -1,7 +1,7 @@
 /**
  * Clock sources on the field: the lab 1 stand boots on its 8 MHz crystal (HSE ready 2 ms
- * after the firmware switches it on), and stops in Error_Handler when the crystal is taken
- * away or swapped for an oscillator module the firmware's crystal mode cannot use; a bare
+ * after the firmware switches it on), stops in Error_Handler when the crystal is taken away,
+ * and runs with a warning when an oscillator module replaces it without HSEBYP; a bare
  * F429 runs the Nucleo blink firmware (HSE bypass) from an oscillator module, but only while
  * the module has VCC; the Nucleo's own 32.768 kHz crystal takes 2 s to start.
  */
@@ -44,6 +44,7 @@ function start(doc: Schematic, mcuId: string) {
 }
 const label = (st: McuStatus) => `${st.clock.source}${st.clock.source === "PLL" ? `←${st.clock.pllSource}` : ""} ${(st.sysclk / 1e6).toFixed(0)} MHz, HSE ${st.clock.hse ? `${st.clock.hse.hz / 1e6} MHz ${st.clock.hse.kind}` : "none"}`
 const problems = (st: McuStatus) => st.clock.problems.join("; ")
+const UNGUARANTEED_HSE = "OSC_IN carries an external clock, but HSEBYP is not set: ST does not guarantee the HSE in this mode"
 
 function lab1WithoutCrystal() {
   const doc = lab1Stand.build(GRID)
@@ -81,6 +82,7 @@ describe("clock sources", () => {
     const { loop, run, status, inFunction } = start(doc, dd.id)
     run(0.05)
     expect.soft(problems(status()), "the inspector says why").toBe("HSE on: no crystal on OSC_IN/OSC_OUT")
+    expect.soft(status().clock.waiting, "the program waits for a clock").toBe(true)
     expect.soft(label(status()), "still on HSI").toBe("HSI 16 MHz, HSE none")
     run(0.2)
     expect.soft(inFunction("Error_Handler"), `HAL timed out into Error_Handler, pc 0x${status().pc.toString(16)}`).toBe(true)
@@ -101,8 +103,9 @@ describe("clock sources", () => {
     connect(doc, ...connections(extra.doc))
     const { run, status } = start(doc, dd.id)
     run(0.05)
-    expect.soft(problems(status()), "the inspector says why").toBe("HSE in crystal mode, but OSC_IN carries an external clock (needs HSEBYP)")
-    expect.soft(label(status()), "HSE seen but unusable").toBe("HSI 16 MHz, HSE 8 MHz clock")
+    expect.soft(problems(status()), "the inspector warns").toBe(UNGUARANTEED_HSE)
+    expect.soft(status().clock.waiting, "nothing waits for a clock").toBe(false)
+    expect.soft(label(status()), "the module clocks the PLL").toBe("PLL←HSE 50 MHz, HSE 8 MHz clock")
   })
 
   describe("bare STM32F429 on an oscillator module, Nucleo blink firmware (HSE bypass)", () => {
@@ -150,7 +153,12 @@ describe("clock sources", () => {
     })
   })
 
-  it.each(["nucleo-f429zi", "nucleo-f767zi"])("%s takes 8 MHz from powered ST-LINK and starts X2 in 2 s (UM1974 pp. 23–24, 26–27, MB1137 pp. 1–3, 6, DS11532 pp. 137–138, RM0410 pp. 164–165)", (id) => {
+  const mb1137 = { link: "SB3", vdd: "CN8-7", vin: "CN8-15", source: "UM1974 pp. 23–24, 26–27, MB1137 pp. 1–3, 6, DS11532 pp. 137–138, RM0410 pp. 164–165" }
+  it.each([
+    { id: "nucleo-f429zi", ...mb1137 },
+    { id: "nucleo-f767zi", ...mb1137 },
+    { id: "nucleo-f446re", link: "SB2", vdd: "CN6-4", vin: "CN6-8", source: "UM1724 pp. 22–26, 48, MB1136 C-04 pp. 2–5, DS10693 p. 105, RM0390 pp. 127–128, 158–159" },
+  ])("$id takes 8 MHz from powered ST-LINK and starts X2 in 2 s ($source)", ({ id, link, vdd, vin }) => {
     const { doc, place, wire } = builder(GRID)
     const hseBypass = registerScript([[0x40023800, (1 << 18) | (1 << 16) | 1]])
     const u = place(id, 0, 0, { firmware: "bypass.elf", firmwareData: hseBypass.toString("base64") })
@@ -170,17 +178,24 @@ describe("clock sources", () => {
     expect.soft(clock.lse, "LSE source").toMatchObject({ hz: 32768, kind: "crystal" })
     expect.soft(clock.problems, "no clock problem once it runs").toEqual([])
     expect.soft(core.rcc.rtcHz(), "RTC clocked from LSE").toBe(32768)
+    const cr = (value: number) => core.bus.write32(0x40023800, value)
+    cr(1)
+    core.runUntil(core.time + 0.001)
+    cr((1 << 16) | 1)
+    core.runUntil(core.time + 0.005)
+    expect.soft(core.rcc.hseHz(), "HSEON without HSEBYP runs on the ST-LINK clock").toBe(8e6)
+    expect.soft(core.clockStatus().problems, "and is reported").toEqual([UNGUARANTEED_HSE])
     loop.dispose()
 
     doc.parts[partKey(u.id, "USB")] = { on: false }
-    doc.parts[partKey(u.id, "SB3")] = { on: false }
-    wire(place("supply", -15, 5, { voltage: "3.3 V" }), "V", u, "CN8-7")
+    doc.parts[partKey(u.id, link)] = { on: false }
+    wire(place("supply", -15, 5, { voltage: "3.3 V" }), "V", u, vdd)
     grounded({ place, wire }, u)
     const external = start(doc, u.id)
     external.run(0.02)
-    expect.soft(external.status().powered, "external 3.3 V powers U8").toBe(true)
+    expect.soft(external.status().powered, "external 3.3 V powers the target").toBe(true)
     expect.soft(external.core.rcc.hseHz(), "U2 has no supply").toBe(0)
-    wire(place("supply", -15, 15, { voltage: "10 V" }), "V", u, "CN8-15")
+    wire(place("supply", -15, 15, { voltage: "10 V" }), "V", u, vin)
     external.loop.setDoc(doc)
     external.run(0.02)
     expect.soft(external.core.rcc.hseHz(), "VIN powers U2 through D4").toBe(8e6)

@@ -108,14 +108,23 @@ export class Gpio extends RegBlock {
   private analog = 0
   private oscillatorModes = 0
   private locked = 0
+  private wakeInput = 0
+  setWakeInput(pin: number, enabled: boolean) {
+    if (!!(this.wakeInput & (1 << pin)) === enabled) return
+    this.wakeInput = enabled ? this.wakeInput | (1 << pin) : this.wakeInput & ~(1 << pin)
+    this.version++
+    this.onOutput?.(this.index)
+  }
   private lockStep = 0
   private lockPins = 0
   private readonly l4: boolean
+  private readonly rm0390: boolean
   clocked: () => boolean = () => true
-  constructor(index: number, drainSpeed: readonly number[] = [], l4 = false) {
+  constructor(index: number, drainSpeed: readonly number[] = [], l4 = false, rm0390 = false) {
     const regs = l4 ? [...REGS, { name: "BRR", offset: 0x28, rw: 0xffff }, { name: "ASCR", offset: 0x2c, rw: 0xffff }] : REGS
     super(`GPIO${PORT_NAMES[index]}`, (l4 ? 0x48000000 : GPIO_BASE) + index * 0x400, 0x400, regs)
     this.l4 = l4
+    this.rm0390 = rm0390
     this.index = index
     this.drainSpeed = Array.from({ length: 16 }, (_, pin) => drainSpeed[pin] ?? NEVER)
     this.drainable = this.drainSpeed.reduce((mask, speed, pin) => (speed < NEVER ? mask | (1 << pin) : mask), 0)
@@ -150,6 +159,27 @@ export class Gpio extends RegBlock {
     this.followOwnDrive()
   }
 
+  read(offset: number, size: 1 | 2 | 4) {
+    if (this.rm0390 && this.clocked()) {
+      if ((offset & ~3) === 0x1c) {
+        if (size === 4 && this.lockStep === 3) {
+          this.locked = this.lockPins
+          this.regs[7] |= LCKK
+        }
+        this.lockStep = 0
+      }
+    }
+    return super.read(offset, size)
+  }
+
+  write(offset: number, value: number, size: 1 | 2 | 4) {
+    if (this.rm0390 && (offset & ~3) === 0x1c && size !== 4) {
+      if (this.clocked()) this.lockStep = 0
+      return
+    }
+    super.write(offset, value, size)
+  }
+
   protected onRead(d: RegDef, current: number): number {
     if (!this.clocked() || d.name === "BRR") return 0
     if (d.name === "IDR") return this.input & ~this.analog
@@ -167,10 +197,10 @@ export class Gpio extends RegBlock {
     const pins = written & 0xffff
     if (this.locked) return this.regs[7]
     const keyExpected = this.lockStep !== 1
-    const inSequence = ((written & LCKK) !== 0) === keyExpected && (this.lockStep === 0 || pins === this.lockPins)
+    const inSequence = this.lockStep < 3 && ((written & LCKK) !== 0) === keyExpected && (this.lockStep === 0 || pins === this.lockPins)
     this.lockStep = inSequence ? this.lockStep + 1 : 0
     this.lockPins = pins
-    if (this.lockStep < 3) return pins
+    if (this.lockStep < 3 || this.rm0390) return pins
     this.lockStep = 0
     this.locked = pins
     return pins | LCKK
@@ -239,12 +269,14 @@ export class Gpio extends RegBlock {
   // --- pin-level view ------------------------------------------------------------------
 
   mode(pin: number): 0 | 1 | 2 | 3 {
+    if (this.wakeInput & (1 << pin)) return 0
     return (((this.regs[0] | this.oscillatorModes) >>> (pin * 2)) & 3) as 0 | 1 | 2 | 3
   }
   openDrain(pin: number) {
     return (this.regs[1] & (1 << pin)) !== 0
   }
   pull(pin: number): 0 | 1 | 2 | 3 {
+    if (this.wakeInput & (1 << pin)) return 2
     return (((this.regs[3] & ~this.oscillatorModes) >>> (pin * 2)) & 3) as 0 | 1 | 2 | 3
   }
   odr(pin: number) {
@@ -415,11 +447,11 @@ export function extiIrq(line: number): number {
 
 const L4_INTERNAL_LINE_IRQ: Record<number, number> = { 16: 1, 18: 41, 19: 2, 20: 3, 21: 64, 22: 64, 35: 1, 36: 1, 37: 1, 38: 1 }
 
-type ExtiBank = { at: number; suffix: string; configurable: number; direct: number }
+type ExtiBank = { at: number; suffix: string; configurable: number; triggers?: number; direct: number }
 export type ExtiMap = { base: number; banks: ExtiBank[]; irq: (line: number) => number }
 
-export function f4ExtiMap(lines: number, irqs?: Record<number, number>): ExtiMap {
-  return { base: 0x40013c00, banks: [{ at: 0, suffix: "", configurable: 2 ** lines - 1, direct: 0 }], irq: (line) => irqs?.[line] ?? extiIrq(line) }
+export function f4ExtiMap(lines: number, irqs?: Record<number, number>, triggers?: number): ExtiMap {
+  return { base: 0x40013c00, banks: [{ at: 0, suffix: "", configurable: 2 ** lines - 1, triggers, direct: 0 }], irq: (line) => irqs?.[line] ?? extiIrq(line) }
 }
 
 export const L4_EXTI_MAP: ExtiMap = {
@@ -448,13 +480,13 @@ export class Exti extends RegBlock {
       "EXTI",
       map.base,
       0x400,
-      map.banks.flatMap(({ at, suffix, configurable, direct }) => {
+      map.banks.flatMap(({ at, suffix, configurable, direct, triggers = configurable }) => {
         const masks = (configurable | direct) >>> 0
         return [
           { name: `IMR${suffix}`, offset: at, reset: direct, rw: masks },
           { name: `EMR${suffix}`, offset: at + 0x04, rw: masks },
-          { name: `RTSR${suffix}`, offset: at + 0x08, rw: configurable },
-          { name: `FTSR${suffix}`, offset: at + 0x0c, rw: configurable },
+          { name: `RTSR${suffix}`, offset: at + 0x08, rw: triggers },
+          { name: `FTSR${suffix}`, offset: at + 0x0c, rw: triggers },
           { name: `SWIER${suffix}`, offset: at + 0x10, rw: configurable },
           { name: `PR${suffix}`, offset: at + 0x14, rw: 0, w1c: configurable },
         ]
@@ -478,7 +510,7 @@ export class Exti extends RegBlock {
     if (which === SWIER) {
       // Rising edge on a SWIER bit triggers the line.
       const newly = next & ~old
-      for (let bit = 0; bit < 32; bit++) if (newly & (1 << bit)) this.trigger(32 * bank + bit)
+      for (let bit = 0; bit < 32; bit++) if (newly & (1 << bit)) this.trigger(32 * bank + bit, true, true)
       return
     }
     // Clearing the pending bit also clears SWIER for that line.
@@ -489,14 +521,14 @@ export class Exti extends RegBlock {
   onEvent: () => void = () => {}
   /** A line fired with its interrupt or event mask set: what wakes the chip from Stop and Standby. */
   onWake: (line: number) => void = () => {}
-  onLine: (line: number) => void = () => {}
+  onLine: (line: number, rising?: boolean, bySoftware?: boolean) => void = () => {}
 
   /**
    * An edge arrived on a line: pend the interrupt when IMR allows it (PR is set only then),
    * send an event when EMR does (RM0090 §12.2.5).
    */
-  trigger(line: number) {
-    this.onLine(line)
+  trigger(line: number, rising = true, bySoftware = false) {
+    this.onLine(line, rising, bySoftware)
     const irqMode = this.isSet(line, IMR)
     const eventMode = this.isSet(line, EMR)
     if (irqMode) {
@@ -514,7 +546,7 @@ export class Exti extends RegBlock {
   }
 
   edge(line: number, rising: boolean) {
-    if (this.isSet(line, rising ? RTSR : FTSR)) this.trigger(line)
+    if (this.isSet(line, rising ? RTSR : FTSR)) this.trigger(line, rising)
   }
 
   wakeFromStop(line: number): boolean {
@@ -523,6 +555,12 @@ export class Exti extends RegBlock {
     if (eventMode) this.onEvent()
     if (irqMode || eventMode) this.onWake(line)
     return irqMode
+  }
+
+  irqAsserted(irq: number) {
+    const pending = this.regs[IMR] & this.regs[PR]
+    for (let bits = pending; bits; bits &= bits - 1) if (this.map.irq(31 - Math.clz32(bits & -bits)) === irq) return true
+    return false
   }
 
   pendingLines(): boolean {

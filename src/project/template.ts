@@ -15,6 +15,11 @@ export const template = (target: Target): SourceFile[] =>
     ? [{ path: "Blink.ino", content: NANO_SKETCH }]
     : target === "esp8266ex"
     ? [{ path: "Blink.ino", content: ESP8266_SKETCH }]
+    : target === "stm32f446re"
+    ? [
+        { path: "Core/Inc/main.h", content: MAIN_H },
+        { path: "Core/Src/main.c", content: NUCLEO_64_MAIN_C },
+      ]
     : target === "stm32l476rg"
     ? [
         { path: "Core/Inc/main.h", content: L4_MAIN_H },
@@ -61,8 +66,7 @@ const L4_MAIN_H = `#ifndef MAIN_H
 #endif /* MAIN_H */
 `
 
-const L4_MAIN_C = `/* Nucleo-L476RG, 4 MHz MSI. Hold B1 to blink LD2 faster. */
-#include "main.h"
+const NUCLEO_64_MAIN_C = `#include "main.h"
 
 int main(void)
 {
@@ -87,6 +91,9 @@ int main(void)
   }
 }
 `
+
+const L4_MAIN_C = `/* Nucleo-L476RG, 4 MHz MSI. Hold B1 to blink LD2 faster. */
+${NUCLEO_64_MAIN_C}`
 
 const MAIN_H = `#ifndef MAIN_H
 #define MAIN_H

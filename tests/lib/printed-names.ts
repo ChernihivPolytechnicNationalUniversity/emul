@@ -25,7 +25,7 @@ const blackPill = photo("weact-blackpill")
 const discovery = photo("stm32f4-discovery")
 const nucleo = photo("nucleo-f429zi")
 const nucleo64 = photo("nucleo-l476rg")
-const um1724 = textIn("st-um1724","table 32",undefined,62)
+const um1724 = noted(textIn("st-um1724","table 32",undefined,62),"Table 29 gives the F446RE assignments",textIn("st-um1724","table 29",undefined,59))
 const netduino = photo("netduino-plus-2")
 
 const fc22Names: PrintedNames = { seen: noted(photo("fc22-back"),"printed on the back, beside the same holes"),rows: ["VCC GND DO AO"] }
@@ -113,9 +113,12 @@ export const printedNames: NamesOnBoards = {
       "(PC11) (PD2) E5V GND (-)=NC (IOREF) (RESET) (+3.3V) (+5V) (GND) (GND) (VIN) (-)=NC (PA0) (PA1) (PA4) (PB0) (PC1/PB9)=PC1 (PC0/PB8)=PC0"] },
     CN8: { seen: nucleo64,rows: ["A0 A1 A2 A3 A4 A5"] },
     CN9: { seen: nucleo64,rows: ["D7 PWM/D6 PWM/D5 D4 PWM/D3 D2 TX/D1 RX/D0"] },
-    CN10: { document: um1724,why: "a dash there is an unconnected pin, NC here",rows: [
+    CN10: { document: um1724,why: "a dash in the manual is labelled NC",rows: [
       "(PC9) (PB8) (PB9) (AVDD) (GND) (PA5) (PA6) (PA7) (PB6) (PC7) (PA9) (PA8) (PB10) (PB4) (PB5) (PB3) (PA10) (PA2) (PA3)",
       "(PC8) (PC6) (PC5) (U5V) (-)=NC (PA12) (PA11) (PB12) (PB11) (GND) (PB2) (PB1) (PB15) (PB14) (PB13) (AGND) (PC4) (-)=NC (-)=NC"] },
+    "CN10 of nucleo-f446re": { document: textIn("st-um1724","table 29",undefined,59),why: "NC follows the manual, including pin 18 routed to VCAP_1 on MB1136 C-04",rows: [
+      "(PC9) (PB8) (PB9) (AVDD) (GND) (PA5) (PA6) (PA7) (PB6) (PC7) (PA9) (PA8) (PB10) (PB4) (PB5) (PB3) (PA10) (PA2) (PA3)",
+      "(PC8) (PC6) (PC5) (U5V) (-)=NC (PA12) (PA11) (PB12) (-)=NC (GND) (PB2) (PB1) (PB15) (PB14) (PB13) (AGND) (PC4) (-)=NC (-)=NC"] },
     CN11: { seen: noted(nucleo64,"one word beside both posts"),rows: ["GND GND"] },
     CN12: { seen: noted(nucleo64,"one word under both posts"),rows: ["GND GND"] },
     "loose pins": { document: serialLine,rows: ["(TX) (RX)"] },
@@ -280,12 +283,19 @@ function headerFaults(names: PrintedNames, drawn: string[][]): string[] {
 }
 
 export function printedNameFaults(layouts: Readonly<Record<string,BoardLayout>>, printed: NamesOnBoards = printedNames): string[] {
-  const boards = Object.entries(layouts).flatMap(([id,layout]) => layout.models.flatMap(model => {
-    const drawn = drawnNames(layout,model)
+  const boards = Object.entries(layouts).flatMap(([id,layout]) => {
+    const unused = new Set(Object.keys(printed[id] ?? {}))
+    const faults = layout.models.flatMap(model => [...drawnNames(layout,model)].flatMap(([ref,rows]) => {
+      const variant = ref+" of "+model
+      const key = printed[id]?.[variant] ? variant : ref
+      unused.delete(key)
+      const names = printed[id]?.[key]
+      return (names ? headerFaults(names,rows) : ["has no printed names: read them from a photo, a board or a document into printed-names.ts"]).map(fault => `${model} ${ref} ${fault}`)
+    }))
     return [
-      ...[...drawn].flatMap(([ref,rows]) => (printed[id]?.[ref] ? headerFaults(printed[id][ref],rows) : ["has no printed names: read them from a photo, a board or a document into printed-names.ts"]).map(fault => `${model} ${ref} ${fault}`)),
-      ...Object.keys(printed[id] ?? {}).filter(ref => !drawn.has(ref)).map(ref => `${model} has no ${ref}, but printed-names.ts lists it`),
+      ...faults,
+      ...[...unused].map(ref => `${id} has no ${ref}, but printed-names.ts lists it`),
     ]
-  }))
+  })
   return [...boards,...Object.keys(printed).filter(id => !layouts[id]).map(id => `there is no board ${id}, but printed-names.ts lists it`)]
 }

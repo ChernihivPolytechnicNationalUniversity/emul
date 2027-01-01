@@ -1,6 +1,6 @@
 import { template } from "../../src/project/template"
 import {
-  arduinoSketch, discoveryProject, esp8266Sketch, lab1RunningLightProject, lcdProject, netduinoProject, nucleoApp,
+  arduinoSketch, discoveryProject, esp8266Sketch, lab1RunningLightProject, lcdProject, netduinoProject, nucleoApp, nucleoF446Project,
   type ProjectLoader,
 } from "../../src/schematic/projects"
 
@@ -12,6 +12,7 @@ const gallery: Record<string, ProjectLoader> = {
   "nucleo-blink": nucleoApp("main"),
   "nucleo-adc": nucleoApp("adc"),
   "nucleo-serial": nucleoApp("uart"),
+  "nucleo-f446re-calculator": nucleoF446Project,
   "nucleo-f767zi-blink": async () => template("stm32f767zi"),
   "discovery-running-light": async () => template("stm32f407vg"),
   "discovery-tilt": discoveryProject("tilt"),
@@ -40,7 +41,7 @@ const gallery: Record<string, ProjectLoader> = {
 export async function lessonProgram(id: string, app?: string) {
   if (app && gallery[app]) {
     const files = await gallery[app]()
-    const file = files.find(f => f.path === "App/Src/lab1.cpp") ?? files.find(f => f.path.endsWith("/main.c") || f.path.endsWith(".ino"))
+    const file = files.find(f => f.path === "App/Src/lab1.cpp") ?? files.find(f => f.path.endsWith("/main.c") || f.path.endsWith(".ino") || f.path === "echo.c")
     if (!file) throw new Error(`No application source for ${app}`)
     return { ...file, setup: "gallery" as const }
   }

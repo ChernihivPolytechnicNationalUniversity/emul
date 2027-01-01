@@ -65,10 +65,11 @@ export class FlashIf extends RegBlock {
   private readonly stalledWrites: (() => void)[] = []
   private remaining = 0
   private busyBanks = 0
+  private operationBanks = 0
   private hclk = 16e6
   private operationCr = 0
   /** ACR changed: wait states, prefetch, the instruction/data caches (and their reset bits). */
-  onAcr: (acr: number, reset: boolean) => void = () => {}
+  onAcr: (acr: number, reset: boolean, resetData?: boolean) => void = () => {}
   private keyStage = 0
   private firstWord: { address: number; value: number } | null = null
   private optKeyStage = 0
@@ -85,19 +86,21 @@ export class FlashIf extends RegBlock {
    * `f411` (RM0383 Rev 4 §3.8.4, §3.8.6): RDERR (bit 8) for PCROP, OPTCR SPRMOD (bit 31), nWRP[7:0], bit 4 reads 0.
    */
   readonly f40x: boolean
-  readonly variant: "full" | "f40x" | "f411"
+  readonly variant: "full" | "f40x" | "f411" | "rm0390"
+  readonly timed: boolean
 
-  constructor(map: ChipProfile["flash"]["map"], geometry: ChipProfile["flash"], flashBase: number, variant: "full" | "f40x" | "f411" = "full") {
+  constructor(map: ChipProfile["flash"]["map"], geometry: ChipProfile["flash"], flashBase: number, variant: FlashIf["variant"] = "full") {
     const f40x = variant !== "full"
     const selectable = geometry.bankSelect
+    const rm0390 = variant === "rm0390"
     const optcrReset = selectable?.optcr ?? (map === "v1" ? 0x0fffaaed : 0xc0ffaafd)
     const regs: RegDef[] = [
       { name: "ACR", offset: 0x00, reset: map === "l4" ? 0x600 : 0, rw: (selectable ? 0xb00 : 0x1f00) | ((1 << geometry.latencyBits) - 1) },
       { name: "KEYR", offset: 0x04 },
       { name: "OPTKEYR", offset: 0x08 },
-      { name: "SR", offset: 0x0c, reset: 0, rw: selectable ? 0 : undefined, w1c: SR_ERRORS | SR_EOP | (variant === "f40x" || selectable ? 0 : 1 << 8) },
-      { name: "CR", offset: 0x10, reset: CR_LOCK, rw: selectable ? 0x830183ff : undefined },
-      variant === "f411"
+      { name: "SR", offset: 0x0c, reset: 0, rw: selectable || rm0390 ? 0 : undefined, w1c: SR_ERRORS | SR_EOP | (variant === "f40x" || selectable ? 0 : 1 << 8) },
+      { name: "CR", offset: 0x10, reset: CR_LOCK, rw: selectable ? 0x830183ff : rm0390 ? 0x8301037f : undefined },
+      variant === "f411" || rm0390
         ? { name: "OPTCR", offset: 0x14, reset: 0x0fffaaed, rw: 0x80ffffef }
         : f40x
         ? { name: "OPTCR", offset: 0x14, reset: 0x0fffaaed, rw: 0x0fffffef }
@@ -117,6 +120,7 @@ export class FlashIf extends RegBlock {
     super("FLASH", map === "l4" ? 0x40022000 : 0x40023c00, 0x400, map === "l4" ? l4 : regs)
     this.f40x = f40x
     this.variant = variant
+    this.timed = !!selectable || rm0390
     this.map = map
     this.geometry = geometry
     this.flashBase = flashBase
@@ -175,6 +179,7 @@ export class FlashIf extends RegBlock {
     if (this.remaining * this.hclk > 0.5) return
     this.remaining = this.busyBanks = 0
     this.regs[3] &= ~SR_BSY
+    if (this.variant === "rm0390") this.regs[4] &= ~CR_STRT
     this.onActive(false)
     this.finish(SR_EOP, this.operationCr)
     while (!this.remaining && this.stalledWrites.length) this.stalledWrites.shift()!()
@@ -189,6 +194,18 @@ export class FlashIf extends RegBlock {
     return true
   }
 
+  get busy() {
+    return this.remaining > 0
+  }
+
+  stallOnRead(addr: number) {
+    if (!this.busyAt(addr)) return false
+    this.sync()
+    if (!this.remaining) return false
+    this.onStall(this.remaining)
+    return true
+  }
+
   busyAt(addr: number) {
     if (!this.busyBanks) return false
     const offset = this.bus!.flash.offsetOf(addr)
@@ -196,8 +213,15 @@ export class FlashIf extends RegBlock {
     return offset >= 0 && !!(this.busyBanks & (1 << bank))
   }
 
+  isInOperatedBank(addr: number) {
+    const offset = this.bus!.flash.offsetOf(addr)
+    const sector = this.sectors.find((s) => offset >= s.start && offset < s.start + s.size)
+    return !!sector && !!(this.operationBanks & (1 << sector.bank))
+  }
+
   private startOperation(seconds: number, cr: number, banks: number) {
-    if (this.geometry.bankSelect) {
+    this.operationBanks = banks
+    if (this.timed) {
       this.remaining = seconds
       this.busyBanks = banks
       this.operationCr = cr
@@ -205,7 +229,7 @@ export class FlashIf extends RegBlock {
       this.onActive(true)
     }
     this.onBusy(seconds, (cr >>> 8) & 3)
-    if (!this.geometry.bankSelect) this.finish(SR_EOP)
+    if (!this.timed) this.finish(SR_EOP)
   }
 
   /** New firmware loaded: a fresh part, factory option bytes. */
@@ -282,9 +306,27 @@ export class FlashIf extends RegBlock {
 
   // --- register file ----------------------------------------------------------------------
 
+  write(offset: number, value: number, size: 1 | 2 | 4) {
+    if (this.variant === "rm0390" && size < 4) {
+      const aligned = offset & ~3
+      if (aligned === 4 || aligned === 8) throw new BusFault(this.base + offset, true, size, "word-only flash key")
+      if (aligned === 12) return this.writeWord(aligned, (value & (size === 1 ? 0xff : 0xffff)) << (8 * (offset & 3)))
+    }
+    super.write(offset, value, size)
+  }
+
+  protectedWrite(addr: number) {
+    if (addr >= 0x1fff7800 && addr < 0x1fff7a10) this.onUnsupported("FLASH OTP programming and locks")
+    else this.finish(SR_WRPERR)
+  }
+
+  irqAsserted() {
+    return !!((this.regs[3] & SR_EOP && this.regs[4] & CR_EOPIE) || (this.regs[3] & SR_ERRORS && this.regs[4] & CR_ERRIE))
+  }
+
   protected onRead(d: RegDef, current: number): number {
     // Cache reset bits read as zero; keys read as zero.
-    if (d.name === "ACR") return current & ~0x1800
+    if (d.name === "ACR") return current & ~(this.variant === "rm0390" ? 0x800 : 0x1800)
     if (d.name === "KEYR" || d.name === "OPTKEYR") return 0
     return current
   }
@@ -299,13 +341,23 @@ export class FlashIf extends RegBlock {
     if (this.map === "l4" && d.name === "OPTKEYR") return 0
     switch (d.name) {
       case "ACR":
+        if (this.variant === "rm0390") {
+          if (next & (1 << 10)) next &= ~(1 << 12)
+          this.onAcr(next, (next & 0xa00) === 0x800, !!(next & (1 << 12)))
+          return next & ~0x800
+        }
         this.onAcr(next, this.geometry.bankSelect ? (next & 0xa00) === 0x800 : (written & 0x1800) !== 0)
         return
       case "KEYR":
+        if (this.keyStage < 0) return 0
         if (this.keyStage === 0 && written === KEY1) this.keyStage = 1
         else if (this.keyStage === 1 && written === KEY2) {
           this.keyStage = 0
           this.regs[this.map === "l4" ? 5 : 4] &= ~CR_LOCK
+        } else if (this.variant === "rm0390") {
+          this.keyStage = -1
+          this.regs[4] |= CR_LOCK
+          throw new BusFault(this.base + d.offset, true, 4, "invalid flash unlock sequence")
         } else this.keyStage = 0
         return 0
       case "OPTKEYR":
@@ -313,21 +365,30 @@ export class FlashIf extends RegBlock {
         else if (this.optKeyStage === 1 && written === OPTKEY2) {
           this.optKeyStage = 0
           this.regs[0x14 >>> 2] &= ~OPT_LOCK
+        } else if (this.variant === "rm0390") {
+          this.optKeyStage = -1
+          this.regs[5] |= OPT_LOCK
         } else this.optKeyStage = 0
         return 0
       case "CR": {
         if (this.remaining && this.waitForIdle(() => this.writeWord(d.offset, written))) return old
-        // Locked: nothing but the interrupt enables can change; LOCK itself can only be set.
+        if (this.variant === "rm0390" && old & CR_LOCK) return old
         if (old & CR_LOCK) return ((old & ~(CR_EOPIE | CR_ERRIE)) | (next & (CR_EOPIE | CR_ERRIE))) >>> 0
         let v = next
         if (this.geometry.bankSelect && !this.dualBank) v &= ~CR_ERASE_BANK2
         if (v & CR_STRT) {
           v &= ~CR_STRT
+          if (this.variant === "rm0390" && v & CR_SER && v & CR_MER) {
+            this.onUnsupported("FLASH simultaneous mass and sector erase")
+            return v
+          }
           this.erase(v)
+          if (this.variant === "rm0390" && this.remaining) v |= CR_STRT
         }
         return v >>> 0
       }
       case "OPTCR": {
+        if (this.variant === "rm0390" && this.remaining) return old
         if (old & OPT_LOCK) return (old | (next & OPT_LOCK)) >>> 0
         let v = next
         if (v & OPT_STRT) {
@@ -340,7 +401,11 @@ export class FlashIf extends RegBlock {
             this.onAcr(this.regs[0], true)
             this.onUnsupported("FLASH nDBANK changed: contents kept in place, silicon data is undefined until erased")
           }
-          if (this.geometry.bankSelect && this.rdpLevel()) this.onUnsupported("FLASH read protection (RDP) not enforced")
+          if (this.variant === "rm0390") {
+            this.onUnsupported("FLASH option programming time")
+            if (v & (1 << 31)) this.onUnsupported("FLASH PCROP and RDERR")
+          }
+          if (this.timed && this.rdpLevel()) this.onUnsupported("FLASH read protection (RDP) not enforced")
           this.publishOptions()
           this.onOptions()
         }
@@ -361,8 +426,8 @@ export class FlashIf extends RegBlock {
       view.setUint16(off + 2, ~v & 0xffff, true)
     }
     if (this.map === "v1") {
-      half(0, this.optcr & 0xfffc)
-      half(8, (this.optcr >>> 16) & 0x0fff)
+      half(0, (this.optcr & 0xfffc) | (this.variant === "rm0390" ? 1 : 0))
+      half(8, (this.optcr >>> 16) & (this.variant === "rm0390" ? 0x80ff : 0x0fff))
     } else {
       half(0, this.geometry.bankSelect ? this.optcr | 3 : this.optcr)
       half(8, (this.optcr >>> 16) & 0xffff)
@@ -374,7 +439,7 @@ export class FlashIf extends RegBlock {
   // --- the operations ---------------------------------------------------------------------
 
   private finish(flags: number, cr = this.regs[0x10 >>> 2]) {
-    if (this.geometry.bankSelect) {
+    if (this.timed) {
       if (!(cr & CR_EOPIE)) flags &= ~SR_EOP
       if (flags & SR_ERRORS && cr & CR_ERRIE) flags |= SR_OPERR
     }
@@ -436,12 +501,13 @@ export class FlashIf extends RegBlock {
       return
     }
     const psize = 1 << ((cr >>> 8) & 3)
-    if (this.geometry.bankSelect && (addr & 15) + size > 16) return this.finish(SR_PGAERR)
-    if (this.geometry.bankSelect && psize === 8) this.onUnsupported("FLASH x64 programming requires external VPP")
+    if (this.timed && (addr & 15) + size > 16) return this.finish(SR_PGAERR)
+    if (this.timed && psize === 8) this.onUnsupported("FLASH x64 programming requires external VPP")
     if (psize !== size) {
       this.finish(SR_PGPERR)
       return
     }
+    if (this.variant === "rm0390" && addr < this.flashBase) addr += this.flashBase
     const sector = this.sectorOf(addr)
     const at = this.bus?.bytesAt(addr)
     if (!sector || !at) {
@@ -467,7 +533,7 @@ export class FlashIf extends RegBlock {
       const s = this.sectors.find((x) => x.snb === snb)
       if (!s) {
         // RM0090 §3.7.4: "a sector erase is requested and the Sector Number SNB field is not valid" → WRPERR.
-        this.finish(this.map === "v1" || selectable ? SR_WRPERR : SR_PGSERR, selectable ? cr : undefined)
+        this.finish(this.map === "v1" || selectable ? SR_WRPERR : SR_PGSERR, this.timed ? cr : undefined)
         return
       }
       targets = [s]
@@ -479,7 +545,7 @@ export class FlashIf extends RegBlock {
       return
     }
     if (targets.some((s) => this.writeProtected(s))) {
-      this.finish(SR_WRPERR, selectable ? cr : undefined)
+      this.finish(SR_WRPERR, this.timed ? cr : undefined)
       return
     }
     for (const s of targets) {
@@ -488,10 +554,10 @@ export class FlashIf extends RegBlock {
     this.bus!.flashDirty = true
     const psize = (cr >>> 8) & 3
     let seconds = targets.length === 1 ? eraseTime(targets[0].size) : T_MASS_ERASE
-    if (selectable) {
+    if (this.timed) {
       const local = targets[0].snb & 15
       const kind = targets.length > 1 ? "mass" : local < 4 ? "small" : local === 4 ? "medium" : "large"
-      seconds = DS11532_ERASE_SECONDS[kind][psize]
+      seconds = (this.geometry.eraseSeconds ?? DS11532_ERASE_SECONDS)[kind][psize]
       if (psize === 3) this.onUnsupported("FLASH x64 erase assumes external VPP")
     }
     this.startOperation(seconds, cr, targets.reduce((banks, s) => banks | (1 << s.bank), 0))

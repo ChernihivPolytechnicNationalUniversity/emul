@@ -9,6 +9,7 @@ const BUS_FAULT = 5
 const PENDSV = 14
 const STKERR = 1 << 12
 const PRECISERR = 1 << 9
+const BFARVALID = 1 << 15
 const MSTKERR = 1 << 4
 const MMARVALID = 1 << 7
 const FORCED = 1 << 30
@@ -68,8 +69,8 @@ describe.each([
     expectEntry(6, HARD_FAULT, 0, VECTTBL, IRQ50_PENDING)
   })
 
-  it("runs the HardFault handler of firmware that recursed below RAM", () => {
-    expectEntry(7, HARD_FAULT, PRECISERR | STKERR, FORCED)
+  it("runs the HardFault handler of firmware that recursed below RAM, BFAR kept from the push (PM0253 p. 208)", () => {
+    expectEntry(7, HARD_FAULT, BFARVALID | PRECISERR | STKERR, FORCED)
     expect(depth, "calls deep before the stack ran out").toBeGreaterThan(2000)
   })
 })

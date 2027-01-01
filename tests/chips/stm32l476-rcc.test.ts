@@ -185,6 +185,12 @@ describe("STM32L476RG oscillators and system clock, RM0351 Rev 11 section 6", ()
     expect.soft(chip.mcu.clockStatus().problems).toEqual(["HSE on: no crystal on OSC_IN/OSC_OUT"])
     chip.clear(CR, HSEON)
     expect.soft(chip.mcu.clockStatus().problems, "after HSEON is cleared").toEqual([])
+    chip.mcu.setClockSources({ hz: 8e6, kind: "clock", startup: 0 }, null)
+    chip.set(CR, HSEON)
+    chip.run(0.01)
+    select(chip, HSE)
+    expect.soft(sysclk(chip), "an external clock without HSEBYP").toBe(8e6)
+    expect.soft(chip.mcu.clockStatus().problems.join(), "and a warning").toContain("HSEBYP is not set")
   })
 })
 
@@ -219,6 +225,7 @@ describe("STM32L476RG PLLs, RM0351 Rev 11 pp. 215-216, 230-237", () => {
       const what = `N = ${n}, PLLSRC = ${source}`
       expect.soft(field(chip, CR, PLLRDY | PLLSAI1RDY | PLLSAI2RDY), what).toBe(locks ? PLLRDY | PLLSAI1RDY | PLLSAI2RDY : 0)
       expect.soft(chip.mcu.clockStatus().problems.length, `${what}: the inspector says why`).toBe(locks ? 0 : 3)
+      expect.soft(chip.mcu.clockStatus().waiting, `${what}: waits for a PLL`).toBe(!locks)
     }
     const late = l476()
     late.write(PLLCFGR, 2 | (10 << 8))

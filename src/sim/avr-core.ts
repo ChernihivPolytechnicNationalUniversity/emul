@@ -288,7 +288,7 @@ export class AvrCore implements CoreHost {
       lastReset: m.lastReset,
       backupKept: false,
       power: { mode: m.sleepMode ? (m.sleepMode === "idle" || m.sleepMode === "adc-noise" ? "sleep" : "stop") : "run", asleep, current, regulator: "main" },
-      clock: { source: "HSI", pllSource: "HSI", sysclk: m.hz, hse: null, lse: null, problems: problem ? [problem] : [] },
+      clock: { source: "HSI", pllSource: "HSI", sysclk: m.hz, hse: null, lse: null, problems: problem ? [problem] : [], waiting: !!problem },
       debug: m.debugStop,
       host: "in-process",
       uarts: m.peripherals.flatMap((p) => (p instanceof Usart ? [p.lineFormat(m.firmware && !problem ? m.hz : 0)] : [])),

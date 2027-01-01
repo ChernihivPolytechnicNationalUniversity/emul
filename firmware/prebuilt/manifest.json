@@ -290,9 +290,9 @@
         "Core/Src/stm32f7xx_it.c": "81903933"
       },
       "sources": "f7f15ef9936a0e62da350eecb35444d0e3d88135217362fa10b96f76e638bac8",
-      "toolchain": "cc2f374b97ff585e9daac5bd21f2d6e59b514d30aa8a0a99b4651aaca5f7716b",
+      "toolchain": "a87a8d5e5430680927482ddbadcfb11cf249a31a1e72e84d44a5bc5e9f787a43",
       "elf": "lab1-f746.DD1.elf",
-      "bytes": 1448604
+      "bytes": 1448160
     }
   },
   "lab1-open746i-c": {
@@ -311,9 +311,9 @@
         "Core/Src/stm32f7xx_it.c": "81903933"
       },
       "sources": "f7f15ef9936a0e62da350eecb35444d0e3d88135217362fa10b96f76e638bac8",
-      "toolchain": "cc2f374b97ff585e9daac5bd21f2d6e59b514d30aa8a0a99b4651aaca5f7716b",
+      "toolchain": "a87a8d5e5430680927482ddbadcfb11cf249a31a1e72e84d44a5bc5e9f787a43",
       "elf": "lab1-open746i-c.U1.elf",
-      "bytes": 1448604
+      "bytes": 1448160
     }
   },
   "lab1-running-light": {
@@ -336,9 +336,9 @@
         "Core/Src/tim.c": "abbbafe3"
       },
       "sources": "0ec8e41399f14b86fa874f2f674a0c00cef94e5a953cf32737383b1a6872227c",
-      "toolchain": "cc2f374b97ff585e9daac5bd21f2d6e59b514d30aa8a0a99b4651aaca5f7716b",
+      "toolchain": "a87a8d5e5430680927482ddbadcfb11cf249a31a1e72e84d44a5bc5e9f787a43",
       "elf": "lab1-running-light.U1.elf",
-      "bytes": 1568284
+      "bytes": 1567444
     }
   },
   "nano-dimmer": {
@@ -485,6 +485,23 @@
       "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-encoder.U1.elf",
       "bytes": 1541484
+    }
+  },
+  "nucleo-f446re-calculator": {
+    "U1": {
+      "target": "stm32f446re",
+      "options": {
+        "opt": "-O2"
+      },
+      "files": {
+        "calculator.c": "c41f8faf",
+        "console.h": "7782c9cd",
+        "echo.c": "991878e9"
+      },
+      "sources": "b859030b673fd0796c419b058769ba216ecd193485500a13eb62c8546ef834ef",
+      "toolchain": "2330c19995a3c09447b550aadb3d1daee3ebc5311c3619e4762c68dcf8c9bf89",
+      "elf": "nucleo-f446re-calculator.U1.elf",
+      "bytes": 1207804
     }
   },
   "nucleo-f767zi-blink": {
@@ -740,9 +757,9 @@
         "texture.c": "1062d62c"
       },
       "sources": "85bffba0decd6d5a38f44503c1300d9c8bbdb6a8f84a78be724f566bd4a61b75",
-      "toolchain": "cc2f374b97ff585e9daac5bd21f2d6e59b514d30aa8a0a99b4651aaca5f7716b",
+      "toolchain": "a87a8d5e5430680927482ddbadcfb11cf249a31a1e72e84d44a5bc5e9f787a43",
       "elf": "open746-cube.U1.elf",
-      "bytes": 1865616
+      "bytes": 1906872
     }
   },
   "open746-lcd": {
@@ -782,9 +799,9 @@
         "Src/retarget.c": "c7431070"
       },
       "sources": "3f9cc08ce390740326bd41492cd2a98cef588f66d84a0990b363ebd5b8b5d342",
-      "toolchain": "cc2f374b97ff585e9daac5bd21f2d6e59b514d30aa8a0a99b4651aaca5f7716b",
+      "toolchain": "a87a8d5e5430680927482ddbadcfb11cf249a31a1e72e84d44a5bc5e9f787a43",
       "elf": "open746-lcd.U1.elf",
-      "bytes": 1711400
+      "bytes": 1711280
     }
   },
   "open746-touch": {
@@ -823,9 +840,9 @@
         "Src/retarget.c": "c7431070"
       },
       "sources": "4060ad5b0d6981c9d54a905f6c09070af9c1ea0d43d8f5b705276efcada72ad8",
-      "toolchain": "cc2f374b97ff585e9daac5bd21f2d6e59b514d30aa8a0a99b4651aaca5f7716b",
+      "toolchain": "a87a8d5e5430680927482ddbadcfb11cf249a31a1e72e84d44a5bc5e9f787a43",
       "elf": "open746-touch.U1.elf",
-      "bytes": 1857268
+      "bytes": 1857112
     }
   }
 }

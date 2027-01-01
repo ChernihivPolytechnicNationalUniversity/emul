@@ -1,6 +1,6 @@
 export const placedParts: readonly string[] = Object.freeze([
   "nodemcu-devkit","nodemcu-v3","d1-mini","d1-r1","d1-r2",
-  "open746i-c","nucleo-f429zi","nucleo-f767zi","nucleo-l476rg","stm32f4-discovery","olimex-stm32-h405","olimex-stm32-e407","netduino-plus-2","weact-blackpill-f411","weact-blackpill-f401ce",
+  "open746i-c","nucleo-f429zi","nucleo-f767zi","nucleo-l476rg","nucleo-f446re","stm32f4-discovery","olimex-stm32-h405","olimex-stm32-e407","netduino-plus-2","weact-blackpill-f411","weact-blackpill-f401ce",
   "weact-blackpill-f401cc","arduino-uno","arduino-nano","lcd7-f","led-stick-8","led-ring-12","led-ring-16","led-ring-24","led-matrix-8x8","lx-lcbst",
   "usb-uart-ch340g","usb-uart-cp2102","usb-uart-ft232rl","logic-analyser-8ch","usb-i2c-spi-ch341a","hc-sr04","hc-sr04-slow","hc-sr04p","rcwl-1601",
   "parallax-ping","us-100","jsn-sr04t","keypad-4x4","ky-040","lcd-1602","lcd-1602-i2c","oled-ssd1306-i2c","oled-ssd1306-i2c-32","oled-ssd1306-spi",
@@ -14,7 +14,7 @@ export const placedParts: readonly string[] = Object.freeze([
 
 export const drawnByHand: readonly string[] = Object.freeze([
   "esp-12e","esp-01","esp-01s",
-  "stm32f746ig","stm32f767zi","stm32f429zi","stm32f407vg","stm32f407zg","stm32f405rg","stm32f411ce","stm32f401ce","stm32f401cc","atmega328p","atmega328p-au","pic16f627",
+  "stm32f746ig","stm32f767zi","stm32f429zi","stm32f446re","stm32f407vg","stm32f407zg","stm32f405rg","stm32f411ce","stm32f401ce","stm32f401cc","atmega328p","atmega328p-au","pic16f627",
   "pic16f627-04","pic16f628","pic16f628-04","pic16lf627","pic16lf628","pic16f627a","pic16f628a","pic16f648a","pic16lf627a","pic16lf628a",
   "pic16lf648a","crystal","resonator","oscillator","eeprom-24c","hc595","hct595",
   "74ls00","74ls04","74ls08","74ls32","74ls47","74ls74","74ls76","74ls86","74ls90","74ls93","ne555","opamp-generic","opamp-lm358","opamp-lm741","opamp-tl072",

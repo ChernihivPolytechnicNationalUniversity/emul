@@ -1,0 +1,119 @@
+---
+title: "STM32F446RE"
+description: "在 εmul 中为 STM32F446RET6 接好电源，用定时器改变 LED 的亮度，并通过 USART1 回答键盘输入。"
+part: stm32f446re
+verified: 2026-12-31
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f446re" />
+
+STM32F446RET6 是 [Nucleo-F446RE](part:nucleo-f446re) 开发板的主芯片。在 εmul 中选用单独的芯片，就可以自己连接它的各路电源。
+
+它的 Cortex-M4F 内核主频最高 180 MHz。LQFP64 封装引出 50 个通用输入输出引脚。芯片有 512 KB 闪存存放程序，还有 128 KB SRAM（[DS10693 表 2](https://www.st.com/resource/en/datasheet/stm32f446re.pdf#page=14)）。
+
+## 引脚
+
+<Pinout id="stm32f446re" notes={{
+  "VDD": "数字电源，第 19、32、48、64 脚共用此端。",
+  "VDDA": "模拟电源，也是 ADC 与 DAC 的参考，接 VDD。",
+  "VBAT": "备用电源，没有电池时接 VDD。",
+  "VCAP_1": "内核稳压器输出，对 VSS 接 4.7 µF 电容。",
+  "VSS": "数字地，第 18、31、47、63 脚共用此端。",
+  "VSSA": "模拟地，接 VSS。",
+  "NRST": "拉低时复位，内部有上拉。",
+  "BOOT0": "接低电平时从闪存启动。",
+  "PA0": "ADC 输入 0，或 TIM2_CH1（AF1）。",
+  "PA1": "ADC 输入 1，或 TIM2_CH2（AF1）。",
+  "PA2": "USART2_TX（AF7）。",
+  "PA3": "USART2_RX（AF7）。",
+  "PA4": "DAC 输出 1，或 ADC 输入 4。",
+  "PA5": "DAC 输出 2，或 SPI1_SCK（AF5）。",
+  "PA6": "TIM3_CH1（AF2），第一个实验中驱动 LED。",
+  "PA7": "SPI1_MOSI（AF5）",
+  "PA8": "TIM1_CH1（AF1）",
+  "PA9": "USART1_TX（AF7）",
+  "PA10": "USART1_RX（AF7）",
+  "PA11": "OTG_FS_DM（AF10）",
+  "PA12": "OTG_FS_DP（AF10）",
+  "PA13": "实物上的 SWD 数据线。",
+  "PA14": "实物上的 SWD 时钟线。",
+  "PA15": "SPI1_NSS（AF5）",
+  "PB0": "第一个实验中的按钮输入，也是 ADC 输入 8。",
+  "PB1": "ADC 输入 9，或 TIM3_CH4（AF2）。",
+  "PB2": "复位时为 BOOT1，仅在 BOOT0 为高时起作用。",
+  "PB3": "SPI1_SCK（AF5）",
+  "PB4": "SPI1_MISO（AF5）",
+  "PB5": "SPI1_MOSI（AF5）",
+  "PB6": "USART1_TX（AF7），第二个实验中发往 TERM1。",
+  "PB7": "USART1_RX（AF7），第二个实验中接收 TERM1。",
+  "PB8": "I2C1_SCL（AF4）",
+  "PB9": "I2C1_SDA（AF4）",
+  "PB10": "TIM2_CH3（AF1）",
+  "PB12": "SPI2_NSS（AF5）",
+  "PB13": "SPI2_SCK（AF5）",
+  "PB14": "SPI2_MISO（AF5）",
+  "PB15": "SPI2_MOSI（AF5）",
+  "PC0": "ADC 输入 10。",
+  "PC1": "ADC 输入 11。",
+  "PC2": "ADC 输入 12。",
+  "PC3": "ADC 输入 13。",
+  "PC4": "ADC 输入 14。",
+  "PC5": "ADC 输入 15。",
+  "PC6": "USART6_TX（AF8）",
+  "PC7": "USART6_RX（AF8）",
+  "PC8": "TIM3_CH3（AF2）",
+  "PC9": "TIM3_CH4（AF2）",
+  "PC10": "USART3_TX（AF7）",
+  "PC11": "USART3_RX（AF7）",
+  "PC12": "UART5_TX（AF8）",
+  "PC13": "备份域引脚，最大 3 mA，在 Nucleo-F446RE 上接 USER。",
+  "PC14": "低速晶振输入，作输出时最大 3 mA。",
+  "PC15": "低速晶振输出，作输出时最大 3 mA。",
+  "PD2": "UART5_RX（AF8）",
+  "PH0": "高速振荡器输入。",
+  "PH1": "高速振荡器输出。",
+}} />
+
+## 工作原理
+
+PA6 这个名称表示端口 A 的第 6 位。使用引脚之前，程序先在 `RCC_AHB1ENR` 中打开端口的时钟，再在 `MODER` 中选择模式：输入、输出、复用功能或模拟。
+
+在**复用功能**模式下，引脚由芯片内的其他模块控制，`AFR` 中的四位决定由哪一个模块控制。对 PA6 来说，编号 2 是定时器 TIM3 的通道 1。对 PB6 来说，编号 7 是 USART1 的发送端。完整列表见 [DS10693 表 11](https://www.st.com/resource/en/datasheet/stm32f446re.pdf#page=58)。
+
+复位后，处理器使用内部 16 MHz 振荡器，因此两个实验都不需要[晶振](part:crystal)。BOOT0 为低电平时，处理器从闪存启动程序（[RM0390 表 2](https://www.st.com/resource/en/reference_manual/rm0390-stm32f446xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=61)）。
+
+内核的工作电压比引脚低，由芯片内部的稳压器产生，VCAP_1 需要外接电容来保持这个电压稳定。这种封装只有一个这样的引脚，所以电容是 4.7 µF，而不是 2.2 µF（[DS10693 表 18](https://www.st.com/resource/en/datasheet/stm32f446re.pdf#page=78)）。
+
+## 在仿真器中
+
+两个实验都从下面的连接开始。芯片符号把所有 VDD 引脚合为一个端子，所有 VSS 引脚也合为一个端子。
+
+- 把 [3.3 V 电源](part:supply)接到 VDD、VDDA 和 VBAT。
+- 把 VSS、VSSA 和 BOOT0 接到[地](part:ground)。NRST 内部有上拉。
+- 在 VCAP_1 与 VSS 之间接一个 4.7 µF [电容](part:capacitor)。不要把这个引脚接到 3.3 V 电源。
+
+时钟检查器会按芯片的限值检查电源电压、闪存等待周期和 over-drive 模式。电流和引脚阈值取自数据手册。少数 ST 没有说明的细节，例如 DAC 输出能多接近 0 V，取自[一位用户对 NUCLEO-F446RE 的测量](https://github.com/uliano/brio/blob/d01fa0d4ed5be30f1c56c69988b72e1de18b3457/docs/stm32f4/dac.md)。
+
+程序使用了 εmul 没有的模块时，检查器会给出提示，例如 Quad-SPI、SDIO、SAI、SPDIF-Rx、HDMI-CEC、摄像头接口、FMPI2C1 和 USB OTG HS。ROM 中的引导程序不会运行。
+
+## 示例
+
+<Example id="stm32f446re-brightness" title="一个定时器，两种亮度">
+在 PB0 与 VSS 之间接一个[按钮](part:pushbutton)。PA6 经过 330 Ω [电阻](part:resistor)接到红色 [LED](part:led) 的阳极，阴极接 VSS。运行程序，LED 发出较暗的光。按住 SW1，它就变亮。
+
+定时器 TIM3 每毫秒重复一个周期。每个周期开始时 PA6 为高电平，直到计数值达到 `CCR1`。程序向这个寄存器写入 100 或 900，所以 PA6 有 10% 或 90% 的时间为高电平，眼睛看到的是平均亮度。
+
+松开按钮时，内部上拉使 PB0 保持高电平，因此这里不需要外接电阻。选择 **Probe**，依次点击 PA6 和 VSS，再打开 *Scope*，比较两种脉冲。
+</Example>
+
+<Example id="stm32f446re-serial" title="用下一个字母回答">
+把[串口终端](part:serial-terminal) TERM1 接到芯片上：它的 RX 接 PB6，TX 接 PB7。一方发送，另一方接收，所以 TX 总是接 RX。运行程序，点击 TERM1 上方的 **COM** 标签。
+
+输入 `hal`，按 **Enter**，芯片回答 `ibm`，因为程序把 `a` 到 `y` 的每个字母都换成下一个字母，其他字符则原样送回。
+
+`BRR` 中的分频值 139 决定通信速率。16 MHz 除以 139 得到 115108 波特，比 115200 低 0.08%。双方各用自己的时钟测量每一位，这样小的误差不会影响通信。
+</Example>

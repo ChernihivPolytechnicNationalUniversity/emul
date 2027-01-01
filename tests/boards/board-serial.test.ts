@@ -1,9 +1,5 @@
 /** @module-tag needs-esp8266 */
 /** @module-tag needs-stm32 */
-/**
- * The serial port every board shows the PC, whatever is behind it: an ST-LINK, a 16U2, an FT232RL, a CP2102 or a
- * CH340. The board's program prints on it and answers what the PC types.
- */
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect } from "vitest"
@@ -16,7 +12,7 @@ import { FIRMWARE } from "../lib/firmware"
 
 const TYPED = "ok"
 
-type Setup = { image: string; baud: number; says: RegExp; answers: string; set?: Record<string, PartState> }
+type Setup = { image: string; baud: number; says: RegExp | null; answers: string; set?: Record<string, PartState>; source?: string }
 
 const AVR = { image: "examples/avr-blink.elf", baud: 9600, says: /^tick 0\r\n/, answers: "OK" }
 const ESP = { image: "esp8266/build/Periph.ino.elf", baud: 9600, says: /ready \d+\r\n/, answers: "got o\r\ngot k\r\n" }
@@ -38,8 +34,9 @@ function talksBothWays(id: string, { image, baud, says, answers, set = {} }: Set
   const advance = (seconds: number, done: () => boolean = () => false) => {
     for (const end = clock + seconds * 1000; clock < end && !done(); ) loop.advance((clock += 10))
   }
-  advance(2, () => says.test(heard()))
-  expect(heard(), "the board's own line").toMatch(says)
+  if (says) advance(2, () => says.test(heard()))
+  else advance(0.1)
+  expect(heard(), "before the PC types").toMatch(says ?? /^$/)
   loop.sendSerial(port, TYPED)
   advance(0.1)
   expect(heard(), "the answer to what the PC typed").toContain(answers)
@@ -53,5 +50,6 @@ eachBoardWith<Setup>("serial", {
   "nucleo-f429zi": { image: "examples/nucleo-uart.elf", baud: 115200, says: /^tick 0\r\n/, answers: "OK" },
   "nucleo-f767zi": { image: "stm32/build/usb-cdc-f767.elf", baud: 115200, says: /^vcp 0\r\n/, answers: "ok" },
   "nucleo-l476rg": { image: "nucleo-l476rg/serial.elf", baud: 38400, says: /^USART2 ready.*\r\n/, answers: "OK" },
+  "nucleo-f446re": { image: "prebuilt/nucleo-f446re-calculator.U1.elf", baud: 115200, says: null, answers: "ok", source: "UM1724 pp. 26, 28, DS10693 p. 58, RM0390 pp. 787–788, 817" },
   "open746i-c": { image: "stm32/build/serial-f746.elf", baud: 115200, says: /^serial ready\r\n/, answers: "OK", set: { BOOT: { on: false } } },
 }, talksBothWays)

@@ -66,6 +66,7 @@ describe("Rust in the build service", () => {
   it.each([
     ["nucleo-f429zi", "LD1"],
     ["nucleo-f767zi", "LD1"],
+    ["nucleo-f446re", "LD2"],
     ["nucleo-l476rg", "LD2"],
     ["stm32f4-discovery", "LD4"],
     ["olimex-stm32-e407", "LED"],
@@ -89,6 +90,7 @@ describe("Rust in the build service", () => {
   it.each([
     ["nucleo-f429zi", "LD1", "B1"],
     ["nucleo-f767zi", "LD1", "B1"],
+    ["nucleo-f446re", "LD2", "B1"],
     ["nucleo-l476rg", "LD2", "B1"],
     ["stm32f4-discovery", "LD4", "B1"],
     ["olimex-stm32-e407", "LED", "WKUP"],
@@ -103,7 +105,7 @@ describe("Rust in the build service", () => {
     for (const s of times) expect.soft(s).toBeNear(0.2, 0.01)
   })
 
-  it.each(["nucleo-f429zi", "nucleo-f767zi", "nucleo-l476rg", "arduino-uno", "arduino-nano"])("%s answers over USB in capitals", async (id) => {
+  it.each(["nucleo-f429zi", "nucleo-f767zi", "nucleo-f446re", "nucleo-l476rg", "arduino-uno", "arduino-nano"])("%s answers over USB in capitals", async (id) => {
     const b = await onBoard(id, "serial", { USB: { on: true } })
     const port = `${b.board.id}:VCP-RX`
     b.loop.setPortLines(port, { open: true, dtr: false, rts: false })

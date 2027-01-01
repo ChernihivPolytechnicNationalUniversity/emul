@@ -6,7 +6,7 @@ OBJDUMP = $(TOOL)objdump
 HOSTCC ?= gcc
 
 CPU    = -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard
-# The same tests for the Cortex-M7 with its double-precision FPv5 (run on the F746 profile).
+# The same tests for the Cortex-M7 with its double-precision FPv5 (run on the F767 profile).
 CPU_M7 = -mcpu=cortex-m7 -mthumb -mfpu=fpv5-d16 -mfloat-abi=hard
 CFLAGS = $(CPU) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -ffunction-sections -fdata-sections -g -Icommon
 LDFLAGS = $(CPU) -T common/stm32f429.ld -nostartfiles -specs=nano.specs -specs=nosys.specs -Wl,--gc-sections -lm

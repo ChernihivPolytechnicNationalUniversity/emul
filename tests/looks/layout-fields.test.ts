@@ -50,7 +50,7 @@ const structural = new Set(["ref","kind","x","y","bind","push","links","posts","
 function ignoredFields(layout: BoardLayout, part: Placement) {
   const turned = part.kind === "PushEncoder" ? { [part.bind]: { turns: 1,pressed: false } } : part.kind === "ZeroOhmLink" ? { [part.bind]: { on: true } } : {}
   const only = (p: Placement) => renderToStaticMarkup(createElement(BoardFace,{
-    layout: { ...layout,parts: [p],soon: [],print: [],daughter: undefined },source: sourceFor(layout.models[0]),rotation: 0,px: 60,focus: false,states: turned,
+    layout: { ...layout,parts: [p],soon: [],print: [],daughter: undefined },source: sourceFor(layout.fittedOn?.[part.ref] ?? layout.models[0]),rotation: 0,px: 60,focus: false,states: turned,
   }))
   const before = only(part)
   const dead: string[] = []

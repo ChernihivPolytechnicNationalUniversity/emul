@@ -63,13 +63,13 @@ const uses: [string,Partial<ComponentProps<typeof BoardFace>>][] = [
 describe("board renderers", () => {
   for (const [folder,key,layout] of faces) {
     const inventory: Record<string,string> = JSON.parse(readFileSync(new URL("../data/"+folder+"/"+key+".json",import.meta.url),"utf8"))
-    const parts = Object.entries(inventory).map(([ref,kind]) => ref+"["+kind+"]")
     const substrate = ["carrier[PCB]",...layout.soon.map(area => area.ref+"[Soon]")]
     if (key === "open746i-c") substrate.push("Core746I[PCB]","P16[PinHeader]","P17[PinHeader]")
     it(key+" renders the exact registered component at every reference with no other drawing", () => {
-      const expected = [...parts,...substrate].sort()
       for (const id of layout.models) {
-        for (const [ref,kind] of Object.entries(inventory)) {
+        const parts = Object.entries(inventory).filter(([ref]) => id !== "nucleo-l476rg" || ref !== "C26")
+        const expected = [...parts.map(([ref,kind]) => ref+"["+kind+"]"),...substrate].sort()
+        for (const [ref,kind] of parts) {
           const temporary = id === "open746i-c" && ref === "base:P15"
           expect.soft(partPolicy(kind)?.status,id+" "+ref).toBe(temporary ? "temporary" : "approved")
         }

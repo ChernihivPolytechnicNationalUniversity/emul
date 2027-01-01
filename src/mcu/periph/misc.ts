@@ -21,14 +21,20 @@ const CSR_BRR = 1 << 3
 const CSR_EIWUP = 1 << 8
 const CSR_BRE = 1 << 9
 
-/**
- * Power control: the regulator flags software polls, the low-power mode selected for the next
- * SLEEPDEEP (Stop or Standby, regulator choice, under-drive), and the Standby wake-up pins
- * and flags. "v1" is the F4 map (CR/CSR, WKUP on PA0); "v2" the F7 one (CR1/CSR1 plus
- * CR2/CSR2 with six wake-up pins of either polarity).
- */
 export class Pwr extends RegBlock {
+  private readonly wakePins?: ChipProfile["wakePins"]
   powerOn = true
+  standbyReset = false
+  private wakeHigh = false
+  private underDriveArmed = false
+  private clearWakeAt = Infinity
+  now: () => number = () => 0
+  sysclk: () => number = () => 0
+  rtcHigh: () => boolean = () => false
+  onWakePins: (enabled: number) => void = () => {}
+  switchOverdrive?: (enable: boolean) => number
+  overdriveAboveVolts?: number
+  private switchedAt = Infinity
   resetPin = false
   wakePinHigh: (pad: number) => boolean = () => false
   backupDomainReset = true
@@ -50,7 +56,7 @@ export class Pwr extends RegBlock {
   /** F411 / F401 (RM0383 Rev 4, RM0368 Rev 6 §5.4.1): their own CR layout, see the CR definition. */
   readonly f411: boolean
 
-  constructor(map: ChipProfile["pwr"] = "v1", pvdLevels: PvdLevels | null = null, vdd = 3.3, overdrive = true, small: "f411" | "f401" | null = null, backupRegulatorEiwup = false) {
+  constructor(map: ChipProfile["pwr"] = "v1", pvdLevels: PvdLevels | null = null, vdd = 3.3, overdrive = true, small: "f411" | "f401" | null = null, backupRegulatorEiwup = false, wakePins?: ChipProfile["wakePins"]) {
     const f411 = small !== null
     super(
       "PWR",
@@ -75,9 +81,9 @@ export class Pwr extends RegBlock {
             f411
               ? { name: "CR", offset: 0x00, reset: 0x00008000, rw: small === "f401" ? 0x0000efff : 0x0030efff }
               : overdrive
-              ? { name: "CR", offset: 0x00, reset: 0x0000c000 }
+              ? { name: "CR", offset: 0x00, reset: 0x0000c000, rw: wakePins ? 0x003feff3 : undefined }
               : { name: "CR", offset: 0x00, reset: 0x00004000, rw: 0x000043ff },
-            { name: "CSR", offset: 0x04, reset: 0, rw: 0x00000300 },
+            { name: "CSR", offset: 0x04, reset: 0, rw: wakePins ? 0x380 : 0x300, w1c: wakePins ? 0xc0000 : 0 },
           ]
         : [
             { name: "CR1", offset: 0x00, reset: 0x0000c000 },
@@ -87,6 +93,7 @@ export class Pwr extends RegBlock {
           ],
     )
     this.map = map
+    this.wakePins = wakePins
     this.overdrive = overdrive
     this.f411 = f411
     this.pvdLevels = pvdLevels
@@ -108,6 +115,13 @@ export class Pwr extends RegBlock {
       this.regs[1] = csr & (this.map === "v1" ? 0x103 : CSR_EIWUP | 2)
       if (this.map === "v2" && !this.resetPin) this.regs[3] = csr2 & 0x3f
     }
+    if (this.wakePins) {
+      this.regs[1] = this.powerOn ? 0 : csr & (this.standbyReset ? 0x183 : 2)
+      this.wakeHigh = false
+      this.underDriveArmed = false
+      this.clearWakeAt = this.switchedAt = Infinity
+    }
+    if (this.wakePins && !this.standbyReset) this.onWakePins(0)
     if (this.backupDomainReset === false) this.regs[1] = (this.regs[1] & ~(CSR_BRE | CSR_BRR)) | (csr & (CSR_BRE | CSR_BRR))
     this.vddBelowPvd = false
     this.pvdStoppedByStandby = false
@@ -149,12 +163,43 @@ export class Pwr extends RegBlock {
     return this.pllState?.() === "off" || !selected ? 3 : 4 - selected
   }
 
+  private settle() {
+    if (this.clearWakeAt <= this.now()) {
+      this.regs[1] &= ~1
+      this.clearWakeAt = Infinity
+    }
+    if (this.switchedAt <= this.now()) {
+      this.regs[1] = (this.regs[1] & ~(1 << 17)) | (this.regs[0] & (1 << 17))
+      this.switchedAt = Infinity
+    }
+  }
+
+  wakePending() {
+    this.settle()
+    return !!(this.regs[1] & 1)
+  }
+
+  sampleWake(enabled = this.regs[1]) {
+    this.settle()
+    const high = this.rtcHigh() || !!this.wakePins?.some(({ bit, pad }) => enabled & (1 << bit) && this.wakePinHigh(pad))
+    const edge = high && !this.wakeHigh
+    this.wakeHigh = high
+    if (edge) this.regs[1] |= 1
+    return edge
+  }
+
+  private get overdriveSupplyValid() {
+    return this.overdriveAboveVolts === undefined ? this.vdd >= 2.1 : this.vdd > this.overdriveAboveVolts
+  }
+
   overdriveActive() {
-    return this.vdd >= 2.1 && (this.regs[1] & (3 << 16)) === (3 << 16)
+    if (this.wakePins) this.settle()
+    return this.overdriveSupplyValid && (this.regs[1] & (3 << 16)) === (3 << 16)
   }
 
   enterStop() {
     if (!this.pllState) return
+    this.switchedAt = Infinity
     this.regs[0] &= ~(3 << 16)
     this.regs[1] &= ~(3 << 16)
   }
@@ -173,15 +218,25 @@ export class Pwr extends RegBlock {
           const pll = this.pllState()
           if (pll !== "off") next = (next & ~0xc000) | (old & 0xc000)
           if (pll === "system") next = (next & ~(3 << 16)) | (old & (3 << 16))
-          if (this.vdd < 2.1 || !(next & (1 << 16)) || !(old & (1 << 16))) next &= ~(1 << 17)
+          if (!this.overdriveSupplyValid || !(next & (1 << 16)) || !(old & (1 << 16))) next &= ~(1 << 17)
         }
-        // The regulator flags in CSR follow CR at once: VOSRDY, ODRDY (from ODEN), ODSWRDY (from ODSWEN).
+        if (this.wakePins) {
+          this.settle()
+          this.underDriveArmed = (next & 0xc0000) === 0xc0000
+          if (!this.overdriveSupplyValid || ((next >>> 14) & 3) < 2) next &= ~(3 << 16)
+          if (next & ~old & (3 << 20)) this.onUnsupported("PWR FMSSR/FISSR: flash stopped while the system runs")
+          if (next & ~old & (1 << 13)) this.onUnsupported("PWR ADCDC1")
+        }
         let csr = this.regs[1] & ~((1 << 14) | (1 << 16) | (1 << 17))
         csr |= 1 << 14
         if (this.overdrive && next & (1 << 16)) csr |= 1 << 16
         if (this.overdrive && next & (1 << 17)) csr |= 1 << 17
         // CWUF and CSBF clear their flags and read back as zero.
-        if (this.map === "v1" && written & (1 << 2)) csr &= ~1
+        if (this.wakePins) {
+          if ((old ^ next) & (1 << 17)) this.switchedAt = this.now() + this.switchOverdrive!(!!(next & (1 << 17)))
+          if (this.switchedAt !== Infinity) csr = (csr & ~(1 << 17)) | (this.regs[1] & (1 << 17))
+          if (written & 4) this.clearWakeAt = this.now() + 2 / this.sysclk()
+        } else if (this.map === "v1" && written & (1 << 2)) csr &= ~1
         if (written & (1 << 3)) csr &= ~2
         this.regs[1] = csr >>> 0
         if (this.f411) {
@@ -197,6 +252,11 @@ export class Pwr extends RegBlock {
       }
       case "CSR":
       case "CSR1": {
+        if (this.wakePins) {
+          this.sampleWake(next)
+          next = (next & ~0x20001) | (this.regs[1] & 0x20001)
+          if ((next ^ old) & 0x180) this.onWakePins(next)
+        }
         const bre = this.backupDomainWritable() ? next & CSR_BRE : old & CSR_BRE
         if (this.backupRegulatorEiwup && ((bre ^ old) & CSR_BRE || next & CSR_EIWUP)) this.rtcWakeBlocked = !(next & CSR_EIWUP)
         return ((next & ~(CSR_BRE | CSR_BRR)) | bre | (bre ? CSR_BRR : 0)) >>> 0
@@ -213,6 +273,10 @@ export class Pwr extends RegBlock {
     }
   }
   protected onRead(d: RegDef, current: number): number {
+    if (d.name === "CSR" && this.wakePins) {
+      this.settle()
+      current = this.regs[1]
+    }
     if (d.name === "CSR" || d.name === "CSR1") return this.pllState?.() === "off" ? current & ~(1 << 14) : current | (1 << 14)
     return current
   }
@@ -227,7 +291,7 @@ export class Pwr extends RegBlock {
     const cr = this.regs[0]
     if (this.map === "l4") return (cr & 7) ? "stopLp" : "stop"
     const lp = (cr & 1) !== 0
-    const underDrive = this.overdrive && ((cr >>> 18) & 3) === 3 && (cr & (lp ? 1 << 10 : 1 << 11)) !== 0
+    const underDrive = this.overdrive && (this.wakePins ? this.underDriveArmed : ((cr >>> 18) & 3) === 3) && (cr & (lp ? 1 << 10 : 1 << 11)) !== 0
     return underDrive ? "stopUd" : lp ? "stopLp" : "stop"
   }
 
@@ -235,7 +299,10 @@ export class Pwr extends RegBlock {
     const kind = this.stopKind()
     const cr = this.regs[0]
     if (kind === "stopUd") {
-      if (this.pllState) this.regs[0] &= ~(3 << 18)
+      if (this.wakePins) {
+        this.underDriveArmed = false
+        this.regs[1] |= 3 << 18
+      } else if (this.pllState) this.regs[0] &= ~(3 << 18)
       return (cr & 1 ? wake.stopLpUd : undefined) ?? wake.stopUd ?? wake.stopLp
     }
     if (!(cr & (1 << 9))) return wake[kind]
@@ -263,7 +330,7 @@ export class Pwr extends RegBlock {
       return
     }
     this.regs[1] |= 2
-    if (pin < 0) return
+    if (pin < 0 && !this.wakePins) return
     if (this.map === "v1") this.regs[1] |= 1
     else this.regs[3] |= 1 << pin
   }
@@ -314,6 +381,49 @@ export class Syscfg extends RegBlock {
   }
 }
 
+export class F446Syscfg extends Syscfg {
+  private bootMode = 0
+  voltage = 0
+
+  bootedFrom(memory: "flash" | "system" | "sram") {
+    super.bootedFrom(memory)
+    this.bootMode = this.regs[0]
+  }
+
+  reset() {
+    const mode = this.regs[0] & 7
+    super.reset()
+    if (this.bootMode === undefined) return
+    this.regs[0] = this.bootMode
+    if (mode !== this.bootMode) this.onRemap(this.bootMode)
+  }
+
+  onUnsupported: (what: string) => void = () => {}
+
+  constructor() {
+    super("f446", 0x40013800, [
+      { name: "MEMRMP", offset: 0, rw: 0xc07 },
+      { name: "PMC", offset: 4, rw: 0x70000 },
+      ...syscfgRegs("f446").filter((reg) => reg.offset >= 8),
+      { name: "CFGR", offset: 0x2c, rw: 3 },
+    ])
+  }
+
+  protected onWrite(d: RegDef, next: number, old: number) {
+    if (d.name === "MEMRMP") {
+      if ((next ^ old) & 7) this.onRemap(next & 7)
+      if (next & ~old & 0xc00) this.onUnsupported("SYSCFG FMC swap unavailable on RE")
+    }
+    if (d.name === "PMC" && next & ~old) this.onUnsupported("SYSCFG ADC DC2 noise control")
+    if (d.name === "CFGR" && next & ~old) this.onUnsupported("SYSCFG FMPI2C1 Fast-mode Plus drive")
+  }
+
+  protected onRead(d: RegDef, current: number) {
+    if (d.name === "CMPCR" && (this.voltage < 2.4 || this.voltage > 3.6)) return current
+    return super.onRead(d, current)
+  }
+}
+
 export class F76xSyscfg extends Syscfg {
   onSwap: (swap: boolean) => void = () => {}
   onBreakChange: () => void = () => {}
@@ -352,7 +462,9 @@ export class F76xSyscfg extends Syscfg {
 
 export class Dwt extends WordPeripheral {
   ctrl = 0
-  private cycleBase = 0
+  private counted = 0
+  private countingSince: number | null = null
+  private clocked = true
   private readonly cycles: () => number
   constructor(cycles: () => number) {
     super("DWT", 0xe0001000, 0x1000)
@@ -360,14 +472,32 @@ export class Dwt extends WordPeripheral {
   }
   reset() {
     this.ctrl = 0
-    this.cycleBase = 0
+    this.counted = 0
+    this.countingSince = null
+    this.clocked = true
+  }
+  /** Stop halts every clock of the 1.2 V domain, the core's free-running one included. */
+  stopClock() {
+    this.clocked = false
+    this.recount()
+  }
+  startClock() {
+    this.clocked = true
+    this.recount()
+  }
+  private count() {
+    return this.counted + (this.countingSince === null ? 0 : this.cycles() - this.countingSince)
+  }
+  private recount(count = this.count()) {
+    this.counted = count
+    this.countingSince = this.clocked && this.ctrl & 1 ? this.cycles() : null
   }
   readWord(offset: number): number {
     switch (offset) {
       case 0x00:
         return this.ctrl | 0x40000000 // NOCYCCNT = 0, NUMCOMP = 4
       case 0x04:
-        return this.ctrl & 1 ? (this.cycles() - this.cycleBase) >>> 0 : 0
+        return this.count() >>> 0
       default:
         return 0
     }
@@ -375,11 +505,11 @@ export class Dwt extends WordPeripheral {
   writeWord(offset: number, value: number): void {
     switch (offset) {
       case 0x00:
-        if ((value & 1) && !(this.ctrl & 1)) this.cycleBase = this.cycles()
         this.ctrl = value & 1
+        this.recount()
         return
       case 0x04:
-        this.cycleBase = this.cycles() - (value >>> 0)
+        this.recount(value >>> 0)
         return
     }
   }
@@ -394,13 +524,28 @@ export class Dbgmcu extends RegBlock {
     if (!this.retain) super.reset()
   }
 
-  /** `idcode`: device id (bits 11:0) and revision (31:16) of the part, e.g. 0x20016419 for an F429 rev 3. */
-  constructor(idcode: number) {
+  onUnsupported?: (what: string) => void
+  private readonly wordOnly: boolean
+  protected onWrite(d: RegDef, next: number, old: number) {
+    const enabled = next & ~old
+    if (d.name === "CR" && enabled & 7) this.onUnsupported?.("DBGMCU low-power debug clocks")
+    if (d.name === "CR" && enabled & 0x20) this.onUnsupported?.("DBGMCU trace output")
+    if (d.name.endsWith("FZ") && enabled) this.onUnsupported?.("DBGMCU peripheral freeze")
+  }
+
+  read(offset: number, size: 1 | 2 | 4) {
+    return this.wordOnly && size !== 4 ? 0 : super.read(offset, size)
+  }
+  write(offset: number, value: number, size: 1 | 2 | 4) {
+    if (!this.wordOnly || size === 4) super.write(offset, value, size)
+  }
+  constructor(idcode: number, wordOnly = false) {
     super("DBGMCU", 0xe0042000, 0x1000, [
       { name: "IDCODE", offset: 0x00, reset: idcode, rw: 0 },
-      { name: "CR", offset: 0x04 },
-      { name: "APB1FZ", offset: 0x08 },
-      { name: "APB2FZ", offset: 0x0c },
+      { name: "CR", offset: 0x04, rw: wordOnly ? 0xe7 : undefined },
+      { name: "APB1FZ", offset: 0x08, rw: wordOnly ? 0x07e01dff : undefined },
+      { name: "APB2FZ", offset: 0x0c, rw: wordOnly ? 0x70003 : undefined },
     ])
+    this.wordOnly = wordOnly
   }
 }

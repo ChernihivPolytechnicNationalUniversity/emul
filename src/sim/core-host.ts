@@ -1194,7 +1194,7 @@ export class RemoteCore implements CoreHost {
         lastReset: null,
         backupKept: false,
         power: { mode: "run", asleep: 0, current: 0, regulator: "main" },
-        clock: { source: "HSI", pllSource: "HSI", sysclk: 0, hse: null, lse: null, problems: [] },
+        clock: { source: "HSI", pllSource: "HSI", sysclk: 0, hse: null, lse: null, problems: [], waiting: false },
         debug: this.stopFlag,
         host,
       }

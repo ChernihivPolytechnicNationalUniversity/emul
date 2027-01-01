@@ -17,10 +17,15 @@ const MMFSR_IACCVIOL = 1 << 0
 const MMFSR_DACCVIOL = 1 << 1
 const MMFSR_MSTKERR = 1 << 4
 const MMFSR_MMARVALID = 1 << 7
+const UFSR_UNDEFINSTR = 1 << 16
+const UFSR_NOCP = 1 << 19
+const UFSR_UNALIGNED = 1 << 24
+const UFSR_DIVBYZERO = 1 << 25
 const BFSR_STKERR = 1 << 12
 const BFSR_BFARVALID = 1 << 15
 const HFSR_VECTTBL = 1 << 1
 const CCR_USERSETMPEND = 1 << 1
+const CCR_UNALIGN_TRP = 1 << 3
 const MPU_RBAR_ADDR = 0xffffffe0
 const MPU_RBAR_VALID = 1 << 4
 
@@ -76,6 +81,7 @@ export class Scs extends WordPeripheral {
   readonly priority: Uint8Array
   pendingCount = 0
   private activeCount = 0
+  irqAsserted?: (irq: number) => boolean
 
   /** Faults recorded for the debugger, newest last. */
   readonly faults: FaultRecord[] = []
@@ -116,6 +122,7 @@ export class Scs extends WordPeripheral {
     this.csselr = 0
     this.itcmcr = this.dtcmcr = 0
     this.fpccr = 0xc0000000
+    if (this.core.fpccrMask) this.fpdscr = 0
     this.demcr = 0
     this.enabled.fill(0)
     this.pending.fill(0)
@@ -206,6 +213,7 @@ export class Scs extends WordPeripheral {
     } else if (!on && cur) {
       this.active[exc] = 0
       this.activeCount--
+      if (exc >= EXC.IRQ0 && this.irqAsserted?.(exc - EXC.IRQ0)) this.setPending(exc, true)
     }
   }
   /** External interrupt line n asserted/deasserted by a peripheral. Level-sensitive behaviour is the peripheral's job. */
@@ -225,7 +233,7 @@ export class Scs extends WordPeripheral {
 
   recordFault(exc: number, detail: string, pc: number) {
     if (exc === EXC.BUS_FAULT) this.cfsr |= 1 << 9 // PRECISERR
-    if (exc === EXC.USAGE_FAULT) this.cfsr |= detail.startsWith("divide") ? 1 << 25 : 1 << 16
+    if (exc === EXC.USAGE_FAULT) this.cfsr |= detail.startsWith("divide") ? UFSR_DIVBYZERO : detail.startsWith("coprocessor access") ? UFSR_NOCP : UFSR_UNDEFINSTR
     this.logFault(exc, detail, pc)
   }
   private logFault(exc: number, detail: string, pc: number) {
@@ -258,6 +266,14 @@ export class Scs extends WordPeripheral {
   }
   unprivilegedMayPend() {
     return (this.ccr & CCR_USERSETMPEND) !== 0
+  }
+
+  unalignedAccess(detail: string, pc: number) {
+    this.cfsr |= UFSR_UNALIGNED
+    this.logFault(EXC.USAGE_FAULT, detail, pc)
+  }
+  unalignedTraps() {
+    return (this.ccr & CCR_UNALIGN_TRP) !== 0
   }
 
   divByZeroTraps() {
@@ -534,6 +550,7 @@ export class Scs extends WordPeripheral {
       case 0xd14:
         // DC/IC/BP (bits 16..18) exist on the M7; the caches are not modelled, the bits just latch.
         this.ccr = ((value & (this.core.cache ? 0x7031f : 0x31f)) | 0x200) >>> 0
+        this.cpu.updateAccess()
         return
       case 0xd18:
         this.priority[4] = value & PRIO_MASK
@@ -569,7 +586,7 @@ export class Scs extends WordPeripheral {
         return
       case 0xd88:
         this.cpacr = value & 0x00f00000
-        this.cpu.fpOn = this.cpacr === 0x00f00000
+        this.cpu.fpOn = this.cpacr === 0x00f00000 || (!!this.core.fpccrMask && this.cpacr === 0x00500000 && this.cpu.privileged)
         return
       case 0xd94:
         this.mpuCtrl = value & 7
@@ -612,7 +629,7 @@ export class Scs extends WordPeripheral {
         if (this.core.tcmSizeCode) this.dtcmcr = value & 7
         return
       case 0xf34:
-        this.fpccr = value >>> 0
+        this.fpccr = (value & (this.core.fpccrMask ?? -1)) >>> 0
         return
       case 0xf38:
         this.fpcar = value & ~7
@@ -630,7 +647,9 @@ export class Scs extends WordPeripheral {
     if (off >= 0x100 && off < 0x120) return this.writeIrqBits(off - 0x100, value, (e) => (this.enabled[e] = 1))
     if (off >= 0x180 && off < 0x1a0) return this.writeIrqBits(off - 0x180, value, (e) => (this.enabled[e] = 0))
     if (off >= 0x200 && off < 0x220) return this.writeIrqBits(off - 0x200, value, (e) => this.setPending(e, true))
-    if (off >= 0x280 && off < 0x2a0) return this.writeIrqBits(off - 0x280, value, (e) => this.setPending(e, false))
+    if (off >= 0x280 && off < 0x2a0) return this.writeIrqBits(off - 0x280, value, (e) => {
+      if (!this.irqAsserted?.(e - EXC.IRQ0)) this.setPending(e, false)
+    })
     if (off >= 0x400 && off < 0x400 + this.core.irqCount) {
       const base = EXC.IRQ0 + (off - 0x400)
       for (let i = 0; i < 4; i++) if (base + i < this.enabled.length && !this.core.reservedIrqs?.includes(base + i - EXC.IRQ0)) this.priority[base + i] = ((value >>> (i * 8)) & 0xff) & PRIO_MASK

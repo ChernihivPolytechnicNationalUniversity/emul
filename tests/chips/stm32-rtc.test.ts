@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { STM32F429ZI, STM32F746IG, STM32L476RG } from "@/mcu/chip"
+import { STM32F429ZI, STM32F446RE, STM32F746IG, STM32L476RG } from "@/mcu/chip"
 import { bareStm32 } from "../lib/bare-stm32"
 
 const PWR_CR = 0x40007000
@@ -54,6 +54,15 @@ const CK_SPRE_PLUS_2_16 = 6
 
 const COMMON_MASKS = { PRER: [0x10, 0x007f7fff], WUTR: [0x14, 0xffff], ALRMAR: [0x1c, 0xffffffff], ALRMBR: [0x20, 0xffffffff], ALRMASSR: [0x44, 0x0f007fff], ALRMBSSR: [0x48, 0x0f007fff], CALR: [0x3c, 0xe1ff] }
 
+const F446 = {
+  chip: STM32F446RE,
+  pwrClock: 0x40023840,
+  bdcr: 0x40023870,
+  exti: { imr: 0x40013c00, rtsr: 0x40013c08, pr: 0x40013c14, alarm: 17, wakeup: 22 },
+  masks: { ...COMMON_MASKS, CR: [0x08, 0x00fcffff], CALIBR: [0x18, 0x9f], TAFCR: [0x40, 0x0007ff9f], OR: [0x4c, 0], BKP19R: [0x9c, 0xffffffff], BKP20R: [0xa0, 0] },
+  internalTimestamp: 0,
+}
+
 const CHIPS = [
   {
     chip: STM32L476RG,
@@ -79,6 +88,7 @@ const CHIPS = [
     masks: { ...COMMON_MASKS, CR: [0x08, 0x01fcff7f], CALIBR: [0x18, 0], TAMPCR: [0x40, 0x01ffffff], OR: [0x4c, 0xe], BKP31R: [0xcc, 0xffffffff] },
     internalTimestamp: 1 << 24,
   },
+  F446,
 ] satisfies { masks: Record<string, number[]>; [key: string]: unknown }[]
 
 type Target = (typeof CHIPS)[number]
@@ -86,11 +96,12 @@ type Target = (typeof CHIPS)[number]
 function withLse(target: Target) {
   const core = bareStm32(target.chip)
   const { read, write, set, run } = core
+  if (target === F446) run(2e-3)
   core.mcu.setClockSources(null, { hz: LSE_HZ, kind: "crystal", startup: 0 })
   set(target.pwrClock, 1 << 28)
   set(PWR_CR, DBP)
   set(target.bdcr, LSEON)
-  run(1e-3)
+  run(target === F446 ? 2.001 : 1e-3)
   set(target.bdcr, RTCSEL_LSE | RTCEN)
   run(1e-3)
   const rtcClocks = (n: number) => run(n / LSE_HZ)
@@ -140,7 +151,7 @@ const F746 = CHIPS[2]
 
 describe("STM32 RTC", () => {
   // RM0351 pp. 1234–1257; RM0090 pp. 814–833; RM0385 pp. 923–946.
-  it("implements each register's bits and nothing between them, CMSIS _Msk", () => {
+  it("implements each register's bits and nothing between them, CMSIS _Msk (RM0390 pp. 660–680)", () => {
     for (const target of CHIPS) {
       const rtc = withLse(target)
       for (const [name, [offset, mask]] of Object.entries(target.masks)) {
@@ -393,7 +404,36 @@ describe("STM32 RTC", () => {
   })
 
   // RM0351 pp. 1242, 1253; RM0090 pp. 822, 831; RM0385 pp. 931, 942.
-  it("takes the alarm registers with ALRAE = 0 or in initialization mode", () => {
+  it("takes the alarm registers with ALRAE = 0 or in initialization mode (RM0390 pp. 646–649, 662–670, 677–678)", () => {
+    const f = readyClock(F446)
+    f.write(CR, ALRAE)
+    f.write(CR, 0)
+    f.write(ALRMAR, 0x12)
+    f.write(ALRMASSR, 3)
+    expect.soft([f.read(ISR) & 1, f.read(ALRMAR), f.read(ALRMASSR)], "ALRAE clears before ALRAWF").toEqual([0, 0, 3])
+    f.rtcClocks(3)
+    f.write(ALRMAR, 0x12)
+    expect.soft(f.read(ALRMAR), "calendar write allowed after synchronization").toBe(0x12)
+    f.initMode(() => {
+      f.write(PRER, 255)
+      f.write(PRER, 0x007f00ff)
+      f.write(CR, ADD1H)
+    })
+    f.alarmEverySecond(ALRAIE)
+    f.run(1.1)
+    expect.soft(f.read(TR), "ADD1H ignored during INIT").toBe(0x123401)
+    f.clearFlag(ALRAF)
+    expect.soft(f.flag(ALRAF), "clear waits two APB clocks").toBe(true)
+    f.mcu.rtc.tick(1)
+    expect.soft(f.flag(ALRAF), "one APB clock is not enough").toBe(true)
+    f.mcu.rtc.tick(1)
+    expect.soft(f.flag(ALRAF), "ALRAF clear").toBe(false)
+    f.clearFlag(RSF)
+    f.mcu.rtc.tickSeconds(1 / 32768)
+    expect.soft(f.flag(RSF), "first clock").toBe(false)
+    f.mcu.rtc.tickSeconds(1 / 32768)
+    expect.soft(f.flag(RSF), "second shadow clock").toBe(true)
+
     const rtc = readyClock(F746)
     rtc.write(CR, ALRAE)
     rtc.write(ALRMAR, 0x11111111)
@@ -461,5 +501,41 @@ describe("STM32 RTC", () => {
         expect.soft(rtc.reported().join(), `${target.chip.name}: ${what}`).toContain(name)
       }
     }
+    for (const [writes, reports] of [[1, 1], [2, 0]]) {
+      const rtc = withLse(F446)
+      rtc.initMode(() => {
+        for (let i = 0; i < writes; i++) rtc.write(PRER, 0x007f00ff)
+      })
+      expect.soft(rtc.reported().filter((what) => what.includes("RTC_PRER")), `${writes} writes to RTC_PRER (RM0390 p. 666)`).toHaveLength(reports)
+    }
+    const clock = readyClock(F446)
+    const seconds = () => {
+      clock.clearFlag(RSF)
+      clock.rtcClocks(3)
+      const bcd = clock.read(TR) & 0x7f
+      clock.read(DR)
+      return 10 * (bcd >> 4) + (bcd & 0xf)
+    }
+    const from = seconds()
+    for (let i = 0; i < 32768; i++) {
+      clock.rtcClocks(3)
+      clock.read(ISR)
+    }
+    expect.soft((seconds() - from + 60) % 60, "3 s while polling RTC_ISR every three LSE clocks").toBe(3)
+    const stopping = withLse(F446)
+    stopping.clear(F446.bdcr, LSEON)
+    const ready = (clocks: number) => {
+      stopping.rtcClocks(clocks)
+      return stopping.read(F446.bdcr) & 2
+    }
+    expect.soft([ready(5), ready(2)], "LSERDY falls 6 LSE cycles after LSEON (RM0390 p. 159)").toEqual([2, 0])
+    const again = withLse(F446)
+    again.initMode(() => {})
+    again.rtcClocks(4)
+    again.initMode(() => {})
+    expect.soft(again.reported().join(), "INIT set again after 4 RTCCLK").not.toContain("ES0298 2.10.4")
+    again.rtcClocks(1.5)
+    again.write(ISR, KEEP_FLAGS | INIT)
+    expect.soft(again.reported().join(), "INIT set again after 1.5 RTCCLK").toContain("ES0298 2.10.4")
   })
 })

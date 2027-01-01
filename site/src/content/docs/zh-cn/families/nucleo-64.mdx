@@ -1,0 +1,11 @@
+---
+title: "Nucleo-64"
+description: "在 εmul 中选择 Nucleo-64：需要速度用 Nucleo-F446RE，需要低功耗用 Nucleo-L476RG。"
+family: nucleo-64
+---
+
+import Family from "~/components/Family.astro"
+
+两款开发板都是 ST 的 MB1136，排针相同，绿色[发光二极管](part:led) LD2 都接在 PA5 上，USER 按钮都接在 PC13 上，区别在于芯片。需要速度时选 [Nucleo-F446RE](part:nucleo-f446re)：主频最高 180 MHz，并从 ST-LINK 得到 8 MHz 时钟。需要低功耗时选 [Nucleo-L476RG](part:nucleo-l476rg)：复位后为 4 MHz，主频最高 80 MHz，没有外部高速时钟。两款板的说明见 [UM1724](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=25)。
+
+<Family id="nucleo-64" />

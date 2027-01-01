@@ -23,7 +23,7 @@ import { isCarrier, isShell, partBody, partBoxes, standsOn } from "./focus"
 import { assemblyHeader, headerNames, seenHeader, tableNames, type HeaderName } from "./headers"
 import { mirrorLayout } from "./mirror"
 import { centeredSocket } from "./ports"
-import { placementLabel, standsOnCable, type BoardLayout, type Placement, type Reservation } from "./layout"
+import { placementLabel, populatedLayout, standsOnCable, type BoardLayout, type Placement, type Reservation } from "./layout"
 import { boardMarks, type BoardPrint } from "./printing"
 import { ringOf, workingProfile } from "./profile"
 import { reservationArt } from "./reservations"
@@ -308,7 +308,8 @@ function supportedBox(part: Placement, box: OrientedBox) {
   return { ...box,...turnedBy(box.angle,box)({ x: 0,y: -capHeight/2 }),height: box.height-capHeight }
 }
 
-export function boardFaults(layout: BoardLayout, source: ComponentDef, view: BoardView = {}): StandardFault[] {
+export function boardFaults(board: BoardLayout, source: ComponentDef, view: BoardView = {}): StandardFault[] {
+  const layout = populatedLayout(board,source.id)
   const faults: StandardFault[] = []
   const fault = (rule: StandardRule, ref: string, detail: string) => faults.push({ rule,ref,detail })
   for (const { ref,text } of wordsOf(layout,source)) {

@@ -14,7 +14,7 @@ import { CpuHalt, EXC, ExceptionRequest, excName } from "./faults"
 import { Scs } from "./scs"
 import { BreakpointSet } from "./breakpoints"
 import { DBG_STEP_QUIET, DBG_STOP, type CoreDebugger } from "./debugger"
-import { defaultMapExecutable, MemoryGuard, MPU_ENABLE, MPU_HFNMIENA, READ, WRITE } from "./mpu"
+import { AlignedOnly, defaultMapExecutable, MemoryGuard, MPU_ENABLE, MPU_HFNMIENA, READ, WRITE } from "./mpu"
 
 export { CpuHalt, EXC, ExceptionRequest, NUM_EXC, NUM_IRQ } from "./faults"
 
@@ -106,6 +106,8 @@ export class Cpu {
   readonly bus: Bus
   mem: MemoryPort
   private guard: MemoryGuard | null = null
+  private guarded = false
+  private readonly alignedOnly = new AlignedOnly((addr) => this.unaligned(addr))
   onUnsupported: (what: string) => void = () => {}
   onLockup?: () => void
   readonly scs: Scs
@@ -163,8 +165,12 @@ export class Cpu {
   /** A deep sleep ended, before the first instruction runs: the SoC thaws and adds the wake-up latency. */
   onDeepWake: () => void = () => {}
   sleepWakeCycles = 0
+  onSleepChange?: (sleeping: boolean) => void
+  onBarrier?: () => void
   /** The WFE event register: SEV, exception entry, or (with SCR.SEVONPEND) a new pending interrupt. */
   eventRegister = false
+  /** The local exclusive monitor. It holds no address: any STREX matches the last LDREX (Arm 100166 §3.6). */
+  exclusive = false
   halted: CpuHalt | null = null
 
   /** Decoded instructions by address; flushed when flash is written. */
@@ -274,6 +280,7 @@ export class Cpu {
     this.sleeping = false
     this.deep = false
     this.eventRegister = false
+    this.exclusive = false
     this.halted = null
     this.cache.clear()
     this.cachePageNo = -1
@@ -403,14 +410,16 @@ export class Cpu {
 
   updateAccess() {
     const privileged = this.privileged
+    if (this.scs.core.fpccrMask && this.scs.cpacr === 0x00500000) this.fpOn = privileged
     const mpu = this.mpuInForce()
-    if (privileged && !mpu) {
-      this.mem = this.bus
-      return
+    this.guarded = !privileged || mpu
+    let port: MemoryPort = this.bus
+    if (this.guarded) {
+      const guard = this.memoryGuard()
+      guard.select(privileged, mpu)
+      port = guard
     }
-    const guard = this.memoryGuard()
-    guard.select(privileged, mpu)
-    this.mem = guard
+    this.mem = this.scs.unalignedTraps() ? this.alignedOnly.over(port) : port
   }
 
   mpuChanged() {
@@ -441,17 +450,24 @@ export class Cpu {
     throw new ExceptionRequest(this.scs.escalate(EXC.MEM_MANAGE))
   }
 
+  unaligned(addr: number): never {
+    this.scs.unalignedAccess(`unaligned access at 0x${(addr >>> 0).toString(16).padStart(8, "0")}`, this.pc)
+    throw new ExceptionRequest(this.scs.escalate(EXC.USAGE_FAULT))
+  }
+
   readUnprivileged(addr: number, size: 1 | 2 | 4): number {
+    if (addr & (size - 1) && this.scs.unalignedTraps()) this.unaligned(addr)
     this.memoryGuard().checkAsUnprivileged(addr, size, READ, this.mpuInForce())
     return this.bus.read(addr, size)
   }
   writeUnprivileged(addr: number, value: number, size: 1 | 2 | 4) {
+    if (addr & (size - 1) && this.scs.unalignedTraps()) this.unaligned(addr)
     this.memoryGuard().checkAsUnprivileged(addr, size, WRITE, this.mpuInForce())
     this.bus.write(addr, value, size)
   }
 
   private mayFetch(pc: number): boolean {
-    return this.mem === this.bus ? defaultMapExecutable(pc) : this.guard!.fetchable(pc)
+    return !this.guarded ? defaultMapExecutable(pc) : this.guard!.fetchable(pc)
   }
 
   private fetchableBlock(block: Block): boolean {
@@ -532,12 +548,18 @@ export class Cpu {
     }
     this.enterSleep("wfe")
   }
+  takeExclusive(): boolean {
+    const held = this.exclusive
+    this.exclusive = false
+    return held
+  }
   waitForInterrupt() {
     this.enterSleep("wfi")
   }
   private enterSleep(kind: "wfi" | "wfe") {
     this.sleepKind = kind
     this.sleeping = true
+    if (!(this.scs.scr & 4)) this.onSleepChange?.(true)
     if (this.scs.scr & 4) {
       // SysTick stops with the clocks: bring it up to now, and let it resume from the wake-up.
       this.scs.sync(this.cycles)
@@ -552,7 +574,10 @@ export class Cpu {
       this.deep = false
       this.onDeepWake()
       this.scs.resume(this.cycles)
-    } else this.cycles += this.sleepWakeCycles
+    } else {
+      this.onSleepChange?.(false)
+      this.cycles += this.sleepWakeCycles
+    }
   }
 
   requestReset() {
@@ -597,7 +622,7 @@ export class Cpu {
   }
 
   private pushFrame(sp: number, frameSize: number, returnAddress: number, align: number): typeof EXC.MEM_MANAGE | typeof EXC.BUS_FAULT | null {
-    if (this.mem !== this.bus && !this.guard!.allowsRange(sp, frameSize, WRITE)) {
+    if (this.guarded && !this.guard!.allowsRange(sp, frameSize, WRITE)) {
       this.scs.stackingFault(EXC.MEM_MANAGE, `exception stacking at 0x${sp.toString(16).padStart(8, "0")}: the MPU refuses the frame`, this.pc)
       return EXC.MEM_MANAGE
     }
@@ -612,6 +637,7 @@ export class Cpu {
       bus.write32(sp + 24, returnAddress)
       bus.write32(sp + 28, (this.xpsr & ~(1 << 9)) | (align << 9))
       if (frameSize > 0x20) {
+        if (this.scs.core.fpccrMask && this.scs.fpccr & (1 << 30)) this.onUnsupported("FPU lazy stacking uses an eager save")
         // Non-lazy stacking of s0–s15 and FPSCR (ASPEN=1, LSPEN treated as 0).
         for (let i = 0; i < 16; i++) bus.write32(sp + 32 + i * 4, this.sBits[i])
         bus.write32(sp + 96, this.fpscr)
@@ -640,6 +666,7 @@ export class Cpu {
   }
 
   private exceptionTaken(exc: number) {
+    this.exclusive = false
     this.ipsr = exc
     this.scs.setActive(exc, true)
     this.scs.setPending(exc, false)
@@ -683,6 +710,7 @@ export class Cpu {
 
   /** Return from the handler using the EXC_RETURN value (B1.5.8). */
   exceptionReturn(excReturn: number) {
+    this.exclusive = false
     const returning = this.ipsr
     this.scs.setActive(returning, false)
     if (returning !== EXC.NMI) this.faultmask = 0
@@ -726,7 +754,7 @@ export class Cpu {
     if (fp) this.control |= 4
     else this.control &= ~4
     this.updateAccess()
-    if (this.mem !== this.bus && !this.guard!.allowsRange(sp, frameSize, READ)) this.onUnsupported("MemManage on exception return (MUNSTKERR): the MPU refuses the frame, which was read anyway")
+    if (this.guarded && !this.guard!.allowsRange(sp, frameSize, READ)) this.onUnsupported("MemManage on exception return (MUNSTKERR): the MPU refuses the frame, which was read anyway")
     this.nextPc = (pc & ~1) >>> 0
     this.cycles += 10
     // A pending exception that can preempt the returned-to context is taken by the next step,
@@ -796,26 +824,26 @@ export class Cpu {
    */
   lineKind = 0
   private lastLine = -1
-  /**
-   * The accelerator's 64 lines: a FIFO ring of line numbers for eviction and an open-addressed
-   * hash of the same (-1 empty) for the lookup on every line change.
-   */
+  waitForFetch?: (addr: number) => boolean
   private readonly artRing = new Int32Array(ART_LINES).fill(-1)
   private artNext = 0
   private readonly artHash = new Int32Array(ART_HASH).fill(-1)
-  /** The data cache's lines (DCEN), a FIFO of at most `dataLines` line numbers. */
   private readonly dataRing = new Int32Array(64).fill(-1)
   private dataNext = 0
-  /** ICRST / ARTRST: forget the cached lines. */
-  resetFlashCaches() {
-    this.artRing.fill(-1)
-    this.artHash.fill(-1)
-    this.artNext = 0
-    this.dataRing.fill(-1)
-    this.dataNext = 0
-    this.lastLine = -1
-    this.artEpoch++
+  resetFlashCaches(instructions = true, data = true) {
+    if (instructions) {
+      this.artRing.fill(-1)
+      this.artHash.fill(-1)
+      this.artNext = 0
+      this.lastLine = -1
+      this.artEpoch++
+    }
+    if (data) {
+      this.dataRing.fill(-1)
+      this.dataNext = 0
+    }
   }
+
   private artHas(line: number) {
     const h = this.artHash
     for (let i = artSlot(line); ; i = (i + 1) & (ART_HASH - 1)) {
@@ -868,9 +896,10 @@ export class Cpu {
       this.lineKind = LINE_LOOKUP
       return t.latency
     }
-    if (t.cache && this.artHas(line)) return 0
-    if (t.cache) this.artAdd(line)
-    else this.lineKind = LINE_PLAIN
+    if (t.cache) {
+      if (this.artHas(line)) return 0
+      this.artAdd(line)
+    } else this.lineKind = LINE_PLAIN
     return t.prefetch && sequential ? 0 : t.latency
   }
   /** A data read from flash (literal pools, tables): the wait states unless the data cache has the line. */
@@ -1159,7 +1188,7 @@ export class Cpu {
           block.link = next
           block.linkPc = pc
         }
-        if (next === null || next.fn === null || next.lineShift !== this.lineShift || (this.mem !== this.bus && next.fetchKey !== this.guard!.fetchKey && !this.fetchableBlock(next))) return
+        if (next === null || next.fn === null || next.lineShift !== this.lineShift || (this.guarded && next.fetchKey !== this.guard!.fetchKey && !this.fetchableBlock(next))) return
         // Back at the anchor: a pass, which is a busy-wait candidate if every block on it ran pollable instructions alone.
         if (next === anchor) {
           if (pure) this.spinCheck(next, target)
@@ -1190,7 +1219,7 @@ export class Cpu {
       if (e instanceof ExceptionRequest) {
         this.exceptionEntry(e.exc)
       } else if (e instanceof BusFault) {
-        this.scs.recordFault(EXC.BUS_FAULT, e.message, this.pc)
+        this.scs.preciseBusFault(e.address, e.message, this.pc)
         this.exceptionEntry(this.scs.escalate(EXC.BUS_FAULT))
       } else if (e instanceof CpuHalt) {
         this.halted = e
@@ -1244,7 +1273,7 @@ export class Cpu {
       if (e instanceof ExceptionRequest) {
         this.exceptionEntry(e.exc)
       } else if (e instanceof BusFault) {
-        this.scs.recordFault(EXC.BUS_FAULT, e.message, this.pc)
+        this.scs.preciseBusFault(e.address, e.message, this.pc)
         this.exceptionEntry(this.scs.escalate(EXC.BUS_FAULT))
       } else if (e instanceof CpuHalt && e.reason === "bkpt" && this.dbg !== null) {
         // A stop on the BKPT itself: the PC stays on it.
@@ -1287,7 +1316,8 @@ export class Cpu {
       return 1
     }
     const pc = this.pc
-    if ((pc >= 0x40000000 || this.mem !== this.bus) && !this.mayFetch(pc)) {
+    if (this.waitForFetch?.(pc)) return this.cycles - before
+    if ((pc >= 0x40000000 || this.guarded) && !this.mayFetch(pc)) {
       this.takeInstructionAccessViolation(pc)
       return this.cycles - before
     }
@@ -1317,7 +1347,7 @@ export class Cpu {
         if (e instanceof ExceptionRequest) {
           this.exceptionEntry(e.exc)
         } else if (e instanceof BusFault) {
-          this.scs.recordFault(EXC.BUS_FAULT, e.message, pc)
+          this.scs.preciseBusFault(e.address, e.message, pc)
           this.exceptionEntry(this.scs.escalate(EXC.BUS_FAULT))
         } else if (e instanceof CpuHalt && e.reason === "bkpt" && this.dbg !== null) {
           // A stop on the BKPT itself: nothing of it happens, the PC stays on it.
@@ -1363,6 +1393,7 @@ export class Cpu {
         }
         continue
       }
+      if (this.waitForFetch?.(this.pc)) break
       if (dbg !== null) {
         if (this.dbgActive || (bps.size !== 0 && bps.has(this.pc))) {
           const act = dbg.check()
@@ -1388,7 +1419,7 @@ export class Cpu {
           continue
         }
         if (block !== null) {
-          if (this.mem !== this.bus && block.fetchKey !== this.guard!.fetchKey && !this.fetchableBlock(block)) {
+          if (this.guarded && block.fetchKey !== this.guard!.fetchKey && !this.fetchableBlock(block)) {
             this.step()
             continue
           }
@@ -1401,7 +1432,7 @@ export class Cpu {
         const cold = this.coldEntry
         if (cold !== null) {
           this.coldEntry = null
-          if (this.mem !== this.bus && cold.block.fetchKey !== this.guard!.fetchKey && !this.fetchableBlock(cold.block)) {
+          if (this.guarded && cold.block.fetchKey !== this.guard!.fetchKey && !this.fetchableBlock(cold.block)) {
             this.step()
             continue
           }

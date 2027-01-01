@@ -24,17 +24,21 @@ type RunPaths = { itcmRam: ByFrequency; dualItcm: ByFrequency; axi: ByFrequency;
 export type SupplyTables = {
   runPaths?: RunPaths
   runFromCacheOrRam: ByFrequency
+  runPrefetch?: ByFrequency
   runUncached: ByFrequency
   sleep: ByFrequency
+  sleepFlashOff?: ByFrequency
+  sleepIncludesHsiThroughMhz?: number
   scale2Saving?: { fraction: number; fromMhz: number; measuredInScale1AboveMhz: number }
   peripherals: readonly PeripheralDraw[]
+  dmaPerStream?: readonly [PerMhz, PerMhz]
   busMatrix: { microampsPerMhz: PerMhz; masters: readonly (readonly [EnableRegister, number])[] }
-  analog: { adcOn: number; adcConverting: number; dacChannel: number; compensationCell: number; hsi: number; lsi: number; hseCrystal: number; hseHz?: number; lseByDrive?: readonly number[] }
+  analog: { adcOn: number; adcConverting: number; dacChannel: number; compensationCell?: number; hsi: number; lsi: number; hseCrystal: number; hseHz?: number; lseByDrive?: readonly number[] }
   pll: { vcoMhz: readonly [number, number]; amps: readonly [number, number]; inRunTablesAboveMhz: number }
-  flashProgramErase: { x8: number; x16: number; x32: number }
+  flashProgramErase: { x8: number; x16: number; x32: number; x64Estimate: string }
   stop: { mainRegulator: StopRows; lowPowerRegulator: StopRows }
   standby: BackupRows
-  vbat: BackupRows
+  vbat: BackupRows & { minVolts?: number }
 }
 
 export type SupplyState = {
@@ -44,7 +48,9 @@ export type SupplyState = {
   enabled: EnableRegisters
   enabledInSleep: EnableRegisters
   scale: number
-  runPath: "runFromCacheOrRam" | "runUncached" | keyof RunPaths
+  runPath: "runFromCacheOrRam" | "runUncached" | "runPrefetch" | keyof RunPaths
+  sleepFlashOff?: boolean
+  dmaStreams?: readonly [number, number]
   hsi: boolean
   hseCrystal: boolean
   lsi: boolean
@@ -112,6 +118,11 @@ export function peripheralAmps(t: SupplyTables, s: SupplyState, inSleep: boolean
     const draw = p.i2s && s.i2sMode[p.i2s.spi] ? p.i2s.microampsPerMhz : p.microampsPerMhz
     microamps += column(draw) * busMhz(p.bus, s)
   }
+  if (t.dmaPerStream && s.dmaStreams) {
+    for (const [i, rate] of t.dmaPerStream.entries()) {
+      if (clocked(s, "AHB1ENR", 21 + i, inSleep)) microamps += s.dmaStreams[i] * column(rate) * busMhz("ahb", s)
+    }
+  }
   if (t.busMatrix.masters.some(([register, bit]) => clocked(s, register, bit, inSleep))) microamps += column(t.busMatrix.microampsPerMhz) * busMhz("ahb", s)
   return microamps * 1e-6
 }
@@ -140,11 +151,12 @@ function backupRegulatorAmps(t: SupplyTables, s: SupplyState, vdd: number): numb
   return alongVolts(t.standby.sram, vdd) - alongVolts(t.standby.neither, vdd)
 }
 
-export function analogAmps(t: SupplyTables, s: SupplyState, vdd: number): number {
+export function analogAmps(t: SupplyTables, s: SupplyState, vdd: number, inSleep = false): number {
   const a = t.analog
   let amps = s.adcsOn * a.adcOn + s.adcsConverting * a.adcConverting + s.dacChannels * a.dacChannel
-  if (s.compensationCell) amps += a.compensationCell
-  if (s.hsi) amps += a.hsi
+  if (s.compensationCell) amps += a.compensationCell ?? 0
+  const hsiIncluded = inSleep && t.sleepIncludesHsiThroughMhz !== undefined && s.hclk <= t.sleepIncludesHsiThroughMhz * 1e6
+  if (s.hsi && !hsiIncluded) amps += a.hsi
   if (s.hseCrystal) amps += a.hseCrystal
   if (s.pllVco !== null && !(s.pllDrivesHclk && s.hclk / 1e6 > t.pll.inRunTablesAboveMhz)) amps += pllAmps(t, s.pllVco)
   if (s.plli2sVco !== null) amps += pllAmps(t, s.plli2sVco)
@@ -153,12 +165,13 @@ export function analogAmps(t: SupplyTables, s: SupplyState, vdd: number): number
 }
 
 export function runAmps(t: SupplyTables, s: SupplyState, vdd: number): number {
-  const table = s.runPath === "runFromCacheOrRam" || s.runPath === "runUncached" ? t[s.runPath] : t.runPaths![s.runPath]
+  const table = s.runPath === "runFromCacheOrRam" || s.runPath === "runUncached" || s.runPath === "runPrefetch" ? t[s.runPath]! : t.runPaths![s.runPath]
   return baseAmps(t, table, s.hclk, s.scale === 1) + peripheralAmps(t, s, false) + analogAmps(t, s, vdd)
 }
 
 export function sleepAmps(t: SupplyTables, s: SupplyState, vdd: number): number {
-  return baseAmps(t, t.sleep, s.hclk, s.scale === 1) + peripheralAmps(t, s, true) + analogAmps(t, s, vdd)
+  const table = s.sleepFlashOff && t.sleepFlashOff ? t.sleepFlashOff : t.sleep
+  return baseAmps(t, table, s.hclk, s.scale === 1) + peripheralAmps(t, s, true) + analogAmps(t, s, vdd, true)
 }
 
 export function stopAmps(t: SupplyTables, s: SupplyState, lowPowerRegulator: boolean, flashPoweredDown: boolean, vdd: number, underDrive = false): number {
@@ -274,7 +287,7 @@ export const DS8626_SUPPLY: SupplyTables = {
   busMatrix: { microampsPerMhz: { scale1: 13.1, scale2: 11.81 }, masters: [["AHB1ENR", 21], ["AHB1ENR", 22], ["AHB1ENR", 25], ["AHB1ENR", 29]] },
   analog: { adcOn: 1.6e-3, adcConverting: 0.3e-3, dacChannel: 0.8e-3, compensationCell: 0.22e-3, hsi: 60e-6, lsi: 0.4e-6, hseCrystal: 532e-6 },
   pll: { vcoMhz: [100, 432], amps: [(0.15 + 0.4) / 2 * 1e-3 + (0.3 + 0.4) / 2 * 1e-3, (0.45 + 0.75) / 2 * 1e-3 + (0.55 + 0.85) / 2 * 1e-3], inRunTablesAboveMhz: 25 },
-  flashProgramErase: { x8: 5e-3, x16: 8e-3, x32: 12e-3 },
+  flashProgramErase: { x8: 5e-3, x16: 8e-3, x32: 12e-3, x64Estimate: "flash program/erase current at x64 parallelism (DS8626 Table 39 gives none: x64 needs VPP); taken as x32's" },
   stop: { mainRegulator: { flashStopped: 0.45e-3, flashPoweredDown: 0.4e-3 }, lowPowerRegulator: { flashStopped: 0.31e-3, flashPoweredDown: 0.28e-3 } },
   standby: {
     sramAndRtc: { volts: DS8626_TABLE_24_25_VOLTS, microamps: [3.0, 3.4, 4.0] },
@@ -290,8 +303,97 @@ export const DS8626_SUPPLY: SupplyTables = {
   },
 }
 
+const ds10693Current = (milliamps: number[]): ByFrequency => ({ mhz: [2, 4, 8, 16, 25, 30, 60, 90, 120, 144, 150, 168, 180], milliamps })
+const backupAt1V7To3V3 = (...microamps: number[]): ByVoltage => ({ volts: [1.7, 2.4, 3.3], microamps })
+
+export const DS10693_SUPPLY: SupplyTables = {
+  runFromCacheOrRam: ds10693Current([1.4, 1.7, 2, 3, 5, 6, 10, 14, 18, 24, 26, 29, 32]),
+  runPrefetch: ds10693Current([1.8, 2.4, 3, 5, 9, 10, 18, 26, 32, 38, 41, 43, 46]),
+  runUncached: ds10693Current([1.8, 2.3, 3, 5, 8, 10, 17, 24, 29, 34, 37, 38, 41]),
+  sleep: ds10693Current([1.28, 1.69, 2.45, 3.89, 4.23, 4.43, 5.28, 6.39, 7.35, 8.90, 9.53, 10.2, 11.36]),
+  sleepFlashOff: ds10693Current([0.9, 0.9, 0.9, 1, 1.8, 2, 2.8, 3.8, 4.7, 6.1, 6.7, 7.3, 8.3]),
+  sleepIncludesHsiThroughMhz: 16,
+  peripherals: [
+    ahb1("GPIOA", 0, 2.29, 2.14, 1.89),
+    ahb1("GPIOB", 1, 2.29, 2.13, 1.89),
+    ahb1("GPIOC", 2, 2.33, 2.17, 1.93),
+    ahb1("GPIOD", 3, 2.34, 2.19, 1.94),
+    ahb1("GPIOE", 4, 2.39, 2.19, 1.93),
+    ahb1("GPIOF", 5, 2.31, 2.14, 1.91),
+    ahb1("GPIOG", 6, 2.36, 2.19, 1.94),
+    ahb1("GPIOH", 7, 2.13, 1.98, 1.75),
+    ahb1("CRC", 12, 0.53, 0.51, 0.46),
+    ahb1("BKPSRAM", 18, 0.76, 0.72, 0.65),
+    ahb1("DMA1", 21, 4.13, 3.56, 3.51),
+    ahb1("DMA2", 22, 4.45, 3.72, 3.66),
+    { name: "OTG_HS+ULPI", register: "AHB1ENR", bits: [29, 30], bus: "ahb", microampsPerMhz: { scale1: 45.45, scale2: 42.08, scale3: 37.28 } },
+    ahb2("DCMI", 0, 3.74, 3.42, 3.01),
+    ahb2("OTGFS", 7, 30.04, 27.88, 24.69),
+    { name: "QSPI", register: "AHB3ENR", bits: [1], bus: "ahb", microampsPerMhz: { scale1: 16.78, scale2: 15.60, scale3: 13.84 } },
+    apb1("TIM2", 0, 18.18, 16.92, 15.07),
+    apb1("TIM3", 1, 14.49, 13.47, 12.00),
+    apb1("TIM4", 2, 15.18, 14.11, 12.50),
+    apb1("TIM5", 3, 16.91, 15.69, 14.07),
+    apb1("TIM6", 4, 2.69, 2.47, 2.20),
+    apb1("TIM7", 5, 2.56, 2.44, 2.17),
+    apb1("TIM12", 6, 7.07, 6.56, 5.83),
+    apb1("TIM13", 7, 4.96, 4.64, 4.07),
+    apb1("TIM14", 8, 5.09, 4.72, 4.27),
+    apb1("WWDG", 11, 1.07, 1.00, 0.93),
+    apb1("SPI2", 14, 1.89, 1.78, 1.57),
+    apb1("SPI3", 15, 1.93, 1.81, 1.67),
+    apb1("SPDIFRX", 16, 6.91, 6.44, 5.80),
+    apb1("USART2", 17, 4.20, 3.83, 3.40),
+    apb1("USART3", 18, 4.22, 3.94, 3.50),
+    apb1("UART4", 19, 4.13, 3.89, 3.40),
+    apb1("UART5", 20, 4.04, 3.78, 3.33),
+    apb1("I2C1", 21, 3.98, 3.69, 3.33),
+    apb1("I2C2", 22, 3.91, 3.61, 3.17),
+    apb1("I2C3", 23, 3.76, 3.53, 3.13),
+    apb1("FMPI2C1", 24, 5.51, 5.19, 4.57),
+    apb1("CAN1", 25, 6.58, 6.14, 5.43),
+    apb1("CAN2", 26, 5.91, 5.56, 4.90),
+    apb1("CEC", 27, 0.71, 0.69, 0.60),
+    apb1("DAC", 29, 2.96, 2.72, 2.40),
+    apb2("TIM1", 0, 17.51, 16.28, 14.43),
+    apb2("TIM8", 1, 18.40, 17.10, 15.22),
+    apb2("USART1", 4, 4.53, 4.21, 3.72),
+    apb2("USART6", 5, 4.53, 4.21, 3.72),
+    apb2("ADC1", 8, 4.69, 4.35, 3.85),
+    apb2("ADC2", 9, 4.70, 4.35, 3.87),
+    apb2("ADC3", 10, 4.66, 4.31, 3.82),
+    apb2("SDIO", 11, 9.06, 8.38, 7.47),
+    apb2("SPI1", 12, 1.97, 1.89, 1.67),
+    apb2("SPI4", 13, 1.88, 1.75, 1.57),
+    apb2("SYSCFG", 14, 1.51, 1.40, 1.23),
+    apb2("TIM9", 16, 8.17, 7.64, 6.77),
+    apb2("TIM10", 17, 5.07, 4.75, 4.22),
+    apb2("TIM11", 18, 5.37, 5.06, 4.50),
+    apb2("SAI1", 22, 3.89, 3.64, 3.17),
+  ],
+  dmaPerStream: [{ scale1: 2.39, scale2: 2.23, scale3: 1.97 }, { scale1: 2.39, scale2: 2.19, scale3: 2.00 }],
+  busMatrix: { microampsPerMhz: { scale1: 8.15, scale2: 8.10, scale3: 7.13 }, masters: [["AHB1ENR", 21], ["AHB1ENR", 22], ["AHB1ENR", 29]] },
+  analog: { adcOn: 1.6e-3, adcConverting: 300e-6, dacChannel: 475e-6 + 50e-6, hsi: 60e-6, lsi: 0.4e-6, hseCrystal: 530e-6, hseHz: 25e6, lseByDrive: [1e-6, 1e-6] },
+  pll: { vcoMhz: [100, 432], amps: [0.625e-3, 1.3e-3], inRunTablesAboveMhz: 16 },
+  flashProgramErase: { x8: 5e-3, x16: 8e-3, x32: 12e-3, x64Estimate: "FLASH x64 current estimated at x32 (DS10693 Table 47)" },
+  stop: { mainRegulator: { flashStopped: 234e-6, flashPoweredDown: 205e-6, underDrive: 119e-6 }, lowPowerRegulator: { flashStopped: 150e-6, flashPoweredDown: 121e-6, underDrive: 55e-6 } },
+  standby: {
+    neither: backupAt1V7To3V3(1.28, 1.97, 2.03),
+    sram: backupAt1V7To3V3(2.03, 2.73, 3.50),
+    rtc: [backupAt1V7To3V3(1.81, 2.81, 3.33), backupAt1V7To3V3(2.57, 3.59, 4.16)],
+    sramAndRtc: [backupAt1V7To3V3(2.43, 3.44, 4.12), backupAt1V7To3V3(3.32, 4.33, 4.95)],
+  },
+  vbat: {
+    minVolts: 1.65,
+    neither: backupAt1V7To3V3(0.05, 0.05, 0.05),
+    sram: backupAt1V7To3V3(0.74, 0.75, 0.78),
+    rtc: [backupAt1V7To3V3(0.72, 0.85, 1.00), backupAt1V7To3V3(1.50, 1.64, 1.86)],
+    sramAndRtc: [backupAt1V7To3V3(1.46, 1.62, 1.83), backupAt1V7To3V3(2.24, 2.40, 2.64)],
+  },
+}
+
 const ds11532Current = (milliamps: number[]): ByFrequency => ({ mhz: [25, 60, 144, 168, 180, 200, 216], milliamps })
-const ds11532Backup = (...microamps: number[]): ByVoltage => ({ volts: [1.7, 2.4, 3.3], microamps })
+const ds11532Backup = backupAt1V7To3V3
 
 export const DS11532_SUPPLY: SupplyTables = {
   runPaths: {
@@ -384,7 +486,7 @@ export const DS11532_SUPPLY: SupplyTables = {
   busMatrix: { microampsPerMhz: { scale1: 3.94, scale2: 3.25, scale3: 2.12 }, masters: [["AHB1ENR", 21], ["AHB1ENR", 22], ["AHB1ENR", 23], ["AHB1ENR", 25], ["AHB1ENR", 29], ["APB2ENR", 26]] },
   analog: { adcOn: 1.73e-3, adcConverting: 0, dacChannel: 0.75e-3, compensationCell: 0.22e-3, hsi: 60e-6, lsi: 0.4e-6, hseCrystal: 530e-6, hseHz: 25e6, lseByDrive: [250e-9, 370e-9, 300e-9, 480e-9] },
   pll: { vcoMhz: [192, 432], amps: [0.625e-3, 1.3e-3], inRunTablesAboveMhz: 25 },
-  flashProgramErase: { x8: 14e-3, x16: 17e-3, x32: 24e-3 },
+  flashProgramErase: { x8: 14e-3, x16: 17e-3, x32: 24e-3, x64Estimate: "FLASH x64 current estimated at x32 (DS11532 Table 55)" },
   stop: { mainRegulator: { flashStopped: 550e-6, flashPoweredDown: 500e-6, underDrive: 180e-6 }, lowPowerRegulator: { flashStopped: 420e-6, flashPoweredDown: 370e-6, underDrive: 130e-6 } },
   standby: {
     neither: ds11532Backup(1.1, 1.9, 2.4),

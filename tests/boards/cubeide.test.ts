@@ -26,6 +26,7 @@ const site: StSite = (() => {
     "f4/hal/Src/stm32f4xx_hal.c",
     "f4/hal/Inc/stm32f4xx_hal.h",
     "f4/cmsis/Include/stm32f429xx.h",
+    "f4/cmsis/Include/stm32f446xx.h",
     "l4/hal/Inc/stm32l4xx_hal.h",
     "l4/cmsis/Include/stm32l476xx.h",
   ]
@@ -161,6 +162,8 @@ describe("cubeide: a board's code exported as an STM32CubeIDE project", () => {
 
   it.each([
     ["stm32l476rg", "STM32L476RGTx", "STM32L476xx", "fpv4-sp-d16", 80, "DS10198 Rev 11 p. 1"],
+    ["stm32f446re", "STM32F446RETx", "STM32F446xx", "fpv4-sp-d16", 180, "DS10693 pp. 13–14"],
+    ["stm32f746ig", "STM32F746IGTx", "STM32F746xx", "fpv5-sp-d16", 216, "DS10916 Rev 1 pp. 1, 17, PM0253 p. 30"],
     ["stm32f767zi", "STM32F767ZITx", "STM32F767xx", "fpv5-d16", 216, "DS11532 p. 1, PM0253 p. 30"],
   ] as const)("exports %s for %s with %s and %s at %i MHz (%s)", async (target, mcu, device, fpu, mhz, source) => {
     const exported = await exportOf(template(target), { target })
@@ -169,6 +172,7 @@ describe("cubeide: a board's code exported as an STM32CubeIDE project", () => {
     expect.soft(cproject, "MCU").toContain(`value="${mcu}"`)
     expect.soft(listed(cproject, "c.compiler.option.definedsymbols"), "device define").toContain(device)
     expect.soft(cproject, `FPU (${source})`).toContain(`fpu.value.${fpu}`)
+    expect.soft(JSON.parse(readFileSync(join(TARGETS, target, "target.json"), "utf8")).cpu, "FPU the build service compiles for").toContain(`-mfpu=${fpu}`)
     expect.soft(/\.cpuclock"[^>]*value="(\d+)"/.exec(cproject)?.[1], "CPU clock").toBe(String(mhz))
     expect.soft(paths(exported), "project files").toEqual(expect.arrayContaining([
       `Drivers/${family}_HAL_Driver/Inc/${family.toLowerCase()}_hal.h`,

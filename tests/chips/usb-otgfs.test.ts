@@ -6,13 +6,151 @@
  * RCC_DCKCFGR2.CK48MSEL (RM0385 §5.3.25).
  */
 import { describe, expect, it } from "vitest"
-import { STM32F411CE, STM32F746IG } from "@/mcu/chip"
-import { OtgFs, OTG_FS_F7 } from "@/mcu/periph/otgfs"
+import { STM32F411CE, STM32F446RE, STM32F746IG } from "@/mcu/chip"
+import { OtgFs, OTG_FS_F446, OTG_FS_F7 } from "@/mcu/periph/otgfs"
+import { bareStm32 } from "../lib/bare-stm32"
 import { usbDevice } from "../lib/usb-device"
 
 const blackPill = (image: string, plugged = true) => usbDevice(STM32F411CE, 25e6, `${image}.elf`, plugged)
 const core746 = (image: string, plugged = true) => usbDevice(STM32F746IG, 8e6, `${image}.elf`, plugged)
 const PANGRAM = "the quick brown fox jumps over the lazy dog ".repeat(8)
+
+describe("STM32F446 USB OTG FS registers", () => {
+  it("gates and resets the six F446 OTG FS endpoint pairs (RM0390 pp. 58, 137, 144, 238, 1066, 1093–1119, 1126–1132, 1147–1179, TinyUSB DWC2 F412/76x FS dump)", () => {
+    const { read, write, pending, clearPending, reported } = bareStm32(STM32F446RE)
+    const fs = 0x50000000
+    const get = (offset: number) => read(fs + offset)
+    const put = (offset: number, value: number) => write(fs + offset, value)
+    expect.soft(get(0x3c), "AHB2 gate closed").toBe(0)
+    write(0x40023834, 1 << 7)
+    const resets = () => [0x0c, 0x3c, 0x5c, 0x804, 0xe00, 0xb00, 0xb20].map(get)
+    const cold = [0x1440, 0x2000, 0x03f40140, 2, 0x200b8000, 0x8000, 0]
+    expect.soft(resets(), "PHY, CID, FIFO configuration, disconnect, power, OUT endpoints 0 and 1").toEqual(cold)
+    expect.soft([0x28, 0x104, 0x108, 0x10c, 0x110, 0x114, 0x118].map(get), "TX FIFO allocation").toEqual([
+      0x02000200, 0x02000400, 0x02000600, 0x02000800, 0x02000a00, 0x02000c00, 0,
+    ])
+    expect.soft([0x40, 0x44, 0x48, 0x4c, 0x50].map(get), "TinyUSB core identification").toEqual([
+      0x4f54320a, 0, 0x229ed520, 0x0200d1e8, 0x17f08030,
+    ])
+    expect.soft(reported(), "core identification").toEqual([])
+    for (const [offset, input, kept] of [
+      [0x0c, 0, 0x40], [0x18, 0x08c20000, 0x08800000], [0x38, 0x3f0000, 0x210000], [0x54, 0x10008003, 0x10000003],
+      [0x810, 0xffff, 0x207b], [0x814, 0xffff, 0x313b], [0xe00, 0xff, 0x200b8023],
+      [0x9b0, 0x80040, 0x80040], [0xbb0, 0x80040, 0x80040], [0x9d0, 0x80040, 0], [0xbd0, 0x80040, 0],
+    ]) {
+      put(offset, input)
+      expect.soft(get(offset), `OTG FS +0x${offset.toString(16)}`).toBe(kept)
+    }
+    put(0x81c, 1 << 5)
+    put(0x834, 1 << 5)
+    put(0x18, 1 << 18)
+    expect.soft(pending(67), "global mask closed").toBe(false)
+    put(8, 1)
+    expect.soft(pending(67), "EP5 TX FIFO empty").toBe(true)
+    put(0x3c, 1)
+    write(0x40023814, 1 << 7)
+    write(0x40023814, 0)
+    expect.soft(resets(), "OTGFSRST").toEqual(cold)
+    clearPending(67)
+    put(0x18, 0x04000020)
+    put(8, 1)
+    expect.soft(pending(67), "device mode ignores empty host FIFOs").toBe(false)
+    put(0x800, 0x73)
+    put(0x804, 0x800)
+    put(0x38, 0x210000)
+    put(0xe00, 0x23)
+    put(0x10, 1)
+    expect.soft([8, 0x18, 0x800, 0x804, 0x38, 0xe00].map(get), "CSRST retention").toEqual([0, 0, 0x02200003, 0, 0x210000, 0x200b8003])
+  })
+
+  it("completes F446 transfers as firmware drains RX (RM0390 pp. 1069, 1103, 1110, 1120, 1151, 1166–1179, 1231–1238, 1245–1246)", () => {
+    const usb = new OtgFs(OTG_FS_F446)
+    const get = (offset: number) => usb.read(offset, 4)
+    const put = (offset: number, value: number) => usb.write(offset, value, 4)
+    let vbus = 5
+    usb.vbusPin = () => vbus
+    usb.dpPin = () => 3.3
+    usb.peer = { wake() {}, sofEpoch: null, powered: true }
+    put(0x38, 0x210000)
+    put(0x804, 0)
+    usb.busReset(false)
+    put(0x10, 2)
+    expect.soft([get(0x10), get(0x808)], "partial reset retains enumeration and live D+").toEqual([0x80000000, 0x800006])
+    put(0x24, 16)
+    put(0xb30, 0x80008)
+    put(0xb20, 0x84088007)
+    put(0xb30, 0)
+    expect.soft([get(0xb20) & 2047, get(0xb30)], "7 byte MPS and protected OUT size").toEqual([7, 0x80008])
+    expect.soft(usb.outToken(0, 1, new Uint8Array(6), 0), "13 words reserved for SETUP").toBe("nak")
+    put(0x24, 32)
+    expect.soft(usb.outToken(0, 1, new Uint8Array(6), 0), "short OUT").toBe("ack")
+    expect.soft([get(0xb30), get(0xb20) >>> 31, get(0xb20) & 0x20000], "count, enable, NAK").toEqual([8, 1, 0x20000])
+    expect.soft(get(0x20), "data status").toBe(0x40061)
+    usb.fifoRead()
+    usb.fifoRead()
+    expect.soft([get(0xb30), get(0xb28)], "drained before XFRC").toEqual([2, 0])
+    expect.soft([get(0x20), get(0xb28), get(0xb20) >>> 31], "completion pop").toEqual([0x60001, 1, 0])
+    put(0x804, 0x200)
+    expect.soft([get(0x14) & 128, get(0x20), get(0x14) & 128], "global NAK pop").toEqual([0, 0x20000, 128])
+    put(0xb10, 0x60080018)
+    put(0xb00, 0x80200000)
+    expect.soft(usb.setup(0, Uint8Array.of(0, 1, 0, 0, 0, 0, 1, 0)), "SETUP bypasses NAK").toBe("ack")
+    get(0x20)
+    usb.fifoRead()
+    usb.fifoRead()
+    usb.outToken(0, 0, Uint8Array.of(1), 1)
+    expect.soft([get(0x20), get(0xb00) >>> 31, get(0xb08)], "SETUP done").toEqual([0x80000, 0, 8])
+    put(0x804, 0x400)
+    put(0xb10, 0x80040)
+    put(0xb00, 0x84000000)
+    usb.outToken(0, 0, Uint8Array.of(1), 1)
+    get(0x20)
+    usb.fifoRead()
+    expect.soft(get(0x20), "control write status phase, DATA0 completion").toBe(0x08060000)
+    put(0x930, 0x480024)
+    put(0x920, 0x84488004)
+    for (let i = 0; i < 9; i++) usb.fifoWrite(1, i)
+    expect.soft(get(0x930), "only eight four-byte packets posted").toBe(0x480004)
+    const reported: string[] = []
+    usb.onUnsupported = (what) => reported.push(what)
+    put(0x10, 0x420)
+    put(0x930, 0x100050)
+    put(0x920, 0x84488040)
+    for (let i = 0; i < 16; i++) usb.fifoWrite(1, i)
+    get(0x938)
+    for (let i = 0; i < 4; i++) usb.fifoWrite(1, i)
+    get(0x938)
+    expect.soft(reported, "64 and 16 bytes written whole").toEqual([])
+    put(0x10, 0x420)
+    usb.fifoWrite(1, 0)
+    get(0x938)
+    expect.soft(reported.join(), "endpoint register read inside a packet").toContain("ES0298 2.16.1")
+    const depthProblems = [16, 15].map((words) => {
+      put(0x104, (words << 16) | 0x200)
+      return usb.status().problems.filter((what) => what.includes("at least 16 words")).length
+    })
+    expect.soft(depthProblems, "a TX FIFO of 16 words is the smallest allowed (RM0390 p. 1132)").toEqual([0, 1])
+    put(0x104, (16 << 16) | 0x200)
+    put(0x10, 0x420)
+    put(0x930, 0x180080)
+    put(0x920, 0x84488040)
+    reported.length = 0
+    for (let i = 0; i < 16; i++) usb.fifoWrite(1, i)
+    expect.soft(reported, "16 words fit").toEqual([])
+    usb.fifoWrite(1, 16)
+    expect.soft(reported.join(), "the 17th does not").toContain("past its 16 words")
+    usb.busReset(true)
+    expect.soft([get(0x920) & 0x8000, get(0xb20) & 0x8000], "USB reset deactivates both directions").toEqual([0, 0])
+    vbus = 0.8
+    usb.lineChanged()
+    expect.soft(get(4) & 4, "session end threshold excluded").toBe(0)
+    vbus = 0.79
+    usb.lineChanged()
+    expect.soft(get(4) & 4, "session end below 0.8 V").toBe(4)
+    put(4, 4)
+    expect.soft(get(4) & 4, "SEDET W1C").toBe(0)
+  })
+})
 
 describe("USB OTG FS device under ST's CDC library", () => {
   it("enumerates as Linux sees it: STM32 Virtual ComPort, 0483:5740, cdc_acm bound", () => {

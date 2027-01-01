@@ -40,12 +40,21 @@ const F767_LQFP144 = {
   PB8: 139, PB9: 140, PE0: 141, PE1: 142, PDR_ON: 143,
 }
 const LQFP64 = { VBAT: 1, PC13: 2, PH0: 5, PH1: 6, NRST: 7, VSSA: 12, VDDA: 13, PA0: 14, PA13: 46, PA14: 49, PD2: 54, BOOT0: 60, PB9: 62 }
+const F446_LQFP64 = {
+  VBAT: 1, PC13: 2, PC14: 3, PC15: 4, PH0: 5, PH1: 6, NRST: 7, PC0: 8, PC1: 9, PC2: 10, PC3: 11,
+  VSSA: 12, VDDA: 13, PA0: 14, PA1: 15, PA2: 16, PA3: 17, PA4: 20, PA5: 21, PA6: 22, PA7: 23, PC4: 24,
+  PC5: 25, PB0: 26, PB1: 27, PB2: 28, PB10: 29, VCAP_1: 30, PB12: 33, PB13: 34, PB14: 35, PB15: 36,
+  PC6: 37, PC7: 38, PC8: 39, PC9: 40, PA8: 41, PA9: 42, PA10: 43, PA11: 44, PA12: 45, PA13: 46,
+  PA14: 49, PA15: 50, PC10: 51, PC11: 52, PC12: 53, PD2: 54, PB3: 55, PB4: 56, PB5: 57, PB6: 58,
+  PB7: 59, BOOT0: 60, PB8: 61, PB9: 62,
+}
 const UFQFPN48 = { VBAT: 1, PC13: 2, PH0: 5, PH1: 6, NRST: 7, VSSA: 8, VDDA: 9, PA0: 10, PA13: 34, PA14: 37, BOOT0: 44, PB9: 46 }
 
 const CHIPS = [
   { id: "stm32f767zi", name: "STM32F767ZI", pkg: "LQFP144", io: 114, at: F767_LQFP144, source: "DS11532 pp. 18, 57, 66–85", vdd: [17, 30, 39, 52, 62, 72, 84, 108, 131, 144], vss: [16, 38, 51, 61, 83, 94, 107, 120, 130], ports: "ABCDEFGH" },
   { id: "stm32f407vg", name: "STM32F407VG", pkg: "LQFP100", io: 82, at: LQFP100, vdd: [11, 19, 28, 50, 75, 100], vss: [10, 27, 74, 99], ports: "ABCDEH" },
   { id: "stm32f407zg", name: "STM32F407ZG", pkg: "LQFP144", io: 114, at: LQFP144, vdd: [17, 30, 39, 52, 62, 72, 84, 95, 108, 121, 131, 144], vss: [16, 38, 51, 61, 83, 94, 107, 120, 130], ports: "ABCDEFGH" },
+  { id: "stm32f446re", name: "STM32F446RE", pkg: "LQFP64", io: 50, at: F446_LQFP64, source: "DS10693 pp. 14, 40, 46–57", vdd: [19, 32, 48, 64], vss: [18, 31, 47, 63], ports: "ABCDH" },
   { id: "stm32f405rg", name: "STM32F405RG", pkg: "LQFP64", io: 51, at: LQFP64, vdd: [19, 32, 48, 64], vss: [18, 63], ports: "ABCDH" },
   { id: "stm32f411ce", name: "STM32F411CE", pkg: "UFQFPN48", io: 36, at: UFQFPN48, vdd: [24, 36, 48], vss: [23, 35, 47], ports: "ABCH" },
   { id: "stm32f401cc", name: "STM32F401CC", pkg: "UFQFPN48", io: 36, at: UFQFPN48, vdd: [24, 36, 48], vss: [23, 35, 47], ports: "ABCH" },
@@ -71,7 +80,7 @@ describe("STM32 bare chips", () => {
     for (const { id, name, pkg } of CHIPS) expect.soft(getDef(id), id).toMatchObject({ category: "mcus", chip: id, name, info: { Package: pkg } })
   })
 
-  it("bring out every I/O the package bonds, and only those", () => {
+  it("bring out every I/O the package bonds, and only those (DS10693 pp. 14, 40, 46–57)", () => {
     for (const { id, io, ports, source } of CHIPS) {
       const label = source ? `${id} (${source})` : id
       const gpio = getDef(id)!.pins.filter((p) => p.mcu)
@@ -80,7 +89,7 @@ describe("STM32 bare chips", () => {
     }
   })
 
-  it("number their pins as the datasheet's pin table", () => {
+  it("number their pins as the datasheet's pin table (DS10693 pp. 40, 46–57)", () => {
     for (const { id, at, vdd, vss, source } of CHIPS) {
       const label = source ? `${id} (${source})` : id
       const pin = (name: string) => getDef(id)!.pins.find((p) => p.id === name)
@@ -91,7 +100,7 @@ describe("STM32 bare chips", () => {
   })
 })
 
-describe.each(["stm32f401cc", "stm32f401ce", "stm32f405rg", "stm32f407vg", "stm32f407zg", "stm32f411ce", "stm32f429zi", "stm32f746ig", "stm32f767zi"])("STM32 bare chip %s with a supply pin missing", (id) => {
+describe.each(["stm32f401cc", "stm32f401ce", "stm32f405rg", "stm32f407vg", "stm32f407zg", "stm32f411ce", "stm32f429zi", "stm32f446re", "stm32f746ig", "stm32f767zi"])("STM32 bare chip %s with a supply pin missing", (id) => {
   const firmware = "exam-pvd.elf"
   const image = patchWords(readFileSync(join(FIRMWARE, "examples", firmware)), { g_pfnVectors: 0x20010000 })
   const chipOn = (pins: string[], more?: (at: { dd: PlacedObject; gnd: PlacedObject; v33: PlacedObject } & ReturnType<typeof builder>) => void) => {
@@ -167,8 +176,11 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
     return { dd, order, word, loop, run, ...b }
   }
 
-  it("holds the F767 in reset on NRST or brown-out and feeds both VCAP pins (DS11532 pp. 106, 110, 112–113, 156–157, RM0410 pp. 114, 143)", async () => {
-    const reset = await powered("stm32f767zi", { VDD: "3.3 V", VDDA: "3.3 V" })
+  it.each([
+    { id: "stm32f446re", vcap: ["VCAP_1"], uf: 4.7, bor3Start: 0x0fffaae2, source: "DS10693 pp. 40, 76–80, 117, RM0390 pp. 86, 95, 112" },
+    { id: "stm32f767zi", vcap: ["VCAP_1", "VCAP_2"], uf: 2.2, bor3Start: 0xffffaaf2, source: "DS11532 pp. 106, 110, 112–113, 156–157, RM0410 pp. 114, 143" },
+  ])("holds $id in reset on NRST or brown-out and feeds VCAP by voltage scale ($source)", async ({ id, vcap, uf, bor3Start }) => {
+    const reset = await powered(id, { VDD: "3.3 V", VDDA: "3.3 V" })
     const nrst = reset.place("supply", -10, 12)
     reset.wire(nrst, "V", reset.dd, "NRST")
     for (const [volts, up] of [[1.11, false], [1.78, false], [1.79, true], [1.12, true]] as const) {
@@ -187,7 +199,7 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
       const levels = [3.3, falling + 0.01, falling - 0.01, rising - 0.01, rising + 0.01]
       const switches: string[] = []
       const capacitors: string[] = []
-      const { dd, loop, run } = await powered("stm32f767zi", {}, (b, chip, gnd) => {
+      const { dd, loop, run } = await powered(id, {}, (b, chip, gnd) => {
         b.wire(chip, "VDD", chip, "VDDA")
         levels.forEach((v, i) => {
           const rail = b.place("supply", 40, i * 6, { voltage: `${v} V` })
@@ -197,8 +209,8 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
           switches.push(partKey(sw.id, "SW"))
           b.doc.parts[switches[i]] = { on: i === 0 }
         })
-        for (const pin of ["VCAP_1", "VCAP_2"]) {
-          const cap = b.place("capacitor", 20, pin === "VCAP_1" ? 0 : 6, { value: "2.2 µF" })
+        for (const pin of vcap) {
+          const cap = b.place("capacitor", 20, pin === "VCAP_1" ? 0 : 6, { value: `${uf} µF` })
           capacitors.push(pinKey(cap.id, "1"))
           b.wire(chip, pin, cap, "1")
           b.wire(cap, "2", gnd, "GND")
@@ -213,7 +225,7 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
       const scaled = run(1)
       bus.write32(rcc, bus.read32(rcc) & ~(1 << 24))
       const resetScale = run(1)
-      for (const pin of ["VCAP_1", "VCAP_2"]) {
+      for (const pin of vcap) {
         expect.soft(scaled.pinVoltage[pinKey(dd.id, pin)], `${pin} at VOS ${vos}`).toBeNear(volts, 0.001)
         expect.soft(resetScale.pinVoltage[pinKey(dd.id, pin)], `${pin} with PLL off`).toBeNear(1.14, 0.001)
       }
@@ -223,20 +235,21 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
       const steady = run(10)
       for (const key of capacitors) {
         const charge = steady.pinCurrent[key] * (steady.time - changed.time)
-        expect.soft(charge, `settled 2.2 µF at VOS ${vos}, charge within 1 mV`).toBeNear(0, 2.2e-6 * 0.001)
+        expect.soft(charge, `settled ${uf} µF at VOS ${vos}, charge within 1 mV`).toBeNear(0, uf * 1e-6 * 0.001)
       }
       loop.setTiming({ mode: "fixed", precision: 1 })
       bus.write32(0x40023c08, 0x08192a3b)
       bus.write32(0x40023c08, 0x4c5d6e7f)
-      bus.write32(0x40023c14, 0xffffaaf2 | (bor << 2))
+      bus.write32(0x40023c14, bor3Start | (bor << 2))
       for (const [i, up] of [true, true, false, false, true].entries()) {
         loop.setParts(Object.fromEntries(switches.map((key, j) => [key, { on: j === i }])))
         expect.soft(run(1).mcus[dd.id].powered, `BOR_LEV ${bor}, ${levels[i]} V`).toBe(up)
       }
+      loop.dispose()
     }
     const { doc, place, wire } = builder(GRID)
-    const bor3 = registerScript([[0x40023c08, 0x08192a3b], [0x40023c08, 0x4c5d6e7f], [0x40023c14, 0xffffaaf2]])
-    const chip = place("stm32f767zi", 0, 0, { firmware: "bor.elf", firmwareData: bor3.toString("base64") })
+    const bor3 = registerScript([[0x40023c08, 0x08192a3b], [0x40023c08, 0x4c5d6e7f], [0x40023c14, bor3Start]])
+    const chip = place(id, 0, 0, { firmware: "bor.elf", firmwareData: bor3.toString("base64") })
     const supply = place("supply", -10, 0, { voltage: "3.3 V" })
     for (const pin of ["VDD", "VDDA"]) wire(supply, "V", chip, pin)
     wire(chip, "VSS", place("ground", -10, 10), "GND")
@@ -254,13 +267,15 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
   })
 
   it.each([
+    { id: "stm32f446re", rail: "VDD", pads: ["PA5"], adjacent: [], loaded: { pin: "PA5", ohms: 392.9, volts: 3.1432 }, source: "DS10693 pp. 48, 52, 76, 117–120, ST LQFP64 IBIS lines 11465, 11569",
+      inputs: [{ pin: "PC6", rising: 1.11, falling: 0.59 }], outside: [{ volts: 5.3, warning: "FTf PC6 operation above 5.20 V" }] },
     { id: "stm32f746ig", rail: "VDDUSB", pads: ["PA11", "PA12", "PB14", "PB15"], adjacent: ["PA10", "PB13"], source: "DS10916 pp. 104, 144–145" },
-    { id: "stm32f767zi", rail: "VDDUSB", pads: ["PA11", "PA12", "PB14", "PB15"], adjacent: ["PA10", "PB13"], loaded: "PA10", source: "DS11532 pp. 106, 109, 156–159" },
+    { id: "stm32f767zi", rail: "VDDUSB", pads: ["PA11", "PA12", "PB14", "PB15"], adjacent: ["PA10", "PB13"], loaded: { pin: "PA10", ohms: 362.5, volts: 2.9 }, source: "DS11532 pp. 106, 109, 156–159" },
     { id: "stm32f767zi", rail: "VDDSDMMC", pads: ["PD6", "PD7", "PG9", "PG10", "PG11", "PG12"], adjacent: ["PD5", "PG13"], source: "DS11532 pp. 106, 108, 156–158, RM0410 p. 120",
       inputs: [{ pin: "PF0", rising: 1.785, falling: 1.115 }, { pin: "PG9", rising: 1.11, falling: 0.59 }] },
-  ])("drive and read $id pads on $rail and their neighbours on VDD ($source)", async ({ id, rail, pads, adjacent, loaded, inputs }) => {
+  ])("drive and read $id pads on $rail under load ($source)", async ({ id, rail, pads, adjacent, loaded, inputs, outside = [] }) => {
     for (const { pin, rising, falling } of inputs ?? []) {
-      const b = await powered(id, { VDD: "3.3 V", VDDA: "3.3 V", [rail]: "1.8 V" })
+      const b = await powered(id, { VDD: "3.3 V", VDDA: rail === "VDD" ? "1.8 V" : "3.3 V", [rail]: "1.8 V" })
       const source = b.place("supply", 40, 0)
       b.wire(source, "V", b.dd, pin)
       for (const [volts, bit] of [[rising - 0.01, 0], [rising + 0.01, 1], [1.8, 1], [falling + 0.01, 1], [falling - 0.01, 0]]) {
@@ -270,28 +285,36 @@ describe("STM32 bare chip rails that feed only some circuits", () => {
         const levels = await b.word(bench + 16 + 2 * (pin.charCodeAt(1) - 65), 2)
         expect.soft((levels >> Number(pin.slice(2))) & 1, `${pin} at ${volts} V`).toBe(bit)
       }
+      for (const { volts, warning } of outside) {
+        source.props = { voltage: `${volts} V` }
+        b.loop.setDoc(b.doc)
+        const snap = b.run(1)
+        expect.soft(snap.mcus[b.dd.id].unmodelled.map(u => u.block), `${pin} operating range`).toContainEqual(expect.stringContaining(warning))
+        expect.soft(snap.damage[b.dd.id], `${pin} below VDD + 4 V`).toBeUndefined()
+      }
       b.loop.dispose()
     }
-    for (const [voltage, high] of [["3.3 V", 3.3], ["1.8 V", 1.8], [null, 0]] as const) {
+    const rails = [["3.3 V", 3.3], ["1.8 V", 1.8], [null, 0]] as const
+    for (const [voltage, high] of rail === "VDD" ? [rails[0]] : rails) {
       const { dd, order, word } = await powered(id, { VDD: "3.3 V", VDDA: "3.3 V", ...(voltage ? { [rail]: voltage } : {}) }, (b, chip, gnd) => {
         ;[...pads, ...adjacent].forEach((pin, i) => {
-          const load = b.place("resistor", 40, 4 * i, { value: pin === loaded ? "362.5 Ω" : "100 kΩ" })
+          const load = b.place("resistor", 40, 4 * i, { value: pin === loaded?.pin ? `${loaded.ohms} Ω` : "100 kΩ" })
           b.wire(chip, pin, load, "1")
           b.wire(load, "2", gnd, "GND")
         })
       })
       for (const pin of [...pads, ...adjacent]) {
         const pad = (pin.charCodeAt(1) - 65) * 16 + Number(pin.slice(2))
-        const volts = pads.includes(pin) ? high : pin === loaded ? 2.9 : 3.3
+        const volts = pin === loaded?.pin ? loaded.volts : pads.includes(pin) ? high : 3.3
         const snap = await order(DRIVE, pad)
         expect.soft(await word(bench + 12, 4), `${rail} ${high} V, ${pin}: ordered`).toBe(pad)
         expect.soft(await word(bench + 4, 4), `${rail} ${high} V, ${pin}: applied`).toBe(await word(bench, 4))
-        expect.soft(snap.pinVoltage[pinKey(dd.id, pin)], `${rail} ${high} V, ${pin} driven high`).toBeNear(volts, 0.02)
+        expect.soft(snap.pinVoltage[pinKey(dd.id, pin)], `${rail} ${high} V, ${pin} driven high`).toBeNear(volts, rail === "VDD" ? 0.001 : 0.02)
       }
       await order(LISTEN_PULLED_UP)
       for (const pin of pads) {
         const levels = await word(bench + 16 + 2 * (pin.charCodeAt(1) - 65), 2)
-        expect.soft((levels >> Number(pin.slice(2))) & 1, `${rail} ${high} V, ${pin} released to pull-up`).toBe(Number(high > 0))
+        expect.soft((levels >> Number(pin.slice(2))) & 1, `${rail} ${high} V, ${pin} released to pull-up`).toBe(Number(high > 0 && pin !== loaded?.pin))
       }
     }
   })

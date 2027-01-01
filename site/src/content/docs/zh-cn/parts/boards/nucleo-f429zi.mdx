@@ -207,7 +207,7 @@ LD6 亮起表示 +5 V 电源已接通。只接外部 3.3 V 时，它不会亮（
 </Example>
 
 <Example id="nucleo-f429zi-adc" title="比较 PWM 占空比与 DAC 输出波形" app="nucleo-adc">
-运行 *Nucleo ADC and DAC*。10 kΩ [电位器](part:potentiometer) RV1 接在 +3V3 与[地](part:ground)之间。D24 通过 1 kΩ 电阻驱动红色 LED。εmul 中两个接地符号与板上的 GND 相通。实物接线时，电位器和 LED 回路都要接回板上的 GND。
+运行 *Nucleo ADC and DAC*。10 kΩ [电位器](part:potentiometer) RV1 接在 +3V3 与[地](part:ground)之间。D24 通过 1 kΩ 电阻驱动红色 LED。所有接地符号都是同一个节点，CN9 上 GND 引出的导线把它与开发板相连。实物接线时，电位器和 LED 回路都要接回板上的 GND。
 
 选中 RV1，把 *Wiper position* 从 0.70 调到 0.20，滑动端就向 3.3 V 这一端移动。模数转换器读取 A0 的电压，程序根据读数决定每毫秒内 LD1 亮多长时间。这种调光方法称为脉宽调制（PWM）。
 

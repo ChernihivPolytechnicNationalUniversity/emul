@@ -68,6 +68,7 @@ export class L4Dma extends RegBlock implements Clocked {
   clocked: () => boolean = () => true
   readBus: (addr: number, size: 1 | 2 | 4) => number = () => 0
   writeBus: (addr: number, value: number, size: 1 | 2 | 4) => void = () => {}
+  cyclesUntilReadable: (addr: number) => number = () => 0
   levelOf: (source: string) => boolean | null = () => null
 
   constructor(spec: DmaSpec, index: number) {
@@ -181,6 +182,11 @@ export class L4Dma extends RegBlock implements Clocked {
       this.remaining = Infinity
       const i = this.select()
       if (i < 0) break
+      const stalled = this.cyclesUntilReadable(this.addresses(i).from)
+      if (stalled) {
+        this.remaining = cycles + stalled
+        break
+      }
       this.transfer(i)
       this.refresh()
     }
@@ -192,18 +198,24 @@ export class L4Dma extends RegBlock implements Clocked {
     if (this.regs[base(i)] & flag) this.raiseIrq(this.spec.irqs[i])
   }
 
+  private addresses(i: number) {
+    const b = base(i), cr = this.regs[b]
+    const done = this.counts[i] - this.regs[b + 1]
+    const ps = sizes[(cr >>> 8) & 3], ms = sizes[(cr >>> 10) & 3]
+    const p = ((this.regs[b + 2] & -ps) + (cr & PINC ? done * ps : 0)) >>> 0
+    const m = ((this.regs[b + 3] & -ms) + (cr & MINC ? done * ms : 0)) >>> 0
+    return { ps, ms, p, m, from: cr & DIR ? m : p }
+  }
+
   private transfer(i: number) {
     const b = base(i), cr = this.regs[b]
     this.pending[i] = 0
-    const done = this.counts[i] - this.regs[b + 1]
-    const ps = sizes[(cr >>> 8) & 3], ms = sizes[(cr >>> 10) & 3]
+    const { ps, ms, p, m } = this.addresses(i)
     if (!ps || !ms) {
       this.regs[b] &= ~EN
       this.flag(i, TE)
       return
     }
-    const p = ((this.regs[b + 2] & -ps) + (cr & PINC ? done * ps : 0)) >>> 0
-    const m = ((this.regs[b + 3] & -ms) + (cr & MINC ? done * ms : 0)) >>> 0
     try {
       if (cr & DIR) this.writeBus(p, this.readBus(m, ms), ps)
       else this.writeBus(m, this.readBus(p, ps), ms)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { STM32F429ZI, STM32F746IG, STM32F767ZI, type ChipProfile } from "@/mcu/chip"
+import { STM32F429ZI, STM32F446RE, STM32F746IG, STM32F767ZI, type ChipProfile } from "@/mcu/chip"
 import { Stm32 } from "@/mcu/stm32f429"
 
 const RCC_APB1ENR = 0x40023840
@@ -7,6 +7,7 @@ const USART3 = 0x40004800
 const USART3EN = 1 << 18
 type Register = "CR1" | "CR2" | "CR3" | "RQR"
 const OFFSETS: Record<string, Partial<Record<Register, number>>> = {
+  [STM32F446RE.name]: { CR1: 0x0c, CR2: 0x10, CR3: 0x14 },
   [STM32F429ZI.name]: { CR1: 0x0c, CR2: 0x10, CR3: 0x14 },
   [STM32F767ZI.name]: { CR1: 0x00, CR2: 0x04, CR3: 0x08, RQR: 0x18 },
   [STM32F746IG.name]: { CR1: 0x00, CR2: 0x04, CR3: 0x08, RQR: 0x18 },
@@ -46,10 +47,10 @@ const F7_MODELLED: [Register, number][] = [
   ["RQR", 1 << 3],
 ]
 
-function usart3(chip: ChipProfile) {
+function serial(chip: ChipProfile, base = USART3, gate = USART3EN) {
   const mcu = new Stm32(chip)
-  mcu.bus.write(RCC_APB1ENR, USART3EN, 4)
-  const address = (register: Register) => USART3 + OFFSETS[chip.name][register]!
+  mcu.bus.write(RCC_APB1ENR, gate, 4)
+  const address = (register: Register) => base + OFFSETS[chip.name][register]!
   return {
     write: (register: Register, value: number) => mcu.bus.write(address(register), value, 4),
     read: (register: Register) => mcu.bus.read(address(register), 4) >>> 0,
@@ -58,7 +59,7 @@ function usart3(chip: ChipProfile) {
 }
 
 function reported(chip: ChipProfile, register: Register, bits: number) {
-  const u = usart3(chip)
+  const u = serial(chip)
   u.write(register, bits)
   return u.reported()
 }
@@ -78,7 +79,7 @@ describe("USART modes the model lacks", () => {
   })
 
   it("include MSB first with parity, whose bit the reference manual does not place", () => {
-    const u = usart3(STM32F746IG)
+    const u = serial(STM32F746IG)
     u.write("CR2", 1 << 19)
     expect(u.reported(), "MSB first alone is modelled").toEqual([])
     u.write("CR1", 1 << 10)
@@ -86,11 +87,14 @@ describe("USART modes the model lacks", () => {
   })
 
   it.each([
-    { chip: STM32F746IG, cr1: 0x1ffffffd, cr3: 0x000effff },
-    { chip: STM32F767ZI, cr1: 0x1fffffff, cr3: 0x00feffff },
-  ])("keep reserved control bits at zero on $chip.name (RM0385 pp. 1055–1059, RM0410 pp. 1279–1284)", ({ chip, cr1, cr3 }) => {
-    const u = usart3(chip)
-    for (const [register, readBack] of [["CR1", cr1], ["CR2", 0xffffff70], ["CR3", cr3]] as const) {
+    { chip: STM32F746IG, port: "USART3", cr1: 0x1ffffffd, cr2: 0xffffff70, cr3: 0x000effff },
+    { chip: STM32F767ZI, port: "USART3", cr1: 0x1fffffff, cr2: 0xffffff70, cr3: 0x00feffff },
+    { chip: STM32F446RE, port: "USART3", cr1: 0xbfff, cr2: 0x7f6f, cr3: 0x0fff },
+    { chip: STM32F446RE, port: "UART4", base: 0x40004c00, gate: 1 << 19, cr1: 0xbfff, cr2: 0x706f, cr3: 0x0fcf },
+    { chip: STM32F446RE, port: "UART5", base: 0x40005000, gate: 1 << 20, cr1: 0xbfff, cr2: 0x706f, cr3: 0x0fcf },
+  ])("keep reserved bits at zero on $chip.name $port (RM0385 pp. 1055–1059, RM0410 pp. 1279–1284, RM0390 pp. 59, 146–147, 817–822)", ({ chip, base, gate, cr1, cr2, cr3 }) => {
+    const u = serial(chip, base, gate)
+    for (const [register, readBack] of [["CR1", cr1], ["CR2", cr2], ["CR3", cr3]] as const) {
       u.write(register, 0xffffffff)
       expect.soft(u.read(register).toString(16), register).toBe(readBack.toString(16))
       u.write(register, 0)

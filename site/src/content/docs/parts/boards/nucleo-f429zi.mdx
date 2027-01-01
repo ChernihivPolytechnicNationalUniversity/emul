@@ -207,7 +207,7 @@ Look for a number ending in 9. Every tenth message starts with `Крок` in pla
 </Example>
 
 <Example id="nucleo-f429zi-adc" title="Compare PWM duty with the DAC waveform" app="nucleo-adc">
-Run *Nucleo ADC and DAC*. The 10 kΩ [potentiometer](part:potentiometer) RV1 connects between +3V3 and [ground](part:ground). D24 drives the red LED through 1 kΩ. Both ground symbols share the board’s GND in εmul. On a physical board, return both the potentiometer and the LED circuit to GND.
+Run *Nucleo ADC and DAC*. The 10 kΩ [potentiometer](part:potentiometer) RV1 connects between +3V3 and [ground](part:ground). D24 drives the red LED through 1 kΩ. All ground symbols are one node, and the wire from GND on CN9 joins that node to the board. On a physical board, return both the potentiometer and the LED circuit to GND.
 
 Select RV1 and change *Wiper position* from 0.70 to 0.20. The wiper moves toward the 3.3 V end. The analog-to-digital converter reads A0 and the program sets the fraction of each millisecond that LD1 is on. This is pulse-width modulation (PWM).
 

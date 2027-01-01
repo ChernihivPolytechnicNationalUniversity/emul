@@ -46,6 +46,7 @@ export const partPrints: PartPrints = {
     U9: "LAN8742A", U11: "KMS-1102NL", JP3: "JP3 | E5V | U5V | VIN-5V", LD1: "LD1", LD2: "LD2", LD3: "LD3", LD6: "LD6", LD7: "LD7", LD8: "LD8",
   },
   "nucleo-l476rg": {
+    "U5 of nucleo-f446re": "STM32F446 | RET6U",
     B1: "USER", B2: "RESET", CN6: "POWER", CN8: "AIN", JP5: "PWR", JP6: "IDD", LD2: "LD2", LD3: "LD3", SB2: "0", U3: "LD50", U5: "STM32L476 | RGT6U",
     C16: "E106", C17: "C106", R10: "363", R11: "01A", R12: "103", R15: "01D", R16: "18B", R17: "0", R18: "0", R19: "0", R20: "01A", R21: "01A",
     R24: "01A", R25: "01A", R28: "472", R29: "01A", R30: "472", R31: "511", R32: "01B", R33: "103", R34: "0", R36: "0",

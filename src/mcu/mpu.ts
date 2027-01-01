@@ -67,6 +67,60 @@ const PRIVILEGED_DEFAULT_MAP = 3
 
 export type Refusal = (addr: number, access: number, unprivilegedPpb: boolean) => never
 
+export class AlignedOnly implements MemoryPort {
+  private port!: MemoryPort
+  private readonly refuse: (addr: number) => never
+
+  constructor(refuse: (addr: number) => never) {
+    this.refuse = refuse
+  }
+
+  over(port: MemoryPort) {
+    this.port = port
+    return this
+  }
+
+  get slow() {
+    return this.port.slow
+  }
+  set slow(value: boolean) {
+    this.port.slow = value
+  }
+  private check(addr: number, size: 2 | 4) {
+    if (addr & (size - 1)) this.refuse(addr)
+  }
+  read(addr: number, size: 1 | 2 | 4) {
+    if (size !== 1) this.check(addr, size)
+    return this.port.read(addr, size)
+  }
+  write(addr: number, value: number, size: 1 | 2 | 4) {
+    if (size !== 1) this.check(addr, size)
+    this.port.write(addr, value, size)
+  }
+  read8(addr: number) {
+    return this.port.read8(addr)
+  }
+  read16(addr: number) {
+    this.check(addr, 2)
+    return this.port.read16(addr)
+  }
+  read32(addr: number) {
+    this.check(addr, 4)
+    return this.port.read32(addr)
+  }
+  write8(addr: number, v: number) {
+    this.port.write8(addr, v)
+  }
+  write16(addr: number, v: number) {
+    this.check(addr, 2)
+    this.port.write16(addr, v)
+  }
+  write32(addr: number, v: number) {
+    this.check(addr, 4)
+    this.port.write32(addr, v)
+  }
+}
+
 export class MemoryGuard implements MemoryPort {
   private readonly bus: Bus
   private readonly pageMem: (Memory | null)[]
