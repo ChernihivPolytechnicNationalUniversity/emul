@@ -1,3 +1,4 @@
+import { w25qCommand } from "@/sim/w25q"
 import { crc8 } from "@/sim/onewire"
 import type { FrameLog, Packet } from "./frame-log"
 import type { Protocol } from "./decoder-config"
@@ -20,7 +21,7 @@ interface Stack {
   clone(): Stack
 }
 
-export type StackId = "auto" | "auto-eeprom2" | "off" | "ssd1306" | "eeprom" | "eeprom2" | "lcd" | "ds18b20" | "lis302dl" | "lis3dsh" | "enc28j60"
+export type StackId = "auto" | "auto-eeprom2" | "off" | "ssd1306" | "eeprom" | "eeprom2" | "lcd" | "ds18b20" | "lis302dl" | "lis3dsh" | "enc28j60" | "w25q"
 
 /** What the picker offers for each bus: Auto routes by address where the bus has one. */
 export const STACKS: Record<Exclude<Protocol, "none">, { id: StackId; label: string }[]> = {
@@ -38,6 +39,7 @@ export const STACKS: Record<Exclude<Protocol, "none">, { id: StackId; label: str
     { id: "lis3dsh", label: "LIS3DSH" },
     { id: "lis302dl", label: "LIS302DL" },
     { id: "enc28j60", label: "ENC28J60" },
+    { id: "w25q", label: "W25Q flash" },
   ],
   onewire: [
     { id: "auto", label: "Auto (DS18B20)" },
@@ -575,6 +577,29 @@ class Enc28j60 implements Stack {
   }
 }
 
+// --- W25Q serial flash (SPI) --------------------------------------------------------------------
+
+/** One frame is one command (W25Q128JV §8.1.2): its code, an address of three bytes, empty bytes, data. */
+class Flash25 implements Stack {
+  clone() {
+    return this
+  }
+
+  describe(p: Packet): Meaning | null {
+    if (!p.data.length) return null
+    const device = "W25Q"
+    const [code] = p.data
+    const known = w25qCommand(code)
+    if (!known) return { device, text: `unknown command ${hex2(code)}`, tone: "error" }
+    const { name, address, dummy } = known
+    const data = 1 + (address ? 3 : 0) + dummy
+    const where = address && p.data.length >= 4 ? ` @ 0x${((p.data[1] << 16) | (p.data[2] << 8) | p.data[3]).toString(16).toUpperCase().padStart(6, "0")}` : ""
+    const bytes = (known.reads ? (p.dataIn ?? []) : p.data).slice(data)
+    if (code === 0x05 && bytes.length) return { device, text: `${name}: ${bytes.at(-1)! & 1 ? "busy" : "ready"}${bytes.at(-1)! & 2 ? ", write enabled" : ""}`, tone: bytes.at(-1)! & 1 ? "note" : undefined }
+    return { device, text: `${name}${where}${bytes.length ? `, ${bytes.length} B: ${preview(bytes)}` : ""}` }
+  }
+}
+
 // --- routing -----------------------------------------------------------------------------------
 
 function make(id: StackId): Stack | null {
@@ -594,6 +619,8 @@ function make(id: StackId): Stack | null {
       return new Lis(id)
     case "enc28j60":
       return new Enc28j60()
+    case "w25q":
+      return new Flash25()
     default:
       return null
   }

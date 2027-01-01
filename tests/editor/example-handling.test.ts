@@ -64,9 +64,9 @@ const seedOf = (text: string) => [...text].reduce((h, c) => Math.imul(h ^ c.char
 
 function withFirmware(ex: Example): Schematic {
   const doc = ex.build(GRID)
-  for (const { ref } of ex.projects ?? []) {
+  for (const { ref, image } of ex.projects ?? []) {
     const board = doc.objects.find((o) => o.props?.ref === ref)!
-    board.props = { ...board.props, firmware: "firmware.elf", firmwareData: readFileSync(join(PREBUILT_DIR, prebuilt[ex.id][ref].elf)).toString("base64") }
+    board.props = { ...board.props, firmware: image ?? "firmware.elf", firmwareData: readFileSync(image ? join(import.meta.dirname, "../../site/public/firmware", image) : join(PREBUILT_DIR, prebuilt[ex.id][ref].elf)).toString("base64") }
   }
   return doc
 }

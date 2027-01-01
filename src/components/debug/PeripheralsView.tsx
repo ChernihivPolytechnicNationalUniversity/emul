@@ -53,7 +53,7 @@ export function PeripheralsView({ debug, boardId, chip, view }: { debug: DebugCo
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           onKeyDown={stopUnlessAppCommand}
-          placeholder={/^esp8266/i.test(chip) ? "Filter: GPIO, UART0, conf…" : "Filter: GPIOB, TIM7, ODR…"}
+          placeholder={/^esp8266/i.test(chip) ? "Filter: GPIO, UART0, conf…" : /^rp2350/i.test(chip) ? "Filter: SIO, UART0, GPIO_OUT…" : "Filter: GPIOB, TIM7, ODR…"}
           aria-label="Filter peripherals"
         />
         <span className="font-sans text-muted-foreground">{map === "none" ? "Registers the emulator models (no device map on this site)" : map ? `${map.peripherals.length} blocks from ${map.source}` : "loading…"}</span>

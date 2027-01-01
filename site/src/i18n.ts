@@ -29,6 +29,7 @@ export const FAMILY_ZH: Record<string, string> = {
   "addressable-led": "可寻址 LED",
   "led-module": "LED 灯条 / 灯环 / 点阵",
   "led-driver": "LED 驱动器",
+  "w25q-flash": "W25Q 闪存",
 }
 
 export const UI = {
@@ -70,7 +71,10 @@ export const UI = {
       sketch: "Select the board and open Code. Replace the contents of Blink.ino with this sketch and click Compile.",
       avr: "Open Code, right-click Blink.ino and choose Rename… to change it to main.c. Replace its contents with this program and click Compile.",
       stm32: "Open Code. Replace the contents of Core/Src/main.c with this program and click Compile.",
+      built: "εmul does not compile for this chip and has no built file of this program, because the licence of its Bluetooth library does not allow giving it out here. Build it on your computer with the Pico SDK for RISC-V. Then select the board, click Load… under Firmware and choose the .uf2 file.",
+      loaded: "εmul does not compile for this chip. Download the built file, select the board or chip, click Load… under Firmware and choose it. To change the program, build it on your computer for RISC-V.",
     },
+    builtFile: "Download",
     partsInCircuit: (n: number) => `Parts in this circuit (${n})`,
     usedInLessons: (n: number) => `Used in lessons on other pages (${n})`,
     variants: "Variants",
@@ -117,7 +121,10 @@ export const UI = {
       sketch: "选中开发板，打开 Code，用下面的程序替换 Blink.ino 的内容，然后点击 Compile。",
       avr: "打开 Code，右键点击 Blink.ino，选择 Rename…，将文件名改为 main.c。用下面的程序替换文件内容，再点 Compile。",
       stm32: "打开 Code。用下面的程序替换 Core/Src/main.c 的内容，再点 Compile。",
+      built: "εmul 不能为这种芯片编译程序，也不提供这个程序的编译结果，因为其中蓝牙库的许可证不允许在这里分发。请在自己的电脑上用 Pico SDK 按 RISC-V 编译，然后选中开发板，在 Firmware 中点击 Load… 并选择 .uf2 文件。",
+      loaded: "εmul 不能为这种芯片编译程序。请下载编译好的文件，选中开发板或芯片，在 Firmware 中点击 Load… 并选择该文件。如需修改程序，请在自己的电脑上按 RISC-V 编译。",
     },
+    builtFile: "下载",
     partsInCircuit: (n: number) => `电路中的元件（${n}）`,
     usedInLessons: (n: number) => `其他页面中用到它的示例（${n}）`,
     variants: "型号",

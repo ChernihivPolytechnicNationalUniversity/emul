@@ -1,6 +1,6 @@
 import { template } from "../../src/project/template"
 import {
-  arduinoSketch, discoveryProject, esp8266Sketch, lab1RunningLightProject, lcdProject, netduinoProject, nucleoApp,
+  arduinoSketch, discoveryProject, esp8266Sketch, lab1RunningLightProject, lcdProject, m0sProgram, netduinoProject, nucleoApp,
   type ProjectLoader,
 } from "../../src/schematic/projects"
 
@@ -27,6 +27,7 @@ const gallery: Record<string, ProjectLoader> = {
   "nano-dimmer": arduinoSketch("dimmer"),
   "nano-ds18b20": arduinoSketch("ds18b20"),
   "nodemcu-web-lamp": esp8266Sketch("WebLamp"),
+  "m0s-web-lamp": m0sProgram("m0s-dock-lamp"),
   "esp-radar": esp8266Sketch("Radar"),
   "esp-distance": esp8266Sketch("Distance"),
   "esp-thermometer": esp8266Sketch("Thermometer"),
@@ -36,18 +37,37 @@ const gallery: Record<string, ProjectLoader> = {
   "esp-knob": esp8266Sketch("Knob"),
 }
 
-export async function lessonProgram(id: string, app?: string) {
+/** The bare chips run the programs of the boards they are on. */
+const PROGRAM_OF: Record<string, string> = {
+  "rp2350a-blink": "pico-2-blink",
+  "rp2350a-boot": "pico-2-blink",
+  "rp2354a-blink": "pico-2-pio",
+  "bl616-blink": "m0s-dock-blink",
+  "bl616-dimmer": "m0s-dock-dimmer",
+  "m0s-blink": "m0s-dock-blink",
+  "m0s-serial": "m0s-dock-console",
+  "rp2354a-dimmer": "pico-2-dimmer",
+  "w25q32jv-bus": "w25q64jv-starts",
+}
+
+/** Its library may not be given out by itself (pico-sdk, pico_btstack/LICENSE.RP). */
+const BUILT_BY_THE_READER = new Set(["pico-2-w-thermometer"])
+
+export async function lessonProgram(lesson: string, app?: string) {
+  const id = PROGRAM_OF[lesson] ?? lesson
   if (app && gallery[app]) {
     const files = await gallery[app]()
-    const file = files.find(f => f.path === "App/Src/lab1.cpp") ?? files.find(f => f.path.endsWith("/main.c") || f.path.endsWith(".ino"))
+    const file = files.find(f => f.path === "App/Src/lab1.cpp") ?? files.find(f => /(^|\/)main\.c$/.test(f.path) || f.path.endsWith(".ino"))
     if (!file) throw new Error(`No application source for ${app}`)
-    return { ...file, setup: "gallery" as const }
+    return { ...file, setup: "gallery" as const, image: undefined }
   }
+  const own = BUILT_BY_THE_READER.has(id)
+  const image = own ? undefined : /^(pico-2|rm2)-/.test(id) ? `${id}.uf2` : id.startsWith("m0s-") ? `${id}.bin` : undefined
   for (const ext of ["c", "asm", "ino"]) {
     const content = originals[`./data/firmware/${id}.${ext}`]
     if (!content) continue
-    const setup = ext === "asm" ? "pic" : ext === "ino" ? "sketch" :
+    const setup = own ? "built" : image ? "loaded" : ext === "asm" ? "pic" : ext === "ino" ? "sketch" :
       /^(atmega|arduino-)/.test(id) ? "avr" : "stm32"
-    return { path: ext === "ino" ? "Blink.ino" : `main.${ext}`, content, setup } as const
+    return { path: ext === "ino" ? "Blink.ino" : `main.${ext}`, content, setup, image } as const
   }
 }

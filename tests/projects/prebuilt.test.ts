@@ -21,7 +21,7 @@ import { PREBUILT_DIR, sourcesHash, toolchainHash } from "../../scripts/lib/preb
 const REBUILD = "stale: run `pnpm example-firmware` (`pnpm example-firmware-avr` for an AVR board, `pnpm example-firmware-esp8266` for a NodeMCU)"
 
 describe("prebuilt example firmware", () => {
-  const withCode = examples.filter((e) => e.projects?.length)
+  const withCode = examples.filter((e) => e.projects?.some((p) => !p.image))
 
   it("has a current image for every board of every example", async () => {
     for (const example of withCode) {

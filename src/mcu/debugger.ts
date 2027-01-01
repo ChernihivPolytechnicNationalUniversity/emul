@@ -185,6 +185,11 @@ export class CoreDebugger {
     this.setPhase(NONE)
   }
 
+  /** Drop a step in progress, as the chip's other core stopping does. */
+  cancelStep() {
+    if (!this.stop) this.setPhase(NONE)
+  }
+
   step(req: StepRequest) {
     this.resume()
     const cpu = this.cpu

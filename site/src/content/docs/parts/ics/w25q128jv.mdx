@@ -1,0 +1,101 @@
+---
+title: "W25Q128JV"
+description: "The 16 MB W25Q128JV serial flash in εmul: program memory for an RP2350A or storage for any 3.3 V microcontroller, with its commands, times and versions."
+part: w25q128jv
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="w25q128jv" />
+
+The W25Q128JV is the largest chip of this family: **16 MB**. Take it when the program is big, or when it shares the chip with pictures, sounds or long logs. It is also the largest that fits an [RP2350A](part:rp2350a). The price is a slow full erase. It takes 40 s, twice as long as on the [W25Q64JV](part:w25q64jv).
+
+The number in the name is the size in **megabits**. 128 Mbit are 16 megabytes. The bytes stay when the power is off.
+
+## Pinout
+
+<Pinout id="w25q128jv" notes={{
+  CS: "Select line. Low while the chip is spoken to.",
+  CLK: "Clock from the microcontroller, SPI mode 0 or 3.",
+  IO0: "Data into the flash (MOSI), or data line 0.",
+  IO1: "Data out of the flash (MISO), or data line 1.",
+  IO2: "Write protect, or data line 2. May stay open on the IQ version.",
+  IO3: "Hold, or data line 3. May stay open on the IQ version.",
+  VCC: "2.7 to 3.6 V. More than 4.6 V destroys the chip.",
+  GND: "Ground.",
+}} />
+
+## How it works
+
+The microcontroller pulls /CS low, sends a command byte and mostly an address of three bytes. Three bytes reach exactly 16 MB, so this chip uses every address there is. /CS goes high again, and the frame is over.
+
+| Command | Meaning |
+| --- | --- |
+| 9Fh | Who are you? |
+| 03h + address | Read, as many bytes as you like |
+| 06h | Allow one write or erase |
+| 02h + address | Write up to 256 bytes |
+| 20h + address | Erase 4 KB |
+| C7h | Erase everything, 40 s |
+| 05h | Status: bit 0 is 1 while busy |
+
+A write can only turn ones into zeros. To get the ones back, you erase a whole **sector** of 4 KB, and every byte in it becomes FFh. A write stays inside one **page** of 256 bytes. Each write and each erase needs its own 06h before it. Afterwards the program reads the status with 05h until the chip is no longer busy.
+
+### Four data lines
+
+Plain SPI has one data line in each direction. This chip can also use **four lines at once**, which moves four bits with every clock pulse. Then /WP and /HOLD are data lines 2 and 3. That matters when a program runs from the flash: the processor fetches its instructions from here, helped by a cache.
+
+The ID of this chip ends in 18. Its 16 MB are 4096 sectors, and each lasts for at least 100,000 erases.
+
+### IQ or IM
+
+The letters after the name matter. Choose them under *Version* in the inspector.
+
+| | IQ | IM |
+| --- | --- | --- |
+| Answer to 9Fh | EF 40 18 | EF 70 18 |
+| Bit QE | Fixed at 1 | 0 from the factory |
+| /WP and /HOLD | May stay open | Wire both to 3.3 V |
+
+Bit QE turns /WP and /HOLD into data lines. While it is 0, a low level on /HOLD stops the chip in the middle of a transfer. An open pin can read as low.
+
+## In the simulator
+
+The chip works with any microcontroller that speaks SPI at 3.3 V. Select it while the simulation runs and open *Memory* in the inspector. You see its state, its ID, the three status registers, the supply current and the bytes it holds. The bytes stay when you restart the simulation. Reloading the page erases them.
+
+If the program makes a mistake, *Problems* names it: a write without 06h, a command sent while the chip is busy, bytes written over old ones, a clock that is too fast. It also warns about 5 V on a pin. Put a level shifter between a 5 V board and the flash.
+
+With an [RP2350A](part:rp2350a) it is different. There the flash is the program memory. You load the program on the microcontroller, the wires carry no signals, and the flash draws a fixed 8 mA.
+
+Simplified or missing:
+
+- every write and erase takes its typical time. A real chip can need longer: up to 3 ms for a page, 400 ms for a sector and 200 s for the whole chip;
+- the cells do not wear out;
+- the output has no delay of 6 ns;
+- the SFDP table, where the chip describes itself, has only its first nine words.
+
+## Examples
+
+<Example id="rp2350a-blink" title="Program memory for an RP2350A">
+U1 holds the program that makes LED1 blink. Six wires go straight across, each to the pin of the same meaning.
+
+| Flash | RP2350A |
+| --- | --- |
+| /CS | QSPI_SS |
+| CLK | QSPI_SCLK |
+| DI, DO | QSPI_SD0, QSPI_SD1 |
+| /WP, /HOLD | QSPI_SD2, QSPI_SD3 |
+
+Delete the wire at CLK and run again. LED1 stays dark, and *Problems* says that the flash does not answer. Undo and delete the two lowest wires instead, /WP and /HOLD. The program runs, because the boot ROM can also read with fewer data lines. On a real board it would be slower.
+</Example>
+
+<Example id="rp2350a-boot" title="One wire, two jobs">
+The select line between U1 and the RP2350A has a second job. At power-up the microcontroller reads it as a question: is somebody holding it low? Then it waits for a new program over USB instead of starting the one in U1.
+
+[Switch](part:switch) SW1 and R4 do exactly that. Close SW1 and click *Run*: LED1 stays dark, although U1 is wired and full. Open SW1, restart, and LED1 blinks.
+
+R4 is there for a reason. While the microcontroller talks to the flash it drives this line itself. Without the 1 kΩ [resistor](part:resistor), a closed switch would short its output to [ground](part:ground).
+</Example>

@@ -76,8 +76,9 @@ function badgeOf(o: PlacedObject, sim: SimReadout): Badge | null {
     if (!o.props?.firmware) return { text: "no code", tone: "mute" }
     const status = sim.live ? sim.mcu(o.id) : undefined
     if (!status) return null
-    if (!status.powered) return { text: "no power", tone: "warn" }
+    if (!status.powered && !status.halted) return { text: status.heldInReset ? "in reset" : "no power", tone: "warn" }
     if (status.halted) return { text: "halted", tone: "bad" }
+    if (status.waiting) return { text: status.waiting.state, tone: "mute" }
     return { text: status.running ? "running" : "stopped", tone: status.running ? "ok" : "mute" }
   }
   if (!sim.live) return null

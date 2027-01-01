@@ -7,6 +7,7 @@
  * evaluated: a watch never changes the program.
  */
 import { DW_ATE } from "./dwarf/consts"
+import { registerIndex } from "@/mcu/riscv/registers"
 import type { VariableInfo } from "./info"
 import { strip, typeName, VOID, type DType } from "./types"
 import { addressOf, isSignedEncoding, leBytes, partOrigin, Pending, scalarOf, Unreadable, valueBytes, variableValue, type Env, type Scalar, type Value } from "./values"
@@ -517,6 +518,14 @@ function register(env: Env, name: string): Value {
     const v = r[n]
     if (v === null || v === undefined) throw new Unreadable(`$${name} is not saved in this frame`)
     return intValue(v, n === 1 ? pointerTo(VOID) : UINT)
+  }
+  if (env.info.arch.id === "riscv") {
+    if (name === "pc" && env.frame) return intValue(env.frame.pc, pointerTo(VOID))
+    const n = registerIndex(name)
+    if (n < 0) throw new Unreadable(`no register $${name}`)
+    const v = r[n]
+    if (v === null || v === undefined) throw new Unreadable(`$${name} is not saved in this frame`)
+    return intValue(v, n === 2 ? pointerTo(VOID) : UINT)
   }
   const n = REGS.indexOf(name === "r13" ? "sp" : name === "r14" ? "lr" : name === "r15" ? "pc" : name)
   if (n >= 0) {

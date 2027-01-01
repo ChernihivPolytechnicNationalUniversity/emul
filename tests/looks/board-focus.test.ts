@@ -6,7 +6,7 @@ import { rotatedSize } from "@/schematic/part-label"
 import { ledBody } from "@/schematic/smd-led"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { byModel, layouts } from "@/schematic/boards/layouts"
-import { sourceFor } from "@/schematic/boards/model"
+import { sourceFor, type BoardLayout } from "@/schematic/boards/model"
 import { focusItems, focusPlan, ledRoom } from "@/schematic/boards/focus"
 
 const pxAt = (zoom: number) => GRID * zoom / (100*MM_PER_CELL)
@@ -90,25 +90,29 @@ describe("board focus", () => {
     expect(start([...crowd,chip("busy",32,10),chip("free",10,10)],"free")).toBe(start([chip("free",10,10)],"free"))
   })
 
-  it.each(Object.entries(layouts))("%s keeps contacts, controls, links and the processor out of the fading plan at any zoom", (_,layout) => {
-    const working = layout.parts.filter(p => p.ref === layout.main || "bind" in p ||
-      ["PinHeader","TemporaryRibbon","Joystick","Jumper","SolderBridge","ZeroOhmLink","ZeroOhmSelector"].includes(p.kind))
-    for (const id of layout.models) {
-      for (const zoom of [5,20,35,40,55,100,150,200,275,450,600])
-        expect.soft(working.filter(p => at(id,zoom).has(p.ref)).map(p => p.ref),id+" "+zoom+"%").toEqual([])
-      expect.soft(at(id,600).size,id+" 600%").toBe(0)
+  it("never fades the contacts, controls, links and processor of any board, at any zoom", () => {
+    for (const layout of Object.values<BoardLayout>(layouts)) {
+      const working = layout.parts.filter(p => p.ref === layout.main || "bind" in p ||
+        ["PinHeader","TemporaryRibbon","Joystick","Jumper","SolderBridge","ZeroOhmLink","ZeroOhmSelector"].includes(p.kind))
+      for (const id of layout.models) {
+        for (const zoom of [5,20,35,40,55,100,150,200,275,450,600])
+          expect.soft(working.filter(p => at(id,zoom).has(p.ref)).map(p => p.ref),id+" "+zoom+"%").toEqual([])
+        expect.soft(at(id,600).size,id+" 600%").toBe(0)
+      }
     }
   })
 
-  it.each(Object.entries(layouts))("%s leaves the fading plan without a jump", (_,layout) => {
-    const shown = (id: string,px: number) => {
-      const plan = focusPlan(layout,sourceFor(id),px)
-      return new Map(layout.parts.map(p => [p.ref,plan.get(p.ref)?.opacity ?? 1]))
-    }
+  it("fades every board without a jump", () => {
     const faults = new Set<string>()
-    for (const id of layout.models) for (let px = pxAt(5); px < pxAt(600); px *= 1.05) {
-      const far = shown(id,px), near = shown(id,px*notch)
-      for (const [ref,opacity] of far) if (Math.abs(near.get(ref)!-opacity) > mostChangePerNotch) faults.add(id+" "+ref)
+    for (const layout of Object.values<BoardLayout>(layouts)) {
+      const shown = (id: string,px: number) => {
+        const plan = focusPlan(layout,sourceFor(id),px)
+        return new Map(layout.parts.map(p => [p.ref,plan.get(p.ref)?.opacity ?? 1]))
+      }
+      for (const id of layout.models) for (let px = pxAt(5); px < pxAt(600); px *= 1.05) {
+        const far = shown(id,px), near = shown(id,px*notch)
+        for (const [ref,opacity] of far) if (Math.abs(near.get(ref)!-opacity) > mostChangePerNotch) faults.add(id+" "+ref)
+      }
     }
     expect([...faults]).toEqual([])
   })

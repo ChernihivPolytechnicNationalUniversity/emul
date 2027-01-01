@@ -1,0 +1,207 @@
+---
+title: "Sipeed M0S Dock 开发板"
+description: "在 εmul 中运行 Sipeed M0S Dock 的 RISC-V 固件：为 BL616 编译程序，使用板上的两个 LED、BOOT 按键、串口控制台、中断、ADC、PWM 和 I²C。"
+part: m0s-dock
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="m0s-dock" />
+
+M0S Dock 只有 U 盘大小。板上装有 Sipeed 的 M0S 模块，其核心是博流智能（Bouffalo Lab）的 BL616：一颗运行在 320 MHz 的 RISC-V 芯片，封装内带有 4 MB 闪存。底板另有 USB-C 插座、3.3 V 电源、三个 LED 和 **BOOT** 按键。芯片的无线部分支持 Wi-Fi 6、蓝牙，以及 Zigbee 和 Thread 所用的 IEEE 802.15.4。εmul 模拟了 Wi-Fi、低功耗蓝牙（Bluetooth LE）和 802.15.4。
+
+## 引脚
+
+<Pinout id="m0s-dock" notes={{
+  "GND": "接地端，三个接点相连。每排的 1 号接点都是地。",
+  "3V3": "3.3 V 稳压器的输出。",
+  "5V": "经 1 A 保险丝来自 USB 的 5 V。不插 USB 时作电源输入，4.8 至 5.2 V。",
+  "IO10": "可自由使用。I²C 时钟、SPI 数据输入（MISO）或模拟输入 7。",
+  "IO11": "可自由使用。I²C 数据或 SPI 数据输出（MOSI）。",
+  "IO12": "可自由使用。I²C 时钟、SPI 片选或模拟输入 6。",
+  "IO13": "可自由使用。I²C 数据、SPI 时钟或模拟输入 5。",
+  "IO14": "可自由使用。I²C 时钟、SPI 数据输入（MISO）或模拟输入 4。",
+  "IO15": "可自由使用。I²C 数据或 SPI 数据输出（MOSI）。",
+  "IO16": "可自由使用。I²C 时钟或 SPI 片选。",
+  "IO17": "可自由使用。I²C 数据或 SPI 时钟。",
+  "R": "芯片的串口输入（GPIO22），接转换器的 TX。",
+  "T": "芯片的串口输出（GPIO21），接转换器的 RX。",
+}} />
+
+## 工作原理
+
+### 编译程序
+
+BL616 的程序用 Bouffalo SDK 及其 RISC-V 编译器编译。SDK 中没有 M0S Dock 的配置，Sipeed 自己的示例使用博流的 BL616 开发板配置：
+
+```sh
+export BL_SDK_BASE=~/bouffalo_sdk
+make CHIP=bl616 BOARD=bl616dk
+```
+
+结果在 `build/build_out` 中，包括一个 `.bin` 文件和一个 `.elf` 文件。
+
+### LED
+
+一个 LED 表示开发板已通电。另外两个接在 3.3 V 和引脚之间，各串联一个 5.1 kΩ [电阻](part:resistor)，引脚为**低电平**时点亮。
+
+| LED | 引脚 | 点亮条件 |
+| --- | --- | --- |
+| D3 | 无 | 通电 |
+| D4 | GPIO27 | 低电平 |
+| D5 | GPIO28 | 低电平 |
+
+Sipeed 的图纸没有说明三个 LED 各在什么位置，也没有说明颜色。在 εmul 中它们都是绿色，D3 离插座最近。
+
+### BOOT 按键
+
+**BOOT** 把 GPIO2 接到 3.3 V，平时由 33 kΩ 电阻拉低。芯片在通电时查看这个引脚：低电平就运行程序，高电平则等待从 USB 或串口写入新程序。此后 GPIO2 就是普通输入，程序可以读取这个按键。
+
+板上没有复位按键。需要重新启动时，请拔下 USB 线再插上。
+
+### 引脚与限制
+
+IO10 至 IO17 按 3.3 V 工作，输入最高 **3.63 V**。IO10、IO12、IO13 和 IO14 还能测量 0 至 3.2 V 的电压。两排引脚从板边水平伸出，不能插在面包板上，请使用带插孔的导线。
+
+## 在仿真器中
+
+**εmul 不能为这块开发板编译程序。**请选中开发板，在 *Firmware* 中点击 *Load…*，选择 `.bin`、`.elf` 或 `.hex` 文件。`.elf` 文件还带有调试器显示源代码所需的信息。然后点击 *Run*。
+
+SDK 通过 **R** 和 **T** 输出文字，速度为 **2,000,000 波特**，比常见的 115200 快得多。请在[串口终端](part:serial-terminal)上设置相同的速度。对真实的开发板，需要能达到这一速度的 [USB 转换器](part:usb-uart-ft232rl)。只有程序自己建立 USB 串口时，USB-C 插座才会显示串口。
+
+εmul 模拟了处理器核心、定时器、UART、I²C、SPI、I²S、PWM、模数转换器、DMA、作为设备的 USB、Wi-Fi、低功耗蓝牙、802.15.4、保险丝、稳压器和 LED。以下功能没有实现：
+
+| 缺少的功能 | 表现 |
+| --- | --- |
+| 经典蓝牙 | 只支持低功耗蓝牙 |
+| 扩展广播和远距离模式 | 列在 *Problems* 中 |
+| 通过 USB 或串口写入 | 在 *Firmware* 中加载文件 |
+| Zigbee | 公开的 SDK 中没有 |
+| USB 主机模式 | 不能接键盘或 U 盘 |
+
+如果通电时按住 BOOT，程序不会启动。但第一次点击 *Run* 时，程序总会启动。
+
+指令执行时间是近似值，因为厂家没有公布。用芯片定时器产生的延时则是准确的。
+
+## 示例
+
+<Example id="m0s-dock-blink" title="两个 LED 轮流点亮，BOOT 加快速度">
+这个示例不需要其他元件。GPIO27 上的 D4 和 GPIO28 上的 D5 轮流点亮，各亮半秒。按住 **BOOT**，它们每 100 ms 切换一次。
+
+请看循环的前两行：`bflb_gpio_reset` 把 GPIO27 置低，D4 点亮；`bflb_gpio_set` 把 GPIO28 置高，D5 熄灭。这与接在引脚和地之间的 LED 正好相反，因为电流从 3.3 V 经 [LED](part:led) 流入引脚。
+
+程序只在两次等待之间读取按键，因此可能错过很短的一次按下。第三个示例介绍如何捕捉每一次按键。
+</Example>
+
+<Example id="m0s-dock-console" title="通过串口向开发板发命令">
+串口终端与 **T**、**R** 交叉相连：一方发送的内容由另一方接收。终端速度设为 2,000,000 波特。
+
+打开 *Computer*。首先出现的是 SDK 每次启动时输出的报告，包括时钟和闪存信息。随后程序提示 `Type 1, 0 or t`。
+
+| 发送 | 开发板的动作 |
+| --- | --- |
+| `1` | 点亮 D4，回答 `LED on` |
+| `0` | 熄灭 D4，回答 `LED off` |
+| `t` | 报告启动后经过的时间 |
+
+现在把终端改为 115200 波特再运行一次，文字会变成乱码，因为终端测量每一位的时间长了约 17 倍。
+</Example>
+
+<Example id="m0s-dock-button" title="用中断统计每一次按键">
+[按键](part:pushbutton) SW1 把 IO11 接到[地](part:ground)，平时由芯片内部的上拉电阻保持高电平。LED1 接在 IO15 上。
+
+SW1 的 *Contact bounce* 已打开，因此每按一次，触点会在 5 ms 内多次通断。芯片每次只能等待下降沿或上升沿中的一种，所以 `on_edge()` 在每次变化后改为等待另一种。只有引脚变低之前已安静 20 ms，才算作一次按键。
+
+按五次 SW1，再查看 *Computer*。我们运行时显示 `contact changes 96, presses 5`，LED1 也正好切换了五次。把 *Contact bounce* 设为 *Off*，每次按键只让第一个数字增加二。
+</Example>
+
+<Example id="m0s-dock-dimmer" title="转动旋钮，调节 LED 亮度">
+[电位器](part:potentiometer) RV1 对 3.3 V 分压，IO13 测量结果。IO17 每秒向 LED1 发送 1000 个脉冲，测得的数值决定每个脉冲的长度。
+
+| 旋钮 | 数值 | 每 1000 µs 点亮 |
+| --- | --- | --- |
+| 10 % | 424 | 103 µs |
+| 50 % | 2124 | 518 µs |
+| 100 % | 4095 | 1000 µs |
+
+旋钮在中间时，数值高于刻度中点 2048。这是因为转换器以 3.2 V 为基准，而旋钮最高可达 3.32 V。同样的原因使旋钮最后几个百分点不起作用：数值已经到达最大。选中 RV1，移动滑块，观察 *Computer* 中的数字。
+</Example>
+
+<Example id="m0s-dock-scanner" title="查找 I²C 总线上的设备">
+I²C 用两根线连接多个芯片，这里 IO16 是时钟，IO17 是数据。每个芯片都有自己的地址。程序依次呼叫 0x08 至 0x77 的每个地址，并记录有回应的地址。*Computer* 会反复显示 `0x3C answers` 和 `1 found`。
+
+回应的是 [OLED 显示屏](part:oled-ssd1306-i2c)。它的屏幕保持黑暗，因为没有程序向它发送图像。
+
+在 IO10 至 IO17 中，编号为偶数的引脚可作时钟，奇数的可作数据。把显示屏上的两根线对调后再运行，程序会显示 `0 found`。元件不会损坏，只是显示屏无法理解这些信号。
+</Example>
+
+<Example id="m0s-dock-lamp" title="在浏览器中通过 Wi-Fi 开关 LED" app="m0s-web-lamp">
+开发板加入名为 `emul` 的网络，成为一个小型网页服务器。*Network* 标签页中的路由器本来就叫这个名字，因此不需要任何设置。点击 *Run*，再打开 *Browser*，约五秒后出现页面 *The lamp is off*。点击 **Turn on**，D4 点亮。
+
+代码中的过程如下：
+
+1. `wifi_sta_connect()` 寻找网络。路由器分配地址后，`on_wifi()` 把 `online` 置为真。
+2. `serve()` 打开 80 端口，等待访问者。
+3. 页面上的按钮发送 `POST /toggle`。`answer()` 切换 LED，并让浏览器回到 `/`，得到新的页面。
+
+网络有密码时，把密码写在 `WIFI_PASSWORD` 中，并加上引号。芯片支持从 WPA 到 WPA3 的各种加密方式。名称或密码与路由器不一致时，*Problems* 列表会给出提示。
+</Example>
+
+<Example id="m0s-dock-bluetooth" title="用手机通过蓝牙控制 LED">
+电路与第三个示例相同：LED1 接在 IO15，SW1 接在 IO11。这一次由手机控制 LED，并接收按键的状态。
+
+点击 *Run*，再打开 *Network*。大约半秒后，程序开始**广播**：每秒多次报出自己的名称 `M0S lamp`。路由器旁会出现一部手机。点击手机，再点击 *Connect*。手机会询问开发板提供哪些内容，并把它们列出来。
+
+| 列表中的项目 | 含义 |
+| --- | --- |
+| Automation IO | 一个**服务**，把相关的数值归为一组 |
+| Lamp | 一个可写入的**特征**，即一个数值 |
+| Button | 由开发板主动报告的特征 |
+
+向 *Lamp* 写入 `1`，LED1 点亮；写入 `0`，LED1 熄灭。然后点击 *Button* 旁的铃铛，按下 SW1，数字会变成 1，松开后变回 0。手机并没有询问：每次变化时，开发板都会主动发送一条**通知**。
+
+程序在 `table[]` 中定义了这些内容。编号 `0x1815` 和 `0x2a56` 来自蓝牙技术联盟（Bluetooth SIG）的列表，因此任何手机都认识。*Computer* 显示另一端的情况：`connected`、`lamp on`、`disconnected`。同一个程序也能与真实的手机配合使用，手机上可安装 nRF Connect 等免费应用。
+
+手机与开发板之间也有距离，初始为 1 米。连接时把 *Metres from the phone* 设为 900，大约五秒后连接中断，*Problems* 会给出提示。把手机移近后即可重新连接。
+</Example>
+
+<Example id="m0s-dock-radio" title="两块开发板不经路由器直接通信">
+Zigbee 和 Thread 设备通过名为 **IEEE 802.15.4** 的无线电发送短小的数据帧。这里的两块开发板直接使用它，既不需要路由器，也没有上层协议。
+
+两块开发板运行同一个程序。U2 的 IO11 用导线接[地](part:ground)，因此它是 2 号板。U1 没有接线，芯片内部的上拉电阻使 IO11 保持高电平，因此它是 1 号板。两者都在信道 15 上收听。
+
+点击 *Run*，按下 U1 上的 **BOOT**，U2 的 D4 点亮。再按一次，D4 熄灭。反过来操作也一样。
+
+| *Computer* 中的文字 | 含义 |
+| --- | --- |
+| `Delivered` | 对方收到了数据帧并作出应答 |
+| `Lamp on, -30 dBm` | 收到一个数据帧，后面是信号强度 |
+| `No answer` | 没有收到应答，D5 点亮 |
+
+这种应答称为**确认**，由芯片自动发送。程序只需通过 `lmac154_triggerTx()` 的最后一个参数提出要求。
+
+打开 *Network*，能互相收到信号的两块开发板之间有一条虚线。点击 U1，把 *Metres to the others* 设为 900，再按 BOOT：数据帧丢失，U1 的 D5 点亮，虚线消失。
+</Example>
+
+<Example id="m0s-dock-thread" title="把灯泡和按钮接入 Thread 网络">
+**Thread** 在上一个示例的无线电之上建立家庭网络，为每个设备分配 IPv6 地址，并加密全部通信。程序运行的是 Bouffalo SDK 自带的 OpenThread。
+
+*Network* 中的灯泡和按钮是现成的设备。点击 *Run*，再打开 *Network*。大约十秒后，开发板成为网络的领导者，两个设备都已加入。
+
+点击 *Button 1* 上的圆形按钮，灯泡点亮，板上的 D4 也点亮。再按 **BOOT**，两者都熄灭。这里没有主控设备：每个设备都向所有设备发送一条简短的 CoAP 消息，即内容为 `1` 或 `0` 的 `PUT light`。
+
+开发板还接受命令。在 *Computer* 中发送以下命令，行尾选择 *CR LF*：
+
+| 命令 | 回答 |
+| --- | --- |
+| `child table` | 已加入的设备 |
+| `ping` 加地址 | 到灯泡的往返时间 |
+| `dataset active -x` | 网络参数及密钥 |
+
+地址可在灯泡的设置中找到。最后一条命令的回答就是设备加入网络所需的内容。在灯泡的 *Dataset* 中改动密钥的一位数字，它就无法加入，稍后 *Problems* 会给出提示。
+
+商店里的灯泡在 Thread 之上使用 Matter 协议。这个程序和这里的灯泡都不支持 Matter。
+</Example>

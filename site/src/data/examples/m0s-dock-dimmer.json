@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "ground",
+  "led",
+  "m0s-dock",
+  "potentiometer",
+  "resistor",
+  "serial-terminal"
+ ]
+}

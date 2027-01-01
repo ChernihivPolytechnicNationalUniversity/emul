@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "battery",
+  "diode",
+  "ground",
+  "pico-2-w"
+ ]
+}

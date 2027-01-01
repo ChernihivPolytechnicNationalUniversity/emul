@@ -225,6 +225,60 @@ by Make Magazin DE, 17 November 2016. The photograph and the adapted
 The adaptation removes the background, rotates the photo 180 degrees and
 scales it to fit the 192 × 128 WebP thumbnail.
 
+## Raspberry Pi Pico 2
+
+`public/boards/pico-2.webp` is made from
+[Top view of a Raspberry Pi Pico 2 microcontroller board](https://commons.wikimedia.org/wiki/File:Top_view_of_a_Raspberry_Pi_Pico_2_microcontroller_board.jpg)
+by Profpcde, 12 July 2025, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/),
+straightened, with the background removed and scaled down to 576 × 384.
+
+The part positions and connections of the drawing come from the
+[Pico 2 datasheet](https://datasheets.raspberrypi.com/pico/pico-2-datasheet.pdf) and the STEP model it links to.
+The Raspberry Pi logo in `src/schematic/boards/raspberry-logo.ts` is a trademark of Raspberry Pi Ltd.
+
+`src/debug/rp2350-registers.gen.ts` is made from pico-sdk's `RP2350.svd` by `scripts/rp2350-registers.ts`.
+
+`site/public/firmware/pico-2-*.uf2`, `tests/data/pico2/*.bin` and `*.elf.gz` are built with these.
+All of the latter but `usb_echo`, `swd_probe` and `rm2_words` are the makers' own examples.
+
+- **raspberrypi/pico-sdk** 2.3.1 and **raspberrypi/pico-examples** — BSD 3-Clause License, Copyright 2020 (c) 2020 Raspberry Pi (Trading) Ltd.
+- **hathach/tinyusb** 0.18.0 — MIT License, Copyright (c) 2018, hathach (tinyusb.org).
+- **picolibc** — BSD-style licenses, see https://github.com/picolibc/picolibc/blob/main/COPYING.picolibc. libgcc is linked under the GCC Runtime Library Exception.
+
+## Raspberry Pi Pico 2 W
+
+`public/boards/pico-2-w.webp` is the front view of figure 1 of the
+[Pico 2 W datasheet](https://datasheets.raspberrypi.com/picow/pico-2-w-datasheet.pdf), release 3, 19 November 2026,
+© 2022-2026 Raspberry Pi Ltd, licensed under [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/).
+It is cut out along the mask that the document holds, turned by 180 degrees and scaled to 576 × 384. Nothing in it is retouched.
+
+`site/public/firmware/pico-2-w-*.uf2`, `site/public/firmware/rm2-lamp.uf2`, `tests/data/pico2/picow_blink.bin` and `tests/data/pico2/rm2_words.bin` (without the last three) are built with the components of the Pico 2 above and:
+
+- **georgerobotics/cyw43-driver** 055d642, as pico-sdk 2.3.1 has it — Copyright (C) 2019-2022 George Robotics Pty Ltd, under `LICENSE.RP`:
+  it can only be used and redistributed in conjunction with RP2040 or any other semiconductor device produced by Raspberry Pi Ltd.
+  THIS SOFTWARE IS PROVIDED BY THE LICENSOR AND COPYRIGHT OWNER "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED.
+- the firmware of the CYW43439 in that driver, 7.95.49, of Infineon Technologies (Cypress), unmodified.
+- **lwIP** 2.2, in `pico-2-w-lamp.uf2` and `rm2-lamp.uf2` — BSD 3-Clause License, Copyright (c) 2001-2004 Swedish Institute of Computer Science.
+- **BTstack** of BlueKitchen GmbH, in `pico-2-w-thermometer.uf2`, under `src/rp2_common/pico_btstack/LICENSE.RP` of pico-sdk: for use with Pico W, Pico WH, Pico 2 W, Pico 2 WH and RM2.
+- the Bluetooth firmware of the CYW43439 in that driver, of Infineon Technologies (Cypress), unmodified, in the same file.
+
+## Sipeed M0S Dock
+
+`public/boards/m0s-dock.webp` is made from
+[m0s_dock_top.png](https://github.com/sipeed/sipeed_wiki/blob/cea4af3f1a56ba371a98295d4c848f46185748cf/docs/hardware/zh/maixzero/m0s/assets/m0s/m0s_dock_top.png)
+of the Sipeed Wiki, with the background removed and scaled to 576 × 384. The repository is under the MIT License,
+Copyright (c) 2021 Neucrack (text above, wokwi-elements).
+
+`src/schematic/boards/sipeed-logos.ts` holds the logo of Sipeed from [sipeed.com](https://sipeed.com/logo.svg) and the
+mark of Bouffalo Lab from the cover of the BL616/BL618 datasheet 2.5. They are trademarks of their owners.
+
+`site/public/firmware/m0s-dock-*.bin` and `tests/data/m0s/*.bin` are built with these:
+
+- **bouffalolab/bouffalo_sdk** 2.3.41 (4bfa0c3a) — Apache License 2.0.
+- **CherryUSB**, in the two USB programs — Apache License 2.0, Copyright (c) sakumisu.
+- **FreeRTOS**, in the same two — MIT License, Copyright (C) Amazon.com, Inc. or its affiliates.
+- **picolibc** and libgcc, as above for the Pico 2.
+
 ## npm dependencies
 
 Listed with their licenses by `pnpm licenses list`. All are under MIT, Apache-2.0, ISC,

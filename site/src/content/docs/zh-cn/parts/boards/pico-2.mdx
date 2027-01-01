@@ -1,0 +1,145 @@
+---
+title: "Raspberry Pi Pico 2 开发板"
+description: "在 εmul 中运行 Raspberry Pi Pico 2 的 RISC-V 固件：为 Hazard3 核心编译、通过 USB 输出、统计按键、调节 LED 亮度，并使用双核与 PIO。"
+part: pico-2
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="pico-2" />
+
+Pico 2 是一块以 RP2350 为核心的小型开发板。这颗芯片内有两种处理器：程序可以运行在两个 Arm Cortex-M33 核心上，也可以运行在两个名为 Hazard3 的 RISC-V 核心上。**εmul 只能运行 RISC-V 核心**，因此程序必须为它们编译。板上还有 4 MB 闪存、3.3 V 电源、一个绿色 LED，以及兼作串口的 Micro-USB 插座。
+
+## 引脚
+
+<Pinout id="pico-2" notes={{
+  "GP0": "UART0 输出。SDK 选择用 UART 输出文字时使用此引脚。",
+  "GP1": "UART0 输入。",
+  "GP4": "SDK 默认 I²C 的数据线 SDA。",
+  "GP5": "SDK 默认 I²C 的时钟线 SCL。",
+  "GP16": "SDK 默认 SPI 的数据输入（RX，即 MISO）。",
+  "GP17": "SDK 默认 SPI 的片选（CSn）。",
+  "GP18": "SDK 默认 SPI 的时钟（SCK）。",
+  "GP19": "SDK 默认 SPI 的数据输出（TX，即 MOSI）。",
+  "GP26": "模拟输入 0，也可作数字引脚。最多比 3.3 V 电源高 0.3 V。",
+  "GP27": "模拟输入 1，也可作数字引脚。最多比 3.3 V 电源高 0.3 V。",
+  "GP28": "模拟输入 2，也可作数字引脚。最多比 3.3 V 电源高 0.3 V。",
+  "GND": "接地端，所有 GND 接点相连。",
+  "AGND": "模拟元件的接地端，与 GND 相连。",
+  "ADC_VREF": "模数转换器的电源和基准：3.3 V 经 200 Ω 电阻得到。",
+  "3V3": "3.3 V 稳压器的输出。",
+  "3V3_EN": "由 100 kΩ 电阻拉高。接 GND 可关闭 3.3 V 电源。",
+  "RUN": "复位。接 GND 时芯片停止，断开后重新启动。",
+  "VSYS": "电源输入，1.8 至 5.5 V。由 USB 供电时约为 4.6 V。",
+  "VBUS": "直接来自 USB 的 5 V。未插线时为零。",
+  "SWCLK": "外部调试器（例如另一块 Pico 2）的时钟线。",
+  "SWDIO": "外部调试器的数据线。",
+}} />
+
+## 工作原理
+
+### 两种核心
+
+Arm 核心和 RISC-V 核心使用不同的指令，为一种核心编译的文件不能在另一种核心上运行。如果不另行设置，Pico SDK 和 Pico 的 Arduino 支持包都会按 Arm 编译。
+
+| 工具 | RISC-V 设置 |
+| --- | --- |
+| Pico SDK，开发板 | `PICO_BOARD=pico2` |
+| Pico SDK，核心 | `PICO_PLATFORM=rp2350-riscv` |
+| Arduino IDE，*Board* | *Raspberry Pi Pico 2* |
+| *CPU Architecture* | *RISC-V* |
+
+使用 SDK 时还需要 RISC-V 编译器。CMake 会记住之前的选择，因此请使用空的编译目录：
+
+```sh
+export PICO_SDK_PATH=~/pico-sdk
+export PICO_TOOLCHAIN_PATH=/opt/riscv/riscv-toolchain-14
+cmake -B build -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-riscv
+cmake --build build
+```
+
+使用 Arduino 时，请安装 Earle F. Philhower 的 *Arduino-Pico* 支持包，再用 *Sketch → Export Compiled Binary* 保存编译好的文件。
+
+### 供电
+
+USB 的 5 V 送到 **VBUS**，再经一个肖特基[二极管](part:diode)到达 **VSYS**，转换器把 VSYS 变为 3.3 V。它既能降压也能升压，所以在 VSYS 和 GND 之间接两节 AA [电池](part:battery)就能让开发板工作。
+
+这个二极管能防止 VSYS 上的电源向电脑倒灌电流，但不能防止 USB 向该电源供电。如果两者可能同时接入，请在外部电源和 VSYS 之间再加一个二极管。
+
+### 引脚与限制
+
+引脚按 3.3 V 工作。**GP26**、**GP27** 和 **GP28** 还能测量电压。芯片内部有二极管把它们连到 3.3 V 电源，因此 5 V 信号可能损坏这些引脚。所有引脚合计最多输出 **100 mA**。
+
+GP23、GP24、GP25 和 GP29 没有引到板边。它们分别用于设置转换器模式、检测 VBUS、驱动绿色 LED 和测量 VSYS。
+
+### 面包板
+
+两排引脚相距 17.78 mm，即 7 个面包板孔距。插在常见的面包板上时，每排外侧还剩两个空孔。为了放下引脚名称，εmul 中的图形比实物宽。
+
+## 在仿真器中
+
+**εmul 不能为这块开发板编译程序。**请选中开发板，在 *Firmware* 中点击 *Load…*，选择 `.elf`、`.uf2`、`.hex` 或 `.bin` 文件。`.elf` 文件还带有调试器显示源代码所需的信息。然后点击 *Run*。为 Arm 核心编译的文件无法启动，开发板会提示需要 RISC-V 版本。
+
+程序启动 USB 串口后，可以在 *Computer* 中看到它。对真实的开发板，需要按住 **BOOTSEL** 再插入 USB 线才能写入程序；在 εmul 中不需要这个按键。如果上电时按住它，程序不会运行。
+
+εmul 模拟了两个 RISC-V 核心、定时器、UART、I²C、SPI、PWM、模数转换器、DMA、PIO、睡眠模式、带二极管的供电电路，以及作为设备的 USB。以下功能没有实现：
+
+| 缺少的功能 | 表现 |
+| --- | --- |
+| Arm 核心 | Arm 程序无法启动 |
+| HSTX 视频输出 | 只计时间，没有画面 |
+| USB 主机模式 | 不能接键盘或 U 盘 |
+| BOOTSEL 磁盘 | 在 *Firmware* 中加载文件 |
+
+A2 版芯片有一个缺陷：输入引脚可能克服自身的下拉电阻，停留在约 2.2 V。εmul 按已修复此缺陷的 A3 版工作。如果你的开发板使用 A2 版芯片，请外接不大于 8.2 kΩ 的下拉电阻。
+
+如果 PIO 程序每秒改变引脚约一百万次，仿真会比实际时间慢几倍。
+
+## 示例
+
+<Example id="pico-2-blink" title="一边闪烁，一边接收 USB 指令">
+这个示例不需要其他元件。USB 插座旁的绿色 [LED](part:led) 接在 GP25 上，高电平时点亮。程序每 250 ms 切换一次。
+
+程序没有使用 `sleep_ms()`。每次循环先检查是否到了切换的时刻，再查看电脑是否发来字符。打开 *Computer*，输入 `+` 并点击 *Send*，LED 的闪烁速度加倍，开发板回答 `LED changes every 125 ms`。输入 `-` 可以恢复较慢的速度。
+
+文字通过芯片自带的 USB 接口传送，板上没有单独的 USB 芯片，所以只有程序运行时电脑才能看到这个串口。
+</Example>
+
+<Example id="pico-2-button" title="用中断统计每一次按键">
+[按键](part:pushbutton) SW1 把 GP15 接到[地](part:ground)，平时由芯片内部的上拉电阻保持高电平。LED1 经 330 Ω [电阻](part:resistor)接在 GP14 上。
+
+SW1 的 *Contact bounce* 已打开，因此每按一次，触点会在 5 ms 内多次通断。每次变化都会调用 `on_edge()`。只有引脚变低之前已安静 20 ms，函数才把它算作一次按键。
+
+按五次 SW1，再查看 *Computer*。我们运行时显示 `contact changes 121, presses 5`，LED1 也正好切换了五次。把 *Contact bounce* 设为 *Off* 再试，每次按键只增加两次变化。
+</Example>
+
+<Example id="pico-2-dimmer" title="转动旋钮，调节 LED 亮度">
+[电位器](part:potentiometer) RV1 对 3.3 V 分压，GP26 测量结果。转换器把 0 至 3.3 V 变成 0 至 4095 的数值。GP16 向 LED1 输出脉冲，同一个数值决定每个脉冲的长度。
+
+| 旋钮 | 数值 | 电压 | LED 点亮时间 |
+| --- | --- | --- | --- |
+| 10 % | 409 | 329 mV | 9 % |
+| 50 % | 2047 | 1649 mV | 49 % |
+| 100 % | 4095 | 3299 mV | 100 % |
+
+选中 RV1，移动滑块，把 *Computer* 中的数字与表格对照。脉冲每秒约 2300 次，眼睛分辨不出，只会看到稳定而较暗的光。RV1 的 3.3 V 取自开发板自身的引脚，更高的电压可能损坏 GP26。
+</Example>
+
+<Example id="pico-2-cores" title="给第二个核心分配任务">
+核心 1 寻找 60,000 以内的质数，工作时点亮红色的 LED2。与此同时，核心 0 让绿色的 LED1 闪烁，两者互不等待。
+
+两个核心通过芯片内的队列交换数据。核心 0 放入上限，核心 1 取出后开始计算，再用同样的方式送回结果。*Computer* 显示 `core 1 found 6057 primes in 250 ms`。
+
+如果把同样的计算放在核心 0 上，它的循环会停顿四分之一秒，LED1 也随之停住。有了第二个核心，耗时的工作就不会耽误必须准时完成的工作。
+</Example>
+
+<Example id="pico-2-pio" title="核心休息，三个 LED 各自闪烁">
+LED1、LED2 和 LED3 每秒分别闪烁一次、两次和三次，但没有任何核心参与。完成设置后，核心 0 进入睡眠，核心 1 从未启动。
+
+这些引脚由 **PIO** 控制，它是处理器旁边的一组小型状态机。每个状态机有自己的计数器，共用一段八条指令的程序：引脚置高、倒数、置低、再倒数。状态机每秒走 10,000 步，并且同时启动，所以三个 LED 每秒有一次同时点亮。
+
+选中开发板，查看检查器中的 *Instructions*。LED 继续闪烁，而这个数字保持不变。PIO 适合产生程序难以准时完成的信号，例如 [WS2812](part:ws2812) LED 的数据线。
+</Example>

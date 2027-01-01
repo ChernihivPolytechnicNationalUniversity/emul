@@ -27,6 +27,7 @@ const lcd = glob(() => import.meta.glob("../../firmware/lcd/{display,touch,cube}
 const cubeTexture = glob(() => import.meta.glob("../../firmware/lcd/cube/texture.c", { query: "?raw", import: "default" }) as Raw)
 const sketches = glob(() => import.meta.glob("../../firmware/arduino/examples/*/*.{ino,h,cpp}", { query: "?raw", import: "default" }) as Raw)
 const espSketches = glob(() => import.meta.glob("../../firmware/esp8266/examples/{WebLamp,Radar,Distance,Thermometer,Counter,Relay,Clock,Knob}/*.{ino,h}", { query: "?raw", import: "default" }) as Raw)
+const m0sPrograms = glob(() => import.meta.glob("../../site/src/data/firmware/m0s-dock-lamp.c", { query: "?raw", import: "default" }) as Raw)
 const netduino = glob(() => import.meta.glob("../../firmware/netduino/Core/{Inc,Src}/*.{c,h}", { query: "?raw", import: "default" }) as Raw)
 const discovery = glob(() => import.meta.glob("../../firmware/discovery/*/Core/{Inc,Src}/*.{c,h}", { query: "?raw", import: "default" }) as Raw)
 const tinyusb = glob(() => import.meta.glob("../../firmware/stm32/tinyusb-cdc-hid/*.{c,h}", { query: "?raw", import: "default" }) as Raw)
@@ -97,3 +98,6 @@ export const lcdProject = (name: "display" | "touch" | "cube"): ProjectLoader =>
 export const arduinoSketch = (name: string): ProjectLoader => () => under(sketches, `../../firmware/arduino/examples/${name}/`)
 
 export const esp8266Sketch = (name: string): ProjectLoader => () => under(espSketches, `../../firmware/esp8266/examples/${name}/`)
+
+/** A program of the M0S Dock's docs page (`site/src/data/firmware/<name>.c`), made with the maker's SDK. */
+export const m0sProgram = (name: string): ProjectLoader => async () => [{ path: "main.c", content: await m0sPrograms[`../../site/src/data/firmware/${name}.c`]!() }]

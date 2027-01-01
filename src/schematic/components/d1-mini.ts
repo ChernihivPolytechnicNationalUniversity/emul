@@ -89,6 +89,7 @@ export const d1Mini: ComponentDef = boardDef(layout, {
   hideIdle: true,
   pinsAreSockets: true,
   chip: ESP8266EX.id,
+  radios: ["wifi"],
   mcuPower: V33,
   mcuReset: RST,
   mcuClocks: { hse: null, lse: null },

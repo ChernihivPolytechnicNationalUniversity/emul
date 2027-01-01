@@ -235,7 +235,7 @@ describe("board standard", () => {
     expect(overhang({ x: 2,y: 5,width: 3,height: 8,angle: 0 },notch)).toBeCloseTo(1,1)
     expect(overhang({ x: 5,y: 5,width: 4,height: 4,angle: 45 },notch)).toBeLessThan(0)
     for (const { x,y } of outlinePoints("M2 0h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-6Z").filter(p => p.x > 8 && p.y < 2)) expect(Math.hypot(x-8,y-2), `${x} ${y}`).toBeCloseTo(2)
-    expect(() => outlinePoints("M0 0C1 1 2 2 3 3")).toThrow("Unsupported")
+    expect(() => outlinePoints("M0 0S1 1 2 2")).toThrow("Unsupported")
     const curve = outlinePoints("M0 0Q5 10 10 0")
     expect(curve).toContainEqual({ x: 5, y: 5 })
     expect(curve.at(-1)).toEqual({ x: 10, y: 0 })

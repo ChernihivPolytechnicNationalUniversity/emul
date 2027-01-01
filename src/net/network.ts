@@ -11,7 +11,7 @@ import { FTP_PORT } from "./ftp"
 import { hostsPhone, type AirMessage, type ApOffer } from "./air"
 import { BROADCAST_IP, decode, decodeDhcp, decodeDnsAnswer, decodeDnsQuestion, DHCP_CLIENT_PORT, DHCP_SERVER_PORT, DNS_PORT, formatIp, ICMP_ECHO, MDNS_PORT, NTP_PORT, parseIp, type Packet } from "./packet"
 import { boardLevel, outOfReach, routerLevel } from "./signal"
-import { boardAt, boardEnd, cabledBoards, DEFAULT_CHANNEL, distanceBetween, hostName, maskOf, mismatch, on24, poolOf, reachable, sameNetwork, securityOf, ssidOf, type NetCable, type NetDevice, type NetDoc, type Wanted, type WantedNetwork } from "./doc"
+import { boardAt, boardEnd, cabledBoards, DEFAULT_CHANNEL, distanceBetween, hostName, isAppliance, maskOf, mismatch, on24, poolOf, reachable, sameNetwork, securityOf, ssidOf, type NetCable, type NetDevice, type NetDoc, type Wanted, type WantedNetwork } from "./doc"
 
 const LOG_LIMIT = 200
 const TLS_PORT = 443
@@ -147,7 +147,7 @@ export class Network {
         break
       }
       case "wants":
-        this.wants.set(m.board, { ssid: m.ssid, password: m.password })
+        this.wants.set(m.board, { ssid: m.ssid, password: m.password, ...(m.wpa3 && { wpa3: true }) })
         break
       case "reset": {
         const station = this.stations.get(m.board)
@@ -529,7 +529,7 @@ export class Network {
   private create(d: NetDevice): Node {
     const lan = new Lan()
     const key = keyOf(d)
-    if (d.kind === "switch") return { key, lan, host: null }
+    if (d.kind === "switch" || isAppliance(d)) return { key, lan, host: null }
     const mac = this.macs.get(d.id) ?? macOf(this.macs.size + 1)
     this.macs.set(d.id, mac)
     const ip = d.ip ? parseIp(d.ip) : null

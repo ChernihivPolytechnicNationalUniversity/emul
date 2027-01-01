@@ -150,6 +150,7 @@ export const nodemcu: ComponentDef = boardDef(layout, {
   hideIdle: true,
   pinsAreSockets: true,
   chip: ESP8266EX.id,
+  radios: ["wifi"],
   mcuPower: V33,
   mcuReset: RST,
   mcuEnable: EN,

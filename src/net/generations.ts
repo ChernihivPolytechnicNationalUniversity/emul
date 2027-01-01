@@ -5,7 +5,7 @@ export const GENERATIONS: { value: Generation; label: string; bands: Band[]; not
   { value: "1", label: "Wi-Fi 1 (802.11b)", bands: ["2.4"], note: "1999, up to 11 Mbit/s." },
   { value: "2", label: "Wi-Fi 2 (802.11a)", bands: ["5"], note: "1999, up to 54 Mbit/s, 5 GHz only." },
   { value: "3", label: "Wi-Fi 3 (802.11g)", bands: ["2.4"], note: "2003, up to 54 Mbit/s." },
-  { value: "4", label: "Wi-Fi 4 (802.11n)", bands: ["2.4", "5", "both"], note: "2009. The newest an ESP8266 speaks." },
+  { value: "4", label: "Wi-Fi 4 (802.11n)", bands: ["2.4", "5", "both"], note: "2009. The newest most small boards speak." },
   { value: "5", label: "Wi-Fi 5 (802.11ac)", bands: ["both", "5"], note: "2013, 5 GHz. Such a router works as Wi-Fi 4 on 2.4 GHz." },
   { value: "6", label: "Wi-Fi 6 (802.11ax)", bands: ["both", "2.4", "5"], note: "2021. Older devices still join on 2.4 GHz." },
   { value: "6e", label: "Wi-Fi 6E (802.11ax)", bands: ["all", "both", "2.4", "5", "6"], note: "Wi-Fi 6 with the 6 GHz band." },

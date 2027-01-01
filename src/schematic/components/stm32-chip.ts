@@ -1,4 +1,4 @@
-import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F407ZG, STM32F411CE, STM32F429ZI, STM32F746IG, type ChipElectrical, type ChipProfile } from "@/mcu/chip"
+import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F407ZG, STM32F411CE, STM32F429ZI, STM32F746IG, STM32L476RG, type ChipElectrical, type ChipProfile } from "@/mcu/chip"
 import { ChipIcon } from "../icons"
 import { mcuModel, withPadClasses } from "../mcu-model"
 import { mcuSymbol } from "../ic-symbol"
@@ -242,6 +242,22 @@ const LQFP64_F40X: Package = {
   ],
 }
 
+const LQFP64_L476: Package = {
+  name: "LQFP64",
+  source: "ST DS10198 Figure 16, Table 16, RM0351",
+  leftPorts: 1,
+  pins: [
+  [1, "VBAT"], [2, "PC13"], [3, "PC14"], [4, "PC15"], [5, "PH0"], [6, "PH1"], [7, "NRST"], [8, "PC0"],
+  [9, "PC1"], [10, "PC2"], [11, "PC3"], [12, "VSSA"], [13, "VDDA"], [14, "PA0"], [15, "PA1"], [16, "PA2"],
+  [17, "PA3"], [18, "VSS"], [19, "VDD"], [20, "PA4"], [21, "PA5"], [22, "PA6"], [23, "PA7"], [24, "PC4"],
+  [25, "PC5"], [26, "PB0"], [27, "PB1"], [28, "PB2"], [29, "PB10"], [30, "PB11"], [31, "VSS"], [32, "VDD"],
+  [33, "PB12"], [34, "PB13"], [35, "PB14"], [36, "PB15"], [37, "PC6"], [38, "PC7"], [39, "PC8"], [40, "PC9"],
+  [41, "PA8"], [42, "PA9"], [43, "PA10"], [44, "PA11"], [45, "PA12"], [46, "PA13"], [47, "VSS"], [48, "VDDUSB"],
+  [49, "PA14"], [50, "PA15"], [51, "PC10"], [52, "PC11"], [53, "PC12"], [54, "PD2"], [55, "PB3"], [56, "PB4"],
+  [57, "PB5"], [58, "PB6"], [59, "PB7"], [60, "BOOT0"], [61, "PB8"], [62, "PB9"], [63, "VSS"], [64, "VDD"],
+  ],
+}
+
 const UFQFPN48_F4X1: Package = {
   name: "UFQFPN48",
   // PA left; PB, PC13–15, PH0/1 right.
@@ -265,8 +281,10 @@ export const stm32f411ce = stm32Chip(STM32F411CE, UFQFPN48_F4X1, "Cortex-M4F MCU
 export const stm32f401cc = stm32Chip(STM32F401CC, UFQFPN48_F4X1, "Cortex-M4F MCU, UFQFPN48")
 export const stm32f401ce = stm32Chip(STM32F401CE, UFQFPN48_F4X1, "Cortex-M4F MCU, UFQFPN48")
 
+export const stm32l476rg = stm32Chip(STM32L476RG, LQFP64_L476, "Cortex-M4F low-power MCU, LQFP64")
+
 /** This file's parts, in palette order: the catalogue loads them from here. */
-export const defs: ComponentDef[] = [stm32f746ig, stm32f429zi, stm32f407vg, stm32f407zg, stm32f405rg, stm32f411ce, stm32f401ce, stm32f401cc]
+export const defs: ComponentDef[] = [stm32f746ig, stm32f429zi, stm32f407vg, stm32f407zg, stm32f405rg, stm32f411ce, stm32f401ce, stm32f401cc, stm32l476rg]
 
 // --- datasheet records -----------------------------------------------------------------------
 // The key numbers of each part, read from its datasheet (PDF page indices, as url#page=N opens
@@ -293,6 +311,8 @@ type Stm32Sheet = {
   gpiosAt: Page
   /** ±8 mA with the standard VOL/VOH (output driving current); 25 mA abs max (current characteristics). */
   driveAt: Page
+  /** A pin's absolute maximum where it is not 25 mA. */
+  pinAbs?: number
   pinAbsAt: Page
   /** Ambient range for suffix 6; maximum junction temperature (thermal characteristics). */
   ambientAt: Page
@@ -343,6 +363,14 @@ const SHEETS: Record<string, Stm32Sheet> = {
     driveAt: { page: 118, at: "Output driving current" }, pinAbsAt: { page: 81, at: "Table 12" },
     ambientAt: { page: 82, at: "Table 14" }, junctionMax: 125, junctionAt: { page: 81, at: "Table 13" },
   },
+  stm32l476rg: {
+    docs: [DOCS["st-ds10198"], DOCS["st-rm0351"], DOCS["st-es0250"], DOCS["arm-ddi0403e"], DOCS["arm-ddi0439"]],
+    vdd: [1.71, 3.6], vddAt: { page: 113, at: "Table 23" }, vddAbsMax: 4.0, vddAbsAt: { page: 110, at: "Table 20" },
+    hclk: 80e6, hclkAt: { page: 113, at: "Table 23" },
+    flash: 1024 * KB, ram: 128 * KB, memoryAt: { page: 15, at: "Table 2" }, gpios: 51, gpiosAt: { page: 16, at: "Table 2" },
+    driveAt: { page: 165, at: "Output driving current" }, pinAbs: 20e-3, pinAbsAt: { page: 111, at: "Table 21" },
+    ambientAt: { page: 16, at: "Table 2" }, junctionMax: 150, junctionAt: { page: 112, at: "Table 22" },
+  },
   stm32f411ce: {
     docs: [DOCS["st-ds10314"], DOCS["st-rm0383"], DOCS["st-es0287"], DOCS["st-an4073"], DOCS["arm-ddi0403e"], DOCS["arm-ddi0439"]],
     vdd: [1.7, 3.6], vddAt: { page: 63, at: "Table 14" }, vddAbsMax: 4.0, vddAbsAt: { page: 61, at: "Table 11" },
@@ -376,7 +404,7 @@ function characteristics(s: Stm32Sheet): Characteristic[] {
     { kind: "flash", value: { typ: s.flash }, cite: s.memoryAt },
     { kind: "ram", value: { typ: s.ram }, cite: s.memoryAt },
     { kind: "ioPins", value: { typ: s.gpios }, cite: s.gpiosAt },
-    { kind: "pinCurrent", value: { max: 8e-3, sym: true }, limit: { max: 25e-3, sym: true }, per: "pin", cite: s.driveAt, limitCite: s.pinAbsAt },
+    { kind: "pinCurrent", value: { max: 8e-3, sym: true }, limit: { max: s.pinAbs ?? 25e-3, sym: true }, per: "pin", cite: s.driveAt, limitCite: s.pinAbsAt },
     { kind: "temperature", value: { min: -40, max: 85 }, limit: { max: s.junctionMax }, cite: s.ambientAt, limitCite: s.junctionAt },
   ]
 }
@@ -456,6 +484,15 @@ const F4X1_MODELLED = [
   claim("PC13 burns past 3 mA", "tests/boards/blackpill-blink.test.ts"),
   claim("Dies above 4 V supply", T.dies),
 ]
+MODELLED.stm32l476rg = [
+  claim("Cortex-M4F core with FPU", T.core),
+  claim("Runs unmodified HAL firmware", T.bare),
+  claim("MSI, PLL and crystal", "tests/chips/stm32l476-rcc.test.ts"),
+  claim("Timers, ADC, DAC and DMA", "tests/chips/stm32l476-peripherals.test.ts"),
+  claim("Flash erase and programming", "tests/chips/stm32l476-peripherals.test.ts"),
+  claim("I²C, SPI and serial", "tests/boards/nucleo-l476rg.test.ts"),
+  claim("Dies above 4 V supply", T.bare),
+]
 MODELLED.stm32f407vg = F40X_MODELLED
 MODELLED.stm32f407zg = F40X_MODELLED
 MODELLED.stm32f405rg = F40X_MODELLED
@@ -513,6 +550,17 @@ const NOT_MODELLED: Record<string, Claim[]> = {
     gap("Random number generator", 40, "§3.33"),
     gap("RTC tamper and timestamp", 32, "§3.19"),
     gap("ST system bootloader", 25, "§3.13"),
+  ],
+  stm32l476rg: [
+    gap("USB OTG full speed", 57, "§3.34"),
+    gap("bxCAN controller", 56, "§3.32"),
+    gap("SDMMC card interface", 57, "§3.33"),
+    gap("SAI and SWPMI", 56, "§3.30, §3.31"),
+    gap("Quad-SPI memory interface", 59, "§3.36"),
+    gap("Comparators and op amps", 44, "§3.18, §3.19"),
+    gap("LCD and touch controllers", 44, "§3.20, §3.21"),
+    gap("Random number generator", 47, "§3.23"),
+    gap("ST system bootloader", 20, "§3.7"),
   ],
   stm32f411ce: [
     gap("USB OTG full speed", 32, "§3.27"),

@@ -5,6 +5,9 @@ import { nodemcu } from "@/schematic/components/nodemcu"
 import { nodemcuV3 } from "@/schematic/components/nodemcu-v3"
 import { d1Mini } from "@/schematic/components/d1-mini"
 import { d1R1, d1R2 } from "@/schematic/components/wemos-d1"
+import { pico2 } from "@/schematic/components/pico-2"
+import { pico2W } from "@/schematic/components/pico-2-w"
+import { m0sDock } from "@/schematic/components/m0s-dock"
 import { arduinoNano } from "@/schematic/components/arduino-nano"
 import { defs as blackPills } from "@/schematic/components/weact-blackpill"
 import { stm32f4Discovery } from "@/schematic/components/stm32f4-discovery"
@@ -36,7 +39,7 @@ import { boardLayoutOf, boardSpecOf } from "./seal"
 export * from "./layout"
 export { assemblyHeader }
 
-export const boardSources = [arduinoUno, arduinoNano, ...blackPills, stm32f4Discovery, nucleoF429zi, nucleoL476rg, olimexStm32H405, olimexStm32E407, netduinoPlus2, open746ic, nodemcu, nodemcuV3, d1Mini, d1R1, d1R2]
+export const boardSources = [arduinoUno, arduinoNano, ...blackPills, stm32f4Discovery, nucleoF429zi, nucleoL476rg, olimexStm32H405, olimexStm32E407, netduinoPlus2, open746ic, nodemcu, nodemcuV3, d1Mini, d1R1, d1R2, pico2, pico2W, m0sDock]
 
 export const moduleSources = [...usbUarts, ...busAdapters, ...sonarModules, ...lcdModules, ...oledModules, lcd7f, chargeBoostModule, ...addressableModules, ky040, LOGIC_ANALYSER, keypad4x4, ...gasModules]
 

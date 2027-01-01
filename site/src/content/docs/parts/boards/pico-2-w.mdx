@@ -1,0 +1,189 @@
+---
+title: "Raspberry Pi Pico 2 W"
+description: "Run RISC-V firmware on a Raspberry Pi Pico 2 W in εmul: join Wi-Fi, talk to a phone over Bluetooth, light the LED behind the radio chip and read VSYS."
+part: pico-2-w
+notParts: [switch]
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="pico-2-w" />
+
+The Pico 2 W is a [Pico 2](part:pico-2) with a radio chip, the CYW43439, under a metal can. Its forty contacts carry the same names in the same places. The green LED is wired differently: it hangs on the radio chip, so a plain Pico 2 program does not light it. εmul models its Wi-Fi and Bluetooth LE. **Of the two kinds of cores in the RP2350, it runs only the RISC-V ones.**
+
+## Pinout
+
+<Pinout id="pico-2-w" notes={{
+  "GP0": "UART0 output. The SDK prints here when serial output goes to a UART.",
+  "GP1": "UART0 input.",
+  "GP4": "Data line (SDA) of the SDK's default I²C.",
+  "GP5": "Clock line (SCL) of the SDK's default I²C.",
+  "GP16": "Data in (RX, MISO) of the SDK's default SPI.",
+  "GP17": "Chip select (CSn) of the SDK's default SPI.",
+  "GP18": "Clock (SCK) of the SDK's default SPI.",
+  "GP19": "Data out (TX, MOSI) of the SDK's default SPI.",
+  "GP26": "Analog input 0 or digital. At most 0.3 V above the 3.3 V supply.",
+  "GP27": "Analog input 1 or digital. At most 0.3 V above the 3.3 V supply.",
+  "GP28": "Analog input 2 or digital. At most 0.3 V above the 3.3 V supply.",
+  "GND": "Ground. All these contacts are connected.",
+  "AGND": "Ground for analog parts. Connected to GND.",
+  "ADC_VREF": "Supply and reference of the converter: 3.3 V through 200 Ω.",
+  "3V3": "Output of the 3.3 V regulator.",
+  "3V3_EN": "Held high by 100 kΩ. Connect it to GND to turn the 3.3 V supply off.",
+  "RUN": "Reset. Connect it to GND to stop the chip, release it to start again.",
+  "VSYS": "Supply input, 1.8 to 5.5 V. On USB power it carries about 4.8 V.",
+  "VBUS": "5 V straight from USB. Zero without the cable.",
+  "SWCLK": "Debug clock from an external probe, such as a second Pico 2.",
+  "SWDIO": "Debug data to and from an external probe.",
+}} />
+
+## How it works
+
+### A chip beside the chip
+
+The radio chip is a small computer of its own. It has no memory that survives a power cut, so the program sends it about 230 KB of firmware at every start. The driver in the Pico SDK does this. It switches the chip on, waits 250 ms, sends the firmware over a serial bus and then talks to it in short commands.
+
+| Pin of the RP2350 | Job |
+| --- | --- |
+| GP23 | Switches the radio chip on |
+| GP24 | Data both ways, and interrupts |
+| GP25 | Chip select, low while they talk |
+| GP29 | Clock, or VSYS on the converter |
+
+None of these four has a contact on the edge.
+
+### Three more pins
+
+The radio chip has pins of its own. The driver reaches them by name:
+
+| Pin | Name in the SDK | Job |
+| --- | --- | --- |
+| WL_GPIO0 | `CYW43_WL_GPIO_LED_PIN` | The green LED |
+| WL_GPIO1 | `CYW43_WL_GPIO_SMPS_PIN` | Steadier 3.3 V supply |
+| WL_GPIO2 | `CYW43_WL_GPIO_VBUS_PIN` | High with a USB cable |
+
+`cyw43_arch_gpio_put()` and `cyw43_arch_gpio_get()` work them. Each call is a message to the other chip and back. That takes far longer than `gpio_put()`, so do not call them from an interrupt.
+
+### The radio
+
+The chip speaks Wi-Fi 4 on 2.4 GHz and Bluetooth 5.2, both through one antenna. It takes care of the radio itself: it looks for networks, checks the password and encrypts. The program only says which network it wants and then sends and receives packets. The SDK brings **lwIP** for the network and **BTstack** for Bluetooth, and both run on the RP2350.
+
+Each board has an address of its own. Bluetooth uses the next higher one.
+
+### Build for this board
+
+Tell the SDK about the W, or it will not find the radio chip:
+
+```sh
+export PICO_SDK_PATH=~/pico-sdk
+export PICO_TOOLCHAIN_PATH=/opt/riscv/riscv-toolchain-14
+cmake -B build -DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350-riscv
+cmake --build build
+```
+
+In `CMakeLists.txt` link what the program needs:
+
+- `pico_cyw43_arch_none`: the LED only, or Bluetooth
+- `pico_cyw43_arch_lwip_threadsafe_background`: Wi-Fi
+- `pico_btstack_ble`, `pico_btstack_cyw43`: Bluetooth LE
+
+lwIP and BTstack also want a settings file each, `lwipopts.h` and `btstack_config.h`. The [Pico examples](https://github.com/raspberrypi/pico-examples) have ready ones. In the Arduino IDE choose *Raspberry Pi Pico 2W* and *CPU Architecture: RISC-V*.
+
+### Power
+
+USB brings 5 V to **VBUS**. A Schottky [diode](part:diode) leads from there to **VSYS**, and a converter turns VSYS into 3.3 V, whether VSYS is higher or lower. You may feed VSYS with 1.8 to 5.5 V instead, for example from [cells](part:battery). If USB and your supply can be connected at once, put a second diode between your supply and VSYS.
+
+The pins work at 3.3 V. GP26, GP27 and GP28 also measure voltage and must stay below 3.6 V.
+
+## In the simulator
+
+**εmul does not compile code for this board.** Select it, click *Load…* under *Firmware* and pick an `.elf`, `.uf2`, `.hex` or `.bin` file built for RISC-V. Then click *Run*. The LED answers after about half a second, the time the driver needs to start the radio chip.
+
+The driver runs unchanged. It loads its firmware into the radio chip over the bus, bit by bit, but εmul does not execute that firmware. It answers the driver's messages itself.
+
+| Missing | What happens |
+| --- | --- |
+| Classic Bluetooth | Only Bluetooth LE answers |
+| The radio's current | It is not counted |
+| Arm cores | An Arm program does not start |
+| BOOTSEL drive | Load files in *Firmware* |
+
+If a program asks the radio chip for something εmul does not know, *Problems* says so. The rest is as on the Pico 2: timers, UART, I²C, SPI, PWM, the converter, DMA, PIO and USB as a device.
+
+## Examples
+
+<Example id="pico-2-w-blink" title="Blink the LED behind the radio">
+The board needs no other parts. The green [LED](part:led) next to the USB socket hangs on WL_GPIO0. `cyw43_arch_init()` prepares the driver, and the first `cyw43_arch_gpio_put()` switches the radio chip on and loads it. That is why the LED stays dark for almost half a second.
+
+After that it changes every 250 ms. Open *Computer*, type `+` and click *Send*. The LED blinks twice as fast and the board answers `LED changes every 125 ms`. Type `-` to slow it down again.
+
+Load the blink program of the Pico 2 to compare. It moves GP25, which on this board only selects the radio chip, and the LED stays dark.
+</Example>
+
+<Example id="pico-2-w-button" title="Let the interrupt count and the loop talk">
+The [pushbutton](part:pushbutton) SW1 connects GP15 to [ground](part:ground). The chip's own pull-up holds the pin high the rest of the time. Each press turns the green LED over.
+
+The interrupt function does not touch the LED. A message to the radio chip takes time and may already be under way when the button is pressed. So `on_edge()` only counts, and the main loop sees the new number and sends the message.
+
+Press SW1 three times and read *Computer*: `press 1, LED on`, `press 2, LED off`, `press 3, LED on`. *Contact bounce* of SW1 is on, and still each press counts once. The function skips changes that follow another within 20 ms.
+</Example>
+
+<Example id="pico-2-w-supply" title="Tell the cable from a battery">
+Three AA [cells](part:battery) feed VSYS through a Schottky [diode](part:diode), and the USB cable is plugged in too. WL_GPIO2 is high while there are 5 V on VBUS. The program reads it, and with the cable in, the LED stays lit apart from a short gap.
+
+*Computer* prints `USB, VSYS 4775 mV`. GP29 measures a third of VSYS, but it is also the clock of the radio chip. `cyw43_thread_enter()` makes the driver wait, the converter takes its reading, and `cyw43_thread_exit()` hands the pin back.
+
+Click the USB plug to pull the cable. The serial port goes with it, but the board runs on. The LED now gives a short flash twice a second.
+</Example>
+
+<Example id="pico-2-w-morse" title="Send your text in Morse code">
+The board sends SOS as soon as the radio chip is up: three short flashes, three long, three short. A dot lasts 100 ms and a dash 300 ms. The gap between two letters is 300 ms as well.
+
+Then it waits for you. Open *Computer*, type a word and click *Send*. For each letter the board prints its code, such as `E .`, and flashes it.
+
+The characters you type wait in the USB buffer while a letter is being sent. The program takes them one by one with `getchar()`. The code uses `sleep_ms()` freely, because nothing else has to happen meanwhile.
+</Example>
+
+<Example id="pico-2-w-radio-off" title="Switch the radio chip off and on">
+A radio takes power even when nobody talks to it. `cyw43_arch_deinit()` pulls GP23 low, and the radio chip loses its supply. Its pins go with it, so the green LED on the board goes out.
+
+LED1 hangs on GP16 behind a 330 Ω [resistor](part:resistor). A timer of the RP2350 blinks it, and it goes on blinking through all of this. The two chips do not depend on each other.
+
+After two seconds the program starts the radio chip anew and measures how long that takes. *Computer* prints `radio chip on after 431 ms`. More than half of it is the driver's wait after switching the supply on. The rest is mostly the firmware on its way over the bus.
+</Example>
+
+<Example id="pico-2-w-lamp" title="Switch the LED from the browser over Wi-Fi">
+The board joins the network `emul` and becomes a small web server. The router of the *Network* tab already has that name, so there is nothing to set up. Click *Run* and open *Browser*. After about two seconds the page *The lamp is off* appears. Click **Turn on** and the green LED lights.
+
+Follow the path in the code:
+
+1. `cyw43_arch_wifi_connect_timeout_ms()` looks for the network and waits until the router has given the board an address.
+2. `tcp_listen()` opens port 80. lwIP calls `on_client()` for every visitor and `on_request()` when a request has arrived.
+3. The button sends `POST /toggle`. `on_request()` switches the LED and sends the browser back to `/`, where it finds the new page.
+
+All this happens in the background, so `main()` has nothing left to do. Around calls to lwIP from `main()`, `cyw43_arch_lwip_begin()` and `cyw43_arch_lwip_end()` keep the background out.
+
+A network with a password needs it in `WIFI_PASSWORD`, in quotes, and `CYW43_AUTH_WPA2_AES_PSK` instead of `CYW43_AUTH_OPEN`. If the name or the password does not fit the router, *Problems* says so.
+</Example>
+
+<Example id="pico-2-w-thermometer" title="Read a thermometer with the phone over Bluetooth">
+The [potentiometer](part:potentiometer) RV1 plays the sensor. At 0 V the program reports 0 °C, at 3.3 V it reports 50 °C.
+
+There is no built file for this one: its Bluetooth library, BTstack, comes with a licence for Raspberry Pi's own products only. Build it from the source below with `pico_cyw43_arch_none`, `pico_btstack_ble`, `pico_btstack_cyw43` and `hardware_adc`, and load the `.uf2` file.
+
+Click *Run* and open *Network*. After about a second the program starts to **advertise**: ten times a second it calls out its name, `Pico thermometer`. A phone appears beside the router. Click it, then *Connect*. The green LED lights, and the phone lists what the board offers.
+
+| In the list | What it is |
+| --- | --- |
+| Environmental Sensing | A **service**, a group of values |
+| Temperature | A **characteristic**, one value |
+
+Click *Read*. The phone shows `21.50 °C`. Over the air went the number 2150: this characteristic counts in hundredths of a degree. Now click the bell and turn *Wiper position* of RV1. The number follows. The board sends a **notification** when the temperature has changed by more than 0.1 °C.
+
+`att_db_util_add_service_uuid16()` and `att_db_util_add_characteristic_uuid16()` build the list. BTstack calls `on_read()` when the phone reads and `on_write()` when it clicks the bell. The program may send only when BTstack is ready for it, so `measure()` asks first, and the value leaves in `ATT_EVENT_CAN_SEND_NOW`.
+
+The same program works with a real phone and a free app such as nRF Connect.
+</Example>

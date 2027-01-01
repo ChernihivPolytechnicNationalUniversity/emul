@@ -145,6 +145,20 @@ describe("Watch bus…: the bus from one wire", () => {
     expect(w?.text).toMatch(/0x0123/)
   })
 
+  it("a W25Q is found by its pins and its frames are named as in its data sheet (§8.1.2)", () => {
+    const { doc, place, wire } = builder(GRID)
+    const board = place("nodemcu-devkit", 0, 0)
+    const flash = place("w25q64jv", 30, 0)
+    for (const [a, b] of [["J2-2", "CS"], ["J2-8", "CLK"], ["J2-9", "IO1"], ["J2-10", "IO0"]]) wire(board, a, flash, b)
+    const ctx = ctxOf(doc)
+    expect(detectBuses(ctx.nets.netOfPin(pinKey(board.id, "J2-8"))!, ctx)[0]).toMatchObject({ protocol: "spi", evidence: "part", device: flash.id, stack: "w25q" })
+    const frame = (data: number[], dataIn: number[]) => ({ id: 1, start: 0, end: 1, protocol: "spi" as const, type: "Transfer" as const, data, dataIn, flags: [], frames: [] })
+    const rows = describeAll("spi", "w25q", [
+      frame([0x9f, 0, 0, 0], [0xff, 0xef, 0x40, 0x17]), frame([0x06], [0xff]), frame([0x02, 0x00, 0x01, 0x00, 0xaa, 0xbb], []), frame([0x05, 0], [0xff, 0x03]), frame([0x0b, 0, 1, 0, 0, 0], [0, 0, 0, 0, 0, 0xaa]), frame([0x38], [0xff]),
+    ]).map((m) => m?.text)
+    expect(rows).toEqual(["read JEDEC ID, 3 B: EF 40 17", "write enable", "page program @ 0x000100, 2 B: AA BB", "read status 1: busy, write enabled", "fast read @ 0x000100, 1 B: AA", "unknown command 0x38"])
+  })
+
   it("names buses I2C1, I2C2, … and never reuses a removed one's", () => {
     expect(nextBusName("i2c", [])).toBe("I2C1")
     expect(nextBusName("i2c", ["I2C1", "SPI1"])).toBe("I2C2")

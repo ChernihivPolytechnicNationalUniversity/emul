@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { BoardView } from "@/debug/session"
 import { excName } from "@/mcu/faults"
+import { trapName } from "@/mcu/riscv/registers"
 import { cn } from "@/lib/utils"
 import { KEYMAP, labelFor } from "@/lib/keymap"
 
@@ -41,8 +42,8 @@ function statusText(view: BoardView, running: boolean, where: string | null): { 
   if (view.status === "no-image") return { text: "No program", tone: "idle" }
   if (view.status === "stepping") return { text: "Stepping…", tone: "run" }
   if (running) return { text: "Running", tone: "run" }
-  const at = where ? ` at ${where}` : ""
   const s = view.stop
+  const at = `${s?.core === undefined ? "" : ` on core ${s.core}`}${where ? ` at ${where}` : ""}`
   if (view.time === 0 && (!s || s.reason === "pause")) return { text: "Not started", tone: "idle" }
   if (!s) return { text: `Paused${at}`, tone: "idle" }
   switch (s.reason) {
@@ -53,7 +54,7 @@ function statusText(view: BoardView, running: boolean, where: string | null): { 
     case "bkpt":
       return { text: `BKPT instruction${at}`, tone: "stop" }
     case "exception":
-      return { text: `${s.exception ? excName(s.exception) : "Fault"}${s.detail ? `: ${s.detail}` : ""}${at}`, tone: "fault" }
+      return { text: `${s.exception === undefined ? "Fault" : view.regs?.arch === "riscv" ? trapName(s.exception) : excName(s.exception)}${s.detail ? `: ${s.detail}` : ""}${at}`, tone: "fault" }
     case "reset":
       return { text: `Reset during the step${at}`, tone: "stop" }
     default:

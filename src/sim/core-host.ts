@@ -26,6 +26,10 @@ import { AvrCore } from "./avr-core"
 import { picChipById } from "@/mcu/pic/chip"
 import { PicCore } from "./pic-core"
 import { espChipById, RESET_PULLUPS } from "@/mcu/esp8266/chip"
+import { rpChipById } from "@/mcu/rp2350/chip"
+import { AIR_PROP } from "@/net/air-props"
+import type { WordBus } from "./digital-part"
+import { blChipById } from "@/mcu/bl616/chip"
 import { CpuHalt } from "@/mcu/faults"
 import { backupDomainAmps } from "@/mcu/supply"
 import type { PadDrive } from "@/mcu/periph/gpio"
@@ -38,12 +42,33 @@ import { PanelInstance } from "./display"
 import type { UsbCommand, UsbDeviceInfo, UsbEvent, UsbHostState } from "@/usb/host"
 
 let Esp8266Core: typeof import("./esp8266-core").Esp8266Core
+let Rp2350Core: typeof import("./rp2350-core").Rp2350Core
 
 export async function loadEsp8266() {
   Esp8266Core = (await import("./esp8266-core")).Esp8266Core
 }
 
-if (typeof WorkerGlobalScope === "undefined") await loadEsp8266()
+export async function loadRp2350() {
+  Rp2350Core = (await import("./rp2350-core")).Rp2350Core
+}
+
+let Bl616Core: typeof import("./bl616-core").Bl616Core
+export async function loadBl616() {
+  Bl616Core = (await import("./bl616-core")).Bl616Core
+}
+
+/** Loads the cores that live in chunks of their own, for the chips named; undefined when none of them does. */
+export function loadCores(chips: Iterable<string>): Promise<void> | undefined {
+  const wanted = new Set<() => Promise<void>>()
+  for (const id of chips) {
+    if (espChipById(id)) wanted.add(loadEsp8266)
+    if (rpChipById(id)) wanted.add(loadRp2350)
+    if (blChipById(id)) wanted.add(loadBl616)
+  }
+  return wanted.size ? Promise.all([...wanted].map((load) => load())).then(() => {}) : undefined
+}
+
+if (typeof WorkerGlobalScope === "undefined") await Promise.all([loadEsp8266(), loadRp2350(), loadBl616()])
 
 /** What the UI shows about a core: where it is and how it is doing. */
 /**
@@ -91,6 +116,10 @@ export type CoreStatus = {
   sysclk: number
   /** Human-readable pending/fault notes for the debugger panel. */
   faults: string[]
+  /** No program runs, and that is no fault: what the chip waits for, in a word or two and in full. */
+  waiting?: { state: string; detail: string }
+  /** What the program asked of a chip beside the MCU and was refused: "Wi-Fi of the CYW43439". */
+  refused?: string[]
   /** Peripheral blocks the firmware touched that the emulator does not model, busiest first. */
   unmodelled: { block: string; reads: number; writes: number }[]
   /** System resets since power-on (watchdogs, SYSRESETREQ, Standby exit) and the cause of the last one. */
@@ -169,6 +198,8 @@ export interface CoreHost {
   setResetVoltage?(volts: number): void
   /** A pad's input switching levels at this VDD, V, when they differ by pin (a PIC's TTL and Schmitt buffers). */
   inputThresholds?(pad: PadRef, vdd: number): { high: number; low: number }
+  /** Which of the pad's drive strengths the program has set, for a part whose pads have several. */
+  padStrength?(pad: PadRef): number
   /** The RC network on the oscillator pin (Hz from REXT/CEXT), or an ER resistor to VSS (Ω). */
   setRcNetwork?(hz: number | null, erOhms: number | null): void
   /** Settings the part keeps outside its program (an AVR's fuses), from the object's props. */
@@ -193,6 +224,8 @@ export interface CoreHost {
   setAnalog(pad: PadRef, volts: number): void
   setAnalogSource(pad: PadRef, ohms: number, farads: number): void
   setAnalogLevels?(pad: PadRef, low: number, high: number): void
+  /** A part on two of its pads that takes whole words from its program's own serial machine, asked for each time. */
+  setWordBus?(bus: { clock: PadRef; data: PadRef; part: WordBus; sound: () => boolean } | null): void
   setSupply(volts: number): void
   setBattery(volts: number): void
   setReference(volts: number): void
@@ -230,7 +263,10 @@ export interface CoreHost {
   ethCommand?(cmd: EthCommand): void
   drainEthEvents?(): EthEvent[]
   /** What happened on that cable since the last drain (own time). */
-  drainUsbEvents?(): UsbEvent[]
+  /** `clock`: which of the core's clocks (`clock`) an event's time is by, when it may be one before the last reset. */
+  drainUsbEvents?(): (UsbEvent & { clock?: number })[]
+  /** Times the core's clock has started from zero, for a core whose news arrives later than it happened. */
+  readonly clock?: number
   supplyCurrent(): number
   backupDomainState?(): number
   backupDomainCurrent?(vbat: number): number
@@ -577,9 +613,9 @@ export const TRAIT_NO_RESET_PIN = 2
 export const STOP_REASONS: StopReason[] = ["breakpoint", "step", "pause", "bkpt", "exception", "reset"]
 
 /** Command bank layout (Float64 offsets within the bank). */
-export const CMD = { TARGET: 0, FLAGS: 1, HSE_HZ: 2, HSE_KIND: 3, HSE_START: 4, LSE_HZ: 5, LSE_KIND: 6, LSE_START: 7, LEVELS: 8, ANALOG: 8 + PAD_KEYS, BATTERY: 8 + 2 * PAD_KEYS, BASE: 9 + 2 * PAD_KEYS, STEP: 10 + 2 * PAD_KEYS, STEPS: 11 + 2 * PAD_KEYS, IN_UPTO: 12 + 2 * PAD_KEYS, VDD: 13 + 2 * PAD_KEYS, VBAT: 14 + 2 * PAD_KEYS, READBACK: 15 + 2 * PAD_KEYS, SOURCE_OHMS: 15 + 3 * PAD_KEYS, SOURCE_FARADS: 15 + 4 * PAD_KEYS, VREF: 15 + 5 * PAD_KEYS, VRESET: 16 + 5 * PAD_KEYS, ANALOG_LOW: 17 + 5 * PAD_KEYS, ANALOG_HIGH: 17 + 6 * PAD_KEYS, SIZE: 17 + 7 * PAD_KEYS } as const
+export const CMD = { TARGET: 0, FLAGS: 1, HSE_HZ: 2, HSE_KIND: 3, HSE_START: 4, LSE_HZ: 5, LSE_KIND: 6, LSE_START: 7, LEVELS: 8, ANALOG: 8 + PAD_KEYS, BATTERY: 8 + 2 * PAD_KEYS, BASE: 9 + 2 * PAD_KEYS, STEP: 10 + 2 * PAD_KEYS, STEPS: 11 + 2 * PAD_KEYS, IN_UPTO: 12 + 2 * PAD_KEYS, VDD: 13 + 2 * PAD_KEYS, VBAT: 14 + 2 * PAD_KEYS, READBACK: 15 + 2 * PAD_KEYS, SOURCE_OHMS: 15 + 3 * PAD_KEYS, SOURCE_FARADS: 15 + 4 * PAD_KEYS, VREF: 15 + 5 * PAD_KEYS, VRESET: 16 + 5 * PAD_KEYS, ANALOG_LOW: 17 + 5 * PAD_KEYS, ANALOG_HIGH: 17 + 6 * PAD_KEYS, CLOCK: 17 + 7 * PAD_KEYS, SIZE: 18 + 7 * PAD_KEYS } as const
 /** Output bank layout. */
-export const OUT = { TIME: 0, FLAGS: 1, IDD: 2, POR: 3, STEPS: 4, STOP_PC: 5, STOP_REASON: 6, BACKUP: 7, DRIVE: 8, DUTY: 8 + PAD_KEYS, DUTY_BASE: 8 + 2 * PAD_KEYS, VIH: 8 + 3 * PAD_KEYS, VIL: 8 + 4 * PAD_KEYS, BAUD: 8 + 5 * PAD_KEYS, SIZE: 8 + 6 * PAD_KEYS } as const
+export const OUT = { TIME: 0, FLAGS: 1, IDD: 2, POR: 3, STEPS: 4, STOP_PC: 5, STOP_REASON: 6, BACKUP: 7, DRIVE: 8, DUTY: 8 + PAD_KEYS, DUTY_BASE: 8 + 2 * PAD_KEYS, VIH: 8 + 3 * PAD_KEYS, VIL: 8 + 4 * PAD_KEYS, BAUD: 8 + 5 * PAD_KEYS, STRENGTH: 8 + 6 * PAD_KEYS, SIZE: 8 + 7 * PAD_KEYS } as const
 /** Edge rings: [time, code] pairs; code = key·4 + level (0 low, 1 high, 2 released). */
 export const OUT_RING = 8192
 export const IN_RING = 2048
@@ -631,7 +667,7 @@ export function decodeClock(bank: Float64Array, at: number): ClockSource | null 
 /** Messages to the core worker. */
 export type ToCore =
   | { t: "init"; chip: string; external: MemoryRegion[]; shm: SharedArrayBuffer }
-  | { t: "load"; data: ArrayBuffer; name: string }
+  | { t: "load"; data: ArrayBuffer; name: string; clock: number }
   | { t: "image"; data: ArrayBuffer; name: string }
   | { t: "configure"; props: Record<string, string> }
   | { t: "rc"; hz: number | null; erOhms: number | null }
@@ -644,7 +680,7 @@ export type ToCore =
   | { t: "debug"; cmd: CoreDebugCommand }
   | { t: "inspect"; seq: number; req: InspectRequest }
   | { t: "reference"; seq: number; volts: number; wiring: { grounded: boolean; wired: boolean } }
-  | { t: "usb"; cmd: UsbCommand }
+  | { t: "usb"; cmd: UsbCommand; clock: number }
   | { t: "eth"; cmd: EthCommand }
 /** Messages from the core worker. */
 export type FromCore =
@@ -655,7 +691,7 @@ export type FromCore =
   /** Bus events from the core's last run, sent as they come (the analyser places them by time). */
   | { t: "busEvents"; events: CoreBusEvent[] }
   /** The PC's view of the core's USB since the last report: attach, enumeration, data. */
-  | { t: "usbEvents"; events: UsbEvent[] }
+  | { t: "usbEvents"; events: UsbEvent[]; clock: number }
   | { t: "ethEvents"; events: EthEvent[] }
 
 /** How a remote core's messages travel; the environment (browser or node) provides it. */
@@ -691,6 +727,7 @@ export class RemoteCore implements CoreHost {
   private inspectSeq = 0
   private readonly inspecting = new Map<number, (reply: InspectReply) => void>()
   private lastTime = 0
+  clock = 0
   private targetTime = 0
   private lastStatus: CoreStatus | null = null
   private edges: OutEdge[] = []
@@ -765,7 +802,7 @@ export class RemoteCore implements CoreHost {
         this.ethEvents.push(...msg.events)
       } else if (msg.t === "usbEvents") {
         // Data is not dropped: a loop that never drains is a loop with no Computer tab, and the events stay few.
-        for (const e of msg.events) this.usbEvents.push(e)
+        for (const e of msg.events) this.usbEvents.push({ ...e, clock: msg.clock })
         if (this.usbEvents.length > USB_EVENTS_KEPT) this.usbEvents.splice(0, this.usbEvents.length - USB_EVENTS_KEPT)
       }
     })
@@ -809,12 +846,14 @@ export class RemoteCore implements CoreHost {
         const now = JSON.stringify(props)
         if (now === last) return
         last = now
+        this.onAir = AIR_PROP in props
         this.post({ t: "configure", props })
         // Settings decide what the loop reads next (whether RESET resets): where waiting is allowed, have them applied.
         if (this.transport.blocking) this.settle()
       }
     }
   }
+  private onAir = false
   /** Wait until the worker has handled every message posted so far. */
   private settle() {
     const mail = Atomics.load(this.ctl, CTL.MAIL)
@@ -853,7 +892,7 @@ export class RemoteCore implements CoreHost {
   get porThreshold() {
     // Before the first run: the part's own power-on threshold, an STM32's option bytes at their default (BOR off: 1.7 V).
     if (this.outBank[OUT.POR]) return this.outBank[OUT.POR]
-    return this.chip.family === "avr" ? this.chip.electrical.por.falling : this.chip.family === "pic" || this.chip.family === "esp8266" ? this.chip.electrical.por : 1.7
+    return this.chip.family === "avr" ? this.chip.electrical.por.falling : "por" in this.chip.electrical ? this.chip.electrical.por : 1.7
   }
   get sync() {
     return this.yieldOnOutput
@@ -873,7 +912,8 @@ export class RemoteCore implements CoreHost {
     this.haltedFlag = false
     this.haltReason = null
     this.stopFlag = null
-    this.post({ t: "load", data, name }, [data])
+    this.clock++
+    this.post({ t: "load", data, name, clock: this.clock }, [data])
     this.runningFlag = true
     this.lastTime = 0
     this.padsAtReset()
@@ -892,6 +932,7 @@ export class RemoteCore implements CoreHost {
   reset(opts: { backup?: boolean; supplyKept?: boolean } = {}) {
     this.finish()
     this.dropQueuedLevels()
+    this.clock++
     this.resetPending = true
     this.resetBackup = !!opts.backup
     if (!opts.backup) this.backupLost = true
@@ -979,7 +1020,7 @@ export class RemoteCore implements CoreHost {
     this.backupLost = false
     // Anything the pads drive differently than after the run before bumps the version.
     for (let k = 0; k < PAD_KEYS; k++)
-      if (this.outBank[OUT.DRIVE + k] !== prev[OUT.DRIVE + k]) {
+      if (this.outBank[OUT.DRIVE + k] !== prev[OUT.DRIVE + k] || this.outBank[OUT.STRENGTH + k] !== prev[OUT.STRENGTH + k]) {
         this.version++
         break
       }
@@ -1062,6 +1103,7 @@ export class RemoteCore implements CoreHost {
     // Yielding per edge only makes sense in step: pipelined, a run that stopped early would fall behind.
     bank[CMD.FLAGS] = (this.resetPending ? CMD_RESET : 0) | (this.resetPending && this.resetBackup ? CMD_BACKUP : 0) | (this.resetPending && this.resetSupplyKept ? CMD_SUPPLY_KEPT : 0) | (this.boot0 ? CMD_BOOT0 : 0) | (this.sync ? CMD_YIELD : 0) | steps
     bank[CMD.BATTERY] = this.resetPending ? this.battery : 0
+    bank[CMD.CLOCK] = this.clock
     // The edges in so far are this run's; one queued while it runs waits for the next, whenever the core looks.
     bank[CMD.IN_UPTO] = Atomics.load(this.ctl, CTL.IN_HEAD)
     encodeClock(bank, CMD.HSE_HZ, this.hse)
@@ -1082,6 +1124,9 @@ export class RemoteCore implements CoreHost {
   }
   padDrive(pad: PadRef) {
     return decodeDrive(this.outBank[OUT.DRIVE + pad.port * 16 + pad.pin])
+  }
+  padStrength(pad: PadRef) {
+    return this.outBank[OUT.STRENGTH + pad.port * 16 + pad.pin]
   }
   private version = 0
   padVersion() {
@@ -1129,11 +1174,11 @@ export class RemoteCore implements CoreHost {
   drainEthEvents(): EthEvent[] {
     return this.ethEvents.length ? this.ethEvents.splice(0) : []
   }
-  private usbEvents: UsbEvent[] = []
+  private usbEvents: (UsbEvent & { clock: number })[] = []
   usbCommand(cmd: UsbCommand) {
-    this.post({ t: "usb", cmd })
+    this.post({ t: "usb", cmd, clock: this.clock })
   }
-  drainUsbEvents(): UsbEvent[] {
+  drainUsbEvents() {
     if (!this.usbEvents.length) return []
     const out = this.usbEvents
     this.usbEvents = []
@@ -1228,7 +1273,7 @@ export class RemoteCore implements CoreHost {
     })
   }
   dispose() {
-    if (this.chip.family === "esp8266" && this.ready && !this.deaf) {
+    if (this.onAir && this.ready && !this.deaf) {
       this.configure?.({})
       if (!this.transport.blocking) this.settle()
     }
@@ -1239,12 +1284,12 @@ export class RemoteCore implements CoreHost {
 }
 
 /** The in-process host of a chip's family. */
-function localHost(chip: McuProfile): typeof LocalCore | typeof AvrCore | typeof PicCore | typeof Esp8266Core {
-  return chip.family === "avr" ? AvrCore : chip.family === "pic" ? PicCore : chip.family === "esp8266" ? Esp8266Core : LocalCore
+function localHost(chip: McuProfile): typeof LocalCore | typeof AvrCore | typeof PicCore | typeof Esp8266Core | typeof Rp2350Core | typeof Bl616Core {
+  return chip.family === "avr" ? AvrCore : chip.family === "pic" ? PicCore : chip.family === "esp8266" ? Esp8266Core : chip.family === "rp2350" ? Rp2350Core : chip.family === "bl616" ? Bl616Core : LocalCore
 }
 
 function chipOf(chipId: string | undefined): McuProfile {
-  return (chipId && (avrChipById(chipId) ?? picChipById(chipId) ?? espChipById(chipId) ?? chipById(chipId))) || STM32F429ZI
+  return (chipId && (avrChipById(chipId) ?? picChipById(chipId) ?? espChipById(chipId) ?? rpChipById(chipId) ?? blChipById(chipId) ?? chipById(chipId))) || STM32F429ZI
 }
 
 /** A core for a board: remote when a spawner is at hand, else in this thread. */
@@ -1260,5 +1305,7 @@ export function makeCore(chipId: string | undefined, external: MemoryRegion[] | 
   if (chip.family === "avr") return new AvrCore(chip)
   if (chip.family === "pic") return new PicCore(chip)
   if (chip.family === "esp8266") return new Esp8266Core(chip)
+  if (chip.family === "rp2350") return new Rp2350Core(chip)
+  if (chip.family === "bl616") return new Bl616Core(chip)
   return new LocalCore(chip, external ?? [])
 }

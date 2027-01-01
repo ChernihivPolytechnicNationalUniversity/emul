@@ -1,0 +1,74 @@
+---
+title: "Sipeed M0S 模块"
+description: "在 εmul 中使用 Sipeed M0S 模块：只需 3.3 V 和地。闪烁两个 LED，并使用启动引脚。"
+part: m0s
+notParts: [switch]
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="m0s" />
+
+M0S 是装有 [BL616C50](part:bl616) 的 10 × 11 mm 模块。芯片启动所需的元件都在模块上：[电感](part:inductor)、[电容](part:capacitor)、40 MHz [晶体](part:crystal)、两个电阻和天线。只要接上 **3.3 V 和地**，它就能运行。触点是三条边上的半孔，用于焊接到电路板。[Sipeed M0S Dock 开发板](part:m0s-dock)就是这样的电路板。
+
+## 引脚
+
+<Pinout id="m0s" notes={{
+  "3V3": "电源，2.97 至 3.63 V。切勿接 5 V。",
+  GND: "接地端。触点 1、25 和模块底部的焊盘。",
+  CHIP_EN: "模块上已上拉。低电平使芯片停止。",
+  USB_DM: "USB D−。Sipeed 标为 USB_DN。",
+  USB_DP: "USB D+。",
+  GPIO2: "启动引脚，模块上已下拉。上电时为高则等待上传。",
+  GPIO21: "SDK 的串口输出。耐受 5 V。",
+  GPIO22: "SDK 的串口输入。耐受 5 V。",
+  GPIO28: "可自由使用。耐受 5 V。",
+  GPIO29: "可自由使用。耐受 5 V。",
+  ANT: "天线信号线，用于自备天线。",
+}} />
+
+## 工作原理
+
+模块上的芯片有八个电源引脚，还会自己产生四种电压。模块把这些都接好，对外只留一个 3V3 触点。33 kΩ [电阻](part:resistor)把 CHIP_EN 上拉，芯片随电源一起开启；另一个电阻把 GPIO2 下拉，使芯片运行闪存中的程序。
+
+| 上电时的 GPIO2 | 结果 |
+| --- | --- |
+| 低或悬空 | 运行程序 |
+| 高 | 等待上传 |
+
+启动之后，GPIO2 就是普通引脚。大多数引脚最多承受 **3.63 V**，只有 GPIO21、GPIO22、GPIO28 和 GPIO29 耐受 5 V。
+
+无线发送时的电流远大于接收时，电源必须跟得上。请在模块附近放置一个 10 µF 电容。
+
+## 在仿真器中
+
+**εmul 不能为这个模块编译程序。** 选中模块，在 *Firmware* 下点击 *Load…*，选择用 Bouffalo SDK 编译的文件。M0S Dock 的程序也能在这里运行，因为芯片和引脚相同。SDK 在 GPIO21 上以 **2,000,000 波特**输出文字。
+
+εmul 模拟 Wi-Fi、低功耗蓝牙和 802.15.4，但不模拟天线，ANT 上接什么都不影响距离。USB 引脚上不能接电缆。经典蓝牙、USB 主机模式以及通过 USB 或 UART 上传均未实现，无线发送时的电流峰值也没有模拟。
+
+## 示例
+
+<Example id="m0s-blink" title="两根导线，模块就能运行">
+模块只接了 3.3 V 和[地](part:ground)。GPIO27 上的 [LED1](part:led) 和 GPIO28 上的 LED2 轮流点亮，各亮半秒。它们接在 3.3 V 与引脚之间，引脚为低时点亮。
+
+按住[按钮](part:pushbutton) SW1，它把 GPIO2 接到 3.3 V。程序每次循环都读取这个引脚，于是 LED 每 100 ms 切换一次。松开后恢复原来的速度。
+
+GPIO2 在上电时还有另一个作用。用导线代替 SW1 再运行，LED 不再变化，芯片等待上传。在自己的电路板上，不要在这个引脚上连接上电时可能为高的信号。
+</Example>
+
+<Example id="m0s-serial" title="用电脑与模块对话">
+裸模块没有 USB 插座，所以用 [FT232RL 转接板](part:usb-uart-ft232rl)提供串口。两根导线交叉连接：GPIO21 发送到转接板的 **RX**，转接板的 **TX** 发送到 GPIO22，两边的地相连。转接板的跳线设为 3.3 V，模块使用自己的 3.3 V 电源。
+
+打开 *Computer*，选择 FT232RL，把速率设为 **2,000,000 波特**。速率不对就看不到可读的文字。重新启动，可以看到 SDK 启动时输出的报告，最后一行是 `Type 1, 0 or t`。
+
+| 发送 | 模块的动作 |
+| --- | --- |
+| `1` | 点亮 LED1，回答 `LED on` |
+| `0` | 熄灭 LED1，回答 `LED off` |
+| `t` | 报告启动后经过的时间 |
+
+并非每种转接板都这么快。FT232RL 可达 3,000,000 波特，CP2102 只有 1,000,000 波特。
+</Example>

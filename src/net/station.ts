@@ -1,6 +1,6 @@
 import { bytesOf, EAPOL, element, INFO, KEY, macOf, MANAGEMENT, PRIVACY, RATES_B, session, SNAP, TYPE, type Session } from "./access-point"
 import { cipherHeader, countOf, open, OVERHEAD, seal } from "./ciphers"
-import { aesUnwrap, hmacSha1, joined, PROTECTED, pskOf, sha1Prf } from "./crypto"
+import { aesUnwrap, headerLength, hmacSha1, joined, PROTECTED, pskOf, sha1Prf } from "./crypto"
 
 const RETRY_US = 1_000_000
 const LEAVING = 8
@@ -114,7 +114,7 @@ export class Station {
     const everyone = (frame[4] & 1) === 1
     if (!everyone && macOf(frame, 4) !== this.mac) return
     if (macOf(frame, 16) === this.mac) return
-    const qos = frame[0] & 0x80 ? 2 : 0
+    const at = headerLength(frame)
     if (frame[1] & PROTECTED) {
       const by = everyone ? this.group : this.pair
       const count = by ? countOf(by.cipher, frame) : 0
@@ -122,9 +122,8 @@ export class Station {
       if (!opened) return
       by!.heard = count
       const { header, trailer } = OVERHEAD[by!.cipher]
-      frame = joined(opened.subarray(0, 24 + qos), opened.subarray(24 + qos + header, -trailer))
+      frame = joined(opened.subarray(0, at), opened.subarray(at + header, -trailer))
     } else if (this.pair) return
-    const at = 24 + qos
     if (frame[0] & 0x40 || frame.length < at + 8 || SNAP.some((v, i) => frame[at + i] !== v)) return
     if (frame[at + 6] === EAPOL[0] && frame[at + 7] === EAPOL[1]) return this.keys(frame.subarray(at + 8))
     if (this.joined) this.onEthernet(joined(frame.subarray(4, 10), frame.subarray(16, 22), frame.subarray(at + 6)))

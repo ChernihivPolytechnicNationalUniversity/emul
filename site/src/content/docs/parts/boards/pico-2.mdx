@@ -1,0 +1,146 @@
+---
+title: "Raspberry Pi Pico 2"
+description: "Run RISC-V firmware on a Raspberry Pi Pico 2 in εmul: build for the Hazard3 cores, print over USB, count presses, dim an LED, use both cores and PIO."
+part: pico-2
+notParts: [switch]
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="pico-2" />
+
+The Pico 2 is a small board around the RP2350, a chip with two kinds of processor inside. A program runs either on two Arm Cortex-M33 cores or on two RISC-V cores named Hazard3. **εmul runs the RISC-V cores only**, so a program has to be built for them. The board adds 4 MB of flash memory, a 3.3 V supply, a green LED and a Micro-USB socket that is also a serial port.
+
+## Pinout
+
+<Pinout id="pico-2" notes={{
+  "GP0": "UART0 output. The SDK prints here when serial output goes to a UART.",
+  "GP1": "UART0 input.",
+  "GP4": "Data line (SDA) of the SDK's default I²C.",
+  "GP5": "Clock line (SCL) of the SDK's default I²C.",
+  "GP16": "Data in (RX, MISO) of the SDK's default SPI.",
+  "GP17": "Chip select (CSn) of the SDK's default SPI.",
+  "GP18": "Clock (SCK) of the SDK's default SPI.",
+  "GP19": "Data out (TX, MOSI) of the SDK's default SPI.",
+  "GP26": "Analog input 0 or digital. At most 0.3 V above the 3.3 V supply.",
+  "GP27": "Analog input 1 or digital. At most 0.3 V above the 3.3 V supply.",
+  "GP28": "Analog input 2 or digital. At most 0.3 V above the 3.3 V supply.",
+  "GND": "Ground. All these contacts are connected.",
+  "AGND": "Ground for analog parts. Connected to GND.",
+  "ADC_VREF": "Supply and reference of the converter: 3.3 V through 200 Ω.",
+  "3V3": "Output of the 3.3 V regulator.",
+  "3V3_EN": "Held high by 100 kΩ. Connect it to GND to turn the 3.3 V supply off.",
+  "RUN": "Reset. Connect it to GND to stop the chip, release it to start again.",
+  "VSYS": "Supply input, 1.8 to 5.5 V. On USB power it carries about 4.6 V.",
+  "VBUS": "5 V straight from USB. Zero without the cable.",
+  "SWCLK": "Debug clock from an external probe, such as a second Pico 2.",
+  "SWDIO": "Debug data to and from an external probe.",
+}} />
+
+## How it works
+
+### Two kinds of core
+
+The Arm and the RISC-V cores understand different instructions. A file built for one kind means nothing to the other. The Pico SDK and the Arduino core for the Pico both build for Arm unless you tell them otherwise.
+
+| Tool | Setting for RISC-V |
+| --- | --- |
+| Pico SDK, board | `PICO_BOARD=pico2` |
+| Pico SDK, cores | `PICO_PLATFORM=rp2350-riscv` |
+| Arduino IDE, *Board* | *Raspberry Pi Pico 2* |
+| Arduino IDE, *CPU Architecture* | *RISC-V* |
+
+For the SDK you also need a RISC-V compiler. Start with an empty build folder, because CMake remembers the earlier choice:
+
+```sh
+export PICO_SDK_PATH=~/pico-sdk
+export PICO_TOOLCHAIN_PATH=/opt/riscv/riscv-toolchain-14
+cmake -B build -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-riscv
+cmake --build build
+```
+
+For Arduino, install the *Arduino-Pico* core by Earle F. Philhower. Then *Sketch → Export Compiled Binary* saves the finished file.
+
+### Power
+
+USB brings 5 V to **VBUS**. A Schottky [diode](part:diode) leads from there to **VSYS**, and a converter turns VSYS into 3.3 V. The converter can raise the voltage as well as lower it. Two AA [cells](part:battery) between VSYS and GND are enough to run the board.
+
+The diode keeps a supply on VSYS from pushing current into the computer. It does not protect that supply from USB. If both can be connected at once, put a second diode between your supply and VSYS.
+
+### Pins and their limits
+
+The pins work at 3.3 V. **GP26**, **GP27** and **GP28** also measure voltage. Each has a diode to the 3.3 V supply inside the chip, so a 5 V signal can damage them. All pins together may supply at most **100 mA**.
+
+GP23, GP24, GP25 and GP29 have no contact on the edge. They set the converter's mode, sense VBUS, drive the green LED and measure VSYS.
+
+### Breadboard
+
+The two rows are 17.78 mm apart, seven breadboard steps, and two free holes remain beside each row on a common breadboard. The drawing in εmul is wider so that the pin names fit.
+
+## In the simulator
+
+**εmul does not compile code for this board.** Select it, click *Load…* under *Firmware* and pick an `.elf`, `.uf2`, `.hex` or `.bin` file. An `.elf` file also brings what the debugger needs to show your source. Then click *Run*. A file for the Arm cores does not start, and the board says that it needs a RISC-V build.
+
+*Computer* shows the USB serial port once the program has started it. For a real board you hold **BOOTSEL** while you connect the cable. In εmul you do not need this button. If you hold it while the power comes on, the program does not run.
+
+εmul models both RISC-V cores, timers, UART, I²C, SPI, PWM, the analog converter, DMA, PIO, sleep modes, the supply with its diode, and USB as a device. These are missing:
+
+| Missing | What happens |
+| --- | --- |
+| Arm cores | An Arm program does not start |
+| HSTX video output | Time passes, no picture |
+| USB host mode | No keyboard or USB stick |
+| BOOTSEL drive | Load files in *Firmware* |
+
+Real chips of version A2 have a fault that lets an input float up to about 2.2 V against its own pull-down. εmul follows version A3, where it is fixed. For a board with an A2 chip, use an external pull-down of 8.2 kΩ or less.
+
+PIO programs that change a pin about a million times a second run several times slower than real time.
+
+## Examples
+
+<Example id="pico-2-blink" title="Blink and listen over USB">
+The board needs no other parts. The green [LED](part:led) next to the USB socket hangs on GP25 and lights when the pin is high. The program turns it over every 250 ms.
+
+It does so without `sleep_ms()`. On every pass the loop asks whether the moment for the next change has come, and then looks for a key from the computer. Open *Computer*, type `+` and click *Send*. The LED blinks twice as fast and the board answers `LED changes every 125 ms`. Type `-` to slow it down again.
+
+Text goes through the chip's own USB port, with no separate USB chip on the board. The computer therefore sees the port only while the program runs.
+</Example>
+
+<Example id="pico-2-button" title="Count every press with an interrupt">
+The [pushbutton](part:pushbutton) SW1 connects GP15 to [ground](part:ground). The chip's own pull-up holds the pin high the rest of the time. LED1 is on GP14 behind a 330 Ω [resistor](part:resistor).
+
+*Contact bounce* of SW1 is on, so each press closes and opens the contact many times within 5 ms. Every change calls `on_edge()`. The function accepts a press only if the pin was quiet for 20 ms before it went low.
+
+Press SW1 five times and read *Computer*. In our run it said `contact changes 121, presses 5`. LED1 changed five times. Set *Contact bounce* to *Off* and press again: now each press adds exactly two changes.
+</Example>
+
+<Example id="pico-2-dimmer" title="Turn a knob, dim an LED">
+The [potentiometer](part:potentiometer) RV1 divides 3.3 V, and GP26 measures the result. The converter turns 0 to 3.3 V into a number from 0 to 4095. GP16 then sends pulses to LED1, and the same number sets how long each pulse lasts.
+
+| Knob | Code | Voltage | LED on |
+| --- | --- | --- | --- |
+| 10 % | 409 | 329 mV | 9 % |
+| 50 % | 2047 | 1649 mV | 49 % |
+| 100 % | 4095 | 3299 mV | 100 % |
+
+Select RV1, move its slider and compare *Computer* with the table. The pulses come about 2300 times a second, too fast for the eye, so you see a steady, weaker light. RV1 takes its 3.3 V from the board's own pin. More than that would damage GP26.
+</Example>
+
+<Example id="pico-2-cores" title="Give the second core a job">
+Core 1 searches for prime numbers below 60,000 and keeps the red LED2 lit while it works. Meanwhile core 0 blinks the green LED1. Neither waits for the other.
+
+The cores talk through a queue in the chip. Core 0 puts the limit in, core 1 takes it out, works, and sends its answer back the same way. *Computer* prints `core 1 found 6057 primes in 250 ms`.
+
+Now imagine the same search on core 0. Its loop would stand still for a quarter of a second, and LED1 with it. A second core lets slow work go on beside work that must not be late.
+</Example>
+
+<Example id="pico-2-pio" title="Three rhythms while both cores rest">
+LED1, LED2 and LED3 blink once, twice and three times a second. No core does this. After the setup core 0 goes to sleep and core 1 was never started.
+
+The pins belong to **PIO**, small state machines beside the processor. Each has its own copy of the counters and shares one program of eight instructions: set the pin high, count down, set it low, count down. The machines count 10,000 steps a second and start together, so all three LEDs light at the same moment once a second.
+
+Select the board and look at *Instructions* in the inspector. The number stays where it is although the LEDs go on blinking. PIO is meant for signals that a program could not keep in time, such as the data line of [WS2812](part:ws2812) LEDs.
+</Example>

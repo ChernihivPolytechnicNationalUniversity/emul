@@ -1,6 +1,6 @@
 import type { Point } from "./oriented-box.ts"
 
-const parameters: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, Q: 4, A: 7, Z: 0 }
+const parameters: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, Q: 4, C: 6, A: 7, Z: 0 }
 const arcSteps = 8
 const curveSteps = 8
 
@@ -18,6 +18,14 @@ function arcPoints(from: Point, to: Point, radius: number, large: boolean, clock
   return Array.from({ length: arcSteps }, (_, i) => {
     const angle = start + sweep * (i + 1) / arcSteps
     return { x: centre.x + r * Math.cos(angle), y: centre.y + r * Math.sin(angle) }
+  })
+}
+
+function cubicPoints(from: Point, first: Point, second: Point, to: Point): Point[] {
+  return Array.from({ length: curveSteps }, (_, i) => {
+    const t = (i + 1) / curveSteps, left = 1 - t
+    const at = (axis: "x" | "y") => left ** 3 * from[axis] + 3 * left * left * t * first[axis] + 3 * left * t * t * second[axis] + t ** 3 * to[axis]
+    return { x: at("x"), y: at("y") }
   })
 }
 
@@ -56,6 +64,9 @@ export function outlinePieces(path: string): Point[][] {
       if (command === "A") {
         if (args[0] !== args[1]) throw new Error("Only circular arcs are supported")
         points.push(...arcPoints(at, to, args[0], args[3] === 1, args[4] === 1))
+      } else if (command === "C") {
+        const control = (n: number) => ({ x: args[n] + (relative ? at.x : 0), y: args[n + 1] + (relative ? at.y : 0) })
+        points.push(...cubicPoints(at, control(0), control(2), to))
       } else if (command === "Q") {
         const control = { x: args[0] + (relative ? at.x : 0), y: args[1] + (relative ? at.y : 0) }
         points.push(...curvePoints(at, control, to))

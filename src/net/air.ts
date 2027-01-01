@@ -13,7 +13,7 @@ export type AirMessage =
   | { t: "joined"; board: string; ap: string; mac: string }
   | { t: "left"; board: string }
   | { t: "reset"; board: string }
-  | { t: "wants"; board: string; ssid: string; password: string }
+  | { t: "wants"; board: string; ssid: string; password: string; wpa3?: boolean }
   | { t: "up"; board: string; ap: string; frame: Uint8Array; timeUs: number }
   | { t: "clock"; board: string; timeUs: number }
   | { t: "down"; board: string; ap: string; frame: Uint8Array }
@@ -58,6 +58,7 @@ export interface StationRadio {
   every: { us: number; run: () => void } | null
   readonly listening: boolean
   readonly timeUs: number
+  readonly wpa3?: boolean
 }
 
 const RSSI = -45
@@ -82,6 +83,13 @@ function probeResponse(beacon: Uint8Array, to: Uint8Array): Uint8Array {
   return Uint8Array.from(out)
 }
 export const guestMac = (bssid: string) => ["02", "45", "50", ...bssid.split(":").slice(3)].join(":")
+
+/** The same address for the same board every time, in the maker's own range. */
+export function boardMac(maker: readonly number[], board: string) {
+  let h = 0x811c9dc5
+  for (const c of board) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193)
+  return [...maker, (h >>> 16) & 255, (h >>> 8) & 255, h & 255]
+}
 
 export class BoardAir {
   private readonly points = new Map<string, AccessPoint>()
@@ -222,7 +230,7 @@ export class BoardAir {
     const key = JSON.stringify([ssid, password])
     if (key === this.wanted) return
     this.wanted = key
-    this.line.post({ t: "wants", board: this.board, ssid, password })
+    this.line.post({ t: "wants", board: this.board, ssid, password, wpa3: this.radio.wpa3 })
   }
   private answered(frame: Uint8Array) {
     if (frame[0] !== PROBE_REQUEST || frame[24] !== 0) return
@@ -337,3 +345,5 @@ export class BoardAir {
     return p
   }
 }
+
+/** Where a board's radio meets the shared air: taken when the settings name one, left when they change. */

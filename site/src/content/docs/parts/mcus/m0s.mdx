@@ -1,0 +1,74 @@
+---
+title: "Sipeed M0S"
+description: "Use a bare Sipeed M0S module in εmul: 3.3 V and ground are enough. Blink two LEDs and use its boot pin."
+part: m0s
+notParts: [switch]
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="m0s" />
+
+The M0S is a module of 10 by 11 mm with a [BL616C50](part:bl616) on it. The module adds what the chip needs to start: the coil, the [capacitors](part:capacitor), a 40 MHz [crystal](part:crystal), two resistors and an antenna. You connect **3.3 V and ground**, and it runs. Its contacts are half holes along three edges, made for soldering onto a board. The [M0S Dock](part:m0s-dock) is such a board.
+
+## Pinout
+
+<Pinout id="m0s" notes={{
+  "3V3": "Supply, 2.97 to 3.63 V. Never connect it to 5 V.",
+  GND: "Ground. Contacts 1 and 25 and the pad under the module.",
+  CHIP_EN: "Pulled up on the module. Low stops the chip.",
+  USB_DM: "USB D−. Sipeed prints it as USB_DN.",
+  USB_DP: "USB D+.",
+  GPIO2: "Boot pin, pulled down on the module. High at power-up waits for an upload.",
+  GPIO21: "Serial output of the SDK. Takes 5 V.",
+  GPIO22: "Serial input of the SDK. Takes 5 V.",
+  GPIO28: "Free. Takes 5 V.",
+  GPIO29: "Free. Takes 5 V.",
+  ANT: "Line of the antenna, for an aerial of your own.",
+}} />
+
+## How it works
+
+The chip on the module has eight supply pins and makes four more voltages for itself. The module joins all of this behind one contact, 3V3. A 33 kΩ [resistor](part:resistor) pulls CHIP_EN up, so the chip switches on together with the supply. A second one pulls GPIO2 down, so it runs the program that is in its flash.
+
+| GPIO2 at power-up | Result |
+| --- | --- |
+| Low, or open | Runs the program |
+| High | Waits for an upload |
+
+After the start GPIO2 is a normal pin. Most pins take at most **3.63 V**. Only GPIO21, GPIO22, GPIO28 and GPIO29 accept 5 V.
+
+The supply must follow the radio, which takes far more current while it sends than while it listens. Put a capacitor of 10 µF close to the module.
+
+## In the simulator
+
+**εmul does not compile code for this module.** Select it, click *Load…* under *Firmware* and pick a file built with the Bouffalo SDK. Programs for the M0S Dock run here too, since the chip and the pins are the same. The SDK prints on GPIO21 at **2,000,000 baud**.
+
+εmul models Wi-Fi, Bluetooth LE and 802.15.4. The antenna itself is not modelled, and nothing on ANT changes the range. No cable can be plugged into the USB pins. Classic Bluetooth, USB host mode and uploads over USB or UART are missing. The current peaks of the radio while sending are not modelled either.
+
+## Examples
+
+<Example id="m0s-blink" title="Two wires, and the module runs">
+Only 3.3 V and [ground](part:ground) go to the module. LED1 on GPIO27 and LED2 on GPIO28 take turns, half a second each. Each hangs between 3.3 V and its pin and lights when the pin is low.
+
+Hold [pushbutton](part:pushbutton) SW1. It connects GPIO2 to 3.3 V, and the program reads the pin on every pass: the [LEDs](part:led) now change every 100 ms. Let go, and they slow down again.
+
+GPIO2 has a second meaning at power-up. Replace SW1 with a wire and run again. The LEDs stay as they are, and the chip waits for an upload. On your own board do not put anything on this pin that can be high when the power comes on.
+</Example>
+
+<Example id="m0s-serial" title="Talk to the module from a PC">
+The bare module has no USB socket, so an [FT232RL adapter](part:usb-uart-ft232rl) gives it a serial port. Two wires cross over: GPIO21 sends to **RX** of the adapter, and **TX** of the adapter sends to GPIO22. The grounds are joined. The jumper on the adapter is set to 3.3 V, and the module has a 3.3 V supply of its own.
+
+Open *Computer*, choose the FT232RL and set its speed to **2,000,000 baud**. At any other speed you see no readable text. Restart to see the report that the SDK prints at the start. It ends with `Type 1, 0 or t`.
+
+| You send | The module does |
+| --- | --- |
+| `1` | Lights LED1, says `LED on` |
+| `0` | Puts it out, says `LED off` |
+| `t` | Tells the time since the start |
+
+Not every adapter is this fast. An FT232RL reaches 3,000,000 baud, a CP2102 only 1,000,000.
+</Example>

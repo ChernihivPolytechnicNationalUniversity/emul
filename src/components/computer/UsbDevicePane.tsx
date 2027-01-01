@@ -45,7 +45,7 @@ export function UsbDevicePane({ source, log, logVersion = 0, onLocate }: { sourc
           )}
           {view.state === "detached" && (
             <p className="text-muted-foreground">
-              The cable is in, but nothing pulls D+ up, so the PC does not know a device is there. The firmware has to start the USB device (USBD_Start, tud_init, USBDevice.attach) with the OTG FS clock and PA11/PA12 set up.
+              The cable is in, but nothing pulls D+ up, so the PC does not know a device is there. The firmware has to start the USB device: {view.toStart}.
             </p>
           )}
           {view.state === "unpowered" && <p className="text-muted-foreground">{view.cable ? "Run the simulation to see what the PC makes of the board's USB." : "No cable: plug the board's USB in on the bench."}</p>}

@@ -1,0 +1,94 @@
+import { EM_RISCV, type Firmware, parseElf, parseIhex } from "../elf"
+import { FLASH } from "./soc"
+
+const HEADER = 0x504e4642
+const TABLE = 0x54504642
+const TABLES = [0xe000, 0xf000]
+const APPLICATION = 0x10000
+const HEADER_SIZE = 0x1000
+const TABLE_HEAD = 16
+const TABLE_ENTRY = 36
+const FIRMWARE = 0
+const IMAGE_OFFSET = 0x7c
+const IMAGE_LENGTH = 0x84
+const ENTRY = 0xb0
+/** Where the first byte of flash is when a program is linked to run after its 4 KB header. */
+const LINKED = FLASH - 0x1000
+
+export type BootImage = { pc: number; offset: number }
+
+export function parseImage(image: ArrayBuffer, name: string): Firmware {
+  const v = new DataView(image)
+  if (v.byteLength >= 20 && v.getUint32(0) === 0x7f454c46) return parseElf(image, [EM_RISCV])
+  if (v.byteLength && (v.getUint8(0) === 0x3a || /\.(hex|ihex)$/i.test(name))) return parseIhex(new TextDecoder().decode(image))
+  const headed = v.byteLength > 0x1000 && v.getUint32(0, true) === HEADER
+  return { format: "bin", segments: [{ addr: headed ? LINKED : FLASH, data: new Uint8Array(image) }], entry: null, symbols: [] }
+}
+export const flashOffset = (addr: number) => addr - LINKED
+
+type Entry = readonly [type: number, name: string, at: number, size: number, second?: number, secondSize?: number]
+/** The SDK's standard partitions of a 4 MB flash (Bouffalo SDK, bl616dk/config/partition_cfg_4M.toml). */
+const STANDARD: readonly Entry[] = [
+  [16, "Boot2", 0, 0xe000], [FIRMWARE, "FW", APPLICATION, 0x200000, 0x210000, 0x168000], [10, "mfg", 0x210000, 0x168000], [2, "media", 0x378000, 0x71000],
+  [3, "PSM", 0x3e9000, 0x8000], [4, "KEY", 0x3f1000, 0x2000], [5, "DATA", 0x3f3000, 0x5000], [6, "factory", 0x3f8000, 0x8000],
+]
+function crc32(bytes: Uint8Array) {
+  let c = -1
+  for (const b of bytes) {
+    c ^= b
+    for (let n = 0; n < 8; n++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0)
+  }
+  return ~c >>> 0
+}
+/** Lays a lone program out as the maker's flashing tool does: a header at the start, two partition tables, the program at 0x10000. */
+export function layOut(flash: Uint8Array, length: number) {
+  const v = new DataView(flash.buffer, flash.byteOffset, flash.byteLength)
+  if (v.getUint32(0, true) !== HEADER || TABLES.some((t) => v.getUint32(t, true) === TABLE) || length > STANDARD[1][3]) return
+  flash.copyWithin(APPLICATION, 0, length)
+  flash.fill(0xff, HEADER_SIZE, APPLICATION)
+  if (length < APPLICATION) flash.fill(0xff, APPLICATION + length, 2 * APPLICATION)
+  for (const t of TABLES) {
+    v.setUint32(t, TABLE, true)
+    v.setUint32(t + 4, STANDARD.length << 16, true)
+    v.setUint32(t + 8, 0, true)
+    v.setUint32(t + 12, crc32(flash.subarray(t, t + 12)), true)
+    STANDARD.forEach(([type, name, at, size, second = 0, secondSize = 0], n) => {
+      const e = t + TABLE_HEAD + n * TABLE_ENTRY
+      flash.fill(0, e, e + TABLE_ENTRY)
+      flash[e] = type
+      flash.set(new TextEncoder().encode(name), e + 3)
+      ;[at, second, size, secondSize].forEach((x, k) => v.setUint32(e + 12 + 4 * k, x, true))
+    })
+    const end = t + TABLE_HEAD + STANDARD.length * TABLE_ENTRY
+    v.setUint32(end, crc32(flash.subarray(t + TABLE_HEAD, end)), true)
+  }
+}
+
+/** The program's place by the newer of the two partition tables the second loader reads (Bouffalo SDK, partition.h). */
+function partition(v: DataView): number | null {
+  let best: { age: number; at: number } | null = null
+  for (const t of TABLES) {
+    if (v.getUint32(t, true) !== TABLE) continue
+    const count = v.getUint16(t + 6, true)
+    const age = v.getUint32(t + 8, true)
+    for (let n = 0; n < count && n < 16; n++) {
+      const e = t + TABLE_HEAD + n * TABLE_ENTRY
+      if (v.getUint8(e) !== FIRMWARE) continue
+      const at = v.getUint32(e + 12 + 4 * (v.getUint8(e + 2) & 1), true)
+      if (!best || age > best.age) best = { age, at }
+    }
+  }
+  return best?.at ?? null
+}
+
+/** What the boot ROM and the loader after it make of the flash (BL616 reference manual 0.98 §1.3). */
+export function bootImage(flash: Uint8Array): BootImage | string {
+  const v = new DataView(flash.buffer, flash.byteOffset, flash.byteLength)
+  const headed = (at: number) => at + 0x1000 < flash.length && v.getUint32(at, true) === HEADER
+  if (!headed(0)) return v.getUint32(0x1000, true) === 0xffffffff ? "there is no program in flash: the boot ROM found no BFNP header at its start" : { pc: FLASH, offset: 0x1000 }
+  const at = partition(v)
+  if (at === null) return { pc: v.getUint32(ENTRY, true) || FLASH, offset: v.getUint32(IMAGE_OFFSET, true) || 0x1000 }
+  if (!headed(at)) return `the partition table points at 0x${at.toString(16)}, where there is no program`
+  if (v.getUint32(at + IMAGE_LENGTH, true) === 0xffffffff) return "the program in flash is damaged: its header has no length"
+  return { pc: v.getUint32(at + ENTRY, true) || FLASH, offset: at + (v.getUint32(at + IMAGE_OFFSET, true) || 0x1000) }
+}

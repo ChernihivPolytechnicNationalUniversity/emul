@@ -6,6 +6,7 @@ import { GRID } from "@/schematic/geometry"
 import { allDefs } from "@/schematic/registry"
 import { partKey, pinKey, type ComponentDef, type PlacedObject } from "@/schematic/types"
 import type { ServoSnapshot } from "@/sim/servo"
+import { BL616_PARTS, BL616_WIRES, RP2350_FLASH, RP2350_PARTS, RP2350_WIRES, type Wire } from "../lib/bare-chip"
 import { exampleBase64, FIRMWARE } from "../lib/firmware"
 import { started } from "../lib/run-bench"
 import { fed, FEEDS, type Feed } from "../lib/supply-bench"
@@ -48,10 +49,15 @@ function burntWithout(lead: "GND" | "VCC", def: ComponentDef): string[] {
   return damage[part.id] ? [`${def.id} without ${lead}: ${damage[part.id].reason}`] : []
 }
 
-const PROGRAMS: [chip: string, image: string, volts: number][] = [
+type Around = { parts: Record<string, readonly [def: string, props?: Record<string, string>]>; wires: readonly Wire[] }
+const PROGRAMS: [chip: string, image: string, volts: number, around?: Around][] = [
   ["atmega328p", "examples/avr-adc.elf", 5],
   ["esp-", "prebuilt/esp-relay.U1.elf", 3.3],
+  ["bl616", "../tests/data/m0s/m0s_blink.bin", 3.3, { parts: BL616_PARTS, wires: BL616_WIRES }],
+  ["m0s", "../tests/data/m0s/m0s_blink.bin", 3.3],
   ["pic16", "examples/pic-blink.hex", 5],
+  ["rp2350a", "../tests/data/pico2/blink.bin", 3.3, { parts: RP2350_PARTS, wires: [...RP2350_WIRES, ...RP2350_FLASH] }],
+  ["rp2354a", "../tests/data/pico2/blink.bin", 3.3, { parts: RP2350_PARTS, wires: RP2350_WIRES }],
   ["stm32f401cc", "prebuilt/blackpill-f401cc-blink.U1.elf", 3.3],
   ["stm32f401ce", "prebuilt/blackpill-f401ce-blink.U1.elf", 3.3],
   ["stm32f405", "prebuilt/discovery-running-light.U1.elf", 3.3],
@@ -59,17 +65,34 @@ const PROGRAMS: [chip: string, image: string, volts: number][] = [
   ["stm32f411", "prebuilt/blackpill-blink.U1.elf", 3.3],
   ["stm32f429", "examples/nucleo-blink.elf", 3.3],
   ["stm32f746", "examples/lab1-f746.elf", 3.3],
+  ["stm32l476", "prebuilt/nucleo-l476rg-blink.U1.elf", 3.3],
 ]
 
+/** The parts around the chip, each end on a rail joined to the chip's own pin on that rail; returns those pins. */
+function surrounded(b: ReturnType<typeof builder>, chip: PlacedObject, { parts, wires }: Around): { plus: string[]; minus: string[] } {
+  const placed = new Map<string, PlacedObject>([["U", chip]])
+  Object.entries(parts).forEach(([name, [part, props]], i) => placed.set(name, b.place(part, 30 + 14 * (i % 4), 14 * Math.floor(i / 4), props)))
+  const onRail = (rail: string) => wires.filter(([from, to]) => to === rail && from.startsWith("U.")).map(([from]) => from.slice(2))
+  const rails: Record<string, string[]> = { "3V3": onRail("3V3"), GND: onRail("GND") }
+  const end = (name: string): [PlacedObject, string] => {
+    if (rails[name]) return [chip, rails[name][0]]
+    const [object, pin] = name.split(".")
+    return [placed.get(object)!, pin]
+  }
+  for (const [from, to] of wires) if (!(rails[to] && from.startsWith("U."))) b.wire(...end(from), ...end(to))
+  return { plus: rails["3V3"], minus: rails.GND }
+}
+
 function ranOn(def: ComponentDef, feed: Feed): string {
-  const [, image, volts] = PROGRAMS.find(([chip]) => def.id.startsWith(chip))!
+  const [, image, volts, around] = PROGRAMS.find(([chip]) => def.id.startsWith(chip))!
   const b = builder(GRID)
   const internalClock: Record<string, string> = def.id.startsWith("atmega") ? { fuseLow: "0x62" } : {}
   const chip = b.place(def.id, 0, 0, { ...internalClock, firmware: image, firmwareData: readFileSync(join(FIRMWARE, image)).toString("base64") })
   const pins = (kind: string) => def.pins.filter((p) => p.kind === kind).map((p) => p.id)
   const high = [def.mcuReset, def.mcuEnable].filter((pin) => pin !== undefined)
   const low = def.pins.filter((p) => p.id === "IO15").map((p) => p.id)
-  fed(b, chip, { plus: [...new Set([...pins("power"), ...high])], minus: [...pins("gnd"), ...low], volts }, feed)
+  const ends = around ? surrounded(b, chip, around) : { plus: [...new Set([...pins("power"), ...high])], minus: [...pins("gnd"), ...low] }
+  fed(b, chip, { ...ends, volts }, feed)
   const { mcus, damage } = started(b.doc, 10).run(0.15)
   const burnt = Object.values(damage).map((d) => `, burnt: ${d.reason}`)
   return `${mcus[chip.id].instructions > 100 ? "runs" : "dead"}${burnt}`

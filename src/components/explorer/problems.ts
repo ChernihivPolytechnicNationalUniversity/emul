@@ -2,9 +2,11 @@ import { getDef, getMeta } from "@/schematic/registry"
 import { burntPin, damageText } from "@/schematic/damage"
 import type { NetMap } from "@/schematic/nets"
 import { pinKey, type Damage, type PinDef, type PlacedObject } from "@/schematic/types"
-import type { DiodeOverload, McuStatus } from "@/sim/loop"
+import type { DiodeOverload, McuStatus, PinTrouble } from "@/sim/loop"
 import { compareRefs } from "./field-index"
 import { DS18B20_FAMILY, ds18b20Serial, parseSerial, type Ds18b20Snapshot } from "@/sim/ds18b20"
+import type { Rm2Snapshot } from "@/sim/rm2"
+import { w25qOfDef, type FlashSnapshot } from "@/sim/w25q"
 import { romCode } from "@/sim/onewire"
 import { LEVEL_OF, type CheckKind, type Finding } from "@/schematic/checker"
 
@@ -232,9 +234,59 @@ function diodeProblem(o: PlacedObject, { pin, to, amps, chip, safeAmps, burnAmps
   }
 }
 
+const pinLabel = (o: PlacedObject, node: string) => {
+  const def = getDef(o.def)?.pins.find((p) => p.id === node)
+  return def ? label(def) : node.replace("$", "")
+}
+
+function pinProblem(o: PlacedObject, t: PinTrouble, byId: ReadonlyMap<string, PlacedObject>): Problem {
+  const who = nameOf(o)
+  if (t.kind === "total") {
+    const [does, gives] = t.way === "source" ? ["give", "source"] : ["take", "sink"]
+    return { key: `${o.id}:pins-${t.way}`, severity: "warning", object: o.id, title: `${who}: the pins ${does} ${milliamps(t.amps)} in all`, detail: `${t.chip}: all GPIO pins together may ${gives} ${milliamps(t.max)} at most.`, fix: "Use larger resistors, or drive the loads through transistors." }
+  }
+  const name = pinLabel(o, t.pin)
+  const at = { object: o.id, ...(getDef(o.def)?.pins.some((p) => p.id === t.pin) && { pin: t.pin }) }
+  if (t.kind === "conflict") {
+    const peer = byId.get(t.other.object)
+    const other = peer ? `${peer.id === o.id ? "" : `${nameOf(peer)} `}${pinLabel(peer, t.other.pin)}` : t.other.pin
+    return { key: `${o.id}:conflict:${t.pin}`, severity: "error", ...at, title: `${who}: ${name} and ${other} drive against each other`, detail: `${name} is an output at high, ${other} an output at low, on one wire: ${milliamps(t.amps)} flows between them.`, fix: "Take the wire off, or make one of the pins an input." }
+  }
+  return { key: `${o.id}:unpowered:${t.pin}`, severity: "error", ...at, title: `${who}: ${t.volts.toFixed(1)} V on ${name} with the chip off`, detail: `${t.chip} without its supply takes ${t.max.toFixed(2)} V at most on ${name}.`, fix: `Power the board before the signal on ${name}, or take the signal off.` }
+}
+
+const LOAD_FAILED = /cannot load firmware: (.+)$/s
+const LOAD_ANOTHER = "Load a program built for this board."
+
+const resetPin = (o: PlacedObject) => {
+  const def = getDef(o.def)
+  const pin = def?.pins.find((p) => p.id === def.mcuReset)
+  return pin && { pin: pin.id, name: label(pin) }
+}
+
+const circuitProblem = (o: PlacedObject, { pin, severity, title, detail, fix }: NonNullable<McuStatus["circuit"]>): Problem => ({ key: `${o.id}:circuit`, severity, object: o.id, pin, title: `${nameOf(o)}: ${title}`, detail, fix })
+
+function offProblem(o: PlacedObject, status: McuStatus): Problem {
+  const base = { key: `${o.id}:reset`, object: o.id }
+  const reset = status.heldInReset ? resetPin(o) : undefined
+  if (status.heldInReset) return { ...base, severity: "warning", ...(reset && { pin: reset.pin }), title: `${nameOf(o)} is held in reset`, detail: `${reset?.name ?? "The reset pin"} is low. The supply is on.`, fix: `Let ${reset?.name ?? "it"} go: the program starts over then.` }
+  if (status.railShort) {
+    const { pin, amps, volts } = status.railShort
+    const rail = pinLabel(o, pin)
+    const shorted = volts < amps
+    return { ...base, severity: "error", pin, title: `${nameOf(o)}: ${rail} is ${shorted ? "shorted to ground" : "overloaded"}`, detail: `The board's regulator gives its limit, ${milliamps(amps)}, and holds ${rail} at ${volts.toFixed(2)} V. The chip is off.`, fix: shorted ? `Take off the wire between ${rail} and ground.` : `Take load off ${rail}.` }
+  }
+  if (status.circuit) return circuitProblem(o, status.circuit)
+  return { ...base, severity: "warning", title: `${nameOf(o)} is held in reset`, detail: "Its supply is below the power-on level.", fix: "Check its supply and ground wiring." }
+}
+
+const refusedProblem = (object: string, who: string, what: string): Problem =>
+  ({ key: `${object}:refused:${what}`, severity: "warning", object, title: `${who} uses the ${what}`, detail: "εmul does not have it yet. The program's requests are refused, so it waits or gives up.", fix: "Try this part of the program on a real board." })
+
 /** Problems only a running simulation shows: burnt parts, stopped or unpowered MCUs, a solver that cannot settle. */
 export function runtimeProblems(objects: readonly PlacedObject[], sim: RuntimeReadout, groundless: ReadonlySet<string> = new Set()): Problem[] {
   const out: Problem[] = []
+  const byId = new Map(objects.map((o) => [o.id, o]))
   for (const o of objects) {
     const who = nameOf(o)
     const damage = sim.damage[o.id]
@@ -249,17 +301,38 @@ export function runtimeProblems(objects: readonly PlacedObject[], sim: RuntimeRe
       if (snap?.starved)
         out.push({ key: `${o.id}:starved`, severity: "warning", object: o.id, pin: "DQ", title: `${who}: parasite power starved`, detail: snap.status.title, fix: "Hold DQ high (a strong pull-up) for the conversion, or power VDD." })
     }
+    if (o.def === "rm2" && !damage) {
+      const snap = sim.digital?.(o.id) as Rm2Snapshot | undefined
+      for (const { key, title, ...rest } of snap?.troubles ?? []) out.push({ key: `${o.id}:${key}`, severity: "warning", object: o.id, pin: key, title: `${who}: ${title}`, ...rest })
+      for (const what of snap?.refused ?? []) out.push(refusedProblem(o.id, who, what))
+    }
+    if (w25qOfDef(o.def) && !damage) {
+      const snap = sim.digital?.(o.id) as FlashSnapshot | undefined
+      for (const { key, title, ...rest } of snap?.troubles ?? []) out.push({ key: `${o.id}:${key}`, severity: "warning", object: o.id, title: `${who}: ${title}`, ...rest })
+    }
     const status = sim.mcu(o.id)
-    if (!status || !status.firmware) continue
+    for (const t of status?.pinTroubles ?? []) out.push(pinProblem(o, t, byId))
+    if (!status || !status.firmware || damage?.fatal) continue
+    const unloadable = LOAD_FAILED.exec(status.halted ?? "")?.[1]
+    for (const what of status.refused ?? []) out.push(refusedProblem(o.id, who, what))
     if (status.diodeOverload) out.push(diodeProblem(o, status.diodeOverload, groundless.has(o.id)))
-    if (!status.powered)
-      out.push({ key: `${o.id}:reset`, severity: "warning", object: o.id, title: `${who} is held in reset`, detail: "Its supply is below the power-on level.", fix: "Check its supply and ground wiring." })
+    if (unloadable) out.push({ key: `${o.id}:firmware`, severity: "error", object: o.id, title: `${who} cannot run ${status.firmware}`, detail: `${unloadable[0].toUpperCase()}${unloadable.slice(1)}.`, fix: LOAD_ANOTHER })
+    else if (!status.powered)
+      out.push(offProblem(o, status))
+    else if (status.circuit?.severity === "error" && !status.halted)
+      out.push(circuitProblem(o, status.circuit))
     else if (status.halted)
       out.push({ key: `${o.id}:halted`, severity: "error", object: o.id, title: `${who} stopped`, detail: status.halted, fix: "Open its code (⌘J) and debug from the fault." })
+    else if (status.waiting && status.faults.length)
+      out.push({ key: `${o.id}:firmware`, severity: "error", object: o.id, title: `${who} runs no program`, detail: `${status.waiting.detail[0].toUpperCase()}${status.waiting.detail.slice(1)}.`, fix: LOAD_ANOTHER })
     else if (status.faults.length)
       out.push({ key: `${o.id}:fault`, severity: "error", object: o.id, title: `${who}: ${status.faults[0]}`, detail: status.faults.slice(1).join("; ") || "The core reported a fault.", fix: "Open its code (⌘J) and debug from the fault." })
+    else if (status.waiting)
+      out.push({ key: `${o.id}:waiting`, severity: "info", object: o.id, title: `${who} is in ${status.waiting.state}`, detail: status.waiting.detail, fix: "Reset the board with BOOTSEL let go to run the program." })
     else if (status.weakBootPins?.length)
       out.push({ key: `${o.id}:boot-pins`, severity: "warning", object: o.id, title: `${who} may not start on a real board`, detail: `${status.weakBootPins.join(", ")} at reset: neither a sure low nor a sure high.`, fix: "Keep GPIO0 and GPIO2 above 75 % of the supply at reset, and GPIO15 below 25 %." })
+    else if (status.circuit)
+      out.push(circuitProblem(o, status.circuit))
   }
   if (sim.live && !sim.converged)
     out.push({ key: "solver", severity: "warning", title: "Simulation did not settle", detail: "The solver found no steady answer this step.", fix: "Look for a loop of sources, or a part with nothing to hold it." })

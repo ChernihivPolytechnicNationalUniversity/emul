@@ -1,0 +1,107 @@
+---
+title: "BL616C50"
+description: "在 εmul 中连接裸片 BL616C50：3.3 V 电源、电感、40 MHz 晶体、CHIP_EN 和启动引脚，然后闪烁两个 LED 并用旋钮调光。"
+part: bl616
+notParts: [switch]
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="bl616" />
+
+Bouffalo Lab 的 BL616C50 是带无线功能的 RISC-V 单片机，支持 Wi-Fi 6、蓝牙和 IEEE 802.15.4。它以 320 MHz 运行，5 × 5 mm 的封装内带有 4 MB 闪存。订货型号为 **BL616C-50-Q2I**。[Sipeed M0S 模块](part:m0s)使用的就是这颗芯片。
+
+## 引脚
+
+<Pinout id="bl616" notes={{
+  AVDD33_AON: "始终供电部分以及 GPIO16、GPIO17 的 3.3 V 电源。",
+  PVDD33_DCDC: "转换器的 3.3 V 电源。",
+  VDDIO1: "GPIO0 至 GPIO3、GPIO10 至 GPIO15 的电源。",
+  VDDIO2: "GPIO20 至 GPIO22、GPIO27 至 GPIO30 的电源。",
+  VDDIO_USB: "USB 的 3.3 V 电源。",
+  AVDD33_RF1: "无线部分的 3.3 V 电源。",
+  AVDD33_RF2: "无线部分的 3.3 V 电源。",
+  AVDD33_RF3: "无线部分和晶体的 3.3 V 电源。",
+  GND: "接地端，芯片底部的金属焊盘。",
+  SW_DCDC: "开关输出。电感从这里接到 DCDC_OUT。",
+  DCDC_OUT: "电感之后的 1.8 V。",
+  AVDD18_RF: "无线部分的 1.8 V，接到 DCDC_OUT。",
+  AVDD15_RF1: "无线部分的 1.5 V，接到 AVDD15_RF2。",
+  AVDD15_RF2: "芯片内部产生的 1.5 V。",
+  VDD18_FLASH: "芯片为闪存产生的 1.8 V，只接电容。",
+  DVDD11: "芯片为内核产生的 1.1 V，只接电容。",
+  CHIP_EN: "芯片使能。上拉到 3.3 V，不能悬空。",
+  XTAL_IN: "40 MHz 晶体。",
+  XTAL_OUT: "晶体的另一端。",
+  ANT: "天线。",
+  USB_DM: "USB D−。",
+  USB_DP: "USB D+。",
+  GPIO2: "启动引脚。上电时为低则运行程序，请下拉。",
+  GPIO21: "SDK 的串口输出。耐受 5 V。",
+  GPIO22: "SDK 的串口输入。耐受 5 V。",
+  GPIO28: "可自由使用。耐受 5 V。",
+  GPIO29: "可自由使用。耐受 5 V。",
+}} />
+
+## 工作原理
+
+### 从 3.3 V 到内核
+
+芯片的所有电源引脚都使用 3.3 V，其余电压由芯片分两步产生。开关转换器配合外部[电感](part:inductor)，在 DCDC_OUT 产生 **1.8 V**；内部稳压器再由它产生内核所需的 **1.1 V**。另外两个稳压器为闪存和无线部分供电。每个输出都需要一个接地的[电容](part:capacitor)。
+
+| 电压 | 来源 |
+| --- | --- |
+| DCDC_OUT，1.8 V | PVDD33_DCDC，经电感 |
+| DVDD11，1.1 V | DCDC_OUT |
+| AVDD15_RF2，1.5 V | AVDD18_RF |
+| VDD18_FLASH，1.8 V | AVDD33_AON |
+
+### 决定启动的引脚
+
+**CHIP_EN** 用来开启芯片。33 kΩ [电阻](part:resistor)把它上拉，小电容使它在电源稳定后才升高。芯片随后读取 **GPIO2**：为低则启动程序，为高则等待上传。
+
+### 晶体
+
+数据手册规定[晶体](part:crystal)是必需的。无线部分和产生 320 MHz 的锁相环都以它为基准。
+
+## 在仿真器中
+
+**εmul 不能为这颗芯片编译程序。** 选中芯片，在 *Firmware* 下点击 *Load…*，选择用 Bouffalo SDK 编译的文件。SDK 在 GPIO21 上以 **2,000,000 波特**输出文字。
+
+缺少电源、电感或晶体时，芯片保持复位，*Problems* 会指出缺少的部分。如果缺少的电源只影响无线、USB 或部分引脚，则只给出警告，程序照常运行。
+
+ANT 上不接任何东西，Wi-Fi、低功耗蓝牙和 802.15.4 也能工作，因为 εmul 不模拟天线。以下内容没有建模或经过简化：
+
+- 只支持 40 MHz 晶体，实际芯片还支持 24、26、32 和 38.4 MHz；
+- 转换器输出稳定电压，没有纹波；
+- USB 引脚上不能接电缆；
+- 不能通过 USB 或 UART 上传程序，请在 *Firmware* 中载入。
+
+Bouffalo Lab 没有公布芯片启动所需的内核电压，εmul 使用 0.9 V。
+
+## 示例
+
+<Example id="bl616-blink" title="裸片需要什么才能运行？">
+点击 *Run*。GPIO27 上的 [LED1](part:led) 和 GPIO28 上的 LED2 轮流点亮，各亮半秒。它们接在 3.3 V 与引脚之间，因此引脚为**低**时点亮。
+
+| 元件 | 作用 |
+| --- | --- |
+| L1、C1 | 产生 1.8 V |
+| C2、C3、C4 | 稳定其他电压 |
+| R1、C5 | 开启芯片 |
+| ZQ1 | 40 MHz 时钟 |
+| R2 | 使启动引脚保持低电平 |
+
+用探针测量 DCDC_OUT 和 DVDD11，约为 1.8 V 和 1.1 V。删除 L1 再运行，两处电压都为零，*Problems* 提示需要电感。恢复 L1，把 R2 从[地](part:ground)改接到 3.3 V：芯片有电，却在等待上传。
+</Example>
+
+<Example id="bl616-dimmer" title="转动旋钮，调节 LED 亮度">
+[电位器](part:potentiometer) RV1 对 3.3 V 分压，GPIO13 把结果测成 0 到 4095 之间的数值。GPIO17 每秒向 LED1 发送 1000 个脉冲，这个数值决定每个脉冲的长度。
+
+选中 RV1 并移动滑块，LED1 的亮度随之变化，而引脚始终只有 0 或 3.3 V 两种电平。脉冲太快，眼睛看不出闪烁，只能看到较弱的稳定光。
+
+这里用到两个不同的电源：GPIO13 属于 VDDIO1，GPIO17 属于 AVDD33_AON。删除 VDDIO1 的导线再运行，芯片不会启动，因为启动引脚 GPIO2 也由这个电源供电。
+</Example>

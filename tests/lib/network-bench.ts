@@ -1,4 +1,6 @@
 import { openAir } from "@/net/air"
+import { bleName, openBle } from "@/net/ble/air"
+import { Bluetooth } from "@/net/ble/bluetooth"
 import { Network } from "@/net/network"
 import type { NetDoc } from "@/net/doc"
 import type { Schematic } from "@/schematic/types"
@@ -14,6 +16,7 @@ export function networkBench(doc: Schematic, { workers = false } = {}) {
   const line = openAir(air)
   line.listen((m) => network.take(m))
   network.send = (m) => line.post(m)
+  const phone = new Bluetooth(openBle(bleName(air)))
   const loop = new SimLoop()
   if (workers) loop.spawnCore = () => spawnNodeCore()
   loop.air = air
@@ -31,6 +34,7 @@ export function networkBench(doc: Schematic, { workers = false } = {}) {
   return {
     loop,
     network,
+    phone,
     advance,
     set(net: NetDoc) {
       network.apply(net)
@@ -45,6 +49,7 @@ export function networkBench(doc: Schematic, { workers = false } = {}) {
     },
     close() {
       network.unplugBoards()
+      phone.close()
       loop.setRunning(false)
       loop.air = null
       line.close()

@@ -1,0 +1,12 @@
+{
+ "parts": [
+  "bl616",
+  "capacitor",
+  "crystal",
+  "ground",
+  "inductor",
+  "led",
+  "resistor",
+  "supply"
+ ]
+}

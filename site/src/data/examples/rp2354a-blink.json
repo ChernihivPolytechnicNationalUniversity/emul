@@ -1,0 +1,12 @@
+{
+ "parts": [
+  "capacitor",
+  "crystal",
+  "ground",
+  "inductor",
+  "led",
+  "resistor",
+  "rp2354a",
+  "supply"
+ ]
+}

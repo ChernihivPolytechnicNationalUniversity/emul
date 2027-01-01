@@ -134,12 +134,12 @@ export default function App() {
    * images do not cover waits for Compile, with its code open.
    */
   const benchOf = React.useCallback(async (example: Example) => {
-    const { doc, boards, errors } = await exampleBench(example, GRID)
+    const { doc, boards, ready, errors } = await exampleBench(example, GRID)
     for (const e of errors) {
       reportError("example-code", e)
       toast.error("Could not load the example's code", { description: e })
     }
-    const programmed = await timed("firmware", example.id, () => programExample(example.id, boards))
+    const programmed = await timed("firmware", example.id, () => programExample(example.id, boards, ready))
     autorun.current = programmed
     opens.current = example.opens
     comingExample.current = example.id

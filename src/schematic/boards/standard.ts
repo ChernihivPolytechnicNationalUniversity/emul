@@ -43,7 +43,7 @@ const edgeMounted = new Set(["UsbConnector","DcConnector","EthernetConnector","T
 const drilled = new Set<string>(["Mount","Unplated bore","Plated bore","Via"])
 const designators: Partial<Record<Placement["kind"],RegExp>> = {
   ChipResistor: /^(?:R|H|SB|JMP)\d+$/, ZeroOhmLink: /^(?:R|H|SB|D)\d+$/, ZeroOhmSelector: /^(?:R|H|SB|JP)\d+$/, ResistorArray: /^(?:RN|RP|RM|R|RR)\d+[A-Z]?$/,
-  ChipCapacitor: /^C[A-Z]?\d+$/, PolarisedCapacitor: /^P?C[A-Z]?\d+$/, TantalumCapacitor: /^P?C[A-Z]?\d+$/, ElectrolyticCan: /^P?C[A-Z]?\d+$/,
+  ChipCapacitor: /^(?:C[A-Z]?|ANT)\d+$/, PolarisedCapacitor: /^P?C[A-Z]?\d+$/, TantalumCapacitor: /^P?C[A-Z]?\d+$/, ElectrolyticCan: /^P?C[A-Z]?\d+$/,
   FerriteBead: /^(?:FB|L)\d+$/, Inductor: /^L\d+$/, Transformer: /^(?:T|U)\d+$/, Fuse: /^F\d+$/, EsdSuppressor: /^(?:D|ESD|U)\d+$/,
   Varistor: /^(?:RV|Z)\d+$/, ChipDiode: /^(?:D|CR)\d+$/, Transistor: /^(?:Q|T|D)\d+$/, Crystal: /^(?:Y|X|Q|CD)\d+$/, Accelerometer: /^U\d+$/,
   IcPackage: /^(?:(?:Z?U|IC|D|Q|T)\d+|VR\d*)$/, SmdLed: /^(?:LED|LD|D)\d+$/, AddressableLed: /^(?:LED|LD|D)\d+$/, PushButton: /^(?:SW|S|B|K)\d+$/, SlideSwitch: /^(?:SW|S)\d+$/, Joystick: /^S\d+$/,

@@ -157,6 +157,17 @@ export const FAMILIES: readonly Family[] = [
     ],
   },
   {
+    id: "w25q-flash",
+    name: "W25Q flash",
+    variants: [
+      ["w25q128jv", "W25Q128JV 16 MB"],
+      ["w25q64jv", "W25Q64JV 8 MB"],
+      ["w25q32jv", "W25Q32JV 4 MB"],
+      ["w25q16jv", "W25Q16JV 2 MB"],
+    ],
+    hint: "2 · 4 · 8 · 16 MB",
+  },
+  {
     id: "74hc595",
     name: "74HC595",
     variants: [

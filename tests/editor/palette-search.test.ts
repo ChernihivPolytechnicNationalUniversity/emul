@@ -65,7 +65,7 @@ describe("palette search finds", () => {
   })
 
   it("every STM32 board and chip by the family's name, the boards first", () => {
-    const stm32 = catalogue.filter((d) => d.id.startsWith("stm32f") || (d.category === "boards" && !d.id.startsWith("arduino") && !/^(nodemcu|d1-)/.test(d.id)))
+    const stm32 = catalogue.filter((d) => d.id.startsWith("stm32f") || (d.category === "boards" && !d.id.startsWith("arduino") && !/^(nodemcu|d1-|pico-|m0s-)/.test(d.id)))
     const found = ids("stm32")
     expect(found.slice(0, stm32.length).sort()).toEqual(stm32.map((d) => d.id).sort())
   })

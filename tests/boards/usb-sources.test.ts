@@ -14,6 +14,7 @@ import { getDef } from "@/schematic/registry"
 import { partKey, type Point } from "@/schematic/types"
 import { PortBadges } from "@/components/computer/PortBadges"
 import { PortNamer, serialSources } from "@/components/computer/sources"
+import { UsbDevicePane } from "@/components/computer/UsbDevicePane"
 import type { UsbStatus } from "@/sim/core-host"
 import type { PortStatus } from "@/sim/loop"
 
@@ -57,6 +58,16 @@ describe("usb-sources of a board with its own USB", () => {
     doc.parts[partKey(u.id, "USB")] = { on: false }
     const list = serialSources(doc, {}, new Map(), new PortNamer(), () => status({ state: "unpowered" }))
     expect(list.map((s) => [s.kind, s.plugged, s.usb?.title])).toEqual([["usb", false, "unplugged"]])
+  })
+
+  it("with D+ left down, says how a program on this chip starts its USB", () => {
+    const advice = (def: string) => {
+      const [source] = serialSources(bench(def).doc, {}, new Map(), new PortNamer(), () => status({}))
+      return renderToStaticMarkup(React.createElement(UsbDevicePane, { source, onLocate: () => {} }))
+    }
+    expect(advice("weact-blackpill-f411")).toContain("PA11/PA12")
+    expect(advice("pico-2")).toContain("stdio_init_all")
+    expect(advice("pico-2")).not.toMatch(/OTG|PA11/)
   })
 
   it("a failed enumeration in Device Manager's words, without the code", () => {

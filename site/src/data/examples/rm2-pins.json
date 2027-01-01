@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "ground",
+  "led",
+  "pico-2",
+  "pushbutton",
+  "resistor",
+  "rm2"
+ ]
+}

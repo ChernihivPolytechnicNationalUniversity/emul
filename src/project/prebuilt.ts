@@ -1,5 +1,6 @@
 import type { BuildOptions, SourceFile, Target } from "emul-shared/source"
 import { contentHash, type BuildRecord } from "@/debug/sources"
+import { bytesToBase64 } from "@/lib/bytes"
 import { HttpError, download, persistently, type Progress } from "@/project/download"
 import { buildOptions, buildTarget } from "@/project/board-build"
 import type { Example } from "@/schematic/examples"
@@ -52,6 +53,11 @@ export async function prebuiltImage(id: string, ref: string, options: { signal?:
   return persistently(async () => download(await load(), { ...options, total: entry.bytes }), options.signal)
 }
 
+const readyImages = globbed(() => import.meta.glob("../../site/public/firmware/m0s-dock-lamp.bin", { query: "?url", import: "default" }))
+
+/** A board an example hands an image that was not made here. */
+export type ReadyBoard = { board: PlacedObject; image: string }
+
 /** A board an example programs: what the Compile button would send for it. */
 export type ExampleBoard = { ref: string; board: PlacedObject; target: Target; options: BuildOptions; files: SourceFile[] }
 
@@ -59,10 +65,11 @@ export type ExampleBoard = { ref: string; board: PlacedObject; target: Target; o
  * An example's bench with its sources on the boards, as the Examples menu opens it, and the
  * builds those boards stand for. `errors` names the boards whose code would not load.
  */
-export async function exampleBench(example: Example, grid: number): Promise<{ doc: Schematic; boards: ExampleBoard[]; errors: string[] }> {
+export async function exampleBench(example: Example, grid: number): Promise<{ doc: Schematic; boards: ExampleBoard[]; ready: ReadyBoard[]; errors: string[] }> {
   const doc = await withDefs(() => example.build(grid))
   await ensureDefs(defIds(doc))
   const boards: ExampleBoard[] = []
+  const ready: ReadyBoard[] = []
   const errors: string[] = []
   for (const p of example.projects ?? []) {
     const board = doc.objects.find((o) => o.props?.ref === p.ref)
@@ -74,6 +81,10 @@ export async function exampleBench(example: Example, grid: number): Promise<{ do
       errors.push(`${p.ref}: ${(e as Error).message}`)
       continue
     }
+    if (p.image) {
+      ready.push({ board, image: p.image })
+      continue
+    }
     const def = getDef(board.def)
     const target = buildTarget(def)
     if (!def || !target) {
@@ -83,7 +94,7 @@ export async function exampleBench(example: Example, grid: number): Promise<{ do
     }
     boards.push({ ref: p.ref, board, target, options: buildOptions(board, def, target), files: board.project })
   }
-  return { doc, boards, errors }
+  return { doc, boards, ready, errors }
 }
 
 export const fileHashes = (files: readonly SourceFile[]): Record<string, string> => Object.fromEntries(files.map((f) => [f.path, contentHash(f.content)]))
@@ -106,8 +117,17 @@ export function prebuiltFor(exampleId: string, b: ExampleBoard): PrebuiltEntry |
  * it was built from that the debugger reads). True when every board that has code got one: a
  * board without stays as it was, waiting for Compile. A stale or missing image is never put on.
  */
-export async function programExample(exampleId: string, boards: readonly ExampleBoard[]): Promise<boolean> {
-  let all = boards.length > 0
+export async function programExample(exampleId: string, boards: readonly ExampleBoard[], ready: readonly ReadyBoard[] = []): Promise<boolean> {
+  let all = boards.length + ready.length > 0
+  for (const { board, image } of ready) {
+    const load = readyImages[`../../site/public/firmware/${image}`]
+    try {
+      const bytes = await persistently(async () => download(await load(), {}), undefined, [1_000, 3_000])
+      board.props = { ...board.props, firmware: image, firmwareData: bytesToBase64(bytes) }
+    } catch {
+      all = false
+    }
+  }
   for (const b of boards) {
     const entry = prebuiltFor(exampleId, b)
     const load = entry && runImages[pathOf(entry)]

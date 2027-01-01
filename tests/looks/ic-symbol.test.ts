@@ -29,7 +29,7 @@ describe("shared package layout", () => {
   })
 
   it("centres both lines as one block in every plain IC, including asymmetric DW03", () => {
-    const plain = packages.filter(d => !d.chip && !d.parts.length)
+    const plain = packages.filter(d => !d.chip && !d.carries && !d.parts.length)
     expect(plain.map(d => d.id)).toEqual(expect.arrayContaining(["dw03", "hc595", "74ls00"]))
     for (const d of plain) {
       const f = d.ic!.frame
@@ -56,7 +56,7 @@ describe("shared package layout", () => {
 
   it("uses one orientation dot in each MCU header and supports it in plain packages", () => {
     const chips = packages.filter(d => d.chip)
-    expect(chips).toHaveLength(25)
+    expect(chips).toHaveLength(30)
     for (const { body } of [...chips, icSymbol({ title: "Example", orientationDot: true })]) {
       expect(body.filter(s => s.type === "circle")).toEqual([
         expect.objectContaining({ cx: expect.any(Number), r: IC_STYLE.dot.radius, fill: "foreground" }),

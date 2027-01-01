@@ -1,0 +1,114 @@
+---
+title: "RP2354A"
+description: "Run a bare RP2354A in εmul: the RP2350 with 2 MB of flash in its case. Wire its supplies, coil and crystal and blink with PIO."
+part: rp2354a
+notParts: [switch]
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="rp2354a" />
+
+The RP2354A is an [RP2350A](part:rp2350a) with **2 MB of flash memory in the same case**. The pins and the cores are the same, so a circuit for one fits the other. The flash chip beside it and its six wires are no longer needed.
+
+## Pinout
+
+<Pinout id="rp2354a" notes={{
+  IOVDD: "3.3 V for the GPIO pins. Pins 1, 11, 20, 30, 38 and 45.",
+  QSPI_IOVDD: "3.3 V for the flash in the package and its pins.",
+  USB_OTP_VDD: "3.3 V for USB and the fuses. Needed even without USB.",
+  ADC_AVDD: "3.3 V for the analog converter, and its reference.",
+  VREG_VIN: "Input of the core regulator, 2.7 to 5.5 V.",
+  VREG_AVDD: "3.3 V for the regulator's control, through 33 Ω with 4.7 µF to ground.",
+  VREG_LX: "Switching output. The coil goes from here to DVDD.",
+  VREG_FB: "The regulator measures its output here. Wire it to DVDD.",
+  DVDD: "1.1 V for the core. Pins 6, 23 and 39. More than 1.21 V destroys the chip.",
+  GND: "Ground, the metal pad under the chip.",
+  VREG_PGND: "Ground of the regulator.",
+  XIN: "12 MHz crystal, or a clock signal.",
+  XOUT: "The other side of the crystal, through 1 kΩ.",
+  RUN: "Low stops the chip. Pulled up inside.",
+  SWCLK: "Clock of a debugger.",
+  SWDIO: "Data of a debugger.",
+  USB_DM: "USB D−, through 27 Ω.",
+  USB_DP: "USB D+, through 27 Ω.",
+  QSPI_SS: "Select line of the flash inside. Low at power-up starts the USB bootloader.",
+  QSPI_SCLK: "On the flash in the package. Leave it open.",
+  QSPI_SD0: "On the flash in the package. Leave it open.",
+  QSPI_SD1: "On the flash in the package. Leave it open.",
+  QSPI_SD2: "On the flash in the package. Leave it open.",
+  QSPI_SD3: "On the flash in the package. Leave it open.",
+  GPIO0: "UART0 output in the SDK.",
+  GPIO1: "UART0 input in the SDK.",
+  GPIO25: "The green LED on a Pico 2. Free here.",
+  GPIO26: "Also analog input 0. Not for 5 V.",
+  GPIO27: "Also analog input 1. Not for 5 V.",
+  GPIO28: "Also analog input 2. Not for 5 V.",
+  GPIO29: "Also analog input 3. Not for 5 V.",
+}} />
+
+## How it works
+
+### Supplies
+
+The pins of the chip work at 3.3 V, but its core needs **1.1 V**. A switching regulator inside the chip makes it with two outside parts, an [inductor](part:inductor) and a [capacitor](part:capacitor). It turns its input on and off about three million times a second at VREG_LX. The coil and the capacitor smooth these pulses, and VREG_FB tells the regulator what came out.
+
+| Supply | Without it |
+| --- | --- |
+| IOVDD | Reset: the pins have no power |
+| VREG_AVDD | Reset: no regulator |
+| USB_OTP_VDD | Reset: the fuses cannot be read |
+| DVDD below 0.957 V | Reset |
+
+Raspberry Pi's guide *Hardware design with RP2350* also puts 100 nF next to each supply pin. The circuits here leave these out to stay readable. Do not leave them out on a real board.
+
+### Clock
+
+The chip starts on an oscillator of its own, whose speed is not exact. A program built with the Pico SDK then switches to a 12 MHz [crystal](part:crystal) and waits for it. Without a crystal the program stays at this point for ever. USB needs the crystal too.
+
+### Program memory
+
+Two pieces of silicon lie on top of each other in the case: the RP2350 and a 2 MB Winbond flash. They are joined by the same QSPI lines that also come out as pins. That is why QSPI_SS still works as the boot pin. Low at power-up means that the chip waits for an upload over USB. The flash needs 3.3 V, so QSPI_IOVDD must not run at 1.8 V here.
+
+## In the simulator
+
+**εmul does not compile code for this chip.** Select it, click *Load…* under *Firmware* and pick a file built for the RISC-V cores. A build for the board `pico2` fits, because the [Pico 2](part:pico-2) carries the same chip.
+
+If a part or a wire is missing, the chip does not run, and *Problems* says what it misses. This covers the supplies, the coil, the crystal.
+
+These things are missing or simplified:
+
+- the Arm cores do not run;
+- the regulator gives a steady 1.1 V without ripple, and the size of the coil does not matter;
+- a second flash on the QSPI pins is not modelled;
+- no cable can be plugged into the USB pins;
+- the USB bootloader shows no drive: load files under *Firmware*.
+
+The voltages at which the chip starts are typical values from the datasheet. For USB_OTP_VDD the datasheet gives no such value. εmul uses 1.62 V.
+
+A program larger than 2 MB does not load.
+
+## Examples
+
+<Example id="rp2354a-blink" title="Two rhythms from a chip that sleeps">
+Compare the picture with the one for the RP2350A: the flash chip is gone. The supplies, the coil L1 and the crystal ZQ1 stay.
+
+LED1 on GPIO2 blinks once a second, LED2 on GPIO3 twice. Neither core does this. After the setup core 0 goes to sleep, and core 1 was never started. The pins belong to **PIO**, small state machines beside the cores. Each counts down, turns its pin over and starts again.
+
+Select DD1 and look at *Instructions* in the inspector: the number stands still while both [LEDs](part:led) blink. Then delete the wire to QSPI_IOVDD and run again. The flash in the package has no supply now, so there is no program to start.
+</Example>
+
+<Example id="rp2354a-dimmer" title="Measure a voltage with the bare chip">
+The [potentiometer](part:potentiometer) RV1 divides 3.3 V, and GPIO26 measures the result. The program sends pulses to LED1 on GPIO16. The higher the voltage, the longer each pulse lasts.
+
+| Slider of RV1 | Voltage on GPIO26 | LED1 on |
+| --- | --- | --- |
+| 10 % | 0.33 V | 10 % of the time |
+| 50 % | 1.65 V | 50 % |
+| 100 % | 3.3 V | all the time |
+
+Select RV1 and move its slider while the program runs. The converter compares the voltage with **ADC_AVDD**, so that pin is its ruler. On a real board, noise on this supply shows up in every reading. That is why a board often feeds the pin through a small filter.
+</Example>

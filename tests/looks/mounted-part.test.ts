@@ -153,7 +153,7 @@ describe("mounted parts", () => {
   it("leaves the core out where the photographed coil has none", () => {
     const plain = Object.entries({ ...layouts, ...moduleLayouts }).flatMap(([id, layout]: [string, BoardLayout]) =>
       layout.parts.flatMap(part => part.kind === "Inductor" && part.core === "None" ? [`${id} ${part.ref}`] : []))
-    expect(plain).toEqual(["arduino-uno L2", "netduino-plus-2 L1", "lx-lcbst L1"])
+    expect(plain).toEqual(["arduino-uno L2", "netduino-plus-2 L1", "pico-2 L1", "pico-2 L2", "pico-2-w L1", "pico-2-w L2", "m0s-dock L1", "lx-lcbst L1"])
   })
 
   it("marks the polarity with one band at the same end, and never a bidirectional part", () => {

@@ -16,8 +16,8 @@ function shown(doc: NetDoc, boards: NetBoard[], running = false) {
 }
 
 describe("the network's browser", () => {
-  const wired: NetBoard = { id: "a", name: "Netduino", wired: true }
-  const radio: NetBoard = { id: "b", name: "NodeMCU" }
+  const wired: NetBoard = { id: "a", name: "Netduino", wired: true, radios: [] }
+  const radio: NetBoard = { id: "b", name: "NodeMCU", radios: ["wifi"] }
   const plugged = withCable(DEFAULT_NETWORK, { id: "wire", a: "router", b: boardEnd("a") })
 
   it("offers Run only while some board can get online", () => {

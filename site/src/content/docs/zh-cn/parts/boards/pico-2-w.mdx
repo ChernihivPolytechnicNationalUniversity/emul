@@ -1,0 +1,188 @@
+---
+title: "Raspberry Pi Pico 2 W 开发板"
+description: "在 εmul 中运行 Raspberry Pi Pico 2 W 的 RISC-V 固件：加入 Wi-Fi 网络，通过蓝牙与手机通信，点亮接在无线芯片上的 LED，并测量 VSYS。"
+part: pico-2-w
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="pico-2-w" />
+
+Pico 2 W 是带无线芯片的 [Pico 2](part:pico-2)，芯片型号为 CYW43439，装在金属屏蔽罩下。四十个接点的名称和位置都没有变，但绿色 LED 的接法不同：它接在无线芯片上，所以普通的 Pico 2 程序无法点亮它。εmul 支持它的 Wi-Fi 和低功耗蓝牙。**RP2350 有两种核心，εmul 只运行其中的 RISC-V 核心。**
+
+## 引脚
+
+<Pinout id="pico-2-w" notes={{
+  "GP0": "UART0 输出。SDK 选择用 UART 输出文字时使用此引脚。",
+  "GP1": "UART0 输入。",
+  "GP4": "SDK 默认 I²C 的数据线 SDA。",
+  "GP5": "SDK 默认 I²C 的时钟线 SCL。",
+  "GP16": "SDK 默认 SPI 的数据输入（RX，即 MISO）。",
+  "GP17": "SDK 默认 SPI 的片选（CSn）。",
+  "GP18": "SDK 默认 SPI 的时钟（SCK）。",
+  "GP19": "SDK 默认 SPI 的数据输出（TX，即 MOSI）。",
+  "GP26": "模拟输入 0，也可作数字引脚。最多比 3.3 V 电源高 0.3 V。",
+  "GP27": "模拟输入 1，也可作数字引脚。最多比 3.3 V 电源高 0.3 V。",
+  "GP28": "模拟输入 2，也可作数字引脚。最多比 3.3 V 电源高 0.3 V。",
+  "GND": "接地端，所有 GND 接点相连。",
+  "AGND": "模拟元件的接地端，与 GND 相连。",
+  "ADC_VREF": "模数转换器的电源和基准：3.3 V 经 200 Ω 电阻得到。",
+  "3V3": "3.3 V 稳压器的输出。",
+  "3V3_EN": "由 100 kΩ 电阻拉高。接 GND 可关闭 3.3 V 电源。",
+  "RUN": "复位。接 GND 时芯片停止，断开后重新启动。",
+  "VSYS": "电源输入，1.8 至 5.5 V。由 USB 供电时约为 4.8 V。",
+  "VBUS": "直接来自 USB 的 5 V。未插线时为零。",
+  "SWCLK": "外部调试器（例如另一块 Pico 2）的时钟线。",
+  "SWDIO": "外部调试器的数据线。",
+}} />
+
+## 工作原理
+
+### 芯片旁边的芯片
+
+无线芯片本身就是一台小型计算机。它断电后不保存任何内容，所以每次启动时，程序都要向它发送约 230 KB 的固件。Pico SDK 中的驱动程序负责这件事：接通芯片电源，等待 250 ms，通过串行总线发送固件，然后用简短的命令与它通信。
+
+| RP2350 引脚 | 用途 |
+| --- | --- |
+| GP23 | 接通无线芯片的电源 |
+| GP24 | 双向数据和中断 |
+| GP25 | 片选，通信时为低电平 |
+| GP29 | 时钟，或用转换器测量 VSYS |
+
+这四个引脚都没有引到板边。
+
+### 另外三个引脚
+
+无线芯片还有自己的引脚，驱动程序按名称访问它们：
+
+| 引脚 | SDK 中的名称 | 用途 |
+| --- | --- | --- |
+| WL_GPIO0 | `CYW43_WL_GPIO_LED_PIN` | 绿色 LED |
+| WL_GPIO1 | `CYW43_WL_GPIO_SMPS_PIN` | 使 3.3 V 电源更平稳 |
+| WL_GPIO2 | `CYW43_WL_GPIO_VBUS_PIN` | 插着 USB 线时为高 |
+
+用 `cyw43_arch_gpio_put()` 和 `cyw43_arch_gpio_get()` 控制和读取它们。每次调用都要向另一块芯片发送消息并等待回答，比 `gpio_put()` 慢得多，因此不要在中断中调用。
+
+### 无线功能
+
+芯片支持 2.4 GHz 的 Wi-Fi 4 和蓝牙 5.2，两者共用一根天线。无线部分由芯片自己处理：搜索网络、核对密码、加密数据。程序只需指定要加入的网络，然后收发数据包。SDK 用 **lwIP** 处理网络，用 **BTstack** 处理蓝牙，两者都在 RP2350 上运行。
+
+每块开发板都有自己的地址，蓝牙使用的地址比 Wi-Fi 的大 1。
+
+### 为这块板编译
+
+必须告诉 SDK 使用的是 W 型号，否则它找不到无线芯片：
+
+```sh
+export PICO_SDK_PATH=~/pico-sdk
+export PICO_TOOLCHAIN_PATH=/opt/riscv/riscv-toolchain-14
+cmake -B build -DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350-riscv
+cmake --build build
+```
+
+在 `CMakeLists.txt` 中链接程序需要的库：
+
+- `pico_cyw43_arch_none`：只用 LED，或使用蓝牙
+- `pico_cyw43_arch_lwip_threadsafe_background`：Wi-Fi
+- `pico_btstack_ble`、`pico_btstack_cyw43`：低功耗蓝牙
+
+lwIP 和 BTstack 还各需要一个设置文件：`lwipopts.h` 和 `btstack_config.h`。[Pico 示例](https://github.com/raspberrypi/pico-examples)中有现成的文件。在 Arduino IDE 中选择 *Raspberry Pi Pico 2W* 和 *CPU Architecture: RISC-V*。
+
+### 供电
+
+USB 的 5 V 送到 **VBUS**，再经一个肖特基[二极管](part:diode)到达 **VSYS**，转换器把 VSYS 变为 3.3 V，既能降压也能升压。也可以直接向 VSYS 提供 1.8 至 5.5 V，例如使用[电池](part:battery)。如果 USB 和外部电源可能同时接入，请在外部电源和 VSYS 之间再加一个二极管。
+
+引脚按 3.3 V 工作。GP26、GP27 和 GP28 还能测量电压，输入必须低于 3.6 V。
+
+## 在仿真器中
+
+**εmul 不能为这块开发板编译程序。**请选中开发板，在 *Firmware* 中点击 *Load…*，选择按 RISC-V 编译的 `.elf`、`.uf2`、`.hex` 或 `.bin` 文件，然后点击 *Run*。约半秒后 LED 才有反应，这是驱动程序启动无线芯片所需的时间。
+
+驱动程序无需修改。它通过总线把固件逐位送入无线芯片，但 εmul 并不执行这段固件，而是自己回答驱动程序的消息。
+
+| 缺少的功能 | 表现 |
+| --- | --- |
+| 经典蓝牙 | 只有低功耗蓝牙可用 |
+| 无线芯片的电流 | 不计入 |
+| Arm 核心 | Arm 程序无法启动 |
+| BOOTSEL 磁盘 | 在 *Firmware* 中加载文件 |
+
+如果程序向无线芯片提出 εmul 不认识的要求，*Problems* 会给出提示。其余功能与 Pico 2 相同：定时器、UART、I²C、SPI、PWM、模数转换器、DMA、PIO，以及作为设备的 USB。
+
+## 示例
+
+<Example id="pico-2-w-blink" title="点亮无线芯片后面的 LED">
+这个示例不需要其他元件。USB 插座旁的绿色 [LED](part:led) 接在 WL_GPIO0 上。`cyw43_arch_init()` 准备驱动程序，第一次调用 `cyw43_arch_gpio_put()` 时才接通无线芯片并装入固件，因此 LED 起初约有半秒不亮。
+
+此后它每 250 ms 切换一次。打开 *Computer*，输入 `+` 并点击 *Send*，LED 的闪烁速度加倍，开发板回答 `LED changes every 125 ms`。输入 `-` 可以恢复较慢的速度。
+
+可以加载 Pico 2 的闪烁程序作对比。它改变的是 GP25，而在这块板上 GP25 只用来选中无线芯片，所以 LED 不亮。
+</Example>
+
+<Example id="pico-2-w-button" title="中断负责计数，主循环负责通信">
+[按键](part:pushbutton) SW1 把 GP15 接到[地](part:ground)，平时由芯片内部的上拉电阻保持高电平。每按一次，绿色 LED 就切换一次。
+
+中断函数不直接控制 LED。向无线芯片发送消息需要时间，而且按键时可能正有一条消息在传送。所以 `on_edge()` 只计数，主循环发现数字变化后再发送消息。
+
+按三次 SW1，在 *Computer* 中可以看到 `press 1, LED on`、`press 2, LED off`、`press 3, LED on`。SW1 的 *Contact bounce* 已打开，但每次按键仍只计一次，因为函数会忽略 20 ms 内接连出现的变化。
+</Example>
+
+<Example id="pico-2-w-supply" title="区分 USB 线和电池">
+三节 AA [电池](part:battery)经肖特基[二极管](part:diode)向 VSYS 供电，同时插着 USB 线。VBUS 上有 5 V 时，WL_GPIO2 为高电平。程序读取它，插着线时 LED 几乎一直点亮，只有很短的间隔。
+
+*Computer* 显示 `USB, VSYS 4775 mV`。GP29 测量 VSYS 的三分之一，但它也是无线芯片的时钟。`cyw43_thread_enter()` 让驱动程序等待，转换器完成测量，`cyw43_thread_exit()` 再把引脚交还。
+
+点击 USB 插头拔掉线。串口随之消失，但开发板继续运行，LED 变为每秒短闪两次。
+</Example>
+
+<Example id="pico-2-w-morse" title="用莫尔斯电码发送文字">
+无线芯片启动后，开发板立即发送 SOS：三短、三长、三短。点持续 100 ms，划持续 300 ms，两个字母之间也间隔 300 ms。
+
+随后它等待你的输入。打开 *Computer*，输入一个单词并点击 *Send*。开发板对每个字母先显示电码，例如 `E .`，再用 LED 闪出来。
+
+发送一个字母时，后面输入的字符在 USB 缓冲区中等待，程序用 `getchar()` 逐个取出。这里可以放心使用 `sleep_ms()`，因为这段时间没有别的事情要做。
+</Example>
+
+<Example id="pico-2-w-radio-off" title="关闭再打开无线芯片">
+即使没有通信，无线芯片也会耗电。`cyw43_arch_deinit()` 把 GP23 拉低，切断无线芯片的电源。它的引脚随之失效，所以板上的绿色 LED 熄灭。
+
+LED1 经 330 Ω [电阻](part:resistor)接在 GP16 上，由 RP2350 的定时器控制闪烁。在整个过程中它始终闪烁，因为两块芯片互不依赖。
+
+两秒后，程序重新启动无线芯片并测量所需的时间。*Computer* 显示 `radio chip on after 431 ms`。其中一半以上是接通电源后驱动程序的等待时间，其余主要用于通过总线传送固件。
+</Example>
+
+<Example id="pico-2-w-lamp" title="在浏览器中通过 Wi-Fi 开关 LED">
+开发板加入名为 `emul` 的网络，成为一个小型网页服务器。*Network* 标签页中的路由器本来就叫这个名字，因此不需要任何设置。点击 *Run*，再打开 *Browser*，约两秒后出现页面 *The lamp is off*。点击 **Turn on**，绿色 LED 点亮。
+
+代码中的过程如下：
+
+1. `cyw43_arch_wifi_connect_timeout_ms()` 寻找网络，并等待路由器分配地址。
+2. `tcp_listen()` 打开 80 端口。每来一位访问者，lwIP 调用一次 `on_client()`；收到请求后调用 `on_request()`。
+3. 页面上的按钮发送 `POST /toggle`。`on_request()` 切换 LED，并让浏览器回到 `/`，得到新的页面。
+
+这些都在后台进行，所以 `main()` 没有别的事可做。在 `main()` 中调用 lwIP 时，要用 `cyw43_arch_lwip_begin()` 和 `cyw43_arch_lwip_end()` 包住，防止后台同时使用它。
+
+网络有密码时，把密码写在 `WIFI_PASSWORD` 中并加上引号，同时把 `CYW43_AUTH_OPEN` 换成 `CYW43_AUTH_WPA2_AES_PSK`。名称或密码与路由器不一致时，*Problems* 会给出提示。
+</Example>
+
+<Example id="pico-2-w-thermometer" title="用手机通过蓝牙读取温度">
+[电位器](part:potentiometer) RV1 代替传感器：0 V 时程序报告 0 °C，3.3 V 时报告 50 °C。
+
+这个程序没有现成的编译文件：它使用的蓝牙库 BTstack 的许可证只适用于 Raspberry Pi 自家的产品。请用下面的源代码自行编译，链接 `pico_cyw43_arch_none`、`pico_btstack_ble`、`pico_btstack_cyw43` 和 `hardware_adc`，再加载 `.uf2` 文件。
+
+点击 *Run*，再打开 *Network*。大约一秒后，程序开始**广播**：每秒十次报出自己的名称 `Pico thermometer`。路由器旁会出现一部手机。点击手机，再点击 *Connect*。绿色 LED 点亮，手机列出开发板提供的内容。
+
+| 列表中的项目 | 含义 |
+| --- | --- |
+| Environmental Sensing | 一个**服务**，把相关的数值归为一组 |
+| Temperature | 一个**特征**，即一个数值 |
+
+点击 *Read*，手机显示 `21.50 °C`。实际传输的数字是 2150：这个特征以百分之一度为单位。再点击铃铛，然后调节 RV1 的 *Wiper position*，数字随之变化。温度变化超过 0.1 °C 时，开发板会发送一条**通知**。
+
+`att_db_util_add_service_uuid16()` 和 `att_db_util_add_characteristic_uuid16()` 建立这个列表。手机读取时，BTstack 调用 `on_read()`；点击铃铛时调用 `on_write()`。只有 BTstack 准备好以后程序才能发送，所以 `measure()` 先提出请求，数值在 `ATT_EVENT_CAN_SEND_NOW` 中发出。
+
+同一个程序也能与真实的手机配合使用，手机上可安装 nRF Connect 等免费应用。
+</Example>

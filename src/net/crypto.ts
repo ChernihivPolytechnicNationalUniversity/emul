@@ -207,21 +207,17 @@ export function aesUnwrap(key: Uint8Array, wrapped: Uint8Array): Uint8Array | nu
 
 const HEADER = 8
 const MIC = 8
+const MANAGEMENT_NONCE = 0x10
 export const CCMP_OVERHEAD = HEADER + MIC
 export const PROTECTED = 0x40
-export const headerLength = (frame: Uint8Array) => 24 + ((frame[1] & 3) === 3 ? 6 : 0) + ((frame[0] & 0x8c) === 0x88 ? 2 : 0)
+const HT_CONTROL = 0x80
+export const headerLength = (frame: Uint8Array) => 24 + ((frame[1] & 3) === 3 ? 6 : 0) + ((frame[0] & 0x8c) === 0x88 ? (frame[1] & HT_CONTROL ? 6 : 2) : 0)
 
-function ccm(keys: Uint8Array, frame: Uint8Array, at: number, opening: boolean): Uint8Array {
-  const qos = (frame[0] & 0x8c) === 0x88
-  const four = (frame[1] & 3) === 3
-  const priority = qos ? frame[four ? 30 : 24] & 15 : 0
-  const iv = frame.subarray(at, at + HEADER)
-  const nonce = joined([priority], frame.subarray(10, 16), [iv[7], iv[6], iv[5], iv[4], iv[1], iv[0]])
-  const aad = joined([frame[0] & 0x8f, (frame[1] & 0xc7) | PROTECTED], frame.subarray(4, 22), [frame[22] & 15, 0], four ? frame.subarray(24, 30) : [], qos ? [priority, 0] : [])
-  const body = frame.subarray(at + HEADER)
-  const length = body.length - MIC
-  const out = new Uint8Array(length + MIC)
-  let x = aesEncrypt(keys, joined([0x59], nonce, [length >> 8, length & 255]))
+/** CCM with a two-byte length (RFC 3610; CCM* of IEEE 802.15.4-2020, annex B): the text, then `mic` bytes of its check. */
+export function ccm(keys: Uint8Array, nonce: Uint8Array, aad: Uint8Array, text: Uint8Array, mic: number, opening: boolean): Uint8Array {
+  const { length } = text
+  const out = new Uint8Array(length + mic)
+  let x = aesEncrypt(keys, joined([(aad.length ? 0x40 : 0) | (((mic - 2) >> 1) << 3) | 1], nonce, [length >> 8, length & 255]))
   const absorb = (data: Uint8Array) => {
     for (let i = 0; i < data.length; i += AES_BLOCK) {
       for (let k = 0; k < AES_BLOCK && i + k < data.length; k++) x[k] ^= data[i + k]
@@ -229,27 +225,37 @@ function ccm(keys: Uint8Array, frame: Uint8Array, at: number, opening: boolean):
     }
   }
   const pad = (n: number) => aesEncrypt(keys, joined([1], nonce, [n >> 8, n & 255]))
-  absorb(joined([0, aad.length], aad))
-  if (!opening) absorb(body.subarray(0, length))
+  if (aad.length) absorb(joined([aad.length >> 8, aad.length & 255], aad))
+  if (!opening) absorb(text)
   for (let i = 0, n = 1; i < length; i += AES_BLOCK, n++) {
     const key = pad(n)
-    for (let k = 0; k < AES_BLOCK && i + k < length; k++) out[i + k] = body[i + k] ^ key[k]
+    for (let k = 0; k < AES_BLOCK && i + k < length; k++) out[i + k] = text[i + k] ^ key[k]
   }
   if (opening) absorb(out.subarray(0, length))
   const key = pad(0)
-  for (let k = 0; k < MIC; k++) out[length + k] = x[k] ^ key[k]
+  for (let k = 0; k < mic; k++) out[length + k] = x[k] ^ key[k]
   return out
+}
+function ccmp(keys: Uint8Array, frame: Uint8Array, at: number, opening: boolean): Uint8Array {
+  const qos = (frame[0] & 0x8c) === 0x88
+  const four = (frame[1] & 3) === 3
+  const priority = qos ? frame[four ? 30 : 24] & 15 : 0
+  const managing = !(frame[0] & 0x0c)
+  const iv = frame.subarray(at, at + HEADER)
+  const nonce = joined([managing ? MANAGEMENT_NONCE : priority], frame.subarray(10, 16), [iv[7], iv[6], iv[5], iv[4], iv[1], iv[0]])
+  const aad = joined([managing ? frame[0] : frame[0] & 0x8f, (frame[1] & (qos ? 0x47 : 0xc7)) | PROTECTED], frame.subarray(4, 22), [frame[22] & 15, 0], four ? frame.subarray(24, 30) : [], qos ? [priority, 0] : [])
+  return ccm(keys, nonce, aad, frame.subarray(at + HEADER, frame.length - MIC), MIC, opening)
 }
 export function ccmpSeal(keys: Uint8Array, frame: Uint8Array): Uint8Array {
   const at = headerLength(frame)
   const out = frame.slice()
-  out.set(ccm(keys, frame, at, false), at + HEADER)
+  out.set(ccmp(keys, frame, at, false), at + HEADER)
   return out
 }
 export function ccmpOpen(keys: Uint8Array, frame: Uint8Array): Uint8Array | null {
   const at = headerLength(frame)
   if (frame.length < at + CCMP_OVERHEAD) return null
-  const opened = ccm(keys, frame, at, true)
+  const opened = ccmp(keys, frame, at, true)
   const mic = frame.length - MIC
   for (let i = 0; i < MIC; i++) if (opened[opened.length - MIC + i] !== frame[mic + i]) return null
   const out = frame.slice()

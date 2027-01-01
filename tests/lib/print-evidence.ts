@@ -42,6 +42,27 @@ export const printEvidence: Evidence = {
     ...readFrom(photo("d1-r2"),"10V","47","35V"),
     ...readFrom(socket,"port Micro-USB"),
   },
+  "m0s-dock": {
+    ...readFrom(photo("m0s-dock"),"M0S","BOOT"),
+    ...readFrom(noted(photo("m0s-dock-back"),"printed on the back"),"SIPEED","logo sipeed"),
+    ...readFrom(noted(photo("m0s-dock"),"laser marked, reads upwards on the board. The middle line with the lot number is not drawn",textIn("bouffalo-bl616","figure 10.1","BL616C50, YYWW-AC",81)),"BL616C50","2251-F2"),
+    ...readFrom(socket,"port USB-C"),
+  },
+  "pico-2": {
+    ...readFrom(photo("pico-2"),"USB","LED","BOOTSEL","Pico","2","DEBUG","logo raspberryPi"),
+    ...readFrom(noted(photo("pico-2"),"laser marked on the case",textIn("raspberrypi-pico-2-sch","U1","RP2350A0A2",21)),"RP2350A0A2 19"),
+    ...readFrom(noted(photo("pico-2"),"laser marked, and faint here: P6B, .00 and 24 can be read. The owner read 096 on a photo of his own on 2026-12-31"),"P6B096.00  24"),
+    ...readFrom(noted(photo("pico-2"),"turned on the case, the date code W after it is not drawn",textIn("richtek-rt6150","marking information","03 : Product Code",2)),"03"),
+    ...readFrom(noted(photo("pico-2"),"upside down on the board"),"AEL12.0","4821"),
+    ...readFrom(socket,"port USB"),
+  },
+  "pico-2-w": {
+    ...readFrom(photo("pico-2-w"),"USB","LED","BOOTSEL","Pico","2","W","DEBUG","FCC:2ABCB-PICO2W","IC:20953-PICO2W"),
+    ...readFrom(noted(photo("pico-2-w"),"laser marked on the case"),"RP2350A0A2 25","PAKV44.00  24","VA4mH","JQ02CA"),
+    ...readFrom(noted(photo("pico-2-w"),"laser marked on the case",textIn("richtek-rt6154","marking information","0E=: Product Code",2)),"0E=9D","U1Q"),
+    ...readFrom(noted(photo("pico-2-w"),"upside down on the board"),"AEL12.0","4621"),
+    ...readFrom(socket,"port USB"),
+  },
   "arduino-uno": {
     ...readFrom(photo("arduino-uno"),"R3","ARDUINO.CC","DIGITAL - PWM~","POWER","ANALOG IN","GND"),
     ...readFrom(photo("arduino-uno"),"logo arduino","logo unoR3","ICSP","8","47","25V","RESET","RST EN","103","102","220","ATMEGA328P U","L","ON","RX","TX"),

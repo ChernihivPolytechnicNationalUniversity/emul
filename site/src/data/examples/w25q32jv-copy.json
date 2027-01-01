@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "ground",
+  "nodemcu-devkit",
+  "supply",
+  "w25q16jv",
+  "w25q32jv"
+ ]
+}

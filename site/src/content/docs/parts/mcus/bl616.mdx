@@ -1,0 +1,107 @@
+---
+title: "BL616C50"
+description: "Wire a bare BL616C50 in εmul: its 3.3 V supplies, coil, 40 MHz crystal, CHIP_EN and boot pin, then blink two LEDs and dim one with a knob."
+part: bl616
+notParts: [switch]
+verified: 2027-01-01
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="bl616" />
+
+The BL616C50 from Bouffalo Lab is a RISC-V microcontroller with a radio for Wi-Fi 6, Bluetooth and IEEE 802.15.4. It runs at 320 MHz and keeps 4 MB of flash in its case of 5 by 5 mm. Its order code is **BL616C-50-Q2I**. It is the chip on the [Sipeed M0S](part:m0s) module.
+
+## Pinout
+
+<Pinout id="bl616" notes={{
+  AVDD33_AON: "3.3 V for the part that never sleeps, GPIO16 and GPIO17.",
+  PVDD33_DCDC: "3.3 V for the converter.",
+  VDDIO1: "Supply of GPIO0 to GPIO3 and GPIO10 to GPIO15.",
+  VDDIO2: "Supply of GPIO20 to GPIO22 and GPIO27 to GPIO30.",
+  VDDIO_USB: "3.3 V for USB.",
+  AVDD33_RF1: "3.3 V for the radio.",
+  AVDD33_RF2: "3.3 V for the radio.",
+  AVDD33_RF3: "3.3 V for the radio and the crystal.",
+  GND: "Ground, the metal pad under the chip.",
+  SW_DCDC: "Switching output. The coil goes from here to DCDC_OUT.",
+  DCDC_OUT: "1.8 V behind the coil.",
+  AVDD18_RF: "1.8 V for the radio. Wire it to DCDC_OUT.",
+  AVDD15_RF1: "1.5 V for the radio. Wire it to AVDD15_RF2.",
+  AVDD15_RF2: "1.5 V made in the chip.",
+  VDD18_FLASH: "1.8 V made in the chip for its flash. Only a capacitor here.",
+  DVDD11: "1.1 V made in the chip for its core. Only a capacitor here.",
+  CHIP_EN: "Chip enable. Pull it up to 3.3 V. It must not float.",
+  XTAL_IN: "40 MHz crystal.",
+  XTAL_OUT: "The other side of the crystal.",
+  ANT: "Antenna.",
+  USB_DM: "USB D−.",
+  USB_DP: "USB D+.",
+  GPIO2: "Boot pin. Low at power-up runs the program. Pull it down.",
+  GPIO21: "Serial output of the SDK. Takes 5 V.",
+  GPIO22: "Serial input of the SDK. Takes 5 V.",
+  GPIO28: "Free. Takes 5 V.",
+  GPIO29: "Free. Takes 5 V.",
+}} />
+
+## How it works
+
+### From 3.3 V to the core
+
+All supplies of the chip take 3.3 V. The rest it makes itself, in two steps. A switching converter and an outside [inductor](part:inductor) turn 3.3 V into **1.8 V** at DCDC_OUT. A regulator in the chip then makes **1.1 V** for the core from it. Two more regulators feed the flash and the radio. Each of these outputs needs a [capacitor](part:capacitor) to ground.
+
+| Rail | Made from |
+| --- | --- |
+| DCDC_OUT, 1.8 V | PVDD33_DCDC, with the coil |
+| DVDD11, 1.1 V | DCDC_OUT |
+| AVDD15_RF2, 1.5 V | AVDD18_RF |
+| VDD18_FLASH, 1.8 V | AVDD33_AON |
+
+### Pins that decide about the start
+
+**CHIP_EN** switches the chip on. A 33 kΩ [resistor](part:resistor) pulls it up, and a small capacitor delays it until the supply is steady. **GPIO2** is read right after that. Low starts the program, high waits for an upload.
+
+### Crystal
+
+The datasheet calls the [crystal](part:crystal) required. The radio and the PLL that makes 320 MHz get their pace from it.
+
+## In the simulator
+
+**εmul does not compile code for this chip.** Select it, click *Load…* under *Firmware* and pick a file built with the Bouffalo SDK. The SDK prints on GPIO21 at **2,000,000 baud**.
+
+If a supply, the coil or the crystal is missing, the chip stays in reset, and *Problems* names it. A supply that only the radio, USB or some pins need gives a warning, and the program runs.
+
+Wi-Fi, Bluetooth LE and 802.15.4 work without anything on ANT: εmul does not model the antenna. These things are missing or simplified:
+
+- only a 40 MHz crystal works. The real chip also takes 24, 26, 32 and 38.4 MHz;
+- the converter gives a steady voltage without ripple;
+- no cable can be plugged into the USB pins;
+- the program cannot be uploaded over USB or UART: load it under *Firmware*.
+
+Bouffalo Lab does not publish the core voltage at which the chip starts. εmul uses 0.9 V.
+
+## Examples
+
+<Example id="bl616-blink" title="What does the bare chip need to run?">
+Click *Run*. LED1 on GPIO27 and LED2 on GPIO28 take turns, half a second each. They hang between 3.3 V and the pin, so they light when the pin is **low**.
+
+| Parts | What they do |
+| --- | --- |
+| L1, C1 | Make 1.8 V |
+| C2, C3, C4 | Steady the other rails |
+| R1, C5 | Switch the chip on |
+| ZQ1 | 40 MHz clock |
+| R2 | Holds the boot pin low |
+
+Probe DCDC_OUT and DVDD11: about 1.8 V and 1.1 V. Delete L1 and run again. Both rails are at zero now, and *Problems* asks for the coil. Put it back and wire R2 to 3.3 V instead of [ground](part:ground). The chip has power, but it waits for an upload.
+</Example>
+
+<Example id="bl616-dimmer" title="Turn a knob, dim an LED">
+The [potentiometer](part:potentiometer) RV1 divides 3.3 V, and GPIO13 measures the result as a number from 0 to 4095. GPIO17 sends 1000 pulses a second to LED1. The number sets how long each pulse lasts.
+
+Select RV1 and move its slider. LED1 follows, although the pin is only ever at 0 or 3.3 V. The pulses come too fast for the eye, so you see a weaker, steady light.
+
+Two different supplies are at work here. GPIO13 belongs to VDDIO1 and GPIO17 to AVDD33_AON. Delete the wire to VDDIO1 and run again: the chip does not start, because the boot pin GPIO2 hangs on the same supply.
+</Example>

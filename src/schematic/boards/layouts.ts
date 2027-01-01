@@ -13,6 +13,9 @@ import nodemcuV3 from "./nodemcu-v3"
 import d1Mini from "./d1-mini"
 import d1R1 from "./d1-r1"
 import d1R2 from "./d1-r2"
+import pico2 from "./pico-2"
+import pico2W from "./pico-2-w"
+import m0sDock from "./m0s-dock"
 
 export const layouts = {
   "arduino-uno": arduinoUno,
@@ -30,6 +33,9 @@ export const layouts = {
   "d1-mini": d1Mini,
   "d1-r1": d1R1,
   "d1-r2": d1R2,
+  "pico-2": pico2,
+  "pico-2-w": pico2W,
+  "m0s-dock": m0sDock,
 }
 
 export const byModel = new Map(Object.values(layouts).flatMap(layout => layout.models.map(id => [id,layout] as const)))

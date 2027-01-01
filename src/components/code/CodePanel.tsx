@@ -630,9 +630,9 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
               onCreate={create}
               onRename={rename}
               onRemove={remove}
-              onImport={arduino || pic ? undefined : () => void importFolder()}
-              onExport={arduino || pic || language === "rust" ? undefined : () => void exportCubeIde()}
-              onImportDrop={arduino || pic ? undefined : (entries) => void importProject(entries)}
+              onImport={!chip || arduino || pic ? undefined : () => void importFolder()}
+              onExport={!chip || arduino || pic || language === "rust" ? undefined : () => void exportCubeIde()}
+              onImportDrop={!chip || arduino || pic ? undefined : (entries) => void importProject(entries)}
             />
             {info && (programSources.length > 0 || !dboard?.project) && (
               <ProgramSources className="max-h-[45%]" sources={programSources} active={active} tabOf={tabOfRef} onOpen={(r) => openSource(r.image)} onAdd={(f) => void addSources(f)} />
@@ -666,7 +666,7 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
                   {libraries > 0 && <span className="text-muted-foreground tabular-nums">{libraries}</span>}
                 </Button>
               )}
-              {!pic && !starting && (
+              {chip && !pic && !starting && (
               <Select value={opt} items={OPT_LEVELS.map((o) => ({ value: o, label: o }))} onValueChange={(v) => v && onBuild(id, { ...board.build, opt: v })}>
                 <SelectTrigger size="sm" className="h-6 gap-1 rounded-md bg-background px-1.5 font-mono text-xs" title={optHelp(language === "rust" ? "Rust" : "GCC", arduino, avr, sketch)} aria-label="Optimization level">
                   <SelectValue />
@@ -684,10 +684,12 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
                 </SelectContent>
               </Select>
               )}
-              <Button size="xs" className="ml-auto" onClick={() => void compile()} disabled={!chip || !files || build?.phase === "running" || !!progress}>
-                {build?.phase === "running" || progress ? <LoaderCircleIcon className="animate-spin" /> : <HammerIcon />}
-                Compile
-              </Button>
+              {chip && (
+                <Button size="xs" className="ml-auto" onClick={() => void compile()} disabled={!files || build?.phase === "running" || !!progress}>
+                  {build?.phase === "running" || progress ? <LoaderCircleIcon className="animate-spin" /> : <HammerIcon />}
+                  Compile
+                </Button>
+              )}
               {board.props?.firmwareData && <FirmwareDownload board={board} />}
               {progress && (
                 <Button variant="outline" size="xs" onClick={() => id && onBuildCancel(id)}>
@@ -750,6 +752,7 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
                 </div>
               </div>
             )}
+            {starting && !chip && <p className="p-6 text-sm text-muted-foreground">{NOT_BUILT_HERE}</p>}
             <Dialog open={choosing} onOpenChange={setChoosing}>
               <DialogContent className="sm:max-w-md">
                 <DialogHeader>
@@ -797,12 +800,12 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
               <DebugPanel
                 debug={debug}
                 boardId={id}
-                chip={chip ?? "stm32f429zi"}
+                chip={chip ?? def?.chip ?? "stm32f429zi"}
                 view={view}
                 info={info}
                 tab={panel.tab}
                 onTab={(t) => setPanel((p) => ({ ...p, tab: t }))}
-                output={output}
+                output={output ?? (chip ? null : <p className="p-3 text-xs text-muted-foreground">{NOT_BUILT_HERE}</p>)}
                 watches={watches}
                 onWatches={(list) => setDebug((d) => ({ ...d, watches: list }))}
                 breakpoints={bps}
@@ -842,6 +845,8 @@ export function CodePanel({ board, boards, onPick, onFiles, onCode, progress, on
     </div>
   )
 }
+
+const NOT_BUILT_HERE = "εmul does not compile code for this board. Build the program on your computer and load the file in the board's Firmware section."
 
 function progressText({ building, percent, detail }: BuildProgress = {}): string {
   if (percent !== undefined) return `downloading firmware… ${percent}%${detail ? ` · ${detail}` : ""}`

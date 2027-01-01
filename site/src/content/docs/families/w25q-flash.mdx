@@ -1,0 +1,20 @@
+---
+title: "W25Q flash"
+description: "Compare the W25Q16JV, W25Q32JV, W25Q64JV and W25Q128JV serial flash chips by size, erase time and current, and pick one for your circuit."
+family: w25q-flash
+---
+
+import Family from "~/components/Family.astro"
+
+These chips keep their bytes without power. A microcontroller reads and writes them over SPI, with four signal wires. Some run their program from one. All four have the same pins, the same commands and a supply of 2.7 to 3.6 V, so you can change one for another later. Choose by size:
+
+| Part | Size | Erase it all | Read, 50 MHz |
+| --- | --- | --- | --- |
+| [W25Q16JV](part:w25q16jv) | 2 MB | 5 s | 4 mA |
+| [W25Q32JV](part:w25q32jv) | 4 MB | 10 s | 8 mA |
+| [W25Q64JV](part:w25q64jv) | 8 MB | 20 s | 8 mA |
+| [W25Q128JV](part:w25q128jv) | 16 MB | 40 s | 8 mA |
+
+The number in the name counts megabits, and eight of them are one megabyte. For a few settings or notes the smallest is plenty. Take a larger one for pictures, sounds and long logs.
+
+<Family id="w25q-flash" />

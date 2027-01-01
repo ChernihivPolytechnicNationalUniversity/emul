@@ -7,7 +7,7 @@ import { rustName } from "./rust-symbol"
 
 export type Segment = { addr: number; data: Uint8Array }
 export type Symbol = { name: string; value: number; size: number; type: "func" | "object" | "other"; /** STB_LOCAL: a `static`, one of possibly several of that name. */ local?: boolean }
-/** ARM mapping symbols (AAELF32 5.5.5): where Thumb code (`t`), ARM code (`a`) and data (`d`) start. */
+/** Mapping symbols (AAELF32 5.5.5, RISC-V ELF psABI `$x`): where Thumb or RISC-V code (`t`), ARM code (`a`) and data (`d`) start. */
 export type MappingSymbol = { addr: number; kind: "t" | "a" | "d" }
 
 export type Firmware = {
@@ -34,15 +34,22 @@ const STB_LOCAL = 0
 export const EM_ARM = 40
 export const EM_AVR = 83
 export const EM_XTENSA = 94
+export const EM_RISCV = 243
+const BUILT_FOR: Record<number, string> = { [EM_ARM]: "an Arm chip", [EM_AVR]: "an AVR", [EM_XTENSA]: "an Xtensa chip, such as the ESP8266", [EM_RISCV]: "a RISC-V chip" }
+const ELF_HEADER = 52
 
 export function parseElf(buf: ArrayBuffer, machines: readonly number[] = [EM_ARM]): Firmware {
+  const cutShort = (least: number) => {
+    if (buf.byteLength < least) throw new Error(`the ELF file is cut short: it has ${buf.byteLength} bytes of at least ${least}`)
+  }
+  cutShort(ELF_HEADER)
   const v = new DataView(buf)
   const bytes = new Uint8Array(buf)
   if (v.getUint32(0, false) !== 0x7f454c46) throw new Error("not an ELF file")
   if (bytes[4] !== 1) throw new Error("not a 32-bit ELF")
   if (bytes[5] !== 1) throw new Error("not little-endian")
   const machine = v.getUint16(18, true)
-  if (!machines.includes(machine)) throw new Error(machines.includes(EM_ARM) ? `not an ARM ELF (e_machine = ${machine})` : `not an AVR ELF (e_machine = ${machine})`)
+  if (!machines.includes(machine)) throw new Error(`this program is built for ${BUILT_FOR[machine] ?? `another processor (e_machine = ${machine})`}${machines.length ? `, and this board needs one for ${machines.map((m) => BUILT_FOR[m]).join(" or ")}` : ""}`)
   const entry = v.getUint32(24, true)
   const phoff = v.getUint32(28, true)
   const shoff = v.getUint32(32, true)
@@ -50,6 +57,7 @@ export function parseElf(buf: ArrayBuffer, machines: readonly number[] = [EM_ARM
   const phnum = v.getUint16(44, true)
   const shentsize = v.getUint16(46, true)
   const shnum = v.getUint16(48, true)
+  cutShort(Math.max(phoff + phnum * phentsize, shoff + shnum * shentsize))
 
   const segments: Segment[] = []
   for (let i = 0; i < phnum; i++) {
@@ -60,6 +68,7 @@ export function parseElf(buf: ArrayBuffer, machines: readonly number[] = [EM_ARM
     const paddr = v.getUint32(p + 12, true)
     const filesz = v.getUint32(p + 16, true)
     if (filesz === 0) continue
+    cutShort(offset + filesz)
     segments.push({ addr: paddr, data: bytes.slice(offset, offset + filesz) })
   }
 
@@ -94,6 +103,7 @@ export function parseElf(buf: ArrayBuffer, machines: readonly number[] = [EM_ARM
         // Mapping symbols: `$t`, `$a`, `$d`, optionally with a `.suffix`.
         const kind = n[1]
         if ((kind === "t" || kind === "a" || kind === "d") && (n.length === 2 || n[2] === ".")) mapping.push({ addr: value & ~1, kind })
+        else if (kind === "x") mapping.push({ addr: value & ~1, kind: "t" })
         continue
       }
       symbols.push({ name: rustName(n), value: type === STT_FUNC ? value & ~1 : value, size, type: type === STT_FUNC ? "func" : type === STT_OBJECT ? "object" : "other", local: info >>> 4 === STB_LOCAL })

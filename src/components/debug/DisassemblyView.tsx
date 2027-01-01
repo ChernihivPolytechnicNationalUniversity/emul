@@ -44,7 +44,7 @@ export function DisassemblyView({ debug, boardId, view, breakpoints, onToggleBre
   const arch = archOf(fw?.machine).id
   const range = rangeAround(symbols, arch === "xtensa" ? at : at & ~1)
   // A function's worth of instructions decodes in a millisecond or two: every render reads the memory as it now is.
-  const lines: DisasmLine[] = disassemble({ read: (a, n) => mem.bytes(a, n), symbols, mapping: fw?.mapping ?? [], lines: info?.lines ?? null, sourceLine, arch }, range.start, range.end)
+  const lines: DisasmLine[] = disassemble({ read: (a, n) => mem.bytes(a, n), symbols, mapping: fw?.mapping ?? [], lines: info?.lines ?? null, sourceLine, arch, chip: debug.board(boardId)?.chip }, range.start, range.end)
   React.useEffect(() => debug.requestMissing(boardId))
   // Follow the PC to its row.
   React.useEffect(() => {

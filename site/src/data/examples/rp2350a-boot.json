@@ -1,0 +1,14 @@
+{
+ "parts": [
+  "capacitor",
+  "crystal",
+  "ground",
+  "inductor",
+  "led",
+  "resistor",
+  "rp2350a",
+  "supply",
+  "switch",
+  "w25q128jv"
+ ]
+}

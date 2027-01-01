@@ -35,6 +35,9 @@ The [index](../src/schematic/boards/layouts.ts) maps every active board model to
 | [LOLIN D1 mini](../src/schematic/boards/d1-mini.ts) | 1 |
 | [WeMos D1 R1](../src/schematic/boards/d1-r1.ts) | 1 |
 | [WeMos D1 R2](../src/schematic/boards/d1-r2.ts) | 1 |
+| [Raspberry Pi Pico 2](../src/schematic/boards/pico-2.ts) | 1 |
+| [Raspberry Pi Pico 2 W](../src/schematic/boards/pico-2-w.ts) | 1 |
+| [Sipeed M0S Dock](../src/schematic/boards/m0s-dock.ts) | 1 |
 
 These coordinates describe the working grid. They include estimates, translated banks and extended outlines for readable labels. Use the original hardware drawings for fabrication. The [placement standard](board-standard.md) checks every layout. Hidden rear parts, empty sites and silk decorations outside the approved library are outside this view. Physical sources and visual contracts are recorded with the [PCB](pcb.md), [headers](pin-header.md), [controls](push-button.md), [packages](ic-package.md), [fixed devices](mounted-parts.md) and [reservations](soon.md).
 
@@ -47,6 +50,18 @@ On D1 R1 and R2 the IOH and IOL numbers increase from left to right. The interna
 Four boards carry a shielded RadioModule. The mini has a PrintedAntenna on its PCB. The [footprint checks](../tests/looks/esp-radio-layouts.test.ts) verify their positions, the [board faults](../tests/looks/board-faults.test.ts) all eight orientations. The working LEDs use SmdLed and remain connected. Case markings follow the shared readability rule when a board turns.
 
 The [photographs](../tests/lib/sources.ts) identify the front print and cases. The R1 specimen has LM358 on the case and a zero link at the fuse site. The circuit still models the MCP6002 from the schematic. Printed case markings alone do not establish electrical ratings.
+
+### Raspberry Pi Pico 2
+
+The board is drawn wider than its 21 × 51 mm so that the names of the contacts fit between the rows. The pin rows are 25.4 mm apart instead of 17.78 mm. An odd number of steps between the rows would leave the three debug contacts, which stand on the centre line, half a step off the contact grid. The parts keep the order of the maker's [STEP model](https://pip.raspberrypi.com/documents/RP-009061-CA) and move to clear the names. The [placement measurements](../tests/data/board-centres.json) hold the real centres and every shift. The names of the contacts are printed on the back of the real board. The [names](../tests/lib/printed-names.ts) are read from a photograph of it.
+
+### Raspberry Pi Pico 2 W
+
+The outline, the rows and the names are those of the Pico 2. The debug contacts stand inside the board, between the RP2350 and the can of the radio, as on the real one. The real centres are read off figure 12 of the [datasheet](https://datasheets.raspberrypi.com/picow/pico-2-w-datasheet.pdf#page=21), to about 0.1 mm. The can is one part, an IcPackage with the layout Shield can: it carries no marking on the photographed board. The antenna is a window in the ground plane. The drawing shows the copper strips across it, with their four capacitors as children of the PrintedAntenna.
+
+### Sipeed M0S Dock
+
+The drawing shows the board with the USB socket on the left, as Sipeed photographs it, at 38.1 × 22.86 mm instead of 30.48 × 15.24 mm. The room keeps the names of the contacts and the parts apart. Contact 1 of J2 and J3 is at the bottom, contact 1 of J4 at the left. Sipeed publishes no placement file. The real centres in the [placement measurements](../tests/data/board-centres.json) are read off the dimension drawing of the [specification](https://dl.sipeed.com/shareURL/Maix-Zero/M0S/M0S_Dock/1_Specification), to about 0.2 mm, and the parts inside the module come from its STEP model. The order of the three lamps is not documented. The module is not drawn as a part of its own: its chip, crystal and antenna stand on the board.
 
 ## Focus and All parts
 

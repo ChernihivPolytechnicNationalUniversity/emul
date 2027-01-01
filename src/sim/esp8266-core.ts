@@ -5,18 +5,14 @@ import { APB_HZ } from "@/mcu/esp8266/soc"
 import { CpuHalt } from "@/mcu/faults"
 import { ANALOG_PORT, type PadRef } from "@/mcu/pads"
 import type { PadDrive } from "@/mcu/periph/gpio"
-import { AIR_PROP, EXACT_PROP, OBJECT_PROP } from "@/net/air-props"
+import { EXACT_PROP } from "@/net/air-props"
 import type { CoreHost, CoreStatus, OutEdge, PanelWiring, UsartLine } from "./core-host"
-import { BoardAir, openAir } from "@/net/air"
+import { boardMac } from "@/net/air"
+import { RadioSeat } from "@/net/radio"
 import { SupplyLoad } from "./supply-load"
 
 const PINS = 17
 const ESPRESSIF = [0x5c, 0xcf, 0x7f]
-function macFor(board: string) {
-  let h = 0x811c9dc5
-  for (const c of board) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193)
-  return [...ESPRESSIF, (h >>> 16) & 255, (h >>> 8) & 255, h & 255]
-}
 const bootLevels = (mode: number) => `GPIO15 ${mode & 4 ? "high" : "low"}, GPIO0 ${mode & 2 ? "high" : "low"} and GPIO2 ${mode & 1 ? "high" : "low"}`
 const RESET_LABEL: Record<number, string> = { 1: "power-on", 2: "software or RST", 4: "watchdog", 5: "deep-sleep wake" }
 const keyOf = (p: PadRef) => p.port * 16 + p.pin
@@ -51,8 +47,7 @@ export class Esp8266Core implements CoreHost {
   private meter = { cycles: 0, idle: 0 }
   private statusMeter = { cycles: 0, idle: 0 }
   private stepIdd: number | null = null
-  private air: BoardAir | null = null
-  private airKey = "/"
+  private readonly seat = new RadioSeat()
   private readonly supplyLoad: SupplyLoad
 
   constructor(chip: EspProfile) {
@@ -84,16 +79,7 @@ export class Esp8266Core implements CoreHost {
 
   configure(props: Record<string, string>) {
     this.mcu.idle.exact = EXACT_PROP in props
-    const key = `${props[AIR_PROP] ?? ""}/${props[OBJECT_PROP] ?? ""}`
-    if (key === this.airKey) return
-    this.airKey = key
-    this.air?.close()
-    this.air = null
-    const name = props[AIR_PROP]
-    const board = props[OBJECT_PROP]
-    if (!name || !board) return
-    this.mcu.setMac(macFor(board))
-    this.air = new BoardAir(board, openAir(name), this.mcu.wifi)
+    this.seat.take(props, { wifi: this.mcu.wifi }, (board) => this.mcu.setMac(boardMac(ESPRESSIF, board)))
   }
   attachImage(data: ArrayBuffer, name: string) {
     this.mcu.attachImage(data, name)
@@ -334,7 +320,6 @@ export class Esp8266Core implements CoreHost {
     return Promise.resolve(this.mcu.inspect(req))
   }
   dispose() {
-    this.air?.close()
-    this.air = null
+    this.seat.leave()
   }
 }

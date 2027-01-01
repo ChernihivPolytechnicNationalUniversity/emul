@@ -1,0 +1,20 @@
+---
+title: "W25Q 闪存"
+description: "按容量、擦除时间和电流比较 W25Q16JV、W25Q32JV、W25Q64JV 和 W25Q128JV 串行闪存，为电路选择合适的型号。"
+family: w25q-flash
+---
+
+import Family from "~/components/Family.astro"
+
+这些芯片断电后仍能保存数据。单片机通过 SPI 用四根信号线读写它们，有些单片机还直接从中运行程序。四种型号的引脚和命令相同，电源都是 2.7 至 3.6 V，以后可以互相替换。按容量选择：
+
+| 型号 | 容量 | 整片擦除 | 50 MHz 读取 |
+| --- | --- | --- | --- |
+| [W25Q16JV](part:w25q16jv) | 2 MB | 5 s | 4 mA |
+| [W25Q32JV](part:w25q32jv) | 4 MB | 10 s | 8 mA |
+| [W25Q64JV](part:w25q64jv) | 8 MB | 20 s | 8 mA |
+| [W25Q128JV](part:w25q128jv) | 16 MB | 40 s | 8 mA |
+
+型号中的数字以兆位为单位，八兆位等于一兆字节。只保存少量设置或笔记时，最小的型号就足够了。存放图片、声音和长时间的记录时，选择更大的型号。
+
+<Family id="w25q-flash" />

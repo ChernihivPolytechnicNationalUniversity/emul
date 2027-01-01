@@ -10,7 +10,8 @@ const CAPABILITIES = {
   usb: (d: ComponentDef) => !!d.nativeUsb,
   power: (d: ComponentDef) => !!d.chip,
   serial: (d: ComponentDef) => d.pins.some((p) => p.hostSerial),
-  wifi: (d: ComponentDef) => /^esp/i.test(d.chip ?? ""),
+  wifi: (d: ComponentDef) => d.radios?.includes("wifi") ?? false,
+  bluetooth: (d: ComponentDef) => d.radios?.includes("ble") ?? false,
 } satisfies Record<string, (d: ComponentDef) => boolean>
 export type Capability = keyof typeof CAPABILITIES
 

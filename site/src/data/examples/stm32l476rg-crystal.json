@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "capacitor",
+  "crystal",
+  "ground",
+  "led",
+  "resistor",
+  "stm32l476rg",
+  "supply"
+ ]
+}
