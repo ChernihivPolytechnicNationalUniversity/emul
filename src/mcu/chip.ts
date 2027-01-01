@@ -9,6 +9,7 @@
 
 import { RM0390_WINDOWS, RM0410_WINDOWS, type BlockWindow } from "./blocks"
 import { F446RE_GPIO_MASKS } from "./pads"
+import type { V8mSupport } from "./v8m/support"
 import { DS8626_SUPPLY, DS10693_SUPPLY, DS11532_SUPPLY, type SupplyTables } from "./supply"
 
 export type MemoryRegion = {
@@ -18,6 +19,8 @@ export type MemoryRegion = {
   kind: "flash" | "ram" | "rom"
   /** Other base addresses the same bytes appear at (boot alias, ITCM alias). */
   aliases?: number[]
+  /** The bytes themselves, when something else holds them too. */
+  bytes?: Uint8Array
   /**
    * Behind an external memory controller: "sdram1"/"sdram2" hang on the FMC's SDRAM banks
    * and answer only once the controller has initialised them.
@@ -45,6 +48,8 @@ export type CoreProfile = {
   levelIrqs?: true
   /** ARMv7-M bit-banding of SRAM and the peripheral window: present on M3/M4, dropped on M7. */
   bitBand: boolean
+  /** An Armv8-M Mainline core: its decoder, its timing and its own system registers. */
+  v8m?: V8mSupport
 }
 
 /**

@@ -188,12 +188,20 @@ adding a folder, and a new family is also its two repositories in `toolchain/sta
 
 `worker/src/esp8266.ts` builds ESP8266 sketches (`esp8266ex`) with the ESP8266 Arduino core 3.1.2 and its own GCC 10.3, with the switches
 of the core's `platform.txt` for `nodemcuv2`. `toolchain/stage-esp8266.sh` fetches the pinned core, compiler and libraries;
-`scripts/prepare-esp8266.ts` compiles the core and every library once. A build finds its libraries by asking the preprocessor which
-header is missing, compiles the project's files and links; debug sections are stripped. The core carries Espressif's
+`scripts/prepare-esp8266.ts` compiles the core and every library once. A build (`worker/src/prepared-core.ts`, shared with the Pico 2)
+finds its libraries by asking the preprocessor which header is missing, compiles the project's files and links; debug sections are stripped. The core carries Espressif's
 closed-source SDK; an image built with `--build-arg ESP8266=0` leaves the core out, and the build answers that it is not installed.
 
-The service has no target for the RP2350 and the BL616. The editor hides Compile for a Pico 2, a Pico 2 W and an M0S Dock and asks for a file. The programs
-of their docs pages are built from `site/src/data/firmware/pico-2-*.c` with `firmware/pico/CMakeLists.txt` and the Pico SDK (`-DPICO_BOARD=pico2_w` for `pico-2-w-*.c`, `-DRM2=ON` for `rm2-*.c`), and from
+`worker/src/rp2350.ts` builds sketches for the Pico 2 and Pico 2 W (`rp2350a`) the same way, with arduino-pico 6.5.0, its own GCC 16.1
+and the choices the Arduino IDE starts with: 150 MHz, no file system in flash, IPv4 without Bluetooth, no FreeRTOS. A header
+that asks for another choice is refused by name. The bare RP2350A and RP2354A get the Pico 2's build. It is for the Arm cores unless the
+job's `arch` is `riscv`, which the editor asks for beside the optimization level. The core and its libraries are compiled once for each
+board and kind of core by `scripts/prepare-rp2350.ts`; they keep their call frame rules (`.debug_frame`), so a stop inside `delay()`
+shows its caller. The RISC-V compiler's newlib reads words at any address, which Hazard3 traps, so `toolchain/hazard3-strings.c` stands in for
+its nine functions that do. An image built with `--build-arg RP2350=0` leaves it all out.
+
+The service has no target for the BL616. The editor hides Compile for an M0S Dock and asks for a file. The programs
+of the docs pages of these boards are built from `site/src/data/firmware/pico-2-*.c` with `firmware/pico/CMakeLists.txt` and the Pico SDK (`-DPICO_BOARD=pico2_w` for `pico-2-w-*.c`, `-DRM2=ON` for `rm2-*.c`), and from
 `m0s-dock-*.c` with `firmware/m0s/lessons/build.sh` and the Bouffalo SDK. They are served from `site/public/firmware/`.
 
 ## HDL components

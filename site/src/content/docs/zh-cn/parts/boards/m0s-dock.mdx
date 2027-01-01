@@ -186,22 +186,32 @@ Zigbee 和 Thread 设备通过名为 **IEEE 802.15.4** 的无线电发送短小�
 打开 *Network*，能互相收到信号的两块开发板之间有一条虚线。点击 U1，把 *Metres to the others* 设为 900，再按 BOOT：数据帧丢失，U1 的 D5 点亮，虚线消失。
 </Example>
 
-<Example id="m0s-dock-thread" title="把灯泡和按钮接入 Thread 网络">
+<Example id="m0s-dock-thread" title="在 Thread 网络中开关一盏灯">
 **Thread** 在上一个示例的无线电之上建立家庭网络，为每个设备分配 IPv6 地址，并加密全部通信。程序运行的是 Bouffalo SDK 自带的 OpenThread。
 
-*Network* 中的灯泡和按钮是现成的设备。点击 *Run*，再打开 *Network*。大约十秒后，开发板成为网络的领导者，两个设备都已加入。
+两块开发板运行同一个程序。U1 的 IO11 接有[按钮](part:pushbutton)，U2 的 IO17 接有红色 [LED](part:led)。两块板之间没有导线。
 
-点击 *Button 1* 上的圆形按钮，灯泡点亮，板上的 D4 也点亮。再按 **BOOT**，两者都熄灭。这里没有主控设备：每个设备都向所有设备发送一条简短的 CoAP 消息，即内容为 `1` 或 `0` 的 `PUT light`。
+点击 *Run*，等待大约十秒。起初每块板各自建立一个网络，随后它们发现对方，其中一块加入另一块。*Computer* 中可以看到：
+
+| 文字 | 含义 |
+| --- | --- |
+| `Thread: leader` | 该板建立了网络 |
+| `Thread: child` | 它加入了另一块板 |
+| `A device joined` | 另一块板加入了它 |
+| `Thread: router` | 它现在也转发消息 |
+
+按下 SW1，LED1 点亮，两块板上的 D4 也点亮。再按一次，全部熄灭。按任意一块板上的 **BOOT** 效果相同。这里没有主控设备：每块板都向所有设备发送一条简短的 CoAP 消息，即内容为 `1` 或 `0` 的 `PUT light`。
 
 开发板还接受命令。在 *Computer* 中发送以下命令，行尾选择 *CR LF*：
 
 | 命令 | 回答 |
 | --- | --- |
-| `child table` | 已加入的设备 |
-| `ping` 加地址 | 到灯泡的往返时间 |
+| `state` | 该板的角色 |
+| `ipaddr` | 它的地址 |
+| `ping` 加地址 | 往返时间 |
 | `dataset active -x` | 网络参数及密钥 |
 
-地址可在灯泡的设置中找到。最后一条命令的回答就是设备加入网络所需的内容。在灯泡的 *Dataset* 中改动密钥的一位数字，它就无法加入，稍后 *Problems* 会给出提示。
+打开 *Network*，点击 U1，把 *Metres to the others* 设为 900，再按 SW1。U1 的 D4 改变，LED1 却不变：消息丢失了。
 
-商店里的灯泡在 Thread 之上使用 Matter 协议。这个程序和这里的灯泡都不支持 Matter。
+商店里的灯泡在 Thread 之上使用 Matter 协议，这个程序不支持。
 </Example>

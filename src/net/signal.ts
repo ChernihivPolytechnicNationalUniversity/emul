@@ -10,8 +10,8 @@ export const INTERFERENCE: { value: Interference | "none"; label: string; note?:
 export const DEFAULT_DISTANCE = 8
 export const MAX_DISTANCE = 1000
 const MHZ = 2437
-const ROUTER_DBM = 20
-const BOARD_DBM = { b: 16, g: 14 }
+export const ROUTER_DBM = 20
+export const BOARD_DBM = { b: 16, g: 14 }
 const DSSS = [1, 2, 5.5, 11]
 const SENSITIVITY: [mbps: number, dbm: number][] = [[54, -70], [48, -71], [36, -75], [24, -79], [18, -82], [12, -84], [11, -85], [9, -86], [5.5, -87], [6, -88], [2, -89], [1, -90]]
 const HOPELESS = 0.9

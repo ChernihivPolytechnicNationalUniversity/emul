@@ -189,22 +189,32 @@ The chip sends the answer, an **acknowledgement**, by itself. The program only a
 Open *Network*. A dotted line joins two boards that hear each other. Click U1, set *Metres to the others* to 900 and press BOOT again. The frame is lost, D5 lights on U1 and the line goes away.
 </Example>
 
-<Example id="m0s-dock-thread" title="Join a bulb and a button in a Thread network">
+<Example id="m0s-dock-thread" title="Switch a lamp in a Thread network">
 **Thread** builds a home network on the radio of the last lesson. It gives every device an IPv6 address and encrypts all they say. The program runs OpenThread, which comes with the Bouffalo SDK.
 
-The bulb and the button in *Network* are ready-made devices. Click *Run* and open *Network*. After about ten seconds the board leads the network, and both have joined it.
+Both boards run the same program. U1 has a [button](part:pushbutton) on IO11, U2 a red [LED](part:led) on IO17. No wire joins the boards.
 
-Click the round button on *Button 1*. The bulb lights, and D4 on the board too. Then press **BOOT**, and both go out. No device is in charge. Each one sends a short CoAP message, `PUT light` with `1` or `0`, to everyone.
+Click *Run* and wait about ten seconds. At first each board starts a network of its own. Then they hear each other, and one joins the other. *Computer* shows it:
 
-The board also takes commands. In *Computer*, send these with the ending *CR LF*:
+| Text | What it means |
+| --- | --- |
+| `Thread: leader` | The board started a network |
+| `Thread: child` | It joined the other board |
+| `A device joined` | The other board joined it |
+| `Thread: router` | It now passes messages on too |
+
+Press SW1. LED1 lights, and D4 on both boards. Press again, and all go out. **BOOT** on either board does the same. No board is in charge. Each one sends a short CoAP message, `PUT light` with `1` or `0`, to everyone.
+
+The boards also take commands. In *Computer*, send these with the ending *CR LF*:
 
 | Command | Answer |
 | --- | --- |
-| `child table` | The devices that joined |
-| `ping` and an address | The time to the bulb and back |
+| `state` | The role of the board |
+| `ipaddr` | Its addresses |
+| `ping` and an address | The time there and back |
 | `dataset active -x` | The network with its key |
 
-The address is in the settings of the bulb. The last answer is what a device needs to join. Change one digit of the key in *Dataset* of the bulb and it stays outside. *Problems* says so after a while.
+Open *Network*, click U1 and set *Metres to the others* to 900. Press SW1 again. D4 on U1 changes, but LED1 does not: the message is lost.
 
-Bulbs from a shop speak Matter on top of Thread. Neither this program nor the bulb here does.
+Bulbs from a shop speak Matter on top of Thread. This program does not.
 </Example>

@@ -5,42 +5,13 @@ import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 import { DebugPanel } from "@/components/debug/DebugPanel"
-import { assignment, registerAssignment } from "@/debug/assign"
 import { symbolize } from "@/debug/disasm"
-import { evaluateExpression } from "@/debug/eval"
-import { DebugInfo } from "@/debug/info"
-import { MemorySnapshot } from "@/debug/memory"
 import { loadPeripheralMap } from "@/debug/peripherals"
-import { boardFromObject, DebugController, provideAnalysis } from "@/debug/session"
-import { unwind } from "@/debug/unwind"
-import { Pending, show } from "@/debug/values"
-import { parseFirmware } from "@/mcu/elf"
 import { trapName } from "@/mcu/riscv/registers"
-import { Rp2350 } from "@/mcu/rp2350/mcu"
+import { debugSession } from "../lib/debug-session"
 import { drivePin, idleChip, IO, run, SIO, word } from "../lib/rp2350"
 
-provideAnalysis({ parseFirmware, MemorySnapshot, DebugInfo, unwind, evaluateExpression, Pending, show, assignment, registerAssignment })
-
-/** An example of the maker's under the debugger as the page drives it, stopped at a function. */
-function session(program: string, at: string) {
-  const image = gunzipSync(readFileSync(join(import.meta.dirname, "../data/pico2", `${program}.elf.gz`)))
-  const m = new Rp2350()
-  m.load(new Uint8Array(image).buffer, `${program}.elf`)
-  const debug = new DebugController({ setRunning: () => {}, reveal: () => {} })
-  debug.attach({ command: (_, cmd) => m.debug(cmd), inspect: (_, req) => Promise.resolve(m.inspect(req)), resetCore: () => m.reset() })
-  const breakpoints = [{ id: at, kind: "function" as const, name: at, enabled: true }]
-  debug.sync([boardFromObject({ id: "U1", props: { firmware: `${program}.elf`, firmwareData: image.toString("base64") }, debug: { breakpoints } }, "RP2350A")])
-  /** Runs to the next stop and gives the page's view of it. */
-  const stop = async () => {
-    debug.onRunning(true)
-    run(m, 1)
-    expect(m.debugStop).not.toBeNull()
-    debug.onStop([{ object: "U1", stop: m.debugStop! }])
-    await expect.poll(() => debug.view("U1").regs).not.toBeNull()
-    return debug.view("U1")
-  }
-  return { m, debug, stop }
-}
+const session = (program: string, at: string) => debugSession(gunzipSync(readFileSync(join(import.meta.dirname, "../data/pico2", `${program}.elf.gz`))), `${program}.elf`, at)
 
 describe("rp2350 debugger", () => {
   it("stops both cores at a breakpoint of core 1 and steps that core", async () => {

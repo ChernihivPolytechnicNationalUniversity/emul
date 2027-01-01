@@ -1,6 +1,6 @@
 ---
 title: "Raspberry Pi Pico 2 W"
-description: "Run RISC-V firmware on a Raspberry Pi Pico 2 W in εmul: join Wi-Fi, talk to a phone over Bluetooth, light the LED behind the radio chip and read VSYS."
+description: "Run Arm or RISC-V firmware on a Raspberry Pi Pico 2 W in εmul: join Wi-Fi, talk to a phone over Bluetooth, light the LED behind the radio chip and read VSYS."
 part: pico-2-w
 notParts: [switch]
 verified: 2027-01-01
@@ -12,7 +12,7 @@ import Example from "~/components/Example.astro"
 
 <PartSpecs id="pico-2-w" />
 
-The Pico 2 W is a [Pico 2](part:pico-2) with a radio chip, the CYW43439, under a metal can. Its forty contacts carry the same names in the same places. The green LED is wired differently: it hangs on the radio chip, so a plain Pico 2 program does not light it. εmul models its Wi-Fi and Bluetooth LE. **Of the two kinds of cores in the RP2350, it runs only the RISC-V ones.**
+The Pico 2 W is a [Pico 2](part:pico-2) with a radio chip, the CYW43439, under a metal can. Its forty contacts carry the same names in the same places. The green LED is wired differently: it hangs on the radio chip, so a plain Pico 2 program does not light it. εmul models its Wi-Fi and Bluetooth LE. **It runs both kinds of cores in the RP2350**, Arm and RISC-V.
 
 ## Pinout
 
@@ -59,11 +59,9 @@ None of these four has a contact on the edge.
 
 The radio chip has pins of its own. The driver reaches them by name:
 
-| Pin | Name in the SDK | Job |
-| --- | --- | --- |
-| WL_GPIO0 | `CYW43_WL_GPIO_LED_PIN` | The green LED |
-| WL_GPIO1 | `CYW43_WL_GPIO_SMPS_PIN` | Steadier 3.3 V supply |
-| WL_GPIO2 | `CYW43_WL_GPIO_VBUS_PIN` | High with a USB cable |
+- `CYW43_WL_GPIO_LED_PIN` is WL_GPIO0, the green LED.
+- `CYW43_WL_GPIO_SMPS_PIN` is WL_GPIO1. High makes the 3.3 V supply steadier.
+- `CYW43_WL_GPIO_VBUS_PIN` is WL_GPIO2. It reads high with a USB cable.
 
 `cyw43_arch_gpio_put()` and `cyw43_arch_gpio_get()` work them. Each call is a message to the other chip and back. That takes far longer than `gpio_put()`, so do not call them from an interrupt.
 
@@ -79,10 +77,11 @@ Tell the SDK about the W, or it will not find the radio chip:
 
 ```sh
 export PICO_SDK_PATH=~/pico-sdk
-export PICO_TOOLCHAIN_PATH=/opt/riscv/riscv-toolchain-14
-cmake -B build -DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350-riscv
+cmake -B build -DPICO_BOARD=pico2_w
 cmake --build build
 ```
+
+This builds for the Arm cores. How to build for the RISC-V ones is on the page of the [Pico 2](part:pico-2).
 
 In `CMakeLists.txt` link what the program needs:
 
@@ -90,7 +89,7 @@ In `CMakeLists.txt` link what the program needs:
 - `pico_cyw43_arch_lwip_threadsafe_background`: Wi-Fi
 - `pico_btstack_ble`, `pico_btstack_cyw43`: Bluetooth LE
 
-lwIP and BTstack also want a settings file each, `lwipopts.h` and `btstack_config.h`. The [Pico examples](https://github.com/raspberrypi/pico-examples) have ready ones. In the Arduino IDE choose *Raspberry Pi Pico 2W* and *CPU Architecture: RISC-V*.
+lwIP and BTstack also want a settings file each, `lwipopts.h` and `btstack_config.h`. The [Pico examples](https://github.com/raspberrypi/pico-examples) have ready ones. In the Arduino IDE choose *Raspberry Pi Pico 2W*. Keep *CPU Architecture* on *ARM* there: with version 6.5.0 of the Arduino core a RISC-V program stops before the radio chip starts. The [Pico 2](part:pico-2) page tells why. **Compile** in εmul builds a working one.
 
 ### Power
 
@@ -100,7 +99,9 @@ The pins work at 3.3 V. GP26, GP27 and GP28 also measure voltage and must stay b
 
 ## In the simulator
 
-**εmul does not compile code for this board.** Select it, click *Load…* under *Firmware* and pick an `.elf`, `.uf2`, `.hex` or `.bin` file built for RISC-V. Then click *Run*. The LED answers after about half a second, the time the driver needs to start the radio chip.
+Select the board and open *Code*. **Compile** builds an Arduino sketch and loads it into the board. The list beside it chooses the cores, *Arm* or *RISC-V*. Wi-Fi works on both, Bluetooth does not. Join the network `emul` with an empty password.
+
+For a program built with the Pico SDK, click *Load…* under *Firmware* and pick an `.elf`, `.uf2`, `.hex` or `.bin` file. Then click *Run*. The LED answers after about half a second, the time the driver needs to start the radio chip.
 
 The driver runs unchanged. It loads its firmware into the radio chip over the bus, bit by bit, but εmul does not execute that firmware. It answers the driver's messages itself.
 
@@ -108,7 +109,7 @@ The driver runs unchanged. It loads its firmware into the radio chip over the bu
 | --- | --- |
 | Classic Bluetooth | Only Bluetooth LE answers |
 | The radio's current | It is not counted |
-| Arm cores | An Arm program does not start |
+| Arm Non-secure state | The program stops at the switch |
 | BOOTSEL drive | Load files in *Firmware* |
 
 If a program asks the radio chip for something εmul does not know, *Problems* says so. The rest is as on the Pico 2: timers, UART, I²C, SPI, PWM, the converter, DMA, PIO and USB as a device.

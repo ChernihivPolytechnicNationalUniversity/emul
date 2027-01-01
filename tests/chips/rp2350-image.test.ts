@@ -4,10 +4,11 @@ import { Asm, bytes, FLASH, flashImage, RISCV_IMAGE_DEF, SRAM, word } from "../l
 
 const MARK = SRAM + 0x200
 const RISCV = 0xe48bff5a
-const ARM_S = 0xe48bff59
+const ARM_NS = 0xe48bff5b
 const RP2040 = 0xe48bff56
 const ABSOLUTE = 0xe48bff57
 const ARM_IMAGE_DEF = [0xffffded3, 0x10210142, 0x000001ff, 0x00000000, 0xab123579]
+const NON_SECURE_IMAGE_DEF = [0xffffded3, 0x10110142, 0x000001ff, 0x00000000, 0xab123579]
 
 function marker(a: Asm, v: number) {
   a.li(5, MARK)
@@ -75,14 +76,14 @@ describe("rp2350 image", () => {
     expect(word(booted(joined(uf2(long, FLASH, RISCV, (n) => n.reverse()))), MARK)).toBe(0x600d)
   })
 
-  it("says why it cannot run a program for the Arm cores, for the RP2040 or a damaged file", () => {
+  it("says why it cannot run a program for the Non-secure state, for the RP2040 or a damaged file", () => {
     const image = new Uint8Array(program)
-    expect(() => booted(joined(uf2(image, FLASH, ARM_S)))).toThrow(/Arm cores/)
+    expect(() => booted(joined(uf2(image, FLASH, ARM_NS)))).toThrow(/Non-secure/)
     expect(() => booted(joined(uf2(image, FLASH, RP2040)))).toThrow(/another chip/)
     const broken = uf2(image, FLASH, RISCV)
     broken[0][511] = 0
     expect(() => booted(joined(broken))).toThrow(/damaged/)
-    expect(booted(bytes(ARM_IMAGE_DEF).buffer as ArrayBuffer, "arm.bin").problem).toMatch(/Arm cores/)
+    expect(booted(bytes(NON_SECURE_IMAGE_DEF).buffer as ArrayBuffer, "arm.bin").problem).toMatch(/Non-secure/)
   })
 
   it("stays in the boot loader without an IMAGE_DEF in the first 4 KB (§5.1.5.2)", () => {
@@ -124,7 +125,7 @@ describe("rp2350 image", () => {
     const code = [...ARM_IMAGE_DEF, 0]
     expect.soft(refusal(elf(83, FLASH, code))).toContain("built for an AVR")
     expect.soft(refusal(elf(94, FLASH, code))).toContain("ESP8266")
-    expect.soft(refusal(elf(40, FLASH, code))).toContain("RP2350's Arm cores")
+    expect.soft(refusal(elf(40, FLASH, code))).toBe("none")
     expect.soft(refusal(elf(40, FLASH, [0, 0]))).toContain("RP2040")
     expect.soft(refusal(elf(40, 0x08000000, [0, 0]))).toContain("STM32")
     expect.soft(refusal(elf(243, FLASH, code).subarray(0, 90))).toContain("cut short")

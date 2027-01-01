@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it, onTestFinished } from "vitest"
 import { BL616C50 } from "@/mcu/bl616/chip"
+import type { Bl616 } from "@/mcu/bl616/mcu"
 import { frameCheck } from "@/mcu/bl616/periph/pan-radio"
 import { placedApart, type NetDoc } from "@/net/doc"
 import { openPan } from "@/net/pan"
@@ -39,6 +40,41 @@ function lamps() {
   }
   return { ...air, consoles, hand, lamp, view, press, started: () => air.run(() => consoles.every((c) => c().includes("on channel 15")), 3) }
 }
+const MAC = 0x2c000000
+const [TX_SENT, ACKNOWLEDGED] = [1 << 28, 1 << 22]
+const COMMAND = 0x63
+/** Puts a frame into the transmitter; the chip adds the checksum. */
+function load(m: Bl616, frame: Uint8Array) {
+  new Int32Array(Uint8Array.from({ length: 124 }, (_, n) => frame[n] ?? 0).buffer).forEach((w, n) => put(m, MAC + 0x200 + 4 * n, w))
+  put(m, MAC + 0x27c, (frame.length + 2) << 24)
+}
+/** Two idle chips in one network, 0x1234, with the short addresses 1 and 2, both listening. */
+async function pair() {
+  const idle = Uint32Array.from([0x10500073, 0xffdff06f]).buffer
+  const air = shareAir({ a: 1, b: 2 }, NOWHERE, () => {
+    const core = new Bl616Core(BL616C50)
+    return { core, load: () => core.load(idle, "idle.bin") }
+  })
+  await air.run(() => false, 0.02)
+  const [a, b] = air.cores.map((c) => c.mcu)
+  ;[a, b].forEach((m, n) => {
+    put(m, MAC, (2425 << 16) | 1)
+    put(m, MAC + 0xcc, (0x1234 << 16) | (n + 1))
+    put(m, MAC + 0x20, TX_SENT | ACKNOWLEDGED)
+    put(m, MAC + 0x280, 0xf6)
+    put(m, MAC + 0xe4, 1 << 12)
+  })
+  await air.run(() => false, 0.01)
+  /** Sends a frame from the first chip; what acknowledges it, without the checksum. */
+  const ask = async (frame: Uint8Array) => {
+    load(a, frame)
+    put(a, MAC + 0x24, -1)
+    put(a, MAC + 0xb4, word(a, MAC + 0xb4) | 1)
+    if (!(await air.run(() => (word(a, MAC + 0x30) & ACKNOWLEDGED) !== 0, 0.03))) return ""
+    return Buffer.from(bytesOf(a, MAC + 0x400, (word(a, MAC + 0x47c) >>> 24) - 2)).toString("hex")
+  }
+  return { ...air, a, b, ask }
+}
 const bytes = (hex: string) => Uint8Array.from(hex.match(/../g)!, (b) => parseInt(b, 16))
 
 describe("bl616 802.15.4", () => {
@@ -63,6 +99,50 @@ describe("bl616 802.15.4", () => {
     expect(t.consoles[0]()).toMatch(/Delivered\r\nDelivered\r\nNo answer\r\n$/)
     expect(t.consoles[1]()).toMatch(/Lamp on, -30 dBm\r\nLamp off, -30 dBm\r\n$/)
   }, 30_000)
+
+  it("tells a sender of waiting data by the frame pending table (SDK lmac154_fpt.h; IEEE 802.15.4-2020, 7.3.3)", async () => {
+    const t = await pair()
+    const poll = Uint8Array.of(COMMAND, 0x88, 7, 0x34, 0x12, 2, 0, 1, 0, 4)
+    const [VALID, KINDS, WAITS, ADDRESSES] = [0x600, 0x610, 0x620, 0x630].map((o) => MAC + o)
+    expect(await t.ask(poll), "nothing in the table").toBe("020007")
+    put(t.b, ADDRESSES + 4, 1 << 16)
+    for (const at of [VALID, WAITS]) put(t.b, at, 1 << 3)
+    await t.run(() => false, 0.01)
+    expect(await t.ask(poll), "its third short address").toBe("120007")
+    put(t.b, WAITS, 0)
+    put(t.b, ADDRESSES + 8 * 31, 0x04030201)
+    put(t.b, ADDRESSES + 8 * 31 + 4, 0x08070605)
+    for (const at of [VALID, KINDS, WAITS]) put(t.b, at + 12, 15 << 28)
+    await t.run(() => false, 0.01)
+    expect(await t.ask(poll), "sent no more").toBe("020007")
+    expect(await t.ask(Uint8Array.of(COMMAND, 0xc8, 8, 0x34, 0x12, 2, 0, 1, 2, 3, 4, 5, 6, 7, 8, 4)), "its last long address").toBe("120008")
+    put(t.b, MAC + 0xb4, 0x70)
+    await t.run(() => false, 0.01)
+    expect(await t.ask(poll), "the table off: always").toBe("120007")
+  })
+
+  it("hears again after a transmission of its own when told to listen while idle (SDK lmac154_setRxStateWhenIdle)", async () => {
+    const t = await pair()
+    const beacon = Uint8Array.of(0x41, 0x88, 3, 0x34, 0x12, 0xff, 0xff, 2, 0, 0x55)
+    const [LISTEN_WHEN_IDLE, RECEIVER_OFF, LONGER_THAN_A_PAUSE] = [3, 1 << 8, 0.02]
+    for (const [idle, expected] of [[LISTEN_WHEN_IDLE, "020007"], [0, ""]] as const) {
+      put(t.b, MAC + 0x104, idle)
+      put(t.b, MAC + 0xe4, RECEIVER_OFF)
+      load(t.b, beacon)
+      put(t.b, MAC + 0xb4, word(t.b, MAC + 0xb4) | 1)
+      await t.run(() => false, LONGER_THAN_A_PAUSE)
+      expect(await t.ask(Uint8Array.of(COMMAND, 0x88, 7, 0x34, 0x12, 2, 0, 1, 0, 4))).toBe(expected)
+    }
+  })
+
+  it("acknowledges a frame of the 2015 version with an enhanced one to its sender (IEEE 802.15.4-2020, 7.3.3)", async () => {
+    const t = await pair()
+    expect(await t.ask(Uint8Array.of(0x61, 0xa8, 9, 0x34, 0x12, 2, 0, 1, 0, 0x55)), "to a short address").toBe("02280934120100")
+    expect(await t.ask(Uint8Array.of(0x61, 0xa9, 0x34, 0x12, 2, 0, 1, 0, 0x55)), "without a sequence number").toBe("022934120100")
+    expect(t.cores[0].status().unmodelled, "all of it is known").toEqual([])
+    await t.ask(Uint8Array.of(0x69, 0xa8, 9, 0x34, 0x12, 2, 0, 1, 0, 0x0d, 0, 0, 0, 0, 1, 0x55))
+    expect(t.cores[0].status().unmodelled.map((u) => u.block), "a protected one").toEqual(["the protection and the extra fields of an enhanced acknowledgement"])
+  })
 
   it("checks a frame by the example of IEEE 802.15.4-2020, 7.2.11", () => {
     expect(frameCheck(bytes("02006a"))).toBe(0x79e4)

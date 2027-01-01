@@ -75,13 +75,13 @@ Two pieces of silicon lie on top of each other in the case: the RP2350 and a 2 M
 
 ## In the simulator
 
-**εmul does not compile code for this chip.** Select it, click *Load…* under *Firmware* and pick a file built for the RISC-V cores. A build for the board `pico2` fits, because the [Pico 2](part:pico-2) carries the same chip.
+Select the chip and open *Code*. **Compile** builds an Arduino sketch for it as for a Pico 2. The list beside it chooses the cores, *Arm* or *RISC-V*. Or click *Load…* under *Firmware* and pick a file built for either kind. A build for the board `pico2` fits, because the [Pico 2](part:pico-2) carries the same chip.
 
 If a part or a wire is missing, the chip does not run, and *Problems* says what it misses. This covers the supplies, the coil, the crystal.
 
 These things are missing or simplified:
 
-- the Arm cores do not run;
+- the Non-secure state of the Arm cores does not run;
 - the regulator gives a steady 1.1 V without ripple, and the size of the coil does not matter;
 - a second flash on the QSPI pins is not modelled;
 - no cable can be plugged into the USB pins;

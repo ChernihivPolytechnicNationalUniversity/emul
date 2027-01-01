@@ -15,6 +15,8 @@ export const template = (target: Target): SourceFile[] =>
     ? [{ path: "Blink.ino", content: NANO_SKETCH }]
     : target === "esp8266ex"
     ? [{ path: "Blink.ino", content: ESP8266_SKETCH }]
+    : target === "rp2350a"
+    ? [{ path: "Blink.ino", content: PICO_SKETCH }]
     : target === "stm32f446re"
     ? [
         { path: "Core/Inc/main.h", content: MAIN_H },
@@ -705,6 +707,22 @@ void Error_Handler(void)
   {
     __asm volatile("bkpt 0xEE");
   }
+}
+`
+
+const PICO_SKETCH = `// The LED blinks and the USB serial port counts the seconds.
+
+void setup() {
+  pinMode(LED_BUILTIN, OUTPUT);
+  Serial.begin(115200);
+}
+
+void loop() {
+  digitalWrite(LED_BUILTIN, HIGH);
+  delay(500);
+  digitalWrite(LED_BUILTIN, LOW);
+  delay(500);
+  Serial.println(millis() / 1000);
 }
 `
 

@@ -7,11 +7,15 @@
 import { blockName, windowAt, type BlockWindow } from "@/mcu/blocks"
 import { avrDisasm, avrTwoWord } from "@/mcu/avr/disasm"
 import { decode } from "@/mcu/decode"
+import { describeV8m } from "@/mcu/v8m/decode"
 import { decode as riscvDecode } from "@/mcu/riscv/decode"
 import { format as riscvText } from "@/mcu/riscv/format"
 import { decode as xtensaDecode, format as xtensaText } from "@/mcu/esp8266/decode"
 import { symbolAt, type MappingSymbol, type Symbol } from "@/mcu/elf"
 import type { LineTable } from "./lines"
+
+/** The chips with an Armv8-M core. */
+const ARMV8M = /^rp235/i
 
 export type DisasmLine =
   | { kind: "label"; addr: number; text: string }
@@ -175,7 +179,7 @@ export function disassemble(ctx: DisasmContext, start: number, end: number): Dis
       addr += 2
       continue
     }
-    const instr = decode(hw1, hw2, addr, itLeft > 0)
+    const instr = (ARMV8M.test(ctx.chip ?? "") ? describeV8m : decode)(hw1, hw2, addr, itLeft > 0)
     const text = instr.text
     const sp = text.indexOf(" ")
     const mnemonic = sp < 0 ? text : text.slice(0, sp)

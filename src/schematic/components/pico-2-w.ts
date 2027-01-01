@@ -68,8 +68,8 @@ export const pico2W: ComponentDef = boardDef(layout, {
   id: "pico-2-w",
   name: "Raspberry Pi Pico 2 W",
   description: "RP2350 board with radio",
-  keywords: ["Raspberry Pi", "Pico 2 W", "Pico 2W", "Pico W", "Pico", "RP2350", "RP2350A", "RISC-V", "Hazard3", "PIO", "CYW43439", "CYW43", "Wi-Fi", "Bluetooth", "Arduino"],
-  board: { vendor: "Raspberry Pi", mcu: "RP2350A", mhz: 150, volts: 3.3, tags: ["breadboard", "RISC-V"], core: "2 × Hazard3 (RISC-V)", memory: "4 MB / 520 KB", photo: "pico-2-w.webp", onBoard: ["LED", "BOOTSEL button", "Micro-USB", "Radio chip"], alias: "Pico 2 W" },
+  keywords: ["Raspberry Pi", "Pico 2 W", "Pico 2W", "Pico W", "Pico", "RP2350", "RP2350A", "Arm", "Cortex-M33", "RISC-V", "Hazard3", "PIO", "CYW43439", "CYW43", "Wi-Fi", "Bluetooth", "Arduino"],
+  board: { vendor: "Raspberry Pi", mcu: "RP2350A", mhz: 150, volts: 3.3, tags: ["breadboard", "Arm/RISC-V"], core: "2 × Cortex-M33 or Hazard3", memory: "4 MB / 520 KB", photo: "pico-2-w.webp", onBoard: ["LED", "BOOTSEL button", "Micro-USB", "Radio chip"], alias: "Pico 2 W" },
   category: "boards",
   icon: BoardIcon,
   prefix: "U",
@@ -88,7 +88,7 @@ export const pico2W: ComponentDef = boardDef(layout, {
   mcuVref: VREF,
   mcuClocks: { hse: null, lse: null },
   info: {
-    Cores: "2 × Hazard3, RISC-V only",
+    Cores: "Two Cortex-M33 or two Hazard3",
     LED: "WL_GPIO0 of the CYW43439",
     Radio: "CYW43439 on GP23–25 and GP29",
     Button: "BOOTSEL, for uploads",
@@ -113,6 +113,7 @@ const RECORD: Datasheet = {
     { kind: "ioLevel", value: { typ: 3.3 }, limit: { max: e.pinVoltageMax }, cite: { doc: "raspberrypi-pico-2-w", page: 5, at: "§1" }, limitCite: { doc: "raspberrypi-rp2350", page: 1336, at: "Table 1680" } },
   ],
   modelled: [
+    { what: "Both Arm cores", test: "tests/chips/rp2350-arm.test.ts" },
     { what: "Both RISC-V cores", test: "tests/chips/rp2350-firmware.test.ts" },
     { what: "Radio chip and its bus", test: "tests/chips/cyw43439.test.ts" },
     { what: "LED on WL_GPIO0", test: "tests/boards/pico-2-w.test.ts" },
@@ -120,6 +121,6 @@ const RECORD: Datasheet = {
     { what: "Micro-USB serial port", test: "tests/boards/board-usb.test.ts" },
     { what: "Supply from USB or VSYS", test: "tests/boards/pico-2-w.test.ts" },
   ],
-  notModelled: [{ what: "No classic Bluetooth" }, { what: "No ARM cores" }, { what: "No BOOTSEL drive" }, { what: "No HSTX picture" }, { what: "No USB host mode" }],
+  notModelled: [{ what: "No classic Bluetooth" }, { what: "No Arm Non-secure state" }, { what: "No BOOTSEL drive" }, { what: "No HSTX picture" }, { what: "No USB host mode" }],
 }
 pico2W.datasheet = RECORD

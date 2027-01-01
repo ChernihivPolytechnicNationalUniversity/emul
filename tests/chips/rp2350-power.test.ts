@@ -115,6 +115,16 @@ describe("rp2350 power states", () => {
     expect(m.powerMode).not.toBe("off")
   })
 
+  it("turns the cache's power off with the core's and not alone (§6.2.3, STATE)", () => {
+    const CACHE_OFF = 4
+    const m = idleChip()
+    request(m, CACHE_OFF)
+    expect(reg(m, STATE) & (1 << 10)).toBe(1 << 10)
+    request(m, CORE_OFF | CACHE_OFF)
+    run(m, 1e-3)
+    expect(m.powerMode).toBe("off")
+  })
+
   it("wakes by a level or an edge on a pin (§6.2.3.2)", () => {
     for (const [mode, high] of [[HIGH, true], [HIGH | EDGE, true], [0, false], [EDGE, false]] as const) {
       const m = idleChip()

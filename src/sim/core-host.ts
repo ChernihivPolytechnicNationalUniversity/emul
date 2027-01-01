@@ -1309,6 +1309,9 @@ function chipOf(chipId: string | undefined): McuProfile {
   return (chipId && (avrChipById(chipId) ?? picChipById(chipId) ?? espChipById(chipId) ?? rpChipById(chipId) ?? blChipById(chipId) ?? chipById(chipId))) || STM32F429ZI
 }
 
+/** Whether a chip runs something of its own with no program in it: an RP2350 stays in its boot ROM, and is loaded with an empty image (RP2350 datasheet, 5.2). */
+export const runsEmpty = (chipId: string | undefined) => chipOf(chipId).family === "rp2350"
+
 /** A core for a board: remote when a spawner is at hand, else in this thread. */
 export function makeCore(chipId: string | undefined, external: MemoryRegion[] | undefined, spawn: (() => CoreTransport) | null): CoreHost {
   const chip = chipOf(chipId)

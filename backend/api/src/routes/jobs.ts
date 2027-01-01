@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { ARDUINO_BOARDS, ESP8266_BOARDS, FCPU_RANGE, JOB_KINDS, JOB_URL_TTL, OPT_LEVELS, OUTPUTS, QUEUES, SOURCE_LIMITS, TARGETS, jobKeys, newJobId, queueOf, sourcePath, type BuildOptions, type JobData, type JobKind, type ProjectManifest, type SourceFile, type Target } from "emul-shared/jobs"
+import { ARDUINO_BOARDS, ESP8266_BOARDS, FCPU_RANGE, JOB_KINDS, JOB_URL_TTL, OPT_LEVELS, OUTPUTS, QUEUES, RP2350_ARCHS, RP2350_BOARDS, SOURCE_LIMITS, TARGETS, jobKeys, newJobId, queueOf, sourcePath, type BuildOptions, type JobData, type JobKind, type ProjectManifest, type SourceFile, type Target } from "emul-shared/jobs"
 import { checkSynthOptions, type SynthOptions } from "emul-shared/hdl"
 import { presignGet, presignRead, presignWrite, putJson, putObject } from "emul-shared/s3"
 import type { FastifyInstance } from "fastify"
@@ -27,6 +27,8 @@ export async function jobs(app: FastifyInstance) {
                 fcpu: { type: "integer", minimum: FCPU_RANGE.min, maximum: FCPU_RANGE.max },
                 arduino: { type: "string", enum: ARDUINO_BOARDS },
                 esp8266: { type: "string", enum: ESP8266_BOARDS },
+                rp2350: { type: "string", enum: RP2350_BOARDS },
+                arch: { type: "string", enum: RP2350_ARCHS },
                 top: { type: "string", maxLength: 64 },
                 generics: { type: "object", maxProperties: 64, additionalProperties: { type: "string", maxLength: 300 } },
               },

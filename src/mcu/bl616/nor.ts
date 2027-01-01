@@ -34,8 +34,8 @@ export class Nor {
   private until = 0
   private paused = 0
   asleep = false
-  /** What the array holds, or whether it answers, has changed. */
-  onChange: () => void = () => {}
+  /** What the array holds from one address up to another, or whether it answers, has changed. */
+  onChange: (from: number, to: number) => void = () => {}
 
   constructor(data: Uint8Array, now: () => number) {
     this.data = data
@@ -48,7 +48,7 @@ export class Nor {
     this.until = this.paused = 0
     if (!this.asleep) return
     this.asleep = false
-    this.onChange()
+    this.onChange(0, 0)
   }
   /** Seconds the operation in progress still takes. */
   get remaining() {
@@ -93,13 +93,13 @@ export class Nor {
     const from = (at & -size) >>> 0
     if (!this.latch || this.busy || from >= this.data.length || !this.open(from, size)) return this.refuse()
     this.data.fill(0xff, from, from + size)
-    this.onChange()
+    this.onChange(from, from + size)
     return this.work(this.times[kind])
   }
   eraseAll() {
     if (!this.latch || this.busy || this.locked[0] < this.locked[1]) return this.refuse()
     this.data.fill(0xff)
-    this.onChange()
+    this.onChange(0, this.data.length)
     return this.work(this.times.chip)
   }
   private refuse() {
@@ -111,7 +111,7 @@ export class Nor {
     const page = (at & -PAGE) >>> 0
     if (!this.latch || this.busy || !bytes.length || page >= this.data.length || !this.open(page, PAGE)) return this.refuse()
     for (let n = 0; n < bytes.length; n++) this.data[page + ((at + n) & (PAGE - 1))] &= bytes[n]
-    this.onChange()
+    this.onChange(page, page + PAGE)
     return this.work(this.times.page)
   }
   private secret(at: number) {
@@ -151,12 +151,12 @@ export class Nor {
         if (!this.asleep) break
         this.asleep = false
         this.until = this.now() + WAKE
-        this.onChange()
+        this.onChange(0, 0)
         break
       }
       case 0xb9:
         this.asleep = true
-        this.onChange()
+        this.onChange(0, 0)
         break
       case 0x4b: cycle(this.unique); break
       case 0x03: case 0x0b: case 0x3b: case 0xbb: case 0x6b: case 0xeb: case 0xe7:

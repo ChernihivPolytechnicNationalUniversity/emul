@@ -2,24 +2,22 @@ import { formatIp, parseIp } from "./packet"
 import { bandOf, GENERATIONS, generationOf, has24, type Band, type Generation } from "./generations"
 import { cleanName } from "./shelf"
 import { BOARD_DISTANCE, DEFAULT_DISTANCE, INTERFERENCE, MAX_DISTANCE, outOfReach, type Interference } from "./signal"
-import { DEFAULT_DATASET, parseDataset } from "./thread/dataset"
-import type { ApplianceKind, ApplianceSpec } from "./thread/appliance"
 import { isSecurity, wepKey, type Security } from "./security"
 
-export type NetKind = "router" | "switch" | "computer" | ApplianceKind
-export type NetDevice = { id: string; kind: NetKind; name: string; x: number; y: number; ip?: string; mask?: string; gateway?: string; dhcp?: boolean; mqtt?: boolean; poolStart?: string; poolSize?: number; wifi?: boolean; ssid?: string; password?: string; security?: Security; band?: Band; generation?: Generation; channel?: number; distance?: number; interference?: Interference; server?: boolean; dataset?: string; files?: NetFile[] }
+export type NetKind = "router" | "switch" | "computer"
+export type NetDevice = { id: string; kind: NetKind; name: string; x: number; y: number; ip?: string; mask?: string; gateway?: string; dhcp?: boolean; mqtt?: boolean; poolStart?: string; poolSize?: number; wifi?: boolean; ssid?: string; password?: string; security?: Security; band?: Band; generation?: Generation; channel?: number; distance?: number; interference?: Interference; server?: boolean; files?: NetFile[] }
 export type NetFile = { name: string; data: string }
 export type NetCable = { id: string; a: string; aPort: number; b: string; bPort: number }
 export type NewCable = Omit<NetCable, "aPort" | "bPort"> & { aPort?: number; bPort?: number }
 export type Apart = { a: string; b: string; distance: number }
 export type NetDoc = { devices: NetDevice[]; cables: NetCable[]; apart?: Apart[] }
 
-export const NET_LABELS: Record<NetKind, string> = { router: "Router", switch: "Switch", computer: "Computer", bulb: "Bulb", button: "Button" }
+export const NET_LABELS: Record<NetKind, string> = { router: "Router", switch: "Switch", computer: "Computer" }
 export const MAX_DEVICES = 64
 export const MAX_FILES = 32
 const MAX_APART = 1000
 export const MAX_FILE_BYTES = 4 * 1024 * 1024
-export const PORTS: Record<NetKind, number> = { router: 4, switch: 8, computer: 1, bulb: 0, button: 0 }
+export const PORTS: Record<NetKind, number> = { router: 4, switch: 8, computer: 1 }
 export const DEVICE_WIDTH = 144
 export const DEVICE_HEIGHT = 56
 const MAX_NAME = 32
@@ -100,11 +98,6 @@ export function reachable(net: NetDoc, from: string): Set<string> {
     }
   return seen
 }
-
-export const isAppliance = (d: Pick<NetDevice, "kind">): d is { kind: ApplianceKind } => d.kind === "bulb" || d.kind === "button"
-export const datasetOf = (d: Pick<NetDevice, "dataset">) => d.dataset ?? DEFAULT_DATASET
-/** The Thread bulbs and buttons of the network. */
-export const appliancesOf = (net: Pick<NetDoc, "devices">): ApplianceSpec[] => net.devices.flatMap((d) => (isAppliance(d) ? [{ id: d.id, kind: d.kind, dataset: datasetOf(d) }] : []))
 
 export const withDevice = (net: NetDoc, device: NetDevice): NetDoc => ({ ...net, devices: [...net.devices, device] })
 export function withCable(net: NetDoc, { id, a, b, aPort, bPort }: NewCable): NetDoc {
@@ -283,15 +276,15 @@ export function checkedNetwork(value: unknown): NetDoc | undefined {
     if (devices.length >= MAX_DEVICES) break
     if (!isRecord(d) || typeof d.id !== "string" || !d.id || ids.has(d.id) || !isKind(d.kind)) continue
     ids.add(d.id)
-    const mask = PORTS[d.kind] === 0 || d.kind === "switch" ? undefined : typeof d.mask === "string" && parseMask(d.mask) !== null ? d.mask : undefined
-    const given = isAppliance({ kind: d.kind }) ? undefined : address(d.ip)
+    const mask = d.kind === "switch" ? undefined : typeof d.mask === "string" && parseMask(d.mask) !== null ? d.mask : undefined
+    const given = address(d.ip)
     const ip = given && !hostProblem(given, maskOf({ mask })) ? given : d.kind === "router" ? "192.168.1.1" : undefined
-    const gateway = isAppliance({ kind: d.kind }) ? undefined : address(d.gateway)
+    const gateway = address(d.gateway)
     const poolStart = d.kind === "router" ? address(d.poolStart) : undefined
     const poolSize = d.kind === "router" && Number.isInteger(d.poolSize) ? Math.min(MAX_POOL, Math.max(1, d.poolSize as number)) : undefined
     const name = typeof d.name === "string" && d.name.trim() ? d.name.slice(0, MAX_NAME) : NET_LABELS[d.kind]
     const files = d.kind === "computer" ? filesOf(d.files) : []
-    devices.push({ ...(files.length && { files }), ...(d.kind === "computer" && d.server === false && { server: false }), ...(isAppliance({ kind: d.kind }) && typeof d.dataset === "string" && parseDataset(d.dataset) && { dataset: d.dataset }), id: d.id, kind: d.kind, name, x: place(d.x), y: place(d.y), ...(ip && { ip }), ...(mask && { mask }), ...(gateway && { gateway }), ...(poolStart && { poolStart }), ...(poolSize && { poolSize }), ...(d.kind === "router" && typeof d.ssid === "string" && !ssidProblem(d.ssid) && { ssid: d.ssid }), ...(d.kind === "router" && radioOf(d)), ...(d.kind === "router" && d.wifi === false && { wifi: false }), ...(d.kind === "router" && { dhcp: d.dhcp !== false }), ...(d.kind === "router" && d.mqtt === false && { mqtt: false }) })
+    devices.push({ ...(files.length && { files }), ...(d.kind === "computer" && d.server === false && { server: false }), id: d.id, kind: d.kind, name, x: place(d.x), y: place(d.y), ...(ip && { ip }), ...(mask && { mask }), ...(gateway && { gateway }), ...(poolStart && { poolStart }), ...(poolSize && { poolSize }), ...(d.kind === "router" && typeof d.ssid === "string" && !ssidProblem(d.ssid) && { ssid: d.ssid }), ...(d.kind === "router" && radioOf(d)), ...(d.kind === "router" && d.wifi === false && { wifi: false }), ...(d.kind === "router" && { dhcp: d.dhcp !== false }), ...(d.kind === "router" && d.mqtt === false && { mqtt: false }) })
   }
   const apart = apartOf(value.apart)
   let net: NetDoc = { devices, cables: [], ...(apart.length && { apart }) }

@@ -96,7 +96,7 @@ import { UsbLogStore } from "@/components/computer/usb-log-store"
 import { diagnosePort, diagnoseUsbPort, padLabel } from "@/components/computer/port-diagnosis"
 import { espChipById } from "@/mcu/esp8266/chip"
 import { cabledBoards, DEFAULT_NETWORK, onField, placedApart, provided, type NetDoc } from "@/net/doc"
-import { applianceProblems, bluetoothProblems, networkProblems, wifiKey } from "@/components/network/problems"
+import { bluetoothProblems, networkProblems, wifiKey } from "@/components/network/problems"
 import type { NetBoard } from "@/components/network/NetworkPanel"
 import type { Page } from "@/components/network/page"
 import { useNetwork } from "@/net/use-network"
@@ -645,7 +645,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const setNetwork = useEvent((fn: (net: NetDoc) => NetDoc, merge?: string) => sch.setNetwork((net) => fn(onField(net, objectIds)), merge))
   const drawnParts = React.useMemo(() => withCables(schParts, docObjects, cabledBoards(netDoc), getDef), [schParts, docObjects, netDoc])
   const needsNetwork = !!sch.doc.network || netBoards.length > 0 || isVisible(dock, "network") || isVisible(dock, "browser") || isVisible(dock, "mqtt")
-  const { network, bluetooth, pan, appliances, air, version: networkVersion, resetNetwork } = useNetwork(netDoc, needsNetwork, simRunning)
+  const { network, bluetooth, pan, air, version: networkVersion, resetNetwork } = useNetwork(netDoc, needsNetwork)
   const [networkBench, setNetworkBench] = React.useState(sch.bench)
   if (networkBench !== sch.bench) {
     setNetworkBench(sch.bench)
@@ -2362,9 +2362,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   // The solver reports many times a second; the list follows a few times a second.
   const runtimeSim = useSampled(sim, 250)
   const networkFound = React.useMemo(
-    () => (network && (wirelessBoards.length || sch.doc.network) ? [...networkProblems(netDoc, network, wirelessBoards, sim.live), ...(bluetooth ? bluetoothProblems(bluetooth.phones, wirelessBoards) : []), ...(appliances && pan && sim.live ? applianceProblems(netDoc, appliances, pan) : [])] : []),
+    () => (network && (wirelessBoards.length || sch.doc.network) ? [...networkProblems(netDoc, network, wirelessBoards, sim.live), ...(bluetooth ? bluetoothProblems(bluetooth.phones, wirelessBoards) : [])] : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [netDoc, network, bluetooth, appliances, pan, networkVersion, wirelessBoards, sim.live],
+    [netDoc, network, bluetooth, networkVersion, wirelessBoards, sim.live],
   )
   const problems = React.useMemo(() => sortProblems([...staticFound, ...checkFound, ...networkFound, ...runtimeProblems(docObjects, runtimeSim, groundless)], docObjects), [staticFound, checkFound, networkFound, docObjects, runtimeSim, groundless])
   const [activeProblem, setActiveProblem] = React.useState<string | null>(null)
@@ -2993,7 +2993,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         if (!network) return null
         return (
           <React.Suspense fallback={null}>
-            <NetworkPanel doc={netDoc} network={network} bluetooth={bluetooth} pan={pan} appliances={appliances} version={networkVersion} boards={netBoards} running={simRunning} onRun={setSimRunning} onChange={setNetwork} history={{ undo, redo, canUndo, canRedo }} onProblem={showNetworkProblem} onBrowse={browse} fullScreen={benchHidden} />
+            <NetworkPanel doc={netDoc} network={network} bluetooth={bluetooth} pan={pan} version={networkVersion} boards={netBoards} running={simRunning} onRun={setSimRunning} onChange={setNetwork} history={{ undo, redo, canUndo, canRedo }} onProblem={showNetworkProblem} onBrowse={browse} fullScreen={benchHidden} />
           </React.Suspense>
         )
       case "bus":

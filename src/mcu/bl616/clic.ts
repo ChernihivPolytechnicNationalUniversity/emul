@@ -26,6 +26,7 @@ export class Clic {
   level = 0
   private table = 0
   onChange: () => void = () => {}
+  onEnabled: (line: number) => void = () => {}
   read32: (addr: number) => number = () => 0
 
   reset() {
@@ -142,7 +143,9 @@ export class Clic {
     if (n >= 0 && n < LINES) {
       const attributes = (v >> 16) & 7
       this.pend[n] = v & 1 && (attributes & EDGE || !this.line[n]) ? 1 : 0
-      this.enable[n] = (v >> 8) & 1
+      const enabled = (v >> 8) & 1
+      if (enabled && !this.enable[n]) this.onEnabled(n)
+      this.enable[n] = enabled
       this.attributes[n] = attributes
       this.control[n] = (v >>> 24) | (0xff >> LEVEL_BITS)
     }

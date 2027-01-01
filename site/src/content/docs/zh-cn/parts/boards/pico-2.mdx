@@ -1,6 +1,6 @@
 ---
 title: "Raspberry Pi Pico 2 开发板"
-description: "在 εmul 中运行 Raspberry Pi Pico 2 的 RISC-V 固件：为 Hazard3 核心编译、通过 USB 输出、统计按键、调节 LED 亮度，并使用双核与 PIO。"
+description: "在 εmul 中运行 Raspberry Pi Pico 2 的 Arm 或 RISC-V 固件：为任一种核心编译、通过 USB 输出、统计按键、调节 LED 亮度，并使用双核与 PIO。"
 part: pico-2
 verified: 2027-01-01
 ---
@@ -11,7 +11,7 @@ import Example from "~/components/Example.astro"
 
 <PartSpecs id="pico-2" />
 
-Pico 2 是一块以 RP2350 为核心的小型开发板。这颗芯片内有两种处理器：程序可以运行在两个 Arm Cortex-M33 核心上，也可以运行在两个名为 Hazard3 的 RISC-V 核心上。**εmul 只能运行 RISC-V 核心**，因此程序必须为它们编译。板上还有 4 MB 闪存、3.3 V 电源、一个绿色 LED，以及兼作串口的 Micro-USB 插座。
+Pico 2 是一块以 RP2350 为核心的小型开发板。这颗芯片内有两种处理器：程序可以运行在两个 Arm Cortex-M33 核心上，也可以运行在两个名为 Hazard3 的 RISC-V 核心上。**两种核心 εmul 都能运行**，文件为哪一种编译，就用哪一种。板上还有 4 MB 闪存、3.3 V 电源、一个绿色 LED，以及兼作串口的 Micro-USB 插座。
 
 ## 引脚
 
@@ -43,16 +43,22 @@ Pico 2 是一块以 RP2350 为核心的小型开发板。这颗芯片内有两�
 
 ### 两种核心
 
-Arm 核心和 RISC-V 核心使用不同的指令，为一种核心编译的文件不能在另一种核心上运行。如果不另行设置，Pico SDK 和 Pico 的 Arduino 支持包都会按 Arm 编译。
+Arm 核心和 RISC-V 核心使用不同的指令，为一种核心编译的文件不能在另一种核心上运行。文件里写明了需要哪一种核心，启动 ROM 会启动相应的核心。如果不另行设置，Pico SDK 和 Pico 的 Arduino 支持包都会按 Arm 编译。Pico SDK 用 `PICO_PLATFORM` 选择核心，Arduino 用 *CPU Architecture*：
 
-| 工具 | RISC-V 设置 |
-| --- | --- |
-| Pico SDK，开发板 | `PICO_BOARD=pico2` |
-| Pico SDK，核心 | `PICO_PLATFORM=rp2350-riscv` |
-| Arduino IDE，*Board* | *Raspberry Pi Pico 2* |
-| *CPU Architecture* | *RISC-V* |
+| 工具 | Arm | RISC-V |
+| --- | --- | --- |
+| Pico SDK | `rp2350-arm-s` | `rp2350-riscv` |
+| Arduino | *ARM* | *RISC-V* |
 
-使用 SDK 时还需要 RISC-V 编译器。CMake 会记住之前的选择，因此请使用空的编译目录：
+按 Arm 编译时，SDK 需要 Arm GNU 编译器，只需指定开发板：
+
+```sh
+export PICO_SDK_PATH=~/pico-sdk
+cmake -B build -DPICO_BOARD=pico2
+cmake --build build
+```
+
+按 RISC-V 编译时需要 RISC-V 编译器。CMake 会记住之前的选择，因此请使用空的编译目录：
 
 ```sh
 export PICO_SDK_PATH=~/pico-sdk
@@ -61,7 +67,9 @@ cmake -B build -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-riscv
 cmake --build build
 ```
 
-使用 Arduino 时，请安装 Earle F. Philhower 的 *Arduino-Pico* 支持包，再用 *Sketch → Export Compiled Binary* 保存编译好的文件。
+使用 Arduino 时，请安装 Earle F. Philhower 的 *Arduino-Pico* 支持包，开发板选择 *Raspberry Pi Pico 2*，再用 *Sketch → Export Compiled Binary* 保存编译好的文件。
+
+该支持包的 6.5.0 版在 RISC-V 上有一个缺陷：它的 C 库会从任意地址一次读取四个字节，而 Hazard3 遇到不是四的倍数的地址就会停下。`strcmp()`、`strcpy()` 或比较两个 `String` 都可能让程序停止。用 εmul 的 **Compile** 编译的程序没有这个缺陷。
 
 ### 供电
 
@@ -81,15 +89,19 @@ GP23、GP24、GP25 和 GP29 没有引到板边。它们分别用于设置转换�
 
 ## 在仿真器中
 
-**εmul 不能为这块开发板编译程序。**请选中开发板，在 *Firmware* 中点击 *Load…*，选择 `.elf`、`.uf2`、`.hex` 或 `.bin` 文件。`.elf` 文件还带有调试器显示源代码所需的信息。然后点击 *Run*。为 Arm 核心编译的文件无法启动，开发板会提示需要 RISC-V 版本。
+选中开发板并打开 *Code*。点击 **Compile**，Arduino 程序会编译并装入开发板。旁边的列表用来选择核心：*Arm*（与 Arduino IDE 的默认设置相同）或 *RISC-V*。更改后请再次点击 **Compile**。这里不能使用蓝牙和 FreeRTOS。
+
+用 Pico SDK 编译的程序，请在 *Firmware* 中点击 *Load…*，选择 `.elf`、`.uf2`、`.hex` 或 `.bin` 文件。`.elf` 文件还带有调试器显示源代码所需的信息。然后点击 *Run*。
 
 程序启动 USB 串口后，可以在 *Computer* 中看到它。对真实的开发板，需要按住 **BOOTSEL** 再插入 USB 线才能写入程序；在 εmul 中不需要这个按键。如果上电时按住它，程序不会运行。
 
-εmul 模拟了两个 RISC-V 核心、定时器、UART、I²C、SPI、PWM、模数转换器、DMA、PIO、睡眠模式、带二极管的供电电路，以及作为设备的 USB。以下功能没有实现：
+接在 **SWCLK** 和 **SWDIO** 上的调试器（例如另一块 Pico 2）可以让任一种核心停下，读取寄存器和内存，再让它继续运行。没有载入程序的开发板也能调试：芯片此时停在启动 ROM 中，调试器可以把代码写入内存并运行。
+
+εmul 模拟了两个 Arm 核心和两个 RISC-V 核心、定时器、UART、I²C、SPI、PWM、模数转换器、DMA、PIO、睡眠模式、带二极管的供电电路，以及作为设备的 USB。以下功能没有实现：
 
 | 缺少的功能 | 表现 |
 | --- | --- |
-| Arm 核心 | Arm 程序无法启动 |
+| Arm 非安全状态 | 程序切换时停止 |
 | HSTX 视频输出 | 只计时间，没有画面 |
 | USB 主机模式 | 不能接键盘或 U 盘 |
 | BOOTSEL 磁盘 | 在 *Firmware* 中加载文件 |

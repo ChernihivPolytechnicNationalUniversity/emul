@@ -231,6 +231,37 @@ The SDK's license:
 > DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## arduino-pico in the build worker image
+
+The worker image fetches these at the pinned versions and checksums
+(`backend/worker/toolchain/stage-rp2350.sh`) to compile sketches for the Raspberry Pi Pico 2 and
+Pico 2 W; they are not in this repository. The core and pico-sdk are carried in the image with
+their sources and license files, the compilers as their maker's binaries. A sketch built by the service links the core, the libraries it includes and the
+parts of pico-sdk it uses into the user's own firmware. An image built with
+`--build-arg RP2350=0` carries none of them.
+
+- **earlephilhower/arduino-pico** 6.5.0 — GNU Lesser General Public License 2.1 or later,
+  Copyright (c) Earle F. Philhower, III and contributors, with **arduino/ArduinoCore-API**,
+  LGPL 2.1. Libraries in it under other licenses: SdFat (MIT, Copyright (c) 2011-2020 Bill
+  Greiman), http-parser (MIT, Copyright Joyent, Inc. and other Node contributors), PicoCamera
+  (MIT, Copyright (c) 2026 umeko), LEAmDNS (MIT), littlefs (BSD 3-Clause, Copyright (c) 2017, Arm Limited, 2022, The
+  littlefs authors), FatFs (Copyright (C) ChaN, one-clause BSD style) and the WIZnet,
+  ENC28J60 and WINC1500 drivers (BSD 3-Clause).
+- **earlephilhower/pico-quick-toolchain** 5.0.0 — GCC 16.1 and binutils for Arm and for RISC-V,
+  GNU GPL 3 with the GCC Runtime Library Exception for libgcc and libstdc++; newlib and, for
+  RISC-V, its libgloss, BSD-style licenses. The license texts: https://www.gnu.org/licenses/gpl-3.0.html
+  (in the image as `/usr/share/common-licenses/GPL-3`) and https://www.gnu.org/licenses/gcc-exception-3.1.html.
+  The sources and the build scripts: https://github.com/earlephilhower/pico-quick-toolchain, release 5.0.0.
+- **raspberrypi/pico-sdk** 2.3.1 — BSD 3-Clause License, Copyright 2020 (c) 2020 Raspberry Pi
+  (Trading) Ltd., with **TinyUSB** 0.18.0 (MIT) and **lwIP** 2.2 (BSD 3-Clause), as below for
+  the Pico 2 and the Pico 2 W.
+- **BearSSL** — MIT License, Copyright (c) 2016 Thomas Pornin.
+- **georgerobotics/cyw43-driver** and the CYW43439 firmware in it — under `LICENSE.RP`, as below
+  for the Pico 2 W: only in conjunction with semiconductor devices of Raspberry Pi Ltd. The
+  driver goes into programs for the Pico 2 W alone.
+- **BTstack** of BlueKitchen GmbH — its header files only, which the core includes; no BTstack
+  code is in the image or in a sketch. `LICENSE` of BTstack and `LICENSE.RP` of pico-sdk.
+
 ## NodeMCU board photograph
 
 [Nodemcu amica bot 02.png](https://commons.wikimedia.org/wiki/File:Nodemcu_amica_bot_02.png)

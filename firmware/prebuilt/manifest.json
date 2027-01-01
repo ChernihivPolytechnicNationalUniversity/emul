@@ -160,7 +160,7 @@
         "Clock.ino": "bc55c4f2"
       },
       "sources": "2d0144cc4bd4fbf2e0fe26df80c11b6f7ddbda7b32278977a588bb01b3de9d0a",
-      "toolchain": "2cc1281eb3c8a9df28c698bc88f81596251c94560714cdf7bec544d008d3ff83",
+      "toolchain": "5c2e92453311348e42205431f11d103b094b2877fb95ae8282649e83d2474979",
       "elf": "esp-clock.DD1.elf",
       "bytes": 379532
     }
@@ -176,7 +176,7 @@
         "Counter.ino": "015df4a6"
       },
       "sources": "86f187c365954754573d0b7f6bac865bea6085052e9b35e4d770a1e1bae8f2f2",
-      "toolchain": "2cc1281eb3c8a9df28c698bc88f81596251c94560714cdf7bec544d008d3ff83",
+      "toolchain": "5c2e92453311348e42205431f11d103b094b2877fb95ae8282649e83d2474979",
       "elf": "esp-counter.U1.elf",
       "bytes": 380084
     }
@@ -191,7 +191,7 @@
         "Distance.ino": "527ec5c7"
       },
       "sources": "1a4c5658c7b6d74f09ab21670c503505d81c25048776afb444a35e28ca440da2",
-      "toolchain": "2cc1281eb3c8a9df28c698bc88f81596251c94560714cdf7bec544d008d3ff83",
+      "toolchain": "5c2e92453311348e42205431f11d103b094b2877fb95ae8282649e83d2474979",
       "elf": "esp-distance.U1.elf",
       "bytes": 381872
     }
@@ -206,7 +206,7 @@
         "Knob.ino": "fd0693bd"
       },
       "sources": "ab5fe6e75bbf6ce4e24885a5668417d7904398c0fdee8a42b43de76ffe907ccd",
-      "toolchain": "2cc1281eb3c8a9df28c698bc88f81596251c94560714cdf7bec544d008d3ff83",
+      "toolchain": "5c2e92453311348e42205431f11d103b094b2877fb95ae8282649e83d2474979",
       "elf": "esp-knob.U1.elf",
       "bytes": 382932
     }
@@ -222,7 +222,7 @@
         "page.h": "7249782a"
       },
       "sources": "bc090a86131dada9bc61fb22cad9bf752322bbe8eaa0b578c731e94acc939db7",
-      "toolchain": "2cc1281eb3c8a9df28c698bc88f81596251c94560714cdf7bec544d008d3ff83",
+      "toolchain": "5c2e92453311348e42205431f11d103b094b2877fb95ae8282649e83d2474979",
       "elf": "esp-radar.U1.elf",
       "bytes": 855132
     }
@@ -238,7 +238,7 @@
         "Relay.ino": "5a6c7063"
       },
       "sources": "979485bf39bae4cc8046d133e693ccdef30b6d4f815da96ec0189788fa5961f8",
-      "toolchain": "2cc1281eb3c8a9df28c698bc88f81596251c94560714cdf7bec544d008d3ff83",
+      "toolchain": "5c2e92453311348e42205431f11d103b094b2877fb95ae8282649e83d2474979",
       "elf": "esp-relay.U1.elf",
       "bytes": 812248
     }
@@ -253,7 +253,7 @@
         "Thermometer.ino": "6faa8ee0"
       },
       "sources": "5930ae9881103186b13bea376d7eabd0f9d7e73b48d2c45ea60bcde75bda3c31",
-      "toolchain": "2cc1281eb3c8a9df28c698bc88f81596251c94560714cdf7bec544d008d3ff83",
+      "toolchain": "5c2e92453311348e42205431f11d103b094b2877fb95ae8282649e83d2474979",
       "elf": "esp-thermometer.U1.elf",
       "bytes": 814364
     }
@@ -402,7 +402,7 @@
         "WebLamp.ino": "f36377bc"
       },
       "sources": "59d1914c2a4080615553f4c1094fcd66fecdfae82288ba1dc40d26c4032b7dfd",
-      "toolchain": "2cc1281eb3c8a9df28c698bc88f81596251c94560714cdf7bec544d008d3ff83",
+      "toolchain": "5c2e92453311348e42205431f11d103b094b2877fb95ae8282649e83d2474979",
       "elf": "nodemcu-web-lamp.U1.elf",
       "bytes": 808524
     }

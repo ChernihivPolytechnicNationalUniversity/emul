@@ -1,5 +1,6 @@
 import type { DebugModule } from "../../riscv/debug-module"
-import { BusFault, identity, MemAp } from "./mem-ap"
+import { CORE_TABLE } from "../arm/core"
+import { BusFault, type Downstream, identity, MemAp } from "./mem-ap"
 
 const RASPBERRY_PI = { bank: 9, code: 0x13 }
 const RISCV_PART = 4
@@ -8,10 +9,11 @@ const ABSENT = 2
 const ROM = 0x0000
 const AHB = [0x2000, 0x4000]
 const APB = 0xa000
+/** Where the system bus sees this address space, by the upper half of the address (RP2350 datasheet, 3.5.6). */
+const WINDOW = 0x4014
 const RP_AP = 0x80000
 const DM_BYTES = 0x200
-/** The table's entries: the Arm cores' ports show as absent while the RISC-V cores run. */
-const ENTRIES = [[0x2000, ABSENT], [0x4000, ABSENT], [0x6000, PRESENT], [0x7000, PRESENT], [0x8000, PRESENT], [0x9000, PRESENT], [0xa000, PRESENT]] as const
+const ENTRIES = [...AHB, 0x6000, 0x7000, 0x8000, 0x9000, APB]
 type Trace = { part: number; revision: number; component?: number; designer?: { bank: number; code: number }; fixed?: Record<number, number> }
 /** The Arm trace components, by their page: what they are, not what they do (Arm 100806, §9). */
 const TRACE: Record<number, Trace> = {
@@ -37,25 +39,51 @@ export interface DebugPower {
   holdReset(on: boolean): void
 }
 
+/** The processors the ports lead to. */
+export interface DebuggedCores {
+  /** Whether an Arm core is in a socket; its port answers only then. */
+  arm(n: number): boolean
+  /** The address space of an Arm core, as its loads and stores see it. */
+  space(n: number): Downstream
+}
+
 /** The debug address space: ROM table, access ports and the Raspberry Pi access port (RP2350 datasheet, 3.5). */
 export class DebugBus {
   private readonly power: DebugPower
   private readonly dm: DebugModule
+  private readonly cores: DebuggedCores
   private readonly apb: MemAp
   private readonly ahb: MemAp[]
   private control = 0
   private override = 0
   private toGpio = 0
 
-  constructor(dm: DebugModule, power: DebugPower) {
+  constructor(dm: DebugModule, cores: DebuggedCores, power: DebugPower) {
     this.dm = dm
+    this.cores = cores
     this.power = power
     this.apb = new MemAp(
       { idr: 0x24770006, part: 0x9e2, csw: 0x30000002, protection: 7 << 28, narrow: false },
       { read: (addr) => dm.read((addr % DM_BYTES) >> 2), write: (addr, v) => dm.write((addr % DM_BYTES) >> 2, v) },
     )
-    const held = { read: () => { throw new BusFault() }, write: () => { throw new BusFault() } }
-    this.ahb = AHB.map(() => new MemAp({ idr: 0x24770005, part: 0x9e3, csw: 0x03000002, protection: 0x4f << 24, narrow: true }, held))
+    this.ahb = AHB.map((_, n) => new MemAp({ idr: 0x24770005, part: 0x9e3, csw: 0x03000002, protection: 0x4f << 24, narrow: true, base: CORE_TABLE }, this.space(n)))
+  }
+  private space(n: number): Downstream {
+    const down = this.cores.space(n)
+    const reach = (addr: number) => {
+      if (!this.cores.arm(n) || (addr >>> 16 === WINDOW && this.ahbAt(addr & 0xffff) >= 0)) throw new BusFault()
+      return down
+    }
+    return { read: (addr, size) => reach(addr).read(addr, size), write: (addr, v, size) => reach(addr).write(addr, v, size) }
+  }
+  /** Which core's AHB port is at an address, -1 for none. */
+  ahbAt(addr: number) {
+    return AHB.indexOf(addr & ~0x1fff)
+  }
+  /** Debug resources of the processors that are not in use show as absent (RP2350 datasheet, 3.9.2). */
+  private present(at: number) {
+    const n = AHB.indexOf(at)
+    return n >= 0 ? this.cores.arm(n) : at !== APB || !AHB.every((_, k) => this.cores.arm(k))
   }
   /** A reset of the switched core, which the Raspberry Pi access port outlives. */
   reset() {
@@ -77,7 +105,7 @@ export class DebugBus {
   }
   private port(addr: number) {
     const base = addr & ~0x1fff
-    return base === APB ? this.apb : this.ahb[AHB.indexOf(base)]
+    return base === APB ? this.apb : this.ahb[this.ahbAt(addr)]
   }
   read(addr: number): number {
     const offset = addr & 0xffc
@@ -99,7 +127,7 @@ export class DebugBus {
   }
   private readTable(offset: number) {
     const entry = ENTRIES[offset >> 2]
-    if (entry) return entry[0] | entry[1]
+    if (entry) return entry | (this.present(entry) ? PRESENT : ABSENT)
     return offset === 0xfb8 ? 0xff : offset === 0xfbc ? 0x47700af7 : (identity(offset, RISCV_PART, 0, RASPBERRY_PI) ?? 0)
   }
   private readRp(offset: number) {

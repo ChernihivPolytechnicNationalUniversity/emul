@@ -24,10 +24,29 @@ const GPIO_FIFO = GLB + 0xafc
 const FLASH_BYTE = 1 / 40e6
 const SF_CTRL = 0x2000b000
 const IMAGE_OFFSET = SF_CTRL + 0xa0
+const CIPHER = SF_CTRL + 0x28
+
+const numbered = (first: number, names: string, family = "") => names.split(" ").map((name, n) => [first + n, family + name] as const)
+/** The routines that are not modelled: no function of the SDK calls them, or no source tells what they do (bl616_romapi_e907.c). */
+const MISSING = new Map<number, string>([
+  ...numbered(28, "Audio_ADC_Clock_Get Get_ISP_Clk Get_PSRAMB_Clk", "Clock_"),
+  ...numbered(38, "Crc_Result Get_Customer_PIDVID", "EF_Ctrl_"),
+  ...numbered(45, "EF_Ctrl_Crc_Is_Busy"),
+  ...numbered(50, "Crc_Enable Crc_Set_Golden", "EF_Ctrl_"),
+  ...numbered(128, "GLB_Set_Chip_Clock_Out_Sel"),
+  ...numbered(230, "Disable Enable HPF_Sel INT_Config LPF_Sel", "HBN_PIR_"),
+  ...numbered(256, "Interval Threshold", "HBN_Set_PIR_"),
+  ...numbered(270, "Interval Threshold", "HBN_Get_PIR_"),
+  ...numbered(404, "AutoBaudDetection ClrRtsValue ClrTxValue DeInit Disable Enable FifoConfig GetBitWidth0X55 Init IntClear IntMask IrConfig RxFifoClear SendData SendDataBlock SetAllowableError0X55 SetBaudrate SetDeglitchCount", "UART_"),
+  ...numbered(422, "SetRS485 SetRtsValue SetRxByteCount SetRxDataLength SetRxTimeoutValue SetTxDataLength SetTxValue TxFifoClear TxFreeRun GetIntStatus GetOverflowStatus GetRxBusBusyStatus GetTxBusBusyStatus GetAutoBaudCount GetRxByteCount ReceiveData GetRxFifoCount GetTxFifoCount", "UART_"),
+  ...numbered(451, "Clr_GPIO_IntStatus Embedded_Flash_Pad_Enable GPIO_Clr GPIO_Init GPIO_Input_Disable GPIO_Input_Enable GPIO_IntMask GPIO_Int_Init", "MD_"),
+  ...numbered(459, "GPIO_Output_Disable GPIO_Output_Enable GPIO_Set GPIO_Set_HZ GPIO_Write Get_GPIO_IntStatus GPIO_Read GPIO_Get_Fun", "MD_"),
+])
 
 /** What the boot ROM's routines act on. */
 export interface RomHost extends RegisterHost {
-  unsupported(what: string): void
+  /** Ends the program at a routine the model lacks. */
+  lacksRoutine(name: string): never
 }
 
 function routines(h: RomHost): Routines {
@@ -267,8 +286,11 @@ function routines(h: RomHost): Routines {
       h.setRegister(IMAGE_OFFSET, 0)
       return 0
     }],
-    XIP_SFlash_Opt_Enter: [449, (a) => h.poke(a[0] >>> 0, 0)],
-    XIP_SFlash_Opt_Exit: [450, nothing],
+    XIP_SFlash_Opt_Enter: [449, (a) => {
+      h.poke(a[0] >>> 0, get(CIPHER, 0, 1))
+      field(CIPHER, 0, 1, 0)
+    }],
+    XIP_SFlash_Opt_Exit: [450, (a) => void (a[0] & 255 && field(CIPHER, 0, 1, 1))],
     XIP_SFlash_GetJedecId_Need_Lock: [442, (a) => jedec(a[1])],
     XIP_SFlash_Erase_Need_Lock: [440, (a) => (a[2] > 0 ? eraseRange(a[1], a[1] + a[2] - 1) : 0)],
     XIP_SFlash_Write_Need_Lock: [448, (a) => program(a[1], a[2], a[3])],
@@ -286,7 +308,7 @@ export class Rom {
     for (let slot = 0; slot < SLOT_COUNT; slot++) {
       const at = ROM + FUNCTIONS + 4 * slot
       v.setUint32(SLOTS + 4 * slot, slot ? at : VERSION, true)
-      this.calls.set(at, names.get(slot)?.call ?? (() => (host.unsupported(`boot ROM function ${slot}`), 0)))
+      this.calls.set(at, names.get(slot)?.call ?? (() => host.lacksRoutine(MISSING.get(slot) ?? `number ${slot}`)))
     }
   }
   at(pc: number) {

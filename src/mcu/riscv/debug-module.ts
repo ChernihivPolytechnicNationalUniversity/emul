@@ -28,6 +28,8 @@ export interface DebugHost {
   readonly harts: readonly RvCpu[]
   /** The clock the module and the harts run on. */
   readonly cycle: number
+  /** Whether another processor has the hart's place, which keeps it in reset. */
+  absent?(hart: number): boolean
   halt(hart: number): void
   resume(hart: number): void
   /** Holds a hart in reset or lets it go; the host answers with `released`. */
@@ -96,7 +98,7 @@ export class DebugModule {
   released(hart: number) {
     const bit = 1 << hart
     if (this.active) this.havereset |= bit
-    if ((this.haltreq | this.resethaltreq) & bit) this.host.halt(hart)
+    if ((this.haltreq | this.resethaltreq) & bit && !this.host.absent?.(hart)) this.host.halt(hart)
     else this.resumed(bit)
   }
   private resumed(harts: number) {
@@ -113,6 +115,9 @@ export class DebugModule {
   }
   private get chosen() {
     return (1 << this.selected) | (this.hasel ? this.window : 0)
+  }
+  private get absent() {
+    return this.host.harts.reduce((v, _, n) => v | (this.host.absent?.(n) ? 1 << n : 0), 0)
   }
   private get halted() {
     return this.host.harts.reduce((v, c, n) => v | (c.parked && !this.holds(n) ? 1 << n : 0), 0)
@@ -148,7 +153,8 @@ export class DebugModule {
       const { chosen } = this
       return ((mask & chosen) !== 0 ? 1 << at : 0) | ((mask & chosen) === chosen ? 2 << at : 0)
     }
-    const { halted, inReset } = this
+    const { halted } = this
+    const inReset = this.inReset | this.absent
     return (1 << 22) | both(this.havereset, 18) | both(this.resumeack, 16) | both(inReset, 12) | both(this.all & ~halted & ~inReset, 10) | both(halted, 8) | (1 << 7) | (1 << 5) | 2
   }
 
@@ -210,7 +216,7 @@ export class DebugModule {
     }
     this.host.harts.forEach((c, n) => {
       const bit = 1 << n
-      if (this.holds(n)) return
+      if (this.holds(n) || this.host.absent?.(n)) return
       if (this.haltreq & bit && !c.parked) this.host.halt(n)
       if (!(resume && chosen & bit)) return
       if (c.parked) this.host.resume(n)

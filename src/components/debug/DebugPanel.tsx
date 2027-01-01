@@ -96,7 +96,7 @@ export function DebugPanel(p: Props) {
         {tab === "variables" && <VariablesView debug={debug} boardId={boardId} view={view} info={info} onWatch={(e) => p.onWatches([...p.watches, e])} />}
         {tab === "watch" && <WatchView debug={debug} boardId={boardId} view={view} watches={p.watches} onWatches={p.onWatches} />}
         {tab === "stack" && <CallStackView debug={debug} boardId={boardId} view={view} />}
-        {tab === "breakpoints" && <BreakpointsView words={wordsOf(p.chip)} info={info} breakpoints={p.breakpoints} onBreakpoints={p.onBreakpoints} catchFaults={p.catchFaults} onCatchFaults={p.onCatchFaults} onReveal={p.onReveal} hit={view.stop?.reason === "breakpoint" ? view.stop.breakpoint : undefined} />}
+        {tab === "breakpoints" && <BreakpointsView words={wordsOf(p.chip, (info?.arch.id ?? view.regs?.arch) === "arm")} info={info} breakpoints={p.breakpoints} onBreakpoints={p.onBreakpoints} catchFaults={p.catchFaults} onCatchFaults={p.onCatchFaults} onReveal={p.onReveal} hit={view.stop?.reason === "breakpoint" ? view.stop.breakpoint : undefined} />}
         {tab === "registers" && <RegistersView debug={debug} boardId={boardId} view={view} />}
         {tab === "peripherals" && <PeripheralsView debug={debug} boardId={boardId} chip={p.chip} view={view} />}
         {tab === "memory" && <MemoryView debug={debug} boardId={boardId} view={view} at={p.memoryAt} />}
@@ -259,7 +259,8 @@ function CallStackView({ debug, boardId, view }: { debug: DebugController; board
 
 const ARM_WORDS = { faults: "HardFault, MemManage, BusFault, UsageFault", example: "a function (HAL_GPIO_EXTI_Callback) or an address (0x08000400)" }
 const RISCV_WORDS = { faults: "illegal instruction, access fault, misaligned address", example: "a function (main) or an address (0x10000400)" }
-const wordsOf = (chip: string) => (/^(rp2350|bl616)/i.test(chip) ? RISCV_WORDS : ARM_WORDS)
+const ARM_RP2350_WORDS = { ...ARM_WORDS, example: RISCV_WORDS.example }
+const wordsOf = (chip: string, arm: boolean) => (!/^(rp235|bl616)/i.test(chip) ? ARM_WORDS : arm ? ARM_RP2350_WORDS : RISCV_WORDS)
 
 function BreakpointsView({ words, info, breakpoints, onBreakpoints, catchFaults, onCatchFaults, onReveal, hit }: { words: typeof ARM_WORDS; info: DebugInfo | null; breakpoints: BreakpointSpec[]; onBreakpoints: (l: BreakpointSpec[]) => void; catchFaults: boolean; onCatchFaults: (on: boolean) => void; onReveal: (b: BreakpointSpec) => void; hit?: string }) {
   const [name, setName] = React.useState("")

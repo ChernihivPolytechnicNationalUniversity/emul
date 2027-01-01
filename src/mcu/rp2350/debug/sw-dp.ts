@@ -22,7 +22,7 @@ const UNDRIVEN = 5
 const SWITCH = 16
 const SWD_TO_DORMANT = 0xe3bc
 const SWD_CODE = 0x1a
-const ALERT_WORDS = [0x19bc0ea2, 0xe3ddafe9, 0x86852d95, 0x6209f392]
+const ALERT_WORDS = [0x6209f392, 0x86852d95, 0xe3ddafe9, 0x19bc0ea2]
 const ALERT = ALERT_WORDS.flatMap((w) => Array.from({ length: 32 }, (_, n) => (w >>> n) & 1))
 /** Where a match of the alert goes on after a wrong bit. */
 const FALLBACK = ALERT.reduce<number[]>((f, bit, n) => {

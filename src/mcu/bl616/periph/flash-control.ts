@@ -1,3 +1,4 @@
+import type { CipherRegion } from "../flash-cipher"
 import type { Nor } from "../nor"
 import { IRQ, NEVER, type Peripheral, type Soc } from "../soc"
 
@@ -18,10 +19,29 @@ const CORE_OWNS = 1 << 28
 const ENABLED = 1 << 29
 const OFFSET_LOCKED = 1 << 7
 const DECRYPTS = 1
+const BY_UNITS = 1 << 3
+const TWEAK_KEY_CHOICE = 1 << 4
+/** The order of the key, the vector and the data in which the SDK runs the AES. */
+const BIG_ENDIAN = 15 << 20
+const KEY_BYTES = [16, 32, 24, 0]
+const REGIONS = 3
+const REGION = 0x200, REGION_SIZE = 0x80, VECTOR = 0x20, BASE = 0x2c, START = 0x30, END = 0x34
+const KIB = 1024
+const KIB_MASK = 0x7ffff
+const FUSED_KEY = 1 << 29
+const IN_USE = 1 << 30
+const LOCKED = 1 << 31
+const KEYS_MOVED = 3 << 12
 const CONTROL = 0x00, OWNER = 0x04, SEND = 0x08, FIRST = 0x0c, SECOND = 0x10, AES = 0x28, PADS = 0x70, IMAGE = 0xa0, IMAGE2 = 0xa4, SEND2 = 0xc8
 /** Lines that carry the address and the data in each of the bus modes. */
 const LINES: readonly [address: number, data: number][] = [[1, 1], [1, 2], [1, 4], [2, 2], [4, 4]]
 const AFTER_BOOT = 0xf0000000 | 0
+/** Where the fuses keep the key of a region, 0 when that is not published (bflb_sp_port.c for the regions, bflb_fw_post_proc 1.4.8 for the fuses). */
+const fusedAt = (region: number, bytes: number) => (region === 0 ? 0x3c : region === 1 ? ({ 16: 0x4c, 32: 0x80 }[bytes] ?? 0) : 0)
+const swapped = (v: number) => ((v & 255) << 24) | ((v & 0xff00) << 8) | ((v >> 8) & 0xff00) | (v >>> 24)
+
+/** An encrypted program as the loader has found it. */
+export type Encrypted = { region: number; bytes: number; xts: boolean; locks: boolean; vector: Uint8Array; from: number; length: number }
 
 /** SF_CTRL, which sends commands to the flash and maps it for the core (Bouffalo SDK, bflb_sf_ctrl.c and sf_ctrl_reg.h). */
 export class FlashControl implements Peripheral {
@@ -32,11 +52,13 @@ export class FlashControl implements Peripheral {
   private readonly buffer = new Uint8Array(BUFFER_BYTES)
   private until = NEVER
   private done = false
-  /** Where in the flash the core's view of it starts, by the register for its group. */
-  onOffset: (offset: number) => void = () => {}
+  private readonly fuses: Uint8Array
+  /** The core's view of the flash has another start or another cipher. */
+  onView: () => void = () => {}
   onUnsupported: (what: string) => void = () => {}
 
-  constructor(soc: Soc, nor: Nor, clock: () => number) {
+  constructor(soc: Soc, nor: Nor, clock: () => number, fuses: Uint8Array) {
+    this.fuses = fuses
     this.soc = soc
     this.nor = nor
     this.clock = clock
@@ -53,6 +75,47 @@ export class FlashControl implements Peripheral {
   booted(offset: number) {
     this.regs.set(OWNER, AFTER_BOOT)
     this.regs.set(IMAGE, offset)
+  }
+  /** What a loader sets for an encrypted program (Bouffalo SDK, boot2_isp, bflb_sp_boot2_set_encrypt). */
+  decipher({ region, bytes, xts, locks, vector, from, length }: Encrypted) {
+    const at = REGION + REGION_SIZE * region
+    const words = new DataView(vector.buffer, vector.byteOffset)
+    for (let n = 0; n < 3; n++) this.regs.set(at + VECTOR + 4 * n, words.getInt32(4 * n, true))
+    this.regs.set(at + BASE, swapped(from))
+    this.regs.set(at + END, Math.floor((from + length - 1) / KIB))
+    this.regs.set(at + START, Math.floor(from / KIB) | FUSED_KEY | IN_USE | (locks ? LOCKED : 0))
+    this.regs.set(CONTROL, this.get(CONTROL) | BIG_ENDIAN)
+    this.regs.set(AES, (KEY_BYTES.indexOf(bytes) << 1) | (xts ? BY_UNITS : 0) | DECRYPTS)
+  }
+  /** The stretches of the flash the core reads deciphered, none while the AES is off (bflb_sf_ctrl.c, bflb_sf_ctrl_aes_*). */
+  get regions(): CipherRegion[] {
+    const how = this.get(AES)
+    if (!(how & DECRYPTS)) return []
+    const xts = (how & BY_UNITS) !== 0
+    const bytes = KEY_BYTES[(how >> 1) & 3]
+    if ((this.get(CONTROL) & BIG_ENDIAN) !== BIG_ENDIAN) return this.obscure("the flash deciphered in little-endian order")
+    if (xts ? bytes !== 16 || how & TWEAK_KEY_CHOICE : !bytes) return this.obscure("this kind of AES key for the flash")
+    return Array.from({ length: REGIONS }, (_, n) => n).flatMap((n) => {
+      const at = REGION + REGION_SIZE * n
+      const start = this.get(at + START)
+      if (!(start & IN_USE)) return []
+      const key = start & FUSED_KEY ? this.fused(n, xts ? 32 : bytes) : this.stored(at, xts ? 32 : bytes)
+      if (!key) return this.obscure("the key fuses of this flash region")
+      const from = (start & KIB_MASK) * KIB
+      const to = ((this.get(at + END) & KIB_MASK) + 1) * KIB
+      return [{ from, to, base: swapped(this.get(at + BASE)) >>> 0, key: xts ? key.slice(0, 16) : key, tweak: xts ? key.slice(16) : null, vector: this.stored(at + VECTOR, 12) }]
+    })
+  }
+  private obscure(what: string): CipherRegion[] {
+    this.onUnsupported(what)
+    return []
+  }
+  private stored(from: number, bytes: number) {
+    return new Uint8Array(Int32Array.from({ length: bytes / 4 }, (_, n) => this.get(from + 4 * n)).buffer)
+  }
+  private fused(region: number, bytes: number) {
+    const at = fusedAt(region, bytes)
+    return at && !(new DataView(this.fuses.buffer).getInt32(0, true) & KEYS_MOVED) ? this.fuses.slice(at, at + bytes) : null
   }
   private get(o: number) {
     return this.regs.get(o) ?? 0
@@ -108,15 +171,19 @@ export class FlashControl implements Peripheral {
     if (o === CONTROL) {
       if (v & DONE_CLEAR) this.done = false
       if (v & DONE_SET) this.done = true
+      const turned = (v ^ this.get(o)) & BIG_ENDIAN
       this.regs.set(o, v & ~(DONE | DONE_CLEAR | DONE_SET))
+      if (turned && this.get(AES) & DECRYPTS) this.onView()
       return this.interrupts()
     }
     if ((o === IMAGE || o === IMAGE2) && this.get(PADS) & OFFSET_LOCKED) return
+    const inRegion = o >= REGION && o < REGION + REGIONS * REGION_SIZE
+    if (inRegion && this.get((o & -REGION_SIZE) + START) & LOCKED) return
     const before = this.get(o)
     this.regs.set(o, o === SEND ? v & ~BUSY : v)
     if (o === SEND && v & TRIGGER && !(before & TRIGGER)) this.send(v)
     else if (o === SEND2 && v & TRIGGER) this.onUnsupported("the second flash port")
-    else if (o === IMAGE && v !== before) this.onOffset(v)
-    else if (o === AES && v & DECRYPTS && !(before & DECRYPTS)) this.onUnsupported("flash decrypted on the fly")
+    else if (v === before) return
+    else if (o === IMAGE || (o === AES && (v | before) & DECRYPTS) || (inRegion && this.get(AES) & DECRYPTS)) this.onView()
   }
 }

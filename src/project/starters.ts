@@ -240,6 +240,42 @@ void loop() {
 }
 `
 
+const PICO_WEB = `// A web page on the board switches its LED. Serial Monitor shows the address.
+#include <WiFi.h>
+#include <WebServer.h>
+
+const char *WIFI_NAME = "emul";
+
+WebServer server(80);
+
+void showPage() {
+  String page = "<h1>Pico 2 W</h1><p>The LED is ";
+  page += digitalRead(LED_BUILTIN) ? "on" : "off";
+  page += "</p><p><a href='/on'>On</a> <a href='/off'>Off</a></p>";
+  server.send(200, "text/html", page);
+}
+
+void setup() {
+  pinMode(LED_BUILTIN, OUTPUT);
+  Serial.begin(115200);
+
+  WiFi.begin(WIFI_NAME);
+  while (WiFi.status() != WL_CONNECTED) delay(100);
+
+  server.on("/", showPage);
+  server.on("/on", []() { digitalWrite(LED_BUILTIN, HIGH); showPage(); });
+  server.on("/off", []() { digitalWrite(LED_BUILTIN, LOW); showPage(); });
+  server.begin();
+  Serial.print("Open http://");
+  Serial.println(WiFi.localIP());
+}
+
+void loop() {
+  server.handleClient();
+  delay(1);
+}
+`
+
 const AVR_BLINK = `/* The L LED on D13 (PB5) blinks: avr-libc, without the Arduino core. */
 #include <avr/io.h>
 #include <util/delay.h>
@@ -480,11 +516,14 @@ const ARDUINO_BOARDS = ["arduino-uno", "arduino-nano"]
 type Place = { target: Target; part?: string; usb: boolean }
 
 const PROGRAMS: Record<Language, (place: Place) => Program[]> = {
-  arduino: ({ target, usb }) => {
+  arduino: ({ target, part, usb }) => {
     const esp = target === "esp8266ex"
+    const pico = target === "rp2350a"
+    const blinks = pico ? "The LED blinks and the serial port counts the seconds." : "D13 blinks and the serial port counts the seconds."
     return [
-      program("Blink", esp ? "The LED blinks and a web page switches it." : "D13 blinks and the serial port counts the seconds.", template(target)),
-      ...(usb ? [program("Serial", ECHO, [{ path: "Serial.ino", content: SKETCH_SERIAL(esp ? 115200 : 9600) }])] : []),
+      program("Blink", esp ? "The LED blinks and a web page switches it." : blinks, template(target)),
+      ...(usb ? [program("Serial", ECHO, [{ path: "Serial.ino", content: SKETCH_SERIAL(esp || pico ? 115200 : 9600) }])] : []),
+      ...(part === "pico-2-w" ? [program("Web page", "A page the board serves over Wi-Fi switches the LED.", [{ path: "WebPage.ino", content: PICO_WEB }])] : []),
       program("Empty", EMPTY, [{ path: "Sketch.ino", content: SKETCH_EMPTY }]),
     ]
   },
@@ -522,8 +561,9 @@ const PROGRAMS: Record<Language, (place: Place) => Program[]> = {
 const SHOWN_FIRST: readonly Language[] = ["arduino", "c", "cpp", "rust", "assembly"]
 const shownAt = (language: Language) => (SHOWN_FIRST.includes(language) ? SHOWN_FIRST.indexOf(language) : SHOWN_FIRST.length)
 
-export function startersFor(target: Target, def?: Pick<ComponentDef, "id" | "pins">): Starter[] {
-  const place = { target, part: def?.id, usb: !def || def.pins.some((p) => p.hostSerial) }
+export function startersFor(target: Target, def?: Pick<ComponentDef, "id" | "pins" | "parts">): Starter[] {
+  const ownUsb = target === "rp2350a" && def?.parts.some((p) => p.type === "usb")
+  const place = { target, part: def?.id, usb: !def || ownUsb || def.pins.some((p) => p.hostSerial) }
   return languagesFor(target)
     .sort((a, b) => shownAt(a) - shownAt(b))
     .flatMap((language) => PROGRAMS[language](place).map((p) => ({ ...p, language, id: `${language}/${p.name.toLowerCase()}` })))

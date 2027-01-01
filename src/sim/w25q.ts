@@ -299,7 +299,7 @@ export class W25q implements DigitalPart {
     else if (time - (this.throughSince = Math.min(this.throughSince, time)) >= SURE)
       this.note("unfed", "VCC", "VCC has no supply of its own", `The chip lives on ${formatSI(high![1], "V")} from ${label(high![0])}, which leaves ${vcc.toFixed(2)} V on VCC. A real one then works badly or not at all.`, "Wire VCC to the supply of the board.")
     this.stand("volts", high !== null && !through, () => ({ pin: high![0], title: `${formatSI(high![1], "V")} on ${label(high![0])}`, detail: `A pin takes at most ${LIMITS.over} V more than VCC, which is ${vcc.toFixed(2)} V here.`, fix: "Put a level shifter between a 5 V board and the flash." }))
-    this.stand("hold", this.alive && !this.quad && (this.open.has("IO3") || !this.level.IO3) && !this.level.CS, () => ({ pin: "IO3", title: this.open.has("IO3") ? "/HOLD is not connected" : "/HOLD is low", detail: "While /HOLD is low the chip takes no clock and gives no data. An open input can read as low.", fix: "Wire /HOLD to 3.3 V." }))
+    this.stand("hold", this.alive && !this.quad && (this.open.has("IO3") || (!this.level.IO3 && !this.level.CS)), () => ({ pin: "IO3", title: this.open.has("IO3") ? "/HOLD is not connected" : "/HOLD is low", detail: "While /HOLD is low the chip takes no clock and gives no data. An open input can read as low.", fix: "Wire /HOLD to 3.3 V." }))
   }
 
   private stand(key: string, wrong: boolean, say: () => Omit<FlashTrouble, "key">) {

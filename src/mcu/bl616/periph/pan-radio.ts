@@ -1,4 +1,4 @@
-import type { PanTuning } from "@/net/pan"
+import { acknowledgement, headerOf, type PanPending, type PanTuning, VERSION_2015, waits } from "@/net/pan"
 import { CIPHER, CIPHER_END, PanCipher, type PanMemory } from "./pan-cipher"
 import { NEVER, type Peripheral, type Soc } from "../soc"
 
@@ -25,9 +25,18 @@ const ADDRESS = 0x0cc
 const LONG_ADDRESS = 0x0d0
 const RECEIVE = 0x0e4
 const TIMING = 0x0fc
+const WHEN_IDLE = 0x104
 const TX_DATA = 0x200
 const TX_LENGTH = 0x27c
 const RATE = 0x280
+const SEARCH = 0x504
+const TABLE = 0x600
+const TABLE_KINDS = 0x610
+const TABLE_WAITS = 0x620
+const TABLE_ADDRESSES = 0x630
+const TABLE_END = 0x730
+const TABLE_SHORTS = 128
+const TABLE_LONGS = 32
 const RX_DATA = 0x400
 const RX_LENGTH = 0x47c
 const RX_RATE = 0x480
@@ -39,8 +48,16 @@ const START = 1 << 0
 const TIMED = 1 << 2
 const RESET_TRANSMITTER = 1 << 3
 const HARDWARE_ACK = 1 << 4
+/** What every acknowledgement says of waiting data while the table is not asked (lmac154_setFramePendingSourceMatch). */
+const ALWAYS_WAITS = 1 << 5
+const NOT_BY_TABLE = 1 << 6
+const SEARCH_KINDS = 3
+const SEARCHED = 1 << 11
+const FOUND_WAITING = 3 << 2
 const TURN_OFF = 1 << 8
 const TURN_ON = 1 << 12
+/** The receiver comes back by itself after a transmission (lmac154_setRxStateWhenIdle). */
+const LISTENS = 1 << 0
 const EVERYTHING = 0x06000000
 const SENDING = 1 << 10
 const ACKNOWLEDGING = 1 << 11
@@ -55,9 +72,8 @@ const IRQ_SENT = 1 << 28
 /** By the frame type of IEEE 802.15.4-2020, table 7-1. */
 const IRQ_RECEIVED: Record<number, number> = { 0: 1 << 20, 1: 1 << 21, 2: IRQ_ACK, 3: 1 << 23 }
 const ACK_REQUESTED = 0x20
+const SECURED = 0x08
 const ACK_TYPE = 2
-const COMMAND_TYPE = 3
-const FRAME_PENDING = 0x10
 
 const SYMBOL = 16e-6
 /** Assumed: how long a radio that is off for its own acknowledgement still counts as listening. */
@@ -87,11 +103,6 @@ export function frameCheck(frame: Uint8Array) {
   return crc
 }
 
-/** The immediate acknowledgement. To a data request it says that data is pending, as a radio that has not looked yet does (IEEE 802.15.4-2020, 6.7.3 and 7.3.3). */
-export function acknowledgement(frame: Uint8Array) {
-  return Uint8Array.of(ACK_TYPE | ((frame[0] & 7) === COMMAND_TYPE ? FRAME_PENDING : 0), 0, frame[2])
-}
-
 type Step = { at: number; run: () => void }
 
 /** The IEEE 802.15.4 MAC at 0x2c000000 with its part of the modem at 0x20002000, by what liblmac154_bl616.a writes there and waits for. */
@@ -113,7 +124,9 @@ export class PanMac implements Peripheral {
   private readonly waiting: { frame: Uint8Array; rssi: number }[] = []
   onTransmit: (frame: Uint8Array, mhz: number) => void = () => {}
   onTune: () => void = () => {}
-  acknowledged: (frame: Uint8Array, mhz: number) => boolean = () => false
+  onUnsupported: (what: string) => void = () => {}
+  acknowledged: (frame: Uint8Array, mhz: number) => { pending: boolean } | null = () => null
+  private table: PanPending | null = null
 
   constructor(soc: Soc, line: number, random: () => number, memory: PanMemory) {
     this.cipher = new PanCipher(memory)
@@ -124,6 +137,7 @@ export class PanMac implements Peripheral {
   reset() {
     this.cipher.reset()
     this.regs.clear()
+    this.table = null
     for (const [offset, v] of AT_RESET) this.regs.set(offset, v)
     this.buffers.fill(0)
     this.received.fill(0)
@@ -150,7 +164,22 @@ export class PanMac implements Peripheral {
     if (!this.on && this.offAt === NEVER) return null
     const address = this.held(ADDRESS)
     const long = [LONG_ADDRESS, LONG_ADDRESS + 4].flatMap((o) => [0, 8, 16, 24].map((n) => ((this.held(o) >>> n) & 255).toString(16).padStart(2, "0"))).join("")
-    return { mhz: this.mhz, pan: address >>> 16, short: address & 0xffff, long, everything: (this.held(RECEIVE) & EVERYTHING) === EVERYTHING }
+    return { mhz: this.mhz, pan: address >>> 16, short: address & 0xffff, long, everything: (this.held(RECEIVE) & EVERYTHING) === EVERYTHING, pending: this.waiters }
+  }
+  /** The frame pending table, by the lmac154_fpt* functions: a bit for each short address, four for a long one. */
+  private get waiters(): PanPending {
+    if (this.table) return this.table
+    const bits = (base: number, from: number, width: number) => (this.held(base + ((from >> 5) << 2)) >>> (from & 31)) & (2 ** width - 1)
+    const bytes = (at: number, count: number) => Array.from({ length: count }, (_, n) => (this.held(TABLE_ADDRESSES + ((at + n) & ~3)) >>> (8 * ((at + n) & 3))) & 255)
+    const places = (count: number, width: number, kind: number) => Array.from({ length: count }, (_, n) => n).filter((n) => bits(TABLE, width * n, width) === 2 ** width - 1 && bits(TABLE_KINDS, width * n, width) === kind && bits(TABLE_WAITS, width * n, width) === 2 ** width - 1)
+    const how = this.held(TRANSMIT)
+    this.table = {
+      always: how & NOT_BY_TABLE ? (how & ALWAYS_WAITS) !== 0 : null,
+      commandsOnly: (how & HARDWARE_ACK) !== 0 && (this.held(SEARCH) & SEARCH_KINDS) === 0,
+      short: places(TABLE_SHORTS, 1, 0).map((n) => bytes(2 * n, 2)).map(([low, high]) => low | (high << 8)),
+      long: places(TABLE_LONGS, 4, 15).map((n) => bytes(8 * n, 8).map((v) => v.toString(16).padStart(2, "0")).join("")),
+    }
+    return this.table
   }
 
   get expiry() {
@@ -199,7 +228,12 @@ export class PanMac implements Peripheral {
     if (offset >= CIPHER && offset < CIPHER_END) return this.cipher.write(offset, v)
     if (offset >= TX_DATA && offset < TX_LENGTH) return new DataView(this.buffers.buffer).setInt32(offset - TX_DATA, v, true)
     const alarm = (offset - ALARM) >> 2
+    const before = this.held(offset)
     this.regs.set(offset, v)
+    if ((offset >= TABLE && offset < TABLE_END) || offset === SEARCH || (offset === TRANSMIT && (v ^ before) & (HARDWARE_ACK | ALWAYS_WAITS | NOT_BY_TABLE))) {
+      this.table = null
+      this.onTune()
+    }
     if (alarm >= 0 && alarm < ALARMS) {
       const ahead = (v - (this.ticks | 0)) | 0
       this.alarms[alarm] = ahead < 0 ? NEVER : this.soc.time + ahead * SYMBOL
@@ -217,8 +251,7 @@ export class PanMac implements Peripheral {
         if (this.on) this.offAt = this.soc.time + LINGER
         this.on = false
       } else if (v & TURN_ON) {
-        this.on = true
-        this.offAt = NEVER
+        this.listen()
         if (!this.step) this.next()
       }
       this.onTune()
@@ -232,6 +265,10 @@ export class PanMac implements Peripheral {
     return null
   }
 
+  private listen() {
+    this.on = true
+    this.offAt = NEVER
+  }
   private stop() {
     this.step = null
     this.regs.set(STATE, 0)
@@ -262,8 +299,15 @@ export class PanMac implements Peripheral {
     this.regs.set(TX_DONE_AT, this.ticks)
     this.pending |= IRQ_SENT
     this.onTransmit(frame, this.mhz)
-    if (frame[0] & ACK_REQUESTED && this.acknowledged(frame, this.mhz)) this.after(TURNAROUND_SYMBOLS + this.airtime(ACK_BYTES + FCS), () => this.deliver(acknowledgement(frame), this.level))
-    else this.next()
+    if (this.held(WHEN_IDLE) & LISTENS && !this.on) {
+      this.listen()
+      this.onTune()
+    }
+    const taken = frame[0] & ACK_REQUESTED ? this.acknowledged(frame, this.mhz) : null
+    if (!taken) return this.next()
+    if (frame[0] & SECURED && headerOf(frame)?.version === VERSION_2015) this.onUnsupported("the protection and the extra fields of an enhanced acknowledgement")
+    const answer = acknowledgement(frame, taken.pending)
+    this.after(TURNAROUND_SYMBOLS + this.airtime(answer.length + FCS), () => this.deliver(answer, this.level))
   }
   receive(frame: Uint8Array, rssi: number) {
     if ((frame[0] & 7) === ACK_TYPE) return
@@ -285,6 +329,7 @@ export class PanMac implements Peripheral {
     this.regs.set(CRC_FAILED, 0)
     this.regs.set(RX_DONE_AT, this.ticks)
     this.regs.set(RX_STARTED_AT, this.ticks - Math.round(this.airtime(frame.length + FCS)))
+    if ((frame[0] & 7) !== ACK_TYPE) this.regs.set(SEARCH, (this.held(SEARCH) & SEARCH_KINDS) | SEARCHED | (waits(this.waiters, frame) ? FOUND_WAITING : 0))
     this.pending |= IRQ_RX_START | (IRQ_RECEIVED[frame[0] & 7] ?? 0)
     if ((frame[0] & 7) !== ACK_TYPE && frame[0] & ACK_REQUESTED && this.held(TRANSMIT) & HARDWARE_ACK) {
       this.regs.set(STATE, ACKNOWLEDGING)

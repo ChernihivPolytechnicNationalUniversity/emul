@@ -1,6 +1,10 @@
 {
  "parts": [
+  "ground",
+  "led",
   "m0s-dock",
+  "pushbutton",
+  "resistor",
   "serial-terminal"
  ]
 }

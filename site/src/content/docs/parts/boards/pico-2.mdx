@@ -1,6 +1,6 @@
 ---
 title: "Raspberry Pi Pico 2"
-description: "Run RISC-V firmware on a Raspberry Pi Pico 2 in εmul: build for the Hazard3 cores, print over USB, count presses, dim an LED, use both cores and PIO."
+description: "Run Arm or RISC-V firmware on a Raspberry Pi Pico 2 in εmul: build for either kind of core, print over USB, count presses, dim an LED, use both cores and PIO."
 part: pico-2
 notParts: [switch]
 verified: 2027-01-01
@@ -12,7 +12,7 @@ import Example from "~/components/Example.astro"
 
 <PartSpecs id="pico-2" />
 
-The Pico 2 is a small board around the RP2350, a chip with two kinds of processor inside. A program runs either on two Arm Cortex-M33 cores or on two RISC-V cores named Hazard3. **εmul runs the RISC-V cores only**, so a program has to be built for them. The board adds 4 MB of flash memory, a 3.3 V supply, a green LED and a Micro-USB socket that is also a serial port.
+The Pico 2 is a small board around the RP2350, a chip with two kinds of processor inside. A program runs either on two Arm Cortex-M33 cores or on two RISC-V cores named Hazard3. **εmul runs both kinds** and takes the one your file was built for. The board adds 4 MB of flash memory, a 3.3 V supply, a green LED and a Micro-USB socket that is also a serial port.
 
 ## Pinout
 
@@ -44,16 +44,22 @@ The Pico 2 is a small board around the RP2350, a chip with two kinds of processo
 
 ### Two kinds of core
 
-The Arm and the RISC-V cores understand different instructions. A file built for one kind means nothing to the other. The Pico SDK and the Arduino core for the Pico both build for Arm unless you tell them otherwise.
+The Arm and the RISC-V cores understand different instructions. A file built for one kind means nothing to the other. The file says which kind it needs, and the boot ROM starts those cores. The Pico SDK and the Arduino core for the Pico both build for Arm unless you tell them otherwise.
 
-| Tool | Setting for RISC-V |
-| --- | --- |
-| Pico SDK, board | `PICO_BOARD=pico2` |
-| Pico SDK, cores | `PICO_PLATFORM=rp2350-riscv` |
-| Arduino IDE, *Board* | *Raspberry Pi Pico 2* |
-| Arduino IDE, *CPU Architecture* | *RISC-V* |
+| Tool | Arm | RISC-V |
+| --- | --- | --- |
+| Pico SDK, `PICO_PLATFORM` | `rp2350-arm-s` | `rp2350-riscv` |
+| Arduino, *CPU Architecture* | *ARM* | *RISC-V* |
 
-For the SDK you also need a RISC-V compiler. Start with an empty build folder, because CMake remembers the earlier choice:
+For Arm the SDK needs the Arm GNU compiler and one setting, the board:
+
+```sh
+export PICO_SDK_PATH=~/pico-sdk
+cmake -B build -DPICO_BOARD=pico2
+cmake --build build
+```
+
+For RISC-V you need a RISC-V compiler. Start with an empty build folder, because CMake remembers the earlier choice:
 
 ```sh
 export PICO_SDK_PATH=~/pico-sdk
@@ -62,7 +68,9 @@ cmake -B build -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-riscv
 cmake --build build
 ```
 
-For Arduino, install the *Arduino-Pico* core by Earle F. Philhower. Then *Sketch → Export Compiled Binary* saves the finished file.
+For Arduino, install the *Arduino-Pico* core by Earle F. Philhower and choose *Raspberry Pi Pico 2* as the board. Then *Sketch → Export Compiled Binary* saves the finished file.
+
+Version 6.5.0 of that core has a fault on RISC-V. Its C library reads four bytes at once from any address, and Hazard3 stops at an address that is not a multiple of four. `strcmp()`, `strcpy()` and comparing two `String` values can end the program this way. A sketch built with **Compile** in εmul does not have this fault.
 
 ### Power
 
@@ -82,15 +90,19 @@ The two rows are 17.78 mm apart, seven breadboard steps, and two free holes rema
 
 ## In the simulator
 
-**εmul does not compile code for this board.** Select it, click *Load…* under *Firmware* and pick an `.elf`, `.uf2`, `.hex` or `.bin` file. An `.elf` file also brings what the debugger needs to show your source. Then click *Run*. A file for the Arm cores does not start, and the board says that it needs a RISC-V build.
+Select the board and open *Code*. **Compile** builds an Arduino sketch and loads it into the board. The list beside it chooses the cores: *Arm*, as the Arduino IDE does by default, or *RISC-V*. After a change click **Compile** again. Bluetooth and FreeRTOS are not available there.
+
+For a program built with the Pico SDK click *Load…* under *Firmware* and pick an `.elf`, `.uf2`, `.hex` or `.bin` file. An `.elf` file also brings what the debugger needs to show your source. Then click *Run*.
 
 *Computer* shows the USB serial port once the program has started it. For a real board you hold **BOOTSEL** while you connect the cable. In εmul you do not need this button. If you hold it while the power comes on, the program does not run.
 
-εmul models both RISC-V cores, timers, UART, I²C, SPI, PWM, the analog converter, DMA, PIO, sleep modes, the supply with its diode, and USB as a device. These are missing:
+A debug probe on **SWCLK** and **SWDIO**, such as a second Pico 2, can stop either kind of core, read its registers and memory, and start it again. It works on a board without a program too: the chip then waits in its boot ROM, and the probe can put code into its memory and run it.
+
+εmul models both Arm and both RISC-V cores, timers, UART, I²C, SPI, PWM, the analog converter, DMA, PIO, sleep modes, the supply with its diode, and USB as a device. These are missing:
 
 | Missing | What happens |
 | --- | --- |
-| Arm cores | An Arm program does not start |
+| Arm Non-secure state | The program stops at the switch |
 | HSTX video output | Time passes, no picture |
 | USB host mode | No keyboard or USB stick |
 | BOOTSEL drive | Load files in *Firmware* |

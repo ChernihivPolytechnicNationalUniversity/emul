@@ -11,9 +11,11 @@ describe("an uploaded library in a sketch", () => {
 
   it("is found by the folder its headers are included with", async () => {
     const files = [file("sketch.ino", "#include <ring/ring.h>\n"), file("lib/ring/include/ring/ring.h"), file("lib/ring/src/ring.c")]
-    const built = await withArchives("esp8266ex", files, [])
-    expect(built.slice(0, files.length)).toEqual(files)
-    expect(built.slice(files.length).map((f) => f.path.replace(/[^/]+$/, ""))).toEqual(["lib/ring/include/"])
+    for (const target of ["esp8266ex", "rp2350a"] as const) {
+      const built = await withArchives(target, files, [])
+      expect(built.slice(0, files.length), target).toEqual(files)
+      expect(built.slice(files.length).map((f) => f.path.replace(/[^/]+$/, "")), target).toEqual(["lib/ring/include/"])
+    }
   })
 
   it("leaves projects in other languages as they are", async () => {

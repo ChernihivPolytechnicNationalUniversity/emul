@@ -141,9 +141,9 @@ const model: ModelElement[] = [
 export const pico2: ComponentDef = boardDef(layout, {
   id: "pico-2",
   name: "Raspberry Pi Pico 2",
-  description: "RP2350 board with RISC-V cores",
-  keywords: ["Raspberry Pi", "Pico 2", "Pico", "RP2350", "RP2350A", "RISC-V", "Hazard3", "PIO", "Arduino"],
-  board: { vendor: "Raspberry Pi", mcu: "RP2350A", mhz: 150, volts: 3.3, tags: ["breadboard", "RISC-V"], core: "2 × Hazard3 (RISC-V)", memory: "4 MB / 520 KB", photo: "pico-2.webp", onBoard: ["LED", "BOOTSEL button", "Micro-USB"], alias: "Pico 2" },
+  description: "RP2350 board, Arm or RISC-V",
+  keywords: ["Raspberry Pi", "Pico 2", "Pico", "RP2350", "RP2350A", "Arm", "Cortex-M33", "RISC-V", "Hazard3", "PIO", "Arduino"],
+  board: { vendor: "Raspberry Pi", mcu: "RP2350A", mhz: 150, volts: 3.3, tags: ["breadboard", "Arm/RISC-V"], core: "2 × Cortex-M33 or Hazard3", memory: "4 MB / 520 KB", photo: "pico-2.webp", onBoard: ["LED", "BOOTSEL button", "Micro-USB"], alias: "Pico 2" },
   category: "boards",
   icon: BoardIcon,
   prefix: "U",
@@ -161,7 +161,7 @@ export const pico2: ComponentDef = boardDef(layout, {
   mcuVref: VREF,
   mcuClocks: { hse: null, lse: null },
   info: {
-    Cores: "2 × Hazard3, RISC-V only",
+    Cores: "Two Cortex-M33 or two Hazard3",
     LED: "GP25, lit when high",
     Button: "BOOTSEL, for uploads",
     USB: "Micro-USB, serial port",
@@ -185,6 +185,7 @@ const RECORD: Datasheet = {
     { kind: "ioLevel", value: { typ: 3.3 }, limit: { max: e.pinVoltageMax }, cite: { doc: "raspberrypi-pico-2", page: 4, at: "§1" }, limitCite: { doc: "raspberrypi-rp2350", page: 1336, at: "Table 1680" } },
   ],
   modelled: [
+    { what: "Both Arm cores", test: "tests/chips/rp2350-arm.test.ts" },
     { what: "Both RISC-V cores", test: "tests/chips/rp2350-firmware.test.ts" },
     { what: "LED on GP25", test: "tests/boards/pico-2.test.ts" },
     { what: "Micro-USB serial port", test: "tests/boards/pico-2.test.ts" },
@@ -193,6 +194,6 @@ const RECORD: Datasheet = {
     { what: "RUN and 3V3_EN", test: "tests/boards/pico-2.test.ts" },
     { what: "SWD on the DEBUG pins", test: "tests/boards/pico-2-swd.test.ts" },
   ],
-  notModelled: [{ what: "No ARM cores" }, { what: "No BOOTSEL drive" }, { what: "No HSTX picture" }, { what: "No USB host mode" }],
+  notModelled: [{ what: "No Arm Non-secure state" }, { what: "No BOOTSEL drive" }, { what: "No HSTX picture" }, { what: "No USB host mode" }],
 }
 pico2.datasheet = RECORD

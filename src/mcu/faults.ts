@@ -8,6 +8,8 @@ export const EXC = {
   MEM_MANAGE: 4,
   BUS_FAULT: 5,
   USAGE_FAULT: 6,
+  /** Armv8-M with the Security Extension. */
+  SECURE_FAULT: 7,
   SVCALL: 11,
   DEBUG_MONITOR: 12,
   PENDSV: 14,
@@ -53,6 +55,7 @@ export const EXC_NAMES: Record<number, string> = {
   4: "MemManage",
   5: "BusFault",
   6: "UsageFault",
+  7: "SecureFault",
   11: "SVCall",
   12: "DebugMonitor",
   14: "PendSV",

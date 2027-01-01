@@ -19,6 +19,7 @@ const MMFSR_MSTKERR = 1 << 4
 const MMFSR_MMARVALID = 1 << 7
 const UFSR_UNDEFINSTR = 1 << 16
 const UFSR_NOCP = 1 << 19
+const UFSR_STKOF = 1 << 20
 const UFSR_UNALIGNED = 1 << 24
 const UFSR_DIVBYZERO = 1 << 25
 const BFSR_STKERR = 1 << 12
@@ -46,6 +47,8 @@ export class Scs extends WordPeripheral {
    */
   private systAt = 0
   systDue = Infinity
+  /** Core cycles to one clock of SysTick's external reference: HCLK/8 on an STM32. */
+  private reference = 8
 
   // SCB
   vtor = 0
@@ -80,8 +83,12 @@ export class Scs extends WordPeripheral {
   /** Configured priority bytes: SHPR for 4..15, IPR for IRQs. Reset, NMI, HardFault are fixed. */
   readonly priority: Uint8Array
   pendingCount = 0
+  /** Pending exceptions the present priority holds back, set aside so that compiled code runs on. */
+  private heldBack = 0
   private activeCount = 0
   irqAsserted?: (irq: number) => boolean
+  /** PendSV, SysTick and the interrupts wait, as a debugger asks by DHCSR.C_MASKINTS. */
+  masked = false
 
   /** Faults recorded for the debugger, newest last. */
   readonly faults: FaultRecord[] = []
@@ -128,10 +135,11 @@ export class Scs extends WordPeripheral {
     this.pending.fill(0)
     this.active.fill(0)
     this.priority.fill(0)
-    this.pendingCount = 0
+    this.pendingCount = this.heldBack = 0
     this.activeCount = 0
     this.faults.length = 0
     // Always-enabled exceptions.
+    this.cpu.v8m?.resetSystem(this)
     for (const e of [EXC.RESET, EXC.NMI, EXC.HARD_FAULT, EXC.SVCALL, EXC.DEBUG_MONITOR, EXC.PENDSV, EXC.SYSTICK]) this.enabled[e] = 1
   }
 
@@ -180,7 +188,7 @@ export class Scs extends WordPeripheral {
     let bestPrio = 256
     let bestGroup = 256
     for (let e = 2; e < this.enabled.length; e++) {
-      if (!this.pending[e] || !this.enabled[e]) continue
+      if (!this.pending[e] || !this.enabled[e] || (this.masked && e >= EXC.PENDSV)) continue
       const p = this.priorityOf(e)
       if (p < bestPrio) {
         bestPrio = p
@@ -192,7 +200,19 @@ export class Scs extends WordPeripheral {
     return bestGroup < executionPriority ? bestExc : 0
   }
 
+  /** Sets aside what is pending, after finding that none of it can be taken; `reconsider` brings it back. */
+  holdBack() {
+    this.heldBack = this.pendingCount
+    this.pendingCount = 0
+  }
+  reconsider() {
+    if (this.heldBack === 0) return
+    this.pendingCount += this.heldBack
+    this.heldBack = 0
+  }
+
   setPending(exc: number, on: boolean) {
+    this.reconsider()
     if (exc <= 0 || exc >= this.enabled.length || this.core.reservedIrqs?.includes(exc - EXC.IRQ0)) return
     const cur = this.pending[exc]
     if (on && !cur) {
@@ -206,6 +226,7 @@ export class Scs extends WordPeripheral {
     }
   }
   setActive(exc: number, on: boolean) {
+    this.reconsider()
     const cur = this.active[exc]
     if (on && !cur) {
       this.active[exc] = 1
@@ -276,11 +297,25 @@ export class Scs extends WordPeripheral {
     return (this.ccr & CCR_UNALIGN_TRP) !== 0
   }
 
+  stackOverflow(detail: string, pc: number) {
+    this.cfsr |= UFSR_STKOF
+    this.logFault(EXC.USAGE_FAULT, detail, pc)
+  }
+
   divByZeroTraps() {
     return (this.ccr & 0x10) !== 0
   }
 
   // --- SysTick -----------------------------------------------------------------------
+
+  /** A change of SysTick's external reference clock, Infinity while it stands. */
+  setReference(cycles: number) {
+    if (cycles === this.reference) return
+    this.sync(this.cpu.cycles)
+    this.reference = cycles
+    this.systDiv = 0
+    this.systDue = this.cpu.cycles + this.cyclesUntilTick()
+  }
 
   /** Advance the timer by `cycles` core clocks. */
   /** Bring the counter up to core cycle `now` and schedule its next zero. */
@@ -299,10 +334,10 @@ export class Scs extends WordPeripheral {
   private tick(cycles: number) {
     if ((this.systCsr & 1) === 0) return
     if ((this.systCsr & 4) === 0) {
-      // External reference clock: HCLK/8 on STM32.
+      if (this.reference === Infinity) return
       this.systDiv += cycles
-      cycles = Math.floor(this.systDiv / 8)
-      this.systDiv -= cycles * 8
+      cycles = Math.floor(this.systDiv / this.reference)
+      this.systDiv -= cycles * this.reference
       if (cycles === 0) return
     }
     const rvr = this.systRvr
@@ -330,7 +365,7 @@ export class Scs extends WordPeripheral {
   cyclesUntilTick(): number {
     if ((this.systCsr & 3) !== 3 || this.systRvr === 0) return Infinity
     const cvr = this.systCvr === 0 ? this.systRvr + 1 : this.systCvr
-    return this.systCsr & 4 ? cvr : cvr * 8 - this.systDiv
+    return this.systCsr & 4 ? cvr : Math.ceil(cvr * this.reference - this.systDiv)
   }
 
   // --- register file ----------------------------------------------------------------------
@@ -345,6 +380,9 @@ export class Scs extends WordPeripheral {
   }
 
   readWord(off: number): number {
+    this.reconsider()
+    const own = this.cpu.v8m?.readSystem(off)
+    if (own !== undefined) return own
     switch (off) {
       case 0x004: // ICTR: number of interrupt lines / 32 - 1
         return Math.ceil(this.core.irqCount / 32) - 1
@@ -508,6 +546,8 @@ export class Scs extends WordPeripheral {
   }
 
   writeWord(off: number, value: number): void {
+    this.reconsider()
+    if (this.cpu.v8m?.writeSystem(off, value)) return
     switch (off) {
       case 0x010:
         this.sync(this.cpu.cycles)

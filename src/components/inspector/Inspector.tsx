@@ -886,7 +886,7 @@ function FirmwarePanel({ object, chip, sim, sections, onChange, onFirmware, onCo
           </AlertDescription>
         </Alert>
       ) : null}
-      {!data && <div className="text-xs text-muted-foreground">No program: the MCU pins float. Load an {rpChipById(chip) ? ".elf, .uf2, .hex or .bin built for the RP2350's RISC-V cores" : `.elf, .hex or .bin built for the ${chip}`}.</div>}
+      {!data && <div className="text-xs text-muted-foreground">No program: the MCU pins float. Load an {rpChipById(chip) ? ".elf, .uf2, .hex or .bin built for the RP2350, for its Arm or its RISC-V cores" : `.elf, .hex or .bin built for the ${chip}`}.</div>}
     </Section>
   )
 }

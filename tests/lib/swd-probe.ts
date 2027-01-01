@@ -10,7 +10,7 @@ const CSW = 0xd00
 const TAR = 0xd04
 const DRW = 0xd0c
 /** The sequence that wakes a dormant port, least significant bit first (Arm IHI 0074A, B5.3.4). */
-const SELECTION_ALERT = [0x19bc0ea2, 0xe3ddafe9, 0x86852d95, 0x6209f392]
+const SELECTION_ALERT = [0x6209f392, 0x86852d95, 0xe3ddafe9, 0x19bc0ea2]
 const parity = (v: number) => [...(v >>> 0).toString(2)].filter((b) => b === "1").length & 1
 
 /** A debug probe on the two pins of a bare chip: it drives SWDIO while SWCLK is low and samples it just before the rising edge. */
@@ -126,5 +126,59 @@ export class SwdProbe {
     this.apWrite(APB_AP + CSW, 0x30000002)
     this.apWrite(APB_AP + TAR, reg * 4)
     return this.apRead(APB_AP + DRW)
+  }
+}
+
+export const AHB_AP = [0x2000, 0x4000]
+export const DHCSR = 0xe000edf0
+const DCRSR = 0xe000edf4
+const DCRDR = 0xe000edf8
+const KEY = 0xa05f0000
+const C_DEBUGEN = 1
+const C_HALT = 2
+const S_HALT = 1 << 17
+const SIZES = { 1: 0, 2: 1, 4: 2 } as const
+
+/** What a debugger does with an Arm core through its access port (RP2350 datasheet, 3.5.2 and 3.7.5). */
+export class ArmPort {
+  readonly probe: SwdProbe
+  private readonly base: number
+
+  constructor(probe: SwdProbe, core = 0) {
+    this.probe = probe
+    this.base = AHB_AP[core]
+  }
+  private aim(addr: number, size: 1 | 2 | 4) {
+    this.probe.apWrite(this.base + CSW, 0x03000000 | SIZES[size])
+    this.probe.apWrite(this.base + TAR, addr)
+  }
+  read(addr: number, size: 1 | 2 | 4 = 4): number {
+    this.aim(addr, size)
+    return this.probe.apRead(this.base + DRW)
+  }
+  write(addr: number, value: number, size: 1 | 2 | 4 = 4) {
+    this.aim(addr, size)
+    this.probe.apWrite(this.base + DRW, value)
+    this.probe.idle()
+  }
+  control(bits: number) {
+    this.write(DHCSR, KEY | bits)
+  }
+  halt() {
+    this.control(C_DEBUGEN | C_HALT)
+  }
+  resume() {
+    this.control(C_DEBUGEN)
+  }
+  get halted() {
+    return (this.read(DHCSR) & S_HALT) !== 0
+  }
+  register(n: number) {
+    this.write(DCRSR, n)
+    return this.read(DCRDR)
+  }
+  setRegister(n: number, value: number) {
+    this.write(DCRDR, value)
+    this.write(DCRSR, (1 << 16) | n)
   }
 }

@@ -7,6 +7,7 @@
  */
 import type { Cpu } from "./cpu"
 import { CpuHalt, EXC, ExceptionRequest } from "./faults"
+import { divideCycles } from "./v8m/divide"
 
 export type Instr = {
   size: 2 | 4
@@ -138,7 +139,7 @@ function signExtend(value: number, bits: number): number {
 }
 
 const hex = (v: number) => "0x" + (v >>> 0).toString(16)
-const REG = ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "sp", "lr", "pc"]
+export const REG = ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "sp", "lr", "pc"]
 const CONDS = ["eq", "ne", "cs", "cc", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "", ""]
 const regList = (mask: number) => {
   const names: string[] = []
@@ -2834,4 +2835,4 @@ function fpCvtFixed(hw1: number, hw2: number, sd: number, toFixed: boolean, F: F
 }
 
 /** Helpers the compiled blocks (jit.ts) call by name through their `H` argument. */
-export const jitHelpers = { fpCompare, fpToInt, RMODE }
+export const jitHelpers = { fpCompare, fpToInt, RMODE, divideCycles }

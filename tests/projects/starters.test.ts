@@ -27,13 +27,14 @@ describe("the programs a board can start from", () => {
     expect.soft(languagesOf("arduino-uno")).toEqual(["arduino", "c", "cpp", "rust"])
     expect.soft(languagesOf("nucleo-f429zi")).toEqual(["c", "cpp", "rust"])
     expect.soft(languagesOf("nodemcu-devkit")).toEqual(["arduino"])
+    expect.soft(["pico-2", "pico-2-w", "rp2354a"].map(languagesOf)).toEqual([["arduino"], ["arduino"], ["arduino"]])
     expect.soft(languagesOf("pic16f628a")).toEqual(["c", "assembly"])
     expect.soft(languagesOf("atmega328p"), "arduino-hal has no clock but 16 MHz").toEqual(["arduino", "c", "cpp"])
   })
 
   it("the serial program is offered only where the board has a USB serial port", () => {
-    const withSerial = ["arduino-uno", "arduino-nano", "nucleo-f429zi", "nucleo-f767zi", "nucleo-f446re", "nucleo-l476rg", "nodemcu-devkit"]
-    const without = ["atmega328p", "stm32f4-discovery", "netduino-plus-2", "weact-blackpill-f411", "stm32f429zi", "stm32f446re", "stm32f767zi", "esp-12e", "pic16f628a"]
+    const withSerial = ["arduino-uno", "arduino-nano", "nucleo-f429zi", "nucleo-f767zi", "nucleo-f446re", "nucleo-l476rg", "nodemcu-devkit", "pico-2", "pico-2-w"]
+    const without = ["atmega328p", "stm32f4-discovery", "netduino-plus-2", "weact-blackpill-f411", "stm32f429zi", "stm32f446re", "stm32f767zi", "esp-12e", "pic16f628a", "rp2350a"]
     const hasSerial = (id: string) => offered(id).some((s) => s.name === "Serial")
     expect.soft(withSerial.filter((id) => !hasSerial(id))).toEqual([])
     expect.soft(without.filter(hasSerial)).toEqual([])

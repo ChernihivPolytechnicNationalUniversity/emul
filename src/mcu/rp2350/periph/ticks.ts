@@ -20,6 +20,11 @@ export class Ticks {
   private rate(g: Generator) {
     return g.on && g.cycles ? this.hz / g.cycles : 0
   }
+  rateOf(n: number) {
+    return this.rate(this.generators[n])
+  }
+  /** Told of a change the program makes. */
+  onWrite: () => void = () => {}
   private settle() {
     const now = this.time()
     this.generators.forEach((g) => {
@@ -57,5 +62,6 @@ export class Ticks {
     this.settle()
     if (offset % 12 === 0) g.on = (v & 1) !== 0
     else if (offset % 12 === 4) g.cycles = v & 0x1ff
+    this.onWrite()
   }
 }

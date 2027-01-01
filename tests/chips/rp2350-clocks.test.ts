@@ -82,10 +82,14 @@ describe("rp2350 clocks", () => {
     expect(measured(m, 8)).toBe(12000)
   })
 
-  it("report the crystal stable only once it is enabled (§8.2.8)", () => {
+  it("report the crystal stable once it is enabled, and keep it on a code that is neither on nor off (§8.2.8)", () => {
     const m = idleChip()
     expect(word(m, XOSC + 4) >>> 31).toBe(1)
     expect((word(m, XOSC + 4) >>> 12) & 1).toBe(1)
+    put(m, XOSC, 0xaa0)
+    expect(word(m, XOSC + 4) >>> 31).toBe(1)
+    put(m, XOSC, 0xd1eaa0)
+    expect(word(m, XOSC + 4) >>> 31).toBe(0)
   })
 
   it("show the tick generator's count going down from its cycles (table 658)", () => {

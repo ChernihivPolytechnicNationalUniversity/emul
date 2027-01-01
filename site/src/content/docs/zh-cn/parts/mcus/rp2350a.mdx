@@ -1,6 +1,6 @@
 ---
 title: "RP2350A"
-description: "在 εmul 中连接裸片 RP2350A：电源、内核稳压器的电感、12 MHz 晶体和外部闪存，并运行 RISC-V 程序。"
+description: "在 εmul 中连接裸片 RP2350A：电源、内核稳压器的电感、12 MHz 晶体和外部闪存，并从中运行程序。"
 part: rp2350a
 verified: 2027-01-01
 ---
@@ -11,7 +11,7 @@ import Example from "~/components/Example.astro"
 
 <PartSpecs id="rp2350a" />
 
-RP2350A 就是 [Pico 2](part:pico-2) 上的单片机，这里不带开发板。它有两个 150 MHz 的 RISC-V 核心、520 KB 内存和 30 个 GPIO 引脚，封装为 7 × 7 mm。它**没有存放程序的存储器**，程序放在另一颗串行闪存芯片中。
+RP2350A 就是 [Pico 2](part:pico-2) 上的单片机，这里不带开发板。它有 520 KB 内存和 30 个 GPIO 引脚，封装为 7 × 7 mm。程序运行在两个 Arm Cortex-M33 核心或两个 RISC-V 核心上，主频 150 MHz。它**没有存放程序的存储器**，程序放在另一颗串行闪存芯片中。
 
 ## 引脚
 
@@ -74,13 +74,13 @@ Raspberry Pi 的指南 *Hardware design with RP2350* 还在每个电源引脚旁
 
 ## 在仿真器中
 
-**εmul 不能为这颗芯片编译程序。** 选中芯片，在 *Firmware* 下点击 *Load…*，选择为 RISC-V 核心编译的文件。按开发板 `pico2` 编译的文件可以直接使用，因为 [Pico 2](part:pico-2) 上就是这颗芯片。
+选中芯片并打开 *Code*。点击 **Compile**，Arduino 程序会像用于 Pico 2 那样编译。旁边的列表用来选择核心：*Arm* 或 *RISC-V*。也可以在 *Firmware* 下点击 *Load…*，选择为任一种核心编译的文件。按开发板 `pico2` 编译的文件可以直接使用，因为 [Pico 2](part:pico-2) 上就是这颗芯片。
 
 缺少元件或导线时，芯片不会运行，*Problems* 会说明缺少什么，包括电源、电感、晶体和闪存。
 
 以下内容没有建模或经过简化：
 
-- Arm 核心不能运行；
+- Arm 核心的非安全状态不能运行；
 - 稳压器输出稳定的 1.1 V，没有纹波，电感的大小不影响结果；
 - 闪存导线上没有信号，εmul 只检查它们接到哪里；
 - USB 引脚上不能接电缆；

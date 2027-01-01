@@ -138,12 +138,16 @@ export function aesDecryptSchedule(key: Uint8Array): Uint8Array {
   for (let at = AES_BLOCK; at < out.length - AES_BLOCK; at += 4) unmix(out, at)
   return out
 }
+const [BY_9, BY_11, BY_13, BY_14] = [9, 11, 13, 14].map((by) => Uint8Array.from({ length: 256 }, (_, v) => times(v, by)))
 function unmix(s: Uint8Array, at: number) {
-  const [a, b, c, d] = s.slice(at, at + 4)
-  s[at] = times(a, 14) ^ times(b, 11) ^ times(c, 13) ^ times(d, 9)
-  s[at + 1] = times(a, 9) ^ times(b, 14) ^ times(c, 11) ^ times(d, 13)
-  s[at + 2] = times(a, 13) ^ times(b, 9) ^ times(c, 14) ^ times(d, 11)
-  s[at + 3] = times(a, 11) ^ times(b, 13) ^ times(c, 9) ^ times(d, 14)
+  const a = s[at]
+  const b = s[at + 1]
+  const c = s[at + 2]
+  const d = s[at + 3]
+  s[at] = BY_14[a] ^ BY_11[b] ^ BY_13[c] ^ BY_9[d]
+  s[at + 1] = BY_9[a] ^ BY_14[b] ^ BY_11[c] ^ BY_13[d]
+  s[at + 2] = BY_13[a] ^ BY_9[b] ^ BY_14[c] ^ BY_11[d]
+  s[at + 3] = BY_11[a] ^ BY_13[b] ^ BY_9[c] ^ BY_14[d]
 }
 const DOUBLED = Uint8Array.from({ length: 256 }, (_, v) => twice(v))
 export function aesEncrypt(keys: Uint8Array, block: Uint8Array): Uint8Array {
@@ -166,8 +170,8 @@ export function aesEncrypt(keys: Uint8Array, block: Uint8Array): Uint8Array {
   }
   return s.slice()
 }
-export function aesDecrypt(key: Uint8Array, block: Uint8Array): Uint8Array {
-  const keys = aesKeySchedule(key)
+export const aesDecrypt = (key: Uint8Array, block: Uint8Array) => aesDecryptBy(aesKeySchedule(key), block)
+export function aesDecryptBy(keys: Uint8Array, block: Uint8Array): Uint8Array {
   const s = block.map((v, i) => v ^ keys[keys.length - AES_BLOCK + i])
   for (let at = keys.length - AES_BLOCK * 2; at >= 0; at -= AES_BLOCK) {
     const t = s.slice()

@@ -5,54 +5,67 @@ import { BL616C50 } from "@/mcu/bl616/chip"
 import { placedApart, type NetDoc } from "@/net/doc"
 import { openPan } from "@/net/pan"
 import { PanView } from "@/net/pan-view"
-import { Appliance, type ApplianceKind } from "@/net/thread/appliance"
-import { DEFAULT_DATASET, parseDataset } from "@/net/thread/dataset"
-import { ThreadNode } from "@/net/thread/node"
 import { Bl616Core } from "@/sim/bl616-core"
-import { consoleOf, drivePin, levelOf } from "../lib/bl616"
+import { consoleOf, drivePin, levelOf, typeLine } from "../lib/bl616"
 import { shareAir } from "../lib/on-air"
 
-const BUTTON = 2
+const BUTTON = 11
+const LED = 17
 const LAMP = 27
+const BOOT = 2
+const CONSOLE_IN = 22
 const NOWHERE: NetDoc = { devices: [], cables: [] }
 const image = readFileSync(join(import.meta.dirname, "../../site/public/firmware/m0s-dock-thread.bin"))
 
-function home() {
-  let said = () => ""
-  const air = shareAir({ dock: image }, NOWHERE, (file) => {
+function pair() {
+  const said: (() => string)[] = []
+  const air = shareAir({ one: image, two: image }, NOWHERE, (file) => {
     const core = new Bl616Core(BL616C50)
     return { core, load: () => {
       core.load(file.buffer.slice(file.byteOffset, file.byteOffset + file.length) as ArrayBuffer, "thread.bin")
-      said = consoleOf(core.mcu)
-      drivePin(core.mcu, BUTTON, false)
+      said.push(consoleOf(core.mcu))
+      drivePin(core.mcu, CONSOLE_IN, true)
+      drivePin(core.mcu, BOOT, false)
+      drivePin(core.mcu, BUTTON, true)
     } }
   })
-  const [{ mcu }] = air.cores
-  const things = (["bulb", "button"] as const).map((kind: ApplianceKind, n) => {
-    const node = new ThreadNode(parseDataset(DEFAULT_DATASET)!, { long: Uint8Array.of(0x1a, 0, 0, 0, 0, 0, 0, n + 1), counter: 1, random: () => ((n + 1) * 37 % 101) / 101 })
-    return new Appliance({ id: kind, kind, dataset: DEFAULT_DATASET }, node, air.name)
-  })
   const view = new PanView(openPan(air.name))
-  onTestFinished(() => (view.close(), things.forEach((t) => t.close())))
-  const run = (until: () => boolean, seconds: number) => air.run(() => (things.forEach((t) => t.tick(mcu.time * 1000)), until()), seconds)
-  return { ...air, mcu, view, bulb: things[0], button: things[1], said: () => said(), run, lampOn: () => levelOf(mcu, LAMP) === "low" }
+  onTestFinished(() => view.close())
+  const boards = air.cores.map(({ mcu }, n) => ({
+    lit: () => levelOf(mcu, LED) === "high" && levelOf(mcu, LAMP) === "low",
+    dark: () => levelOf(mcu, LED) === "low" && levelOf(mcu, LAMP) === "high",
+    hold: (down: boolean) => drivePin(mcu, BUTTON, !down),
+    said: () => said[n](),
+    type: (line: string) => typeLine(mcu, line),
+  }))
+  return { ...air, view, boards }
 }
 
 describe("bl616 thread", () => {
-  it("forms a network that a bulb and a button join, and they switch each other until one is too far away", async () => {
-    const t = home()
-    expect(await t.run(() => t.bulb.state === "child" && t.button.state === "child", 20), "both joined").toBe(true)
-    const joined = () => t.view.threadRole("dock")?.role === "router" && ["bulb", "button"].every((id) => t.view.neighbours("dock").some((n) => n.board === id && n.reached))
-    expect(await t.run(joined, 1), "on the map").toBe(true)
-    expect(await t.run(() => !joined(), 3), "a board leaves the map for moments").toBe(false)
-    t.button.press()
-    expect(await t.run(() => t.bulb.on && t.lampOn(), 1), "the button lights both").toBe(true)
-    drivePin(t.mcu, BUTTON, true)
-    expect(await t.run(() => !t.bulb.on && !t.lampOn(), 1), "BOOT puts both out").toBe(true)
-    drivePin(t.mcu, BUTTON, false)
-    expect(t.said()).toMatch(/Thread: leader\r\n(A device joined\r\n){2}Lamp on\r\n$/)
-    t.network.apply(placedApart(NOWHERE, "dock", "bulb", 900))
-    expect(await t.run(() => t.bulb.state !== "child", 40), "the bulb loses its parent").toBe(true)
-    expect(t.button.state).toBe("child")
+  it("joins two boards, and the button of either switches the LED of both until they are too far apart", async () => {
+    const { run, view, network, boards: [one, two] } = pair()
+    const linked = () => view.neighbours("one").some((n) => n.board === "two" && n.reached)
+    const joined = () => [one, two].some((b) => b.said().includes("Thread: child\r\n")) && [one, two].some((b) => b.said().includes("A device joined\r\n"))
+    expect(await run(() => joined() && linked(), 40), "one network").toBe(true)
+    expect(["one", "two"].map((id) => view.threadRole(id)?.role).sort(), "on the map").toEqual(["child", "router"])
+    two.type("ipaddr")
+    await run(() => false, 0.2)
+    const home = /fdde:ad00:beef:0:(?!0:ff:)[0-9a-f:]+/.exec(two.said())?.[0]
+    one.type(`ping ${home}`)
+    expect(await run(() => /bytes from [^\r]*: icmp_seq=1 hlim=\d+ time=\d+ms/.test(one.said()), 2), `a ping of ${home} comes back`).toBe(true)
+    one.type("state")
+    expect(await run(() => /(child|leader|router)\r\nDone/.test(one.said()), 1), "its role").toBe(true)
+    one.hold(true)
+    expect(await run(() => one.lit() && two.lit(), 1), "the first button lights both").toBe(true)
+    one.hold(false)
+    await run(() => false, 0.1)
+    two.hold(true)
+    expect(await run(() => one.dark() && two.dark(), 1), "the second button puts both out").toBe(true)
+    two.hold(false)
+    await run(() => false, 0.1)
+    network.apply(placedApart(NOWHERE, "one", "two", 900))
+    one.hold(true)
+    expect(await run(() => one.lit(), 1)).toBe(true)
+    expect(await run(() => two.lit(), 2), "the message is lost on the way").toBe(false)
   }, 60_000)
 })

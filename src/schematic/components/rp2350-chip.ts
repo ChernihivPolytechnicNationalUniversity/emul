@@ -136,7 +136,7 @@ function rp2350Chip(chip: RpProfile, about: Pick<ComponentDef, "id" | "descripti
     },
     info: {
       Package: "QFN-60, 7 × 7 mm",
-      Cores: "2 × Hazard3, RISC-V only",
+      Cores: "Two Cortex-M33 or two Hazard3",
       Flash: "inside" in flash ? "2 MB, inside" : "external, on QSPI",
       "Core supply": "1.1 V, coil on VREG_LX",
       "Absolute maximum": `IOVDD ${e.vddMax} V`,
@@ -146,22 +146,22 @@ function rp2350Chip(chip: RpProfile, about: Pick<ComponentDef, "id" | "descripti
   }
 }
 
-const KEYWORDS = ["Raspberry Pi", "RP2350", "RISC-V", "Hazard3", "PIO", "QFN-60", "MCU", "Pico 2"]
+const KEYWORDS = ["Raspberry Pi", "RP2350", "Arm", "Cortex-M33", "RISC-V", "Hazard3", "PIO", "QFN-60", "MCU", "Pico 2"]
 
 export const rp2350a = rp2350Chip(RP2350A_BARE, {
   id: "rp2350a",
-  description: "RISC-V MCU, external flash",
+  description: "Arm/RISC-V MCU, external flash",
   keywords: ["RP2350A", ...KEYWORDS],
-  subtitle: "2 × Hazard3 · QFN-60",
+  subtitle: "2 × Cortex-M33 / Hazard3 · QFN-60",
   notes: {},
   flash: { supply: "QSPI_IOVDD", least: 1.62, select: "QSPI_SS", clock: "QSPI_SCLK", data: ["QSPI_SD0", "QSPI_SD1", "QSPI_SD2", "QSPI_SD3"] },
   quadLeast: 1.62,
 })
 export const rp2354a = rp2350Chip(RP2354A, {
   id: "rp2354a",
-  description: "RISC-V MCU, 2 MB flash",
+  description: "Arm/RISC-V MCU, 2 MB flash",
   keywords: ["RP2354A", "RP2354", ...KEYWORDS],
-  subtitle: "2 × Hazard3 · 2 MB · QFN-60",
+  subtitle: "2 × M33 / Hazard3 · 2 MB · QFN-60",
   notes: INSIDE_NOTES,
   flash: { supply: "QSPI_IOVDD", least: 2.7, inside: RP2354A.flash.bytes },
   quadLeast: 2.97,
@@ -171,6 +171,7 @@ export const defs: ComponentDef[] = [rp2350a, rp2354a]
 
 const bare = "tests/chips/rp2350-bare-chips.test.ts"
 const MODELLED: Claim[] = [
+  { what: "Both Arm cores", test: "tests/chips/rp2350-arm.test.ts" },
   { what: "Both RISC-V cores", test: "tests/chips/rp2350-firmware.test.ts" },
   { what: "Core regulator and its coil", cite: { page: 407, at: "§6.3" }, test: bare },
   { what: "Reset below 0.957 V DVDD", cite: { page: 463, at: "Table 570" }, test: bare },
@@ -196,6 +197,6 @@ const record = (chip: RpProfile, extra: Pick<Datasheet, "modelled" | "notModelle
   ],
   ...extra,
 })
-const NOT_MODELLED: Claim[] = [{ what: "No ARM cores" }, { what: "No BOOTSEL drive" }, { what: "No UART boot" }, { what: "No regulator ripple" }, { what: "No QSPI signals" }, { what: "No HSTX picture" }, { what: "No cable on USB pins" }, { what: "No USB host mode" }]
+const NOT_MODELLED: Claim[] = [{ what: "No Arm Non-secure state" }, { what: "No BOOTSEL drive" }, { what: "No UART boot" }, { what: "No regulator ripple" }, { what: "No QSPI signals" }, { what: "No HSTX picture" }, { what: "No cable on USB pins" }, { what: "No USB host mode" }]
 rp2350a.datasheet = record(RP2350A_BARE, { modelled: [{ what: "Program from an external flash", cite: { doc: "raspberrypi-rp2350-hardware", page: 11, at: "§3.1" }, test: bare }, ...MODELLED], notModelled: NOT_MODELLED }, { page: 14, at: "§1" })
 rp2354a.datasheet = record(RP2354A, { modelled: [{ what: "Program from the flash inside", cite: { page: 1328, at: "§14.3" }, test: bare }, ...MODELLED], notModelled: [...NOT_MODELLED, { what: "No second flash or PSRAM" }] }, { page: 14, at: "Table 1" })

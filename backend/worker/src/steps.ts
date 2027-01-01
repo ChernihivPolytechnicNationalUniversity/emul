@@ -1,6 +1,7 @@
 import { closeSync, constants, openSync, statSync, writeSync } from "node:fs"
 import { languageOf } from "emul-shared/languages"
 import { isPicTarget, type ArduinoBoard, type SourceFile, type Target } from "emul-shared/source"
+import { hasPreparedCore } from "./prepared-core.ts"
 import { coreFor, librariesFor } from "./arduino.ts"
 
 const STEPS = "/job/steps"
@@ -16,7 +17,7 @@ export const expectSteps = (steps: number) => {
 export async function stepsOf(target: Target, files: SourceFile[], board: ArduinoBoard = "nano"): Promise<number> {
   const own = files.filter((f) => CODE.test(f.path)).length
   if (languageOf(files) !== "arduino") return own + (isPicTarget(target) ? 1 : 0)
-  if (target === "esp8266ex") return 2 * (own + 1)
+  if (hasPreparedCore(target)) return 2 * (own + 1)
   const libraries = await librariesFor(files.map((f) => f.content))
   return own + 1 + libraries.reduce((sum, l) => sum + l.sources.length, 0) + (await coreFor(board)).sources.length
 }

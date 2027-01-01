@@ -42,6 +42,24 @@ export function defaultMapExecutable(addr: number): boolean {
   return addr < 0x40000000 || (addr >= 0x60000000 && addr < 0xa0000000)
 }
 
+/** Armv8-M RBAR.AP: privileged and unprivileged rights (Armv8-M ARM). */
+const ACCESS_PERMISSIONS_V8: readonly (readonly [number, number])[] = [
+  [READ_WRITE, 0],
+  [READ_WRITE, READ_WRITE],
+  [READ, 0],
+  [READ, READ],
+]
+
+/** An Armv8-M region: from a base to a limit, both in 32-byte steps. */
+function decodeRegionV8(rbar: number, rlar: number): Region | null {
+  const base = (rbar & ~31) >>> 0
+  const last = (rlar | 31) >>> 0
+  if ((rlar & 1) === 0 || last < base) return null
+  const [privileged, unprivileged] = ACCESS_PERMISSIONS_V8[(rbar >>> 1) & 3]
+  const size = last - base + 1
+  return { base, size, subregion: size, disabledSubregions: 0, privileged, unprivileged, executeNever: (rbar & 1) !== 0 }
+}
+
 type Region = { base: number; size: number; subregion: number; disabledSubregions: number; privileged: number; unprivileged: number; executeNever: boolean }
 
 function decodeRegion(rbar: number, rasr: number): Region | null {
@@ -131,6 +149,7 @@ export class MemoryGuard implements MemoryPort {
   private mode = PRIVILEGED_UNDER_MPU
   private regions: Region[] = []
   private privilegedDefaultMap = false
+  private v8 = false
   private privileged = true
   private mpuInForce = true
   private configurations = 0
@@ -147,10 +166,11 @@ export class MemoryGuard implements MemoryPort {
     this.table = this.tables[PRIVILEGED_UNDER_MPU]
   }
 
-  configure(ctrl: number, rbar: ArrayLike<number>, rasr: ArrayLike<number>) {
+  configure(ctrl: number, rbar: ArrayLike<number>, rasr: ArrayLike<number>, v8 = false) {
+    this.v8 = v8
     const regions: Region[] = []
     for (let i = 0; i < rbar.length; i++) {
-      const r = decodeRegion(rbar[i], rasr[i])
+      const r = v8 ? decodeRegionV8(rbar[i], rasr[i]) : decodeRegion(rbar[i], rasr[i])
       if (r !== null) regions.push(r)
     }
     this.regions = regions
@@ -316,6 +336,7 @@ export class MemoryGuard implements MemoryPort {
     const defaultMap = defaultMapExecutable(a) ? READ_WRITE | EXEC : READ_WRITE
     if (!this.mpuInForce) return defaultMap
     const regions = this.regions
+    if (this.v8 && regions.filter((r) => a - r.base >= 0 && a - r.base < r.size).length > 1) return 0
     for (let i = regions.length - 1; i >= 0; i--) {
       const r = regions[i]
       const offset = (a - r.base) >>> 0
@@ -339,6 +360,8 @@ export class MemoryGuard implements MemoryPort {
   private regionBoundaryInside(start: number): boolean {
     if (!this.mpuInForce) return false
     for (const r of this.regions) {
+      const edge = (at: number) => at > start && at < start + PAGE
+      if (this.v8 && (edge(r.base) || edge(r.base + r.size))) return true
       const grain = r.disabledSubregions !== 0 ? r.subregion : r.size
       if (grain < PAGE && r.base < start + PAGE && start < r.base + r.size) return true
     }

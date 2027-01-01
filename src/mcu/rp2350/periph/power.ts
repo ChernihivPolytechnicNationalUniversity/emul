@@ -9,6 +9,7 @@ const TIMER_ALARM = 1 << 6
 const ALARM_ON = 1 << 4
 const WAKE_ON_ALARM = 1 << 5
 const CORE_OFF = 8
+const CACHE_OFF = 4
 const REFUSED = 1 << 10
 export const RESET_CAUSE = { POWER_ON: 1 << 16, BROWN_OUT: 1 << 17, RUN: 1 << 18, DEBUGGER: 1 << 19, RESCUE: 1 << 21, CORE_POWER: 1 << 25, SYSTEM_REQUEST: 1 << 27, WATCHDOG: 1 << 28 } as const
 
@@ -187,7 +188,7 @@ export class PowerManager implements Peripheral {
         this.regs.set(offset, wanted << 4)
         this.flags &= ~REFUSED
         if (wanted === this.state) break
-        if (wanted & 4 || (wanted & CORE_OFF && this.state & ~wanted & 3)) this.flags |= REFUSED
+        if ((wanted & CACHE_OFF && !(wanted & CORE_OFF)) || (wanted & CORE_OFF && this.state & ~wanted & 7)) this.flags |= REFUSED
         else if (wanted & CORE_OFF) this.waiting = wanted
         else this.state = wanted
         this.onState()

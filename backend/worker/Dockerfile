@@ -7,6 +7,7 @@
 # and assembly with Debian's gputils, the same as firmware/pic's test image. Rust is a pinned nightly
 # with the crates of backend/worker/rust compiled per board.
 ARG ESP8266=1
+ARG RP2350=1
 
 FROM debian:bookworm-slim AS sdcc
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl bzip2 g++ make bison flex libboost-dev zlib1g-dev texinfo gputils && rm -rf /var/lib/apt/lists/*
@@ -69,6 +70,22 @@ RUN node --experimental-strip-types backend/worker/scripts/prepare-esp8266.ts
 
 FROM esp8266-${ESP8266} AS esp8266
 
+FROM node:22-bookworm-slim AS rp2350-0
+RUN mkdir /opt/rp2350
+
+FROM node:22-bookworm-slim AS rp2350-1
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY backend/worker/toolchain/stage-rp2350.sh /toolchain/
+RUN sh /toolchain/stage-rp2350.sh /opt/rp2350
+COPY --from=deps /app/node_modules node_modules
+COPY --from=deps /app/backend/worker/node_modules backend/worker/node_modules
+COPY backend/shared/ backend/shared/
+COPY backend/worker/ backend/worker/
+RUN node --experimental-strip-types backend/worker/scripts/prepare-rp2350.ts
+
+FROM rp2350-${RP2350} AS rp2350
+
 FROM node:22-bookworm-slim AS tools
 RUN apt-get update && apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib gcc-avr binutils-avr avr-libc gputils gcc libc6-dev unzip ccache \
   && rm -rf /var/lib/apt/lists/*
@@ -78,6 +95,7 @@ COPY --from=hal /opt/hal /opt/hal
 COPY --from=hal /opt/arduino /opt/arduino
 COPY --from=sdcc /opt/sdcc /opt/sdcc
 COPY --from=esp8266 /opt/esp8266 /opt/esp8266
+COPY --from=rp2350 /opt/rp2350 /opt/rp2350
 COPY --from=rust /opt/rust /opt/rust
 ENV PATH=/opt/sdcc/bin:$PATH
 COPY --from=deps /app/node_modules node_modules

@@ -1,10 +1,7 @@
 import type { Problem } from "@/components/explorer/problems"
-import { datasetOf, isAppliance, reachable, ssidOf, type NetDoc, type Obstacle, type Wanted } from "@/net/doc"
+import { reachable, ssidOf, type NetDoc, type Obstacle, type Wanted } from "@/net/doc"
 import type { Network } from "@/net/network"
 import type { PhoneState, PhoneTrouble } from "@/net/ble/phone"
-import type { PanView } from "@/net/pan-view"
-import type { Appliances } from "@/net/thread/appliance"
-import { parseDataset } from "@/net/thread/dataset"
 
 export const wifiKey = (board: string) => `${board}:wifi`
 export const bluetoothKey = (board: string) => `${board}:bluetooth`
@@ -62,19 +59,6 @@ export const bluetoothProblems = (phones: ReadonlyMap<string, Pick<PhoneState, "
     return (state && bluetoothProblem(b, state)) ?? []
   })
 
-/** Thread bulbs and buttons that have looked for their network in vain. */
-export function applianceProblems(doc: NetDoc, appliances: Pick<Appliances, "get">, pan: Pick<PanView, "nodes">): Problem[] {
-  return doc.devices.flatMap((d): Problem[] => {
-    const wanted = isAppliance(d) && appliances.get(d.id)?.lost ? parseDataset(datasetOf(d)) : null
-    if (!wanted) return []
-    const near = [...pan.nodes].some(([id, n]) => id !== d.id && !doc.devices.some((x) => x.id === id) && n.channel === wanted.channel && n.pan === wanted.pan)
-    const [detail, fix] = near
-      ? ["A board uses the same channel and network number, but does not answer.", "Compare the dataset with what the board prints, and check the distance."]
-      : [`No board runs Thread on channel ${wanted.channel}, network 0x${wanted.pan.toString(16).padStart(4, "0")}.`, "Start a Thread program on a board, then give the device the dataset it prints."]
-    return [{ key: `net:${d.id}:thread`, severity: "warning", tab: "network", title: `${d.name} finds no Thread network`, detail, fix }]
-  })
-}
-
 export function networkProblems(doc: NetDoc, network: Pick<Network, "wantedBy" | "addressOf">, boards: readonly Board[], live: boolean): Problem[] {
   const out: Problem[] = []
   if (live)
@@ -84,7 +68,7 @@ export function networkProblems(doc: NetDoc, network: Pick<Network, "wantedBy" |
     }
   const holders = new Map<string, string>()
   for (const d of doc.devices) {
-    if (d.kind === "switch" || isAppliance(d)) continue
+    if (d.kind === "switch") continue
     const ip = d.ip ?? network.addressOf(d.id)
     if (!ip) {
       const near = [...reachable(doc, d.id)].flatMap((id) => doc.devices.find((x) => x.id === id && x.kind === "router") ?? [])

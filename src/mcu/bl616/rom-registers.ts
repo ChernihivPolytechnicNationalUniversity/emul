@@ -10,6 +10,11 @@ const AON = HBN + 0x800
 const EFUSE = 0x20056000
 const SF = 0x2000b000
 const SF_BUFFER = SF + 0x600
+const SF_IMAGE = SF + 0xa0
+const XIP = 0xa0000000
+const XIP_SIZE = 0x4000000
+/** What GLB_HW_RSV0 holds beside the crystal's kind once that is known (bl616_glb.h). */
+const CRYSTAL_KNOWN = 0x5800
 const COUNTER = 0xe000bff8
 const PAD = GLB + 0x8c4
 const WORD = 2 ** 32
@@ -252,17 +257,30 @@ export function registerRoutines(h: RegisterHost): Routines {
     h.busy(count / 40e6)
     return OK
   }
-  const flashView = (from: number, to: number, count: number) => flash(((from >>> 0) % 0x4000000) + read(SF + 0xa0), to, count)
+  /** Reads the flash the way the core sees it, from its very start whatever the offset of the program. */
+  const flashView = (from: number, to: number, count: number) => {
+    const offset = read(SF_IMAGE)
+    write(SF_IMAGE, 0)
+    store(to, load(XIP + ((from >>> 0) % XIP_SIZE), count))
+    write(SF_IMAGE, offset)
+    h.busy(count / 40e6)
+    return OK
+  }
   const region = (n: number) => SF + 0x200 + 0x80 * (n & 3)
   const swapped = (v: number) => ((v & 255) << 24) | ((v & 0xff00) << 8) | ((v >> 8) & 0xff00) | (v >>> 24)
   const keyWords = [4, 8, 6, 8]
-  const cipherKey = (big: boolean): Call => (a) => {
+  const cipherKey = (big: boolean, both = false): Call => (a) => {
     field(SF + 0x28, 1, 2, a[2])
-    if (a[1]) for (let n = 0; n < keyWords[a[2] & 3]; n++) write(region(a[0]) + 4 * (big ? n : 7 - n), big ? word(a[1] + 4 * n) : swapped(word(a[1] + 4 * n)))
+    if (a[1]) for (let n = 0; n < (both ? 8 : keyWords[a[2] & 3]); n++) write(region(a[0]) + 4 * (big ? n : 7 - n), big ? word(a[1] + 4 * n) : swapped(word(a[1] + 4 * n)))
   }
   const cipherVector = (big: boolean): Call => (a) => {
     if (!a[1]) return
     for (let n = 0; n < 3; n++) write(region(a[0]) + 0x20 + 4 * (big ? n : 3 - n), big ? word(a[1] + 4 * n) : swapped(word(a[1] + 4 * n)))
+    write(region(a[0]) + (big ? 0x2c : 0x20), big ? swapped(a[2]) : a[2])
+  }
+  const unitVector = (big: boolean): Call => (a) => {
+    if (!a[1]) return
+    for (let n = 0; n < 3; n++) write(region(a[0]) + 0x20 + 4 * (big ? n : n + 1), word(a[1] + 4 + 4 * n))
     write(region(a[0]) + (big ? 0x2c : 0x20), big ? swapped(a[2]) : a[2])
   }
   const delay = (n: number) => (n > 0 ? 8 | (n - 1) : 0)
@@ -271,6 +289,10 @@ export function registerRoutines(h: RegisterHost): Routines {
     field(SF + 4, 30, 1, n === 1 ? 1 : 0)
   }
   const none: Call = () => OK
+  const secondPort = (lag: number, inverted: number) => {
+    field(SF + 0xc0, 8, 4, delay(lag))
+    bitOf(SF + 0xc0, 2, inverted !== 0)
+  }
 
   const counts = () => {
     const low = read(COUNTER) >>> 0
@@ -390,6 +412,22 @@ export function registerRoutines(h: RegisterHost): Routines {
     GLB_Config_SDIO_Host_Reset_SDU: [96, (a) => field(GLB + 0x440, 1, 2, a[0] & 255 ? 0 : 3)],
     GLB_Config_SDIO_Host_Reset_System: [97, flag(GLB + 0x440, 3)],
     GLB_Get_MCU_System_CLK_Div: [99, (a) => (put(a[0], get(GLB + 0x90, 8, 8), 1), put(a[1], get(GLB + 0x90, 16, 8), 1))],
+    GLB_Get_Auto_Calc_Xtal_Type: [98, (a) => {
+      const v = read(GLB + 0x5c0)
+      const known = (v & 0xff00) === CRYSTAL_KNOWN
+      put(a[0], known ? v & 255 : 0, 1)
+      return known ? OK : ERROR
+    }],
+    GLB_Set_Auto_Calc_Xtal_Type: [125, (a) => field(GLB + 0x5c0, 0, 16, CRYSTAL_KNOWN | (a[0] & 255))],
+    GLB_Set_SSC_CLK_From_WIFIPLL: [159, (a) => {
+      bitOf(GLB + 0x840, 29, (a[0] & 255) !== 0)
+      wait(3)
+      for (const on of [1, 0, 1]) {
+        field(GLB + 0x840, 28, 1, on)
+        if (on === 0) wait(4)
+      }
+      return OK
+    }],
     GLB_Get_Reset_Reason: [100, (a) => put(a[0], read(GLB + 0x530) & 127)],
     GLB_IR_RX_GPIO_Sel: [101, (a) => {
       const pin = a[0] & 255
@@ -635,8 +673,21 @@ export function registerRoutines(h: RegisterHost): Routines {
       write(region(a[0]) + 0x34, a[4] >>> 10)
       write(region(a[0]) + 0x30, (a[3] >>> 10) | (a[2] & 255 ? 1 << 29 : 0) | (a[1] & 255 ? 1 << 30 : 0) | (a[5] & 255 ? 1 << 31 : 0))
     }],
-    SF_Ctrl_AES_XTS_Set_Key: [345, cipherKey(false)],
-    SF_Ctrl_AES_XTS_Set_Key_BE: [346, cipherKey(true)],
+    SF_Ctrl_AES_XTS_Set_IV: [343, unitVector(false)],
+    SF_Ctrl_AES_XTS_Set_IV_BE: [344, unitVector(true)],
+    SF_Ctrl_AES_XTS_Set_Key: [345, cipherKey(false, true)],
+    SF_Ctrl_AES_XTS_Set_Key_BE: [346, cipherKey(true, true)],
+    SF_Ctrl_Bank2_Enable: [347, (a) => {
+      if (!a[0]) return
+      const [, invertsOwn, inverted, lagsOwn, lag] = load(a[0], 5)
+      bitOf(SF + 0x9c, 3, invertsOwn !== 0)
+      if (invertsOwn) bitOf(SF + 0x9c, 2, inverted !== 0)
+      bitOf(SF + 0x9c, 12, lagsOwn !== 0)
+      if (lagsOwn) field(SF + 0x9c, 8, 4, delay(lag))
+      secondPort(lag, inverted)
+      field(SF + 0x70, 29, 2, 3)
+      field(SF + 0x70, 0, 2, 0)
+    }],
     SF_Ctrl_Cmds_Set: [348, (a) => {
       const [latency, core, on, mode, length] = load(a[0], 5)
       const second = (a[1] & 255) !== 0
@@ -662,6 +713,9 @@ export function registerRoutines(h: RegisterHost): Routines {
     SF_Ctrl_Flash_Read_Icache_Set: [353, none],
     SF_Ctrl_Lock_Flash_Image_Offset: [354, (a) => void bitOf(SF + 0x70, 7, (a[0] & 255) !== 0)],
     SF_Ctrl_Remap_Set: [355, (a) => void field(SF + 0x70, 26, 2, a[0])],
+    SF_Ctrl_Sbus2_Hold_Sram: [356, () => void field(SF + 0xc4, 28, 1, 1)],
+    SF_Ctrl_Sbus2_Release_Sram: [357, () => void field(SF + 0xc4, 28, 1, 0)],
+    SF_Ctrl_Sbus2_Set_Delay: [360, (a) => secondPort(a[0] & 255, a[1] & 255)],
     SF_Ctrl_Sbus_Select_Bank: [361, (a) => void bitOf(SF + 0x70, 31, (a[0] & 255) !== 0)],
     SF_Ctrl_SendCmd: [363, send],
     SF_Ctrl_Set_Clock_Delay: [364, (a) => void field(SF, 8, 4, delay(a[0] & 255))],

@@ -136,8 +136,8 @@ describe("rp2350 usb device", () => {
 })
 
 describe("rp2350 usb firmware", () => {
-  it("enumerates two serial ports, carries text both ways, and again after a replug (dev_multi_cdc)", () => {
-    const file = readFileSync(join(import.meta.dirname, "..", "data", "pico2", "dev_multi_cdc.bin"))
+  it.each(["pico2", "pico2-arm"])("enumerates two serial ports, carries text both ways, and again after a replug (%s)", (built) => {
+    const file = readFileSync(join(import.meta.dirname, "..", "data", built, "dev_multi_cdc.bin"))
     const m = new Rp2350()
     m.load(file.buffer.slice(file.byteOffset, file.byteOffset + file.length) as ArrayBuffer, "dev_multi_cdc.bin")
     const plug = (on: boolean) => {

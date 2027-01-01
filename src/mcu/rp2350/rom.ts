@@ -5,6 +5,20 @@ const LOOKUP = 0x7d00
 /** Where the cores start out of reset. */
 export const ROM_ENTRY = 0x7dfc
 const FUNCTIONS = 0x6000
+/** The lookup for Arm callers, whose functions have the Thumb bit in their address. */
+const ARM_LOOKUP = 0x7000
+/** Where an Arm core starts out of reset. */
+export const ARM_ENTRY = 0x7100
+/** Where core 1 stands once its program has come back from the function it was launched at. */
+export const ARM_DEAD = 0x7200
+const ARM_LOOKUP_POINTER = 0x16
+/** The table a debugger finds the routines by (RP2350 boot ROM, rom_table.S and arm8_bootrom_rt0.S). */
+const TABLE_POINTER = 0x14
+const TABLE = 0x7e00
+const ARM_SECURE = 4
+const DATA_ENTRY = 0x40
+/** The stack the vector table gives before any is set up: one that answers nothing (boot ROM, arm8_bootrom_rt0.S). */
+const NO_STACK = 0xf0000000
 const POINTERS = 0x5f00
 const SECTOR = 4096
 const PAGE = 256
@@ -18,6 +32,8 @@ const BAD_ALIGNMENT = -11
 const BOOT_RAM = 0x400e0000
 /** What the boot ROM leaves in boot RAM: the function that makes flash readable again, which here has nothing to do and returns, and the flash's description, 16 MB at chip select 0 (RP2350 datasheet, 5.2.7 and 5.4.8.5). */
 export const LEFT_IN_BOOT_RAM: Record<number, number> = { 0: 0x8067, 0x300: 0x0c00 }
+/** The same function for an Arm core: BX LR. */
+export const ARM_FLASH_SETUP = 0x4770
 const DATA = { XF: BOOT_RAM, FD: BOOT_RAM + 0x300 }
 const code = (c: string) => c.charCodeAt(0) | (c.charCodeAt(1) << 8)
 
@@ -137,9 +153,24 @@ export class Rom {
       this.entries.set(code(name), POINTERS + 4 * n)
     })
     this.calls.set(LOOKUP, (a) => this.entries.get(a[0] & 0xffff) ?? 0)
+    v.setUint32(0, NO_STACK, true)
+    v.setUint32(4, ARM_ENTRY | 1, true)
+    v.setUint16(ARM_LOOKUP_POINTER, ARM_LOOKUP | 1, true)
+    v.setUint16(TABLE_POINTER, TABLE, true)
+    ;[...this.entries].forEach(([name, at], n) => [name, at < FUNCTIONS ? DATA_ENTRY : ARM_SECURE, at < FUNCTIONS ? at : at | 1].forEach((half, k) => v.setUint16(TABLE + 6 * n + 2 * k, half, true)))
   }
   at(pc: number) {
     return this.calls.get(pc)
+  }
+  atArm(pc: number): RomCall | undefined {
+    if (pc !== ARM_LOOKUP) return pc >= FUNCTIONS && pc < ARM_LOOKUP ? this.calls.get(pc) : undefined
+    return (a) => {
+      const at = this.entries.get(a[0] & 0xffff) ?? 0
+      return at >= FUNCTIONS ? at | 1 : at
+    }
+  }
+  restartsArm(pc: number) {
+    return pc === ARM_ENTRY
   }
   restarts(pc: number) {
     return pc === ROM_ENTRY

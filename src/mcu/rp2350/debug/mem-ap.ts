@@ -1,7 +1,7 @@
 export class BusFault extends Error {}
 
 export type Downstream = { read(addr: number, size: 1 | 2 | 4): number; write(addr: number, value: number, size: 1 | 2 | 4): void }
-export type MemApSpec = { idr: number; part: number; csw: number; protection: number; narrow: boolean }
+export type MemApSpec = { idr: number; part: number; csw: number; protection: number; narrow: boolean; base?: number }
 
 const CSW_ENABLED = (1 << 23) | (1 << 6)
 const ERRSTOP = 1 << 17
@@ -11,6 +11,7 @@ const WORD = 2
 const SEGMENT = 0x3ff
 const CFG = 0x101a0
 const NO_ENTRY = 2
+const ENTRY = 3
 const CLAIM_TAGS = 3
 const ARM = { bank: 4, code: 0x3b }
 
@@ -84,7 +85,7 @@ export class MemAp {
       case 0xd04: return view.tar
       case 0xd24: return view.failed ? 1 : 0
       case 0xdf4: return CFG
-      case 0xdf8: return NO_ENTRY
+      case 0xdf8: return this.spec.base === undefined ? NO_ENTRY : this.spec.base | ENTRY
       case 0xdfc: return this.spec.idr
       case 0xf00: return view.integration
       case 0xfa0: return CLAIM_TAGS

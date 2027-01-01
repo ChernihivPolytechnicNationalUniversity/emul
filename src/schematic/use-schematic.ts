@@ -1,7 +1,7 @@
 export type { FollowedDoc, SinceThen } from "./history"
 import { edited, moduleEdit, partEdit, projectEdit, unrecorded, type Edit, followed, redone, startingWith, undone, type FollowedDoc, type History, throughout } from "./history"
 import * as React from "react"
-import { isOptLevel, type SourceFile } from "emul-shared/source"
+import { isOptLevel, isRp2350Arch, type SourceFile } from "emul-shared/source"
 import { isNetlist } from "emul-shared/hdl"
 import { normalizeDrafts, normalizeFiles } from "@/project/files"
 import { normalizeDebug } from "@/debug/saved"
@@ -58,9 +58,9 @@ function checked(saved: PlacedObject): PlacedObject {
   if (!o.project && !o.drafts && !o.build && !o.debug) return o
   const { project, drafts, build, debug, ...rest } = o
   const kept = normalizeDrafts(drafts)
-  const opt = build?.opt
+  const options = { ...(isOptLevel(build?.opt) && { opt: build.opt }), ...(isRp2350Arch(build?.arch) && { arch: build.arch }) }
   const repaired = normalizeDebug(debug)
-  return { ...rest, ...(project && { project: normalizeFiles(project) }), ...(kept && { drafts: kept }), ...(isOptLevel(opt) && { build: { opt } }), ...(repaired && { debug: repaired }) }
+  return { ...rest, ...(project && { project: normalizeFiles(project) }), ...(kept && { drafts: kept }), ...(Object.keys(options).length && { build: options }), ...(repaired && { debug: repaired }) }
 }
 
 export function checkedLibrary(library: unknown): HdlModule[] | undefined {
@@ -473,8 +473,12 @@ export function useSchematic(grid: number) {
     }, { slice: "project", key: id })
   }, [setDoc])
 
-  const setBuild = React.useCallback((id: string, build: NonNullable<PlacedObject["build"]>) => {
-    setDoc((d) => ({ ...d, objects: d.objects.map((o) => (o.id === id ? { ...o, build } : o)) }), { slice: "build", key: id })
+  /** How a board's project is compiled, and its files when they name the same choice: one step to undo. */
+  const setBuild = React.useCallback((id: string, build: NonNullable<PlacedObject["build"]>, project?: SourceFile[]) => {
+    const set = (change: Partial<PlacedObject>) => (d: Schematic) => ({ ...d, objects: d.objects.map((o) => (o.id === id ? { ...o, ...change } : o)) })
+    const move = project && {}
+    setDoc(set({ build }), { slice: "build", key: id, move })
+    if (project) setDoc(set({ project }), { slice: "project", key: id, move })
   }, [setDoc])
 
   const setDebug = React.useCallback((id: string, fn: (d: BoardDebug) => BoardDebug, byItself = false) => {

@@ -10,7 +10,7 @@ const CACHE_S = 60 * 60
 const DAY_S = 24 * CACHE_S
 const MOST_BESIDE = 40
 const VERSION = "^[0-9][0-9A-Za-z.+-]{0,63}$"
-const ARCHITECTURE: Partial<Record<Target, string>> = { atmega328p: "avr", esp8266ex: "esp8266" }
+const ARCHITECTURE: Partial<Record<Target, string>> = { atmega328p: "avr", esp8266ex: "esp8266", rp2350a: "rp2040" }
 const CRATES = "https://crates.io/api/v1/crates"
 
 let listed: { at: number; read: Promise<Listed[]> } | null = null

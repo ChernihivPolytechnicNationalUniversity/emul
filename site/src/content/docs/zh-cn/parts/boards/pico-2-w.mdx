@@ -1,6 +1,6 @@
 ---
 title: "Raspberry Pi Pico 2 W 开发板"
-description: "在 εmul 中运行 Raspberry Pi Pico 2 W 的 RISC-V 固件：加入 Wi-Fi 网络，通过蓝牙与手机通信，点亮接在无线芯片上的 LED，并测量 VSYS。"
+description: "在 εmul 中运行 Raspberry Pi Pico 2 W 的 Arm 或 RISC-V 固件：加入 Wi-Fi 网络，通过蓝牙与手机通信，点亮接在无线芯片上的 LED，并测量 VSYS。"
 part: pico-2-w
 verified: 2027-01-01
 ---
@@ -11,7 +11,7 @@ import Example from "~/components/Example.astro"
 
 <PartSpecs id="pico-2-w" />
 
-Pico 2 W 是带无线芯片的 [Pico 2](part:pico-2)，芯片型号为 CYW43439，装在金属屏蔽罩下。四十个接点的名称和位置都没有变，但绿色 LED 的接法不同：它接在无线芯片上，所以普通的 Pico 2 程序无法点亮它。εmul 支持它的 Wi-Fi 和低功耗蓝牙。**RP2350 有两种核心，εmul 只运行其中的 RISC-V 核心。**
+Pico 2 W 是带无线芯片的 [Pico 2](part:pico-2)，芯片型号为 CYW43439，装在金属屏蔽罩下。四十个接点的名称和位置都没有变，但绿色 LED 的接法不同：它接在无线芯片上，所以普通的 Pico 2 程序无法点亮它。εmul 支持它的 Wi-Fi 和低功耗蓝牙。**RP2350 的 Arm 和 RISC-V 两种核心都能运行。**
 
 ## 引脚
 
@@ -58,11 +58,9 @@ Pico 2 W 是带无线芯片的 [Pico 2](part:pico-2)，芯片型号为 CYW43439�
 
 无线芯片还有自己的引脚，驱动程序按名称访问它们：
 
-| 引脚 | SDK 中的名称 | 用途 |
-| --- | --- | --- |
-| WL_GPIO0 | `CYW43_WL_GPIO_LED_PIN` | 绿色 LED |
-| WL_GPIO1 | `CYW43_WL_GPIO_SMPS_PIN` | 使 3.3 V 电源更平稳 |
-| WL_GPIO2 | `CYW43_WL_GPIO_VBUS_PIN` | 插着 USB 线时为高 |
+- `CYW43_WL_GPIO_LED_PIN` 是 WL_GPIO0，即绿色 LED。
+- `CYW43_WL_GPIO_SMPS_PIN` 是 WL_GPIO1，为高时 3.3 V 电源更平稳。
+- `CYW43_WL_GPIO_VBUS_PIN` 是 WL_GPIO2，插着 USB 线时读出高电平。
 
 用 `cyw43_arch_gpio_put()` 和 `cyw43_arch_gpio_get()` 控制和读取它们。每次调用都要向另一块芯片发送消息并等待回答，比 `gpio_put()` 慢得多，因此不要在中断中调用。
 
@@ -78,10 +76,11 @@ Pico 2 W 是带无线芯片的 [Pico 2](part:pico-2)，芯片型号为 CYW43439�
 
 ```sh
 export PICO_SDK_PATH=~/pico-sdk
-export PICO_TOOLCHAIN_PATH=/opt/riscv/riscv-toolchain-14
-cmake -B build -DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350-riscv
+cmake -B build -DPICO_BOARD=pico2_w
 cmake --build build
 ```
+
+这样编译出的程序用于 Arm 核心。按 RISC-V 编译的方法见 [Pico 2](part:pico-2) 的页面。
 
 在 `CMakeLists.txt` 中链接程序需要的库：
 
@@ -89,7 +88,7 @@ cmake --build build
 - `pico_cyw43_arch_lwip_threadsafe_background`：Wi-Fi
 - `pico_btstack_ble`、`pico_btstack_cyw43`：低功耗蓝牙
 
-lwIP 和 BTstack 还各需要一个设置文件：`lwipopts.h` 和 `btstack_config.h`。[Pico 示例](https://github.com/raspberrypi/pico-examples)中有现成的文件。在 Arduino IDE 中选择 *Raspberry Pi Pico 2W* 和 *CPU Architecture: RISC-V*。
+lwIP 和 BTstack 还各需要一个设置文件：`lwipopts.h` 和 `btstack_config.h`。[Pico 示例](https://github.com/raspberrypi/pico-examples)中有现成的文件。在 Arduino IDE 中选择 *Raspberry Pi Pico 2W*，并让 *CPU Architecture* 保持 *ARM*：使用 6.5.0 版支持包时，RISC-V 程序在无线芯片启动之前就会停止，原因见 [Pico 2](part:pico-2) 的页面。用 εmul 的 **Compile** 编译的 RISC-V 程序可以正常运行。
 
 ### 供电
 
@@ -99,7 +98,9 @@ USB 的 5 V 送到 **VBUS**，再经一个肖特基[二极管](part:diode)到达
 
 ## 在仿真器中
 
-**εmul 不能为这块开发板编译程序。**请选中开发板，在 *Firmware* 中点击 *Load…*，选择按 RISC-V 编译的 `.elf`、`.uf2`、`.hex` 或 `.bin` 文件，然后点击 *Run*。约半秒后 LED 才有反应，这是驱动程序启动无线芯片所需的时间。
+选中开发板并打开 *Code*。点击 **Compile**，Arduino 程序会编译并装入开发板。旁边的列表用来选择核心：*Arm* 或 *RISC-V*。两种核心都可以使用 Wi-Fi，不能使用蓝牙。网络名填 `emul`，密码留空。
+
+用 Pico SDK 编译的程序，请在 *Firmware* 中点击 *Load…*，选择 `.elf`、`.uf2`、`.hex` 或 `.bin` 文件，然后点击 *Run*。约半秒后 LED 才有反应，这是驱动程序启动无线芯片所需的时间。
 
 驱动程序无需修改。它通过总线把固件逐位送入无线芯片，但 εmul 并不执行这段固件，而是自己回答驱动程序的消息。
 
@@ -107,7 +108,7 @@ USB 的 5 V 送到 **VBUS**，再经一个肖特基[二极管](part:diode)到达
 | --- | --- |
 | 经典蓝牙 | 只有低功耗蓝牙可用 |
 | 无线芯片的电流 | 不计入 |
-| Arm 核心 | Arm 程序无法启动 |
+| Arm 非安全状态 | 程序切换时停止 |
 | BOOTSEL 磁盘 | 在 *Firmware* 中加载文件 |
 
 如果程序向无线芯片提出 εmul 不认识的要求，*Problems* 会给出提示。其余功能与 Pico 2 相同：定时器、UART、I²C、SPI、PWM、模数转换器、DMA、PIO，以及作为设备的 USB。

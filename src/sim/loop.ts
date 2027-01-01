@@ -34,7 +34,7 @@ import { AIR_PROP, EXACT_PROP, FLASH_PROP, OBJECT_PROP } from "@/net/air-props"
 import { coilTrouble, crystalSide, crystalTrouble, flashOf, supplyTrouble, type CircuitTrouble, type FoundFlash } from "./mcu-circuit"
 import { BoardWires, type EthernetMac } from "@/net/wire"
 import { CoreEthernet } from "./core-ethernet"
-import { makeCore, PAD_KEYS, RemoteCore, type CoreHost, type CoreStatus, type CoreTransport, type PanelWiring } from "./core-host"
+import { makeCore, PAD_KEYS, RemoteCore, runsEmpty, type CoreHost, type CoreStatus, type CoreTransport, type PanelWiring } from "./core-host"
 import { NO_READBACK, PadRelease, releaseKind, Surroundings } from "./readback"
 import { ledLight } from "./led-light"
 import type { BreakpointSpec, CoreDebugCommand, DebugStop, InspectReply, InspectRequest } from "@/debug/protocol"
@@ -44,6 +44,8 @@ import type { BreakpointSpec, CoreDebugCommand, DebugStop, InspectReply, Inspect
  * between two solver batches; a finger on a real button cannot, so the release is held back.
  */
 const MIN_PRESS = 0.05
+/** What stands for the image of a chip that runs with an empty flash. */
+const NO_PROGRAM = "none"
 
 /** An encoder shaft: its contacts' part keys, quarter-cycles per detent, seconds per quarter, bounce time (0: none). */
 type Knob = { a: string; b: string; phases: number; quarter: number; bounce: number; seedKey: string }
@@ -1467,12 +1469,12 @@ export class SimLoop {
     if (this.dc) return
     const seen = new Set<string>()
     for (const obj of this.doc.objects) {
-      const data = obj.props?.firmwareData
+      const def = getDef(obj.def)
+      const data = obj.props?.firmwareData || (def?.chip && runsEmpty(def.chip) ? NO_PROGRAM : "")
       if (!data) continue
       seen.add(obj.id)
-      const def = getDef(obj.def)
       let inst = this.mcus.get(obj.id)
-      if (inst && inst.mcu.chip.id !== def?.chip) {
+      if (inst && (inst.mcu.chip.id !== def?.chip || (inst.loadedFrom === NO_PROGRAM) !== (data === NO_PROGRAM))) {
         this.dropMcu(inst)
         inst = undefined
       }
@@ -1491,9 +1493,9 @@ export class SimLoop {
       }
       if (inst.loadedFrom !== data) {
         const had = inst.data
-        const image = decodeBase64(data)
+        const image = data === NO_PROGRAM ? new ArrayBuffer(0) : decodeBase64(data)
         inst.loadedFrom = data
-        inst.name = obj.props?.firmware ?? "firmware"
+        inst.name = data === NO_PROGRAM ? "" : (obj.props?.firmware ?? "firmware")
         inst.data = image
         if (had && isWithoutDebug(new Uint8Array(had), new Uint8Array(image))) {
           inst.mcu.attachImage?.(image.slice(0), inst.name)

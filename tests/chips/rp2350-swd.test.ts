@@ -291,7 +291,7 @@ describe("rp2350 self-hosted debug", () => {
       for (let n = 0; n < bits; n++) cycle((v >>> n) & 1)
     }
     send(0xff, 8)
-    for (const w of [0x19bc0ea2, 0xe3ddafe9, 0x86852d95, 0x6209f392]) send(w, 32)
+    for (const w of [0x6209f392, 0x86852d95, 0xe3ddafe9, 0x19bc0ea2]) send(w, 32)
     send(0x1a0, 12)
     for (let n = 0; n < 50; n++) cycle(1)
     send(0, 2)

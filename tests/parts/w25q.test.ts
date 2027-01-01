@@ -224,6 +224,10 @@ describe("w25q serial flash", () => {
     im.m.level("IO3", false)
     expect.soft(im.m.ask([0x9f]), "/HOLD low").toEqual([null])
     im.m.level("IO3", true)
+    im.m.volts.IO3 = NaN
+    im.m.wait(1e-5)
+    expect.soft(im.troubles(), "/HOLD open, chip not selected").toContain("hold")
+    im.m.level("IO3", true)
     im.set(0x31, 0x02)
     expect.soft(quad()).toEqual([0x5a])
   })

@@ -101,7 +101,8 @@ export class Rp2350Core implements CoreHost {
   }
   load(data: ArrayBuffer, name: string) {
     try {
-      this.mcu.load(data, name)
+      if (data.byteLength) this.mcu.load(data, name)
+      else this.mcu.erase()
     } catch (e) {
       this.mcu.firmware = null
       this.mcu.halted = new CpuHalt("fault", `cannot load firmware: ${(e as Error).message}`, 0)
@@ -120,7 +121,7 @@ export class Rp2350Core implements CoreHost {
   }
   runOnBattery() {}
   halt(reason: string) {
-    this.mcu.halted = new CpuHalt("fault", reason, this.mcu.cores[0].pc)
+    this.mcu.halted = new CpuHalt("fault", reason, this.mcu.sockets[0].pc)
   }
   setClockSources(hse: ClockSource | null) {
     if (!this.chip.bare) return
@@ -311,7 +312,7 @@ export class Rp2350Core implements CoreHost {
   }
 
   private busyShares() {
-    const { cores, time } = this.mcu
+    const { sockets: cores, time } = this.mcu
     const passed = (time - this.meter.time) * this.mcu.systemHz
     const share = (n: number) => (passed > 0 ? Math.min(1, (cores[n].instructions - this.meter.instructions[n]) / passed) : 0)
     const busy = [share(0), share(1)]
@@ -324,7 +325,7 @@ export class Rp2350Core implements CoreHost {
     if (mode === "off") return e.powerDown
     if (mode === "dormant") return e.dormant
     const scale = this.mcu.systemHz / 150e6
-    return Math.max(e.dormant, (mode === "sleep" ? e.sleep : e.run + (this.mcu.cores[1].waiting ? 0 : e.secondCore)) * scale)
+    return Math.max(e.dormant, (mode === "sleep" ? e.sleep : e.run + (this.mcu.sockets[1].waiting ? 0 : e.secondCore)) * scale)
   }
   supplyCurrent() {
     if (this.stepIdd !== null) {
@@ -390,8 +391,10 @@ export class Rp2350Core implements CoreHost {
     const m = this.mcu
     const found: string[] = []
     if (m.problem) found.push(m.problem)
-    m.cores.forEach((c, n) => {
-      if (c.lockup) found.push(`core ${n} stopped: ${faultText(c.lockup.cause)} at 0x${c.lockup.pc.toString(16)}, and the program has no handler for it`)
+    m.sockets.forEach((c, n) => {
+      if (!c.lockup) return
+      const at = `at 0x${c.lockup.pc.toString(16)}`
+      found.push("detail" in c.lockup ? `core ${n} stopped ${at}: ${c.lockup.detail}` : `core ${n} stopped: ${faultText(c.lockup.cause)} ${at}, and the program has no handler for it`)
     })
     return found
   }
@@ -405,11 +408,11 @@ export class Rp2350Core implements CoreHost {
       running: this.running && !m.bootloader,
       halted: m.halted?.message ?? null,
       time: m.time,
-      pc: m.cores[0].pc,
-      instructions: m.cores[0].instructions + m.cores[1].instructions,
+      pc: m.sockets[0].pc,
+      instructions: m.sockets[0].instructions + m.sockets[1].instructions,
       sysclk: this.loaded ? m.systemHz : 0,
       faults: this.problems(),
-      waiting: m.bootloader && m.problem ? { state: "not running", detail: m.problem } : m.bootloader ? { state: "USB boot", detail: "The chip was started in its USB bootloader (BOOTSEL held, or the program asked for it) and waits for a UF2 file instead of running the program." } : undefined,
+      waiting: m.bootloader && m.problem ? { state: "not running", detail: m.problem } : m.bootloader && m.erased ? { state: "USB boot", detail: "There is no program in the flash, so the chip waits in its USB bootloader for a UF2 file." } : m.bootloader ? { state: "USB boot", detail: "The chip was started in its USB bootloader (BOOTSEL held, or the program asked for it) and waits for a UF2 file instead of running the program." } : undefined,
       refused: m.radio?.refused.size ? [...m.radio.refused] : undefined,
       unmodelled: this.unmodelled(),
       resets: m.resets,

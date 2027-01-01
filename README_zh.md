@@ -55,7 +55,7 @@
 | STM32 | [Nucleo-F446RE](firmware/nucleo-f446re/)、Nucleo-F429ZI、Nucleo-F767ZI、[Nucleo-L476RG](firmware/nucleo-l476rg/)、STM32F4 Discovery、Open746I-C、Olimex STM32-E407 和 STM32-H405、Netduino Plus 2、WeAct Black Pill（F411、F401） |
 | Arduino | Uno R3、Nano |
 | ESP8266 | NodeMCU、NodeMCU V3、D1 mini、WeMos D1 R1 和 R2、ESP-01、ESP-01S、ESP-12E |
-| RP2350 | Raspberry Pi Pico 2 和 Pico 2 W，运行其 RISC-V 核心，固件需自行编译。W 支持 Wi-Fi 和低功耗蓝牙 |
+| RP2350 | Raspberry Pi Pico 2 和 Pico 2 W。Arduino 程序可在网站上为 Arm 或 RISC-V 核心编译，自行编译的固件也可运行在这两种核心上。W 支持 Wi-Fi 和低功耗蓝牙 |
 | BL616 | Sipeed M0S Dock，支持 Wi-Fi 和低功耗蓝牙，固件需自行编译 |
 | PIC | PIC16F627、628 和 648A（单独芯片） |
 

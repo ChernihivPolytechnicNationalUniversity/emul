@@ -2,7 +2,7 @@ import type { RmiiPads } from "@/mcu/periph/eth"
 import type { PhyModel } from "@/mcu/periph/lan8742a"
 import type { EthernetSocket } from "./ethernet-connector"
 import type { Characteristic } from "./characteristics"
-import type { OptLevel, SourceFile } from "emul-shared/source"
+import type { OptLevel, Rp2350Arch, SourceFile } from "emul-shared/source"
 import type { HdlNetlist } from "emul-shared/hdl"
 import type { BreakpointSpec } from "@/debug/protocol"
 import type { MemoryRegion } from "@/mcu/chip"
@@ -802,7 +802,7 @@ export type PlacedObject = {
   project?: SourceFile[]
   drafts?: Drafts
   /** How the project is compiled. Outside the undo history, like the project. */
-  build?: { opt?: OptLevel }
+  build?: { opt?: OptLevel; arch?: Rp2350Arch }
   /** What the debugger keeps for the board. Outside the undo history, like the project. */
   debug?: BoardDebug
 }

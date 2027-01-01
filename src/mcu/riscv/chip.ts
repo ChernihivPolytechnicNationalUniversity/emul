@@ -208,6 +208,7 @@ export abstract class RvChip {
     if (cmd.op === "breakpoints") d.setBreakpoints(cmd.list)
     else if (cmd.op === "catch") d.catchFaults = cmd.faults
     else if (cmd.op === "resume") d.resume()
+    else if (this.cpu.lockup) d.onStuck("exception", { exception: this.cpu.lockup.cause })
     else d.step(cmd.step)
   }
   get debugStop(): DebugStop | null {

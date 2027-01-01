@@ -16,8 +16,10 @@
 #include "openthread/ip6.h"
 #include "openthread/thread.h"
 
+#define LED GPIO_PIN_17
 #define LAMP GPIO_PIN_27
-#define BUTTON GPIO_PIN_2
+#define BUTTON GPIO_PIN_11
+#define BOOT GPIO_PIN_2
 
 static const uint8_t NETWORK[] = {
     0x0e, 8, 0, 0, 0, 0, 0, 1, 0, 0,
@@ -36,8 +38,13 @@ static bool lit;
 static void light(bool on)
 {
     lit = on;
-    if (on) bflb_gpio_reset(gpio, LAMP);
-    else bflb_gpio_set(gpio, LAMP);
+    if (on) {
+        bflb_gpio_set(gpio, LED);
+        bflb_gpio_reset(gpio, LAMP);
+    } else {
+        bflb_gpio_reset(gpio, LED);
+        bflb_gpio_set(gpio, LAMP);
+    }
 }
 
 static void on_light(void *context, otMessage *message, const otMessageInfo *from)
@@ -116,7 +123,7 @@ static void button(void *unused)
     radio_init();
     otrStart();
     for (;;) {
-        bool now = bflb_gpio_read(gpio, BUTTON);
+        bool now = !bflb_gpio_read(gpio, BUTTON) || bflb_gpio_read(gpio, BOOT);
         if (now && !pressed) {
             otrLock();
             light(!lit);
@@ -131,8 +138,10 @@ static void button(void *unused)
 int main(void)
 {
     gpio = bflb_device_get_by_name("gpio");
-    bflb_gpio_init(gpio, LAMP, GPIO_OUTPUT | GPIO_SMT_EN | GPIO_DRV_0);
-    bflb_gpio_init(gpio, BUTTON, GPIO_INPUT | GPIO_SMT_EN);
+    bflb_gpio_init(gpio, LED, GPIO_OUTPUT | GPIO_FLOAT | GPIO_DRV_1);
+    bflb_gpio_init(gpio, LAMP, GPIO_OUTPUT | GPIO_FLOAT | GPIO_DRV_0);
+    bflb_gpio_init(gpio, BUTTON, GPIO_INPUT | GPIO_PULLUP | GPIO_SMT_EN);
+    bflb_gpio_init(gpio, BOOT, GPIO_INPUT | GPIO_FLOAT | GPIO_SMT_EN);
     light(false);
     ot_uart_init(bflb_device_get_by_name("uart0"));
     return xTaskCreate(button, "button", 1024, NULL, 15, NULL) != pdPASS;

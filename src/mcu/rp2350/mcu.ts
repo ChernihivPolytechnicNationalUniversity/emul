@@ -1,7 +1,8 @@
-import type { Firmware } from "../elf"
+import { EM_ARM, type Firmware } from "../elf"
 import type { CoreDebugCommand, DebugStop, DebugWrite, InspectReply, InspectRequest, MemoryChunk } from "@/debug/protocol"
 import { CoreDebugger, DBG_STEP_QUIET, DBG_STOP } from "../debugger"
-import { CpuHalt, emulatorError } from "../faults"
+import { CpuHalt, EXC, emulatorError } from "../faults"
+import { armRegisters, writeArmRegister } from "../arm-registers"
 import { registersOf, RvDebugTarget, writeRegister } from "../riscv/debug"
 import { UsbHost, type UsbCommand } from "@/usb/host"
 import type { PadDrive } from "../periph/gpio"
@@ -11,11 +12,14 @@ import type { RvInsn } from "../riscv/decode"
 import { DEBUG_CAUSE, HartDebug } from "../riscv/hart-debug"
 import type { RvMemory } from "../riscv/jit"
 import { HAZARD3_TIMING } from "../riscv/timing"
+import { HALT } from "../v8m/debug"
+import { BusFault as NoAnswer } from "../bus"
 import { DebugBus } from "./debug/debug-bus"
-import { BusFault } from "./debug/mem-ap"
+import { BusFault, type Downstream } from "./debug/mem-ap"
 import { SerialWire, SWDIO } from "./debug/serial-wire"
 import { SwDp } from "./debug/sw-dp"
-import { bootImage, parseImage } from "./image"
+import { ArmCore, noAnswer, type ArmHost } from "./arm/core"
+import { type Architecture, type BootImage, bootImage, parseImage } from "./image"
 import { InterruptController } from "./interrupts"
 import { Adc } from "./periph/adc"
 import { Clocks } from "./periph/clocks"
@@ -36,7 +40,7 @@ import { Timer } from "./periph/timer"
 import { Uart } from "./periph/uart"
 import { Usb } from "./periph/usb"
 import { Watchdog } from "./periph/watchdog"
-import { LEFT_IN_BOOT_RAM, Rom, ROM_END, ROM_ENTRY, type RomHost } from "./rom"
+import { ARM_DEAD, ARM_ENTRY, ARM_FLASH_SETUP, LEFT_IN_BOOT_RAM, Rom, ROM_END, ROM_ENTRY, type RomHost } from "./rom"
 import { FLASH, IRQ, NEVER, PINS, type Peripheral, SRAM, SRAM_SIZE, type Soc, XOSC_HZ } from "./soc"
 
 const MISA = 0x40901105
@@ -46,7 +50,13 @@ const IDENTITY: Record<number, number> = { 0xf11: 0x493, 0xf12: 0x1b, 0xf13: 0x8
 const EXCLUSIVE_GRACE = 64
 const RESET_BITS = 0x1fffffff
 const ALL_RESET = RESET_BITS
+/** PSM WDSEL.PROC_COLD: the watchdog also resets what the debugger has set in the Arm cores (RP2350 boot ROM, varm_apis.c). */
+const PROC_COLD = 1
+const PPB = 0xe00
 const DORMANT = 0x636f6d61
+/** XOSC CTRL.ENABLE keeps its value when written with anything else (RP2350 datasheet, table 631). */
+const XOSC_ENABLE = 0xfab
+const XOSC_DISABLE = 0xd1e
 const VECTOR = 0xb007c0d3 | 0
 /** Registers whose bits a one clears: the set and clear aliases reach them as the plain write does, which the SDK relies on. */
 const CLEARED_BY_ONE: Record<string, readonly number[]> = {
@@ -64,6 +74,11 @@ const DREQ = { SPI: 24, UART: 28, PWM_WRAP: 32, I2C: 44, ADC: 48, HSTX: 52, SHA2
 export const RESET = { POWER_ON: 1, RUN: 2, WATCHDOG: 3, SOFTWARE: 4, POWER_DOWN: 5, DEBUGGER: 6, RESCUE: 7 } as const
 const TRIGGERS = 4
 const CORESIGHT = 0x4014
+const ARCHSEL = 0x158
+const ROM_CALL_CYCLES = 20
+const APB = 4
+/** What the APB bridge adds to an access of one cycle (RP2350 datasheet, 2.1.4). */
+const APB_WAITS = { read: 2, write: 3 } as const
 const RESETS = ["adc", "busctrl", "dma", "hstx", "i2c0", "i2c1", "io_bank0", "io_qspi", "jtag", "pads_bank0", "pads_qspi", "pio0", "pio1", "pio2", "pll_sys", "pll_usb", "pwm", "sha256", "spi0", "spi1", "syscfg", "sysinfo", "tbman", "timer0", "timer1", "trng", "uart0", "uart1", "usbctrl"]
 
 type Block = { read: (offset: number) => number; write: (offset: number, value: number, raw: number) => void; name: string; peek?: (offset: number) => number }
@@ -79,6 +94,12 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
   readonly serialWire: SerialWire
   private readonly code = new Uint8Array(SRAM_SIZE / 2 + 1)
   readonly cores: [RvCpu, RvCpu]
+  private readonly arms: [ArmCore, ArmCore]
+  /** The processor in each of the two sockets (RP2350 datasheet, 3.9). */
+  readonly sockets: [RvCpu | ArmCore, RvCpu | ArmCore]
+  /** ARCHSEL: a bit for each socket, set for RISC-V. */
+  private archsel = 3
+  private sampled = 3
   readonly controllers = [new InterruptController(), new InterruptController()] as const
   readonly clocks = new Clocks()
   readonly ticks: Ticks
@@ -172,6 +193,22 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     }
     const core = (hart: number) => new RvCpu({ isa: { bitmanip: true, zcmp: true }, timing: HAZARD3_TIMING, misa: MISA, hart, misaligned: false, resetVector: ROM_ENTRY } satisfies RvConfig, this, this, memory)
     this.cores = [core(0), core(1)]
+    this.sockets = [this.cores[0], this.cores[1]]
+    const host = this.armHost()
+    this.arms = [new ArmCore(0, host), new ArmCore(1, host)]
+    this.arms.forEach((c, n) => {
+      c.onResetRequest = () => this.resetArm(n)
+      c.onHalt = (reason) => this.haltArm(n, reason)
+      c.debug.host = {
+        halt: (reason) => this.whenDone(n, () => this.haltArm(n, reason)),
+        resume: () => this.resumeArm(n),
+        reset: () => this.whenDone(n, () => this.resetArm(n)),
+        get lockedUp() {
+          return c.lockup !== null
+        },
+        unmodelled: (what) => this.unsupported(what),
+      }
+    })
     for (const [n, c] of this.cores.entries()) {
       c.debug = new HartDebug(c, TRIGGERS)
       c.debug.onChange = () => this.debugChanged(n)
@@ -183,6 +220,7 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     this.peripherals = [this.sio, ...this.timers, ...this.uarts, this.adc, this.pwm, ...this.i2cs, ...this.spis, ...this.pios, this.dma, this.watchdog, this.trng, this.sha, this.usb, this.power, this.hstx, this.cable()]
     if (radio) this.peripherals.push((this.radio = new RadioLink(this, radio)))
     this.wire()
+    this.ticks.onWrite = () => this.armTicks()
     this.clocks.beforeChange = () => {
       this.enter()
       for (const u of this.uarts) u.freeze()
@@ -244,7 +282,10 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     peripheral(0x50110000, "USB", this.usb)
     block(0x50100000, "USB_DPRAM", (o) => this.usb.readMemory(o), (o, v) => this.usb.writeMemory(o, v, 4))
     block(0x40100000, "POWMAN", (o) => this.power.read(o), (o, v, raw) => this.power.write(o, v, raw))
-    store(0x40120000, "OTP")
+    block(0x40120000, "OTP", (o) => (o === ARCHSEL ? this.archsel : o === ARCHSEL + 4 ? this.sampled : (this.plain.get(0x40120000 + o) ?? 0)), (o, v) => {
+      if (o === ARCHSEL) this.archsel = v & 3
+      else if (o !== ARCHSEL + 4) this.plain.set(0x40120000 + o, v)
+    })
     block(0x40130000, "OTP_DATA", (o) => this.otp(o >> 1) | (this.otp((o >> 1) + 1) << 16), () => {})
     peripheral(0x50000000, "DMA", this.dma)
     this.pios.forEach((p, n) => peripheral(0x50200000 + n * 0x100000, `PIO${n}`, p))
@@ -262,7 +303,9 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
       if (o === 8 && v === DORMANT) return this.sleepDormant()
       if (o === 0x10) this.crystalCount = this.time + (v & 0xffff) / (this.clocks.crystal || XOSC_HZ)
       if (o !== 0) return
-      this.clocks.xoscOn = ((v >> 12) & 0xfff) === 0xfab
+      const enable = (v >> 12) & 0xfff
+      if (enable !== XOSC_ENABLE && enable !== XOSC_DISABLE) return
+      this.clocks.xoscOn = enable === XOSC_ENABLE
       this.clocksChanged()
     })
     block(0x40050000, "PLL_SYS", (o) => this.clocks.readPll("sys", o), (o, v) => this.clocks.writePll("sys", o, v))
@@ -305,6 +348,7 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
   private bootLocks = 255
   private readBootRam(o: number) {
     if (o === 0x808) return this.bootLocks
+    if (o === 0 && this.arm(this.running)) return this.plain.get(0x400e0000) ?? ARM_FLASH_SETUP
     if (o < 0x80c || o >= 0x82c) return this.plain.get(0x400e0000 + o) ?? LEFT_IN_BOOT_RAM[o] ?? 0
     const bit = 1 << ((o - 0x80c) >> 2)
     const free = this.bootLocks & bit
@@ -350,6 +394,7 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
   private clocksChanged() {
     this.enter()
     this.ticks.reference(this.clocks.hz("ref"))
+    this.armTicks()
     for (const u of this.uarts) u.thaw()
     const hz = this.clocks.hz("sys") || 1
     if (hz !== this.hz) {
@@ -358,22 +403,24 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
       this.baseTime = now
       this.baseCycles = this.now
       this.hz = hz
+      this.armTicks()
     }
     this.reschedule()
   }
   /** Brings the chip's clock to the core that is running, whose cycles are ahead of it inside a slice. */
   private enter() {
-    if (!this.waits(this.running)) this.now = Math.max(this.now, this.cores[this.running].cycles)
+    if (!this.waits(this.running)) this.now = Math.max(this.now, this.sockets[this.running].cycles)
   }
 
   attachImage(image: ArrayBuffer, name: string) {
     if (this.firmware?.format !== "elf") return
     this.firmware = parseImage(image, name)
-    for (const c of this.cores) c.dbg?.onImage(this.firmware)
+    for (const c of [...this.cores, ...this.arms]) c.dbg?.onImage(this.firmware)
   }
   load(image: ArrayBuffer, name = "firmware.elf") {
     const fw = parseImage(image, name)
     if (!fw.segments.some((s) => s.data.length)) throw new Error("the file has no program in it")
+    this.erased = false
     this.flash.fill(0xff)
     let inFlash = false
     let used = 0
@@ -391,7 +438,18 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     this.used = used
     if (!inFlash && fw.entry === null) throw new Error("the image has no entry point")
     this.firmware = fw
-    for (const c of this.cores) c.dbg?.onLoad(fw)
+    for (const c of [...this.cores, ...this.arms]) c.dbg?.onLoad(fw)
+    this.reset()
+  }
+  /** Nothing has been written to the flash: the chip runs its boot ROM all the same. */
+  erased = false
+  /** Starts the chip with an empty flash. */
+  erase() {
+    this.flash.fill(0xff)
+    this.inFlash = this.erased = true
+    this.used = 0
+    this.firmware = { format: "bin", segments: [], entry: null, symbols: [] }
+    for (const c of [...this.cores, ...this.arms]) c.dbg?.onLoad(this.firmware)
     this.reset()
   }
   private inFlash = true
@@ -407,6 +465,7 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
       c.cycles = 0
       c.instructions = 0
     }
+    for (const c of this.arms) c.reset(0, 0)
     this.resets = 0
     this.inputs.length = 0
     this.unmodelled.clear()
@@ -421,6 +480,7 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     this.crystalMissed = false
     this.restartAt = NEVER
     const chosen = this.plain.get(0x40018008) ?? 0
+    const cold = reason === RESET.WATCHDOG ? (chosen & PROC_COLD) !== 0 : reason !== RESET.SOFTWARE
     this.plain.clear()
     if (reason === RESET.WATCHDOG) this.plain.set(0x40018008, chosen)
     this.clocks.reset()
@@ -444,7 +504,10 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
       this.held[n] = true
       this.busyUntil[n] = 0
       this.unblocked[n] = this.blocked[n] = false
+      this.arms[n].reset(this.now)
+      if (cold) this.arms[n].debug.cold()
     }
+    this.pauseTimers()
     this.watchdog.reset()
     this.rescued = reason === RESET.RESCUE
     this.serialWire.resetForce(now)
@@ -458,9 +521,12 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     if (reason !== RESET.WATCHDOG && reason !== RESET.SOFTWARE) this.watchdog.clear()
     if (reason === RESET.POWER_ON) this.sram.fill(0)
     this.power.restarted({ [RESET.POWER_ON]: RESET_CAUSE.POWER_ON, [RESET.RUN]: RESET_CAUSE.RUN, [RESET.POWER_DOWN]: RESET_CAUSE.CORE_POWER, [RESET.DEBUGGER]: RESET_CAUSE.DEBUGGER, [RESET.RESCUE]: RESET_CAUSE.RESCUE }[reason] ?? RESET_CAUSE.WATCHDOG)
+    if (reason !== RESET.WATCHDOG && reason !== RESET.SOFTWARE) this.archsel = -1
     this.dormant = this.down = false
     if (!this.inFlash) for (const { addr, data } of this.firmware!.segments) if (addr >= SRAM) this.sram.set(data, addr - SRAM)
     this.launch = []
+    this.launchable = true
+    this.seat()
     this.bootLocks = 255
     this.bootloader = false
     this.bootAt = NEVER
@@ -476,6 +542,7 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
       if (this.rescued) this.problem = "a rescue reset stopped the chip in its boot ROM, where it waits for a debugger"
       else this.bootAt = this.time + BOOT_SECONDS
     }
+    if (this.arm(n)?.debug.catchesReset) this.haltArm(n, HALT.VECTOR)
     this.dm.released(n)
     this.reschedule()
   }
@@ -491,6 +558,7 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
   private boot() {
     this.bootAt = NEVER
     this.launch = []
+    this.arms.forEach((c, n) => c.rcp.seed(this.bootRandom[2 * n], this.bootRandom[2 * n + 1]))
     if (this.bootsel || this.restartToLoader) {
       this.restartToLoader = false
       this.bootloader = true
@@ -502,34 +570,152 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
       this.bootloader = true
       return
     }
-    const boot = vector ? vector : this.inFlash ? bootImage(this.flash, FLASH) : { pc: this.firmware!.entry!, sp: null }
+    const boot = vector ?? this.image()
     if (typeof boot === "string") {
-      this.problem = boot
+      this.problem = this.erased ? null : boot
       this.bootloader = true
       return
     }
     this.setResets(this.inReset & ~((1 << 6) | (1 << 7) | (1 << 9) | (1 << 10)))
-    this.release(0, boot.pc, boot.sp ?? SRAM + SRAM_SIZE)
+    this.release(0, boot.pc, boot.sp ?? SRAM + SRAM_SIZE, boot.vectors)
   }
+  /** The program the boot ROM finds, in flash or in the SRAM it was loaded to, or why there is none. */
+  private image(): BootImage | string {
+    if (this.inFlash) return bootImage(this.flash, FLASH)
+    const fw = this.firmware!
+    const found = bootImage(this.sram, SRAM)
+    if (typeof found !== "string") return found
+    return { pc: fw.entry!, sp: null, vectors: fw.machine === EM_ARM ? SRAM : 0, architecture: fw.machine === EM_ARM ? "arm" : "riscv" }
+  }
+  /** Puts the processors ARCHSEL asks for in the sockets, Arm by default; the boot ROM changes both to what the program is for (RP2350 datasheet, 3.9 and 3.9.1). */
+  private seat() {
+    const boot = this.image()
+    const wanted: Architecture | null = typeof boot === "string" ? null : boot.architecture
+    const riscv = wanted === "riscv"
+    const kept = this.archsel >= 0 && (wanted === null || this.vector(true) !== null || (this.archsel & 1) === (riscv ? 1 : 0))
+    if (!kept) this.archsel = riscv ? 3 : 0
+    this.sampled = this.archsel
+    for (const n of [0, 1]) this.sockets[n] = (this.archsel >> n) & 1 ? this.cores[n] : this.arms[n]
+    this.armTicks()
+  }
+  /** The Arm core in a socket, null while Hazard3 is in it. */
+  arm(n: number): ArmCore | null {
+    return this.sockets[n] === this.arms[n] ? this.arms[n] : null
+  }
+  private armTicks() {
+    if (!this.arms) return
+    for (const n of [0, 1]) {
+      const rate = this.ticks.rateOf(TICK.PROC0 + n)
+      this.arms[n].cpu.scs.setReference(rate ? this.hz / rate : Infinity)
+    }
+  }
+  private armHost(): ArmHost {
+    const refused = <T>(addr: number, write: boolean, size: 1 | 2 | 4, access: () => T): T => {
+      try {
+        return access()
+      } catch (e) {
+        throw e instanceof RvTrap ? noAnswer(addr, write, size) : e
+      }
+    }
+    return {
+      rom: this.rom.image,
+      flash: this.flash,
+      sram: this.sram,
+      code: this.code,
+      rewritten: () => this.rewritten(),
+      codeInRam: () => this.arms.forEach((c) => c.guardCode()),
+      readOther: (n, addr, size) => {
+        if (addr >>> 28 === APB) this.arms[n].cycles += APB_WAITS.read
+        this.enter()
+        return refused(addr, false, size, () => this.readLanes(addr, size))
+      },
+      writeOther: (n, addr, value, size) => {
+        if (addr >>> 28 === APB) this.arms[n].cycles += APB_WAITS.write
+        this.enter()
+        refused(addr, true, size, () => this.writeLanes(addr, value | 0, size))
+      },
+      peekOther: (addr) => this.peekRegister(addr),
+      line: (n, line) => this.controllers[n].lines[line] !== 0,
+      callRom: (n, pc) => this.callArmRom(n, pc),
+      sendEvent: () => this.armEvent(),
+      slept: () => this.reschedule(),
+      seed: (n, low, high) => this.arms[n].rcp.seed(low, high),
+      integrityFault: (n, what) => this.integrityFault(n, what),
+      unmodelled: (what) => this.unsupported(what),
+    }
+  }
+  /** SEV reaches both cores (RP2350 datasheet, 3.3). */
+  private armEvent() {
+    for (const n of [0, 1]) {
+      if (!this.arm(n)) continue
+      this.arms[n].cpu.eventRegister = true
+      this.attend(n)
+    }
+  }
+  /** A failed check of the redundancy coprocessor: an NMI on both Arm cores that stays until they are reset (RP2350 datasheet, 3.6.3.4). */
+  private integrityFault(n: number, what: string) {
+    this.problem = `core ${n} failed an integrity check at 0x${this.arms[n].pc.toString(16)}: ${what}. The redundancy coprocessor stops both Arm cores until a reset`
+    for (const k of [0, 1]) {
+      if (!this.arm(k)) continue
+      this.arms[k].rcp.faulted = true
+      this.arms[k].cpu.scs.setPending(EXC.NMI, true)
+      this.attend(k)
+    }
+  }
+  /** SYSRESETREQ resets the core that asks for it and nothing else (RP2350 datasheet, 3.7.5). */
+  private resetArm(n: number) {
+    this.holdCore(n, true)
+    this.beginRom(n)
+  }
+  private callArmRom(n: number, pc: number) {
+    const { cpu } = this.arms[n]
+    this.enter()
+    if (this.rom.restartsArm(pc)) {
+      this.held[n] = true
+      cpu.nextPc = cpu.pc
+      cpu.stop = true
+      if (n === 1) this.launch = []
+      else this.bootAt = this.time + BOOT_SECONDS
+      this.reschedule()
+      return
+    }
+    if (pc === ARM_DEAD) {
+      this.launchable = false
+      this.held[n] = true
+      cpu.nextPc = cpu.pc
+      cpu.stop = true
+      return
+    }
+    const call = this.rom.atArm(pc)
+    if (!call) throw new CpuHalt("fault", `the program jumped to 0x${pc.toString(16)} in the boot ROM`, pc)
+    const args = Int32Array.from(cpu.r.subarray(0, 4))
+    const v = call(args)
+    if (v !== undefined) cpu.r[0] = v
+    cpu.cycles += ROM_CALL_CYCLES
+    cpu.branchTo(cpu.r[14])
+    cpu.stop = true
+  }
+  /** Core 1 waits in the boot ROM for a program, but not after it has come back from one. */
+  private launchable = true
   /** Where the program asked the boot ROM to go after a reset it caused (RP2350 datasheet §5.2.4). */
-  private vector() {
+  private vector(peek = false) {
     const from = this.resetReason === RESET.POWER_DOWN ? [8, 9, 10, 11].map((n) => this.power.scratch(n)) : this.resetReason === RESET.WATCHDOG ? [...this.watchdog.scratch.subarray(4)] : null
     if (!from || (from[0] | 0) !== VECTOR || (from[3] ^ -VECTOR) !== (from[1] | 0)) return null
-    if (this.resetReason === RESET.WATCHDOG) this.watchdog.scratch[4] = 0
-    return { pc: (from[3] & ~1) >>> 0, sp: from[2] >>> 0 }
+    if (this.resetReason === RESET.WATCHDOG && !peek) this.watchdog.scratch[4] = 0
+    return { pc: (from[3] & ~1) >>> 0, sp: from[2] >>> 0, vectors: 0, architecture: this.archsel & 1 ? "riscv" : "arm" } satisfies BootImage
   }
   private sleepDormant() {
     if (this.gpio.wakes) return
     this.dormant = true
     this.ticks.reference(0)
-    this.cores[0].limit = this.cores[1].limit = 0
+    this.sockets[0].limit = this.sockets[1].limit = 0
   }
   private undormant() {
     if (!this.dormant) return
     this.enter()
     this.dormant = false
     this.ticks.reference(this.clocks.hz("ref"))
-    for (const c of this.cores) c.cycles = Math.max(c.cycles, this.now)
+    for (const c of this.sockets) c.cycles = Math.max(c.cycles, this.now)
     this.reschedule()
   }
   /** The watchdog has run out: it resets what PSM and RESETS choose in their WDSEL (RP2350 datasheet §12.9.4). */
@@ -541,7 +727,7 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     if (this.power.off) {
       this.down = true
       this.held[0] = this.held[1] = true
-      this.cores[0].limit = this.cores[1].limit = 0
+      this.sockets[0].limit = this.sockets[1].limit = 0
       if (this.power.lost & 2) this.sram.fill(0, 0, 0x40000)
       if (this.power.lost & 1) this.sram.fill(0, 0x40000)
     } else if (this.down) this.restartWith(RESET.POWER_DOWN)
@@ -571,7 +757,15 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     this.usbHost.command(cmd, this.time)
     this.reschedule()
   }
-  private release(n: number, pc: number, sp: number) {
+  private release(n: number, pc: number, sp: number, vectors: number) {
+    const arm = this.arm(n)
+    if (arm) {
+      arm.cycles = Math.max(arm.cycles, this.now)
+      arm.start(vectors, pc, sp, n ? ARM_DEAD | 1 : 0xffffffff)
+      this.held[n] = false
+      if (arm.debug.single) this.haltArm(n, HALT.REQUEST)
+      return this.attend(n)
+    }
     const c = this.cores[n]
     c.pc = pc >>> 0
     c.x[2] = sp
@@ -581,10 +775,12 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
   }
   private powerCore1(on: boolean) {
     const c = this.cores[1]
-    this.held[1] = true
+    this.held[1] = this.launchable = true
     this.launch = []
     c.reset()
     c.waiting = true
+    this.arms[1].reset(this.now)
+    this.arms[1].rcp.seed(this.bootRandom[2], this.bootRandom[3])
     this.controllers[1].reset()
     this.debugChanged(1)
     if (!on) return
@@ -594,18 +790,19 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
   /** The boot ROM's side of starting core 1 (RP2350 datasheet §5.3). */
   private onFifo(n: number) {
     this.unblock(n)
-    if (n !== 1 || !this.held[1] || this.cores[1].parked) return
+    if (n !== 1 || !this.held[1] || !this.launchable || this.sockets[1].parked) return
     const v = this.sio.pop(1)
     if (v === undefined) return
     const at = this.launch.length
     const expected = at < 2 ? v === 0 : at > 2 || v === 1
     this.launch = expected ? [...this.launch, v] : v === 0 ? [0] : []
     this.sio.push(0, v)
+    this.armEvent()
     if (this.launch.length < 6) return
     const [, , , vectors, sp, pc] = this.launch
     this.launch = []
     this.cores[1].mtvec = vectors & ~2
-    this.release(1, pc, sp)
+    this.release(1, pc, sp, vectors >>> 0)
   }
 
   private setResets(v: number) {
@@ -764,7 +961,9 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
       const { lines } = this.controllers[n]
       if (lines[line] === (on ? 1 : 0)) continue
       lines[line] = on ? 1 : 0
-      if (on) this.attend(n)
+      if (!on) continue
+      this.arm(n)?.raise(line)
+      this.attend(n)
     }
   }
   private lineOf(n: number, which: "timer" | "software", on: boolean) {
@@ -773,13 +972,13 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     if (on) this.attend(n)
   }
   private attend(n: number) {
-    const c = this.cores[n]
+    const c = this.sockets[n]
     c.attention = true
     c.limit = 0
-    this.cores[n ^ 1].limit = 0
+    this.sockets[n ^ 1].limit = 0
   }
   private waits(n: number) {
-    return this.held[n] || this.dormant || this.cores[n].waiting || this.cores[n].parked
+    return this.held[n] || this.dormant || this.sockets[n].waiting || this.sockets[n].parked
   }
   private wakeCore(n: number) {
     const c = this.cores[n]
@@ -794,7 +993,7 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     this.cores[n ^ 1].limit = 0
   }
   private unblock(n: number) {
-    if (this.held[n]) return
+    if (this.held[n] || this.arm(n)) return
     if (this.blocked[n]) this.wakeCore(n)
     else this.unblocked[n] = true
   }
@@ -841,12 +1040,12 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
   }
   requestStop() {
     this.stopped = true
-    for (const c of this.cores) c.limit = 0
+    for (const c of this.sockets) c.limit = 0
   }
   reschedule() {
     if (this.stale) return
     this.stale = true
-    this.cores[0].limit = this.cores[1].limit = 0
+    this.sockets[0].limit = this.sockets[1].limit = 0
   }
   private plan() {
     this.stale = false
@@ -855,7 +1054,10 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
       const due = p.expiry
       if (due < at) at = due
     }
-    this.nextEvent = at === NEVER ? NEVER : Math.ceil(this.cycleOf(at) - 1e-6)
+    this.nextEvent = Math.min(at === NEVER ? NEVER : Math.ceil(this.cycleOf(at) - 1e-6), this.tickDue(0), this.tickDue(1))
+  }
+  private tickDue(n: number) {
+    return this.held[n] ? NEVER : (this.arm(n)?.tickDue ?? NEVER)
   }
   private runEvents() {
     const now = this.time + EVENT_LEAD
@@ -868,6 +1070,11 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
       this.setInput(e.pin, e.level, e.at)
     }
     if (this.bootAt <= now) this.boot()
+    for (const n of [0, 1])
+      if (this.tickDue(n) <= this.now) {
+        this.arms[n].rouse(this.now)
+        this.attend(n)
+      }
     this.lead = EVENT_LEAD
     for (const p of this.peripherals) for (let n = 0; n < EVENTS_AT_ONCE && p.expiry <= now; n++) p.expire()
     this.lead = 0
@@ -889,8 +1096,8 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     return !this.halted && !this.debugStop
   }
   private slice(stop: number) {
-    const [a, b] = this.cores
-    for (const n of [0, 1]) if (this.cores[n].attention && !this.held[n] && !this.cores[n].parked) this.check(n)
+    const [a, b] = this.sockets
+    for (const n of [0, 1]) if (this.sockets[n].attention && !this.held[n] && !this.sockets[n].parked) this.check(n)
     const first = this.waits(0)
     const second = this.waits(1)
     if (first && second) {
@@ -900,7 +1107,7 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
       return
     }
     const n = first ? 1 : second ? 0 : a.cycles <= b.cycles ? 0 : 1
-    const c = this.cores[n]
+    const c = this.sockets[n]
     if (this.now < c.cycles && (first || second)) this.now = c.cycles
     if (this.now >= Math.min(this.nextEvent, stop)) return
     if (this.busyUntil[n] > c.cycles) {
@@ -911,18 +1118,22 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     this.running = n
     this.executing = true
     let limit = Math.min(this.nextEvent, stop)
-    if (!first && !second) limit = Math.min(limit, this.cores[n ^ 1].cycles + SPREAD)
+    if (!first && !second) limit = Math.min(limit, this.sockets[n ^ 1].cycles + SPREAD)
     try {
-      if (c.pc < ROM_END) this.callRom(n)
+      if (c instanceof ArmCore) {
+        c.runTo(limit)
+        if (c.reserving && !c.waiting && !this.stale && this.now < this.nextEvent) c.runTo(c.cycles + EXCLUSIVE_GRACE)
+        this.sockets[n ^ 1].contended = true
+      } else if (c.pc < ROM_END) this.callRom(n)
       else if (c.dbg && this.checked(c, c.dbg, this.targets[n]!)) {}
       else if (this.targets[n]?.dbgActive || (this.targets[n] && c.stops?.has(c.pc))) c.step()
       else {
         c.runTo(limit, ROM_END)
         if (c.reserving && !c.waiting && !c.attention && this.now < this.nextEvent) c.runTo(c.cycles + EXCLUSIVE_GRACE, ROM_END)
-        this.cores[n ^ 1].contended = true
+        this.sockets[n ^ 1].contended = true
       }
     } catch (e) {
-      if (c.dbg && e instanceof CpuHalt && e.reason === "bkpt") {
+      if (c instanceof RvCpu && c.dbg && e instanceof CpuHalt && e.reason === "bkpt") {
         c.pc = e.pc
         c.dbg.onBkpt(e.detail)
       } else this.halted = e instanceof CpuHalt ? e : emulatorError(e, c.pc)
@@ -944,7 +1155,14 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
   }
   /** A debug unit for each core; a stop of either holds both. */
   private debuggers(): CoreDebugger[] {
-    return this.cores.map((c, n) => {
+    return this.sockets.map((c, n) => {
+      if (c instanceof ArmCore) {
+        if (!c.cpu.dbg) {
+          c.cpu.dbg = new CoreDebugger(c.cpu)
+          c.cpu.dbg.onLoad(this.firmware)
+        }
+        return c.cpu.dbg
+      }
       if (!c.dbg) {
         this.targets[n] = new RvDebugTarget(c, () => c.interruptsOn && (this.controllers[n].pending() & c.mie) !== 0)
         c.dbg = new CoreDebugger(this.targets[n])
@@ -961,22 +1179,29 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
       const chosen = this.stoppedCore
       all[chosen ^ 1].cancelStep()
       if (cmd.op === "resume") all[chosen].resume()
-      else all[chosen].step(cmd.step)
+      else {
+        const { lockup } = this.sockets[chosen]
+        if (!lockup) all[chosen].step(cmd.step)
+        else all[chosen].onStuck("breakpoint" in lockup && lockup.breakpoint ? "bkpt" : "exception", "cause" in lockup ? { exception: lockup.cause } : { detail: lockup.detail })
+      }
     }
   }
   /** The core the debugger shows: the one that stopped, else core 0. */
   private get stoppedCore(): number {
-    return this.cores[1].dbg?.stop ? 1 : 0
+    return this.sockets[1].dbg?.stop ? 1 : 0
   }
   get debugStop(): DebugStop | null {
     const core = this.stoppedCore
-    const stop = this.cores[core].dbg?.stop
+    const stop = this.sockets[core].dbg?.stop
     return stop ? { ...stop, core } : null
   }
   inspect(req: InspectRequest): InspectReply {
     const writeErrors = req.write?.length ? req.write.map((w) => this.applyWrite(w)).filter((e): e is string => e !== null) : undefined
     const memory = (req.ranges ?? []).map((q) => this.peekRange(q.addr >>> 0, Math.max(0, Math.min(q.size, 1 << 20))))
-    return { regs: req.regs ? registersOf(this.cores[this.stoppedCore]) : null, memory, stop: this.debugStop, time: this.time, halted: this.halted?.message ?? null, writeErrors }
+    return { regs: req.regs ? this.registers(this.sockets[this.stoppedCore]) : null, memory, stop: this.debugStop, time: this.time, halted: this.halted?.message ?? null, writeErrors }
+  }
+  private registers(c: RvCpu | ArmCore) {
+    return c instanceof ArmCore ? armRegisters(c.cpu) : registersOf(c)
   }
   private peekRange(addr: number, size: number): MemoryChunk {
     const bytes = new Uint8Array(size)
@@ -995,25 +1220,33 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
   }
   private peekRegister(addr: number): number | null {
     if (addr >>> 28 === 0xd) return this.sio.peek(addr & 0xfff, this.stoppedCore)
+    if (addr >>> 20 === 0xe00) return this.arm(this.stoppedCore)?.cpu.bus.peek(addr, 4) ?? null
     const block = addr >>> 28 === 4 || addr >>> 28 === 5 ? this.blocks.get((addr & ~0x7fff) >>> 0) : undefined
     return block ? (block.peek ?? block.read)(addr & 0xfff) : null
   }
   private applyWrite(w: DebugWrite): string | null {
-    if (w.kind === "register") return writeRegister(this.cores[this.stoppedCore], w.reg, w.value) ? null : `${w.reg} is not a register of this core`
+    const c = this.sockets[this.stoppedCore]
+    if (w.kind === "register") return (c instanceof ArmCore ? writeArmRegister(c.cpu, w.reg, w.value >>> 0) : writeRegister(c, w.reg, w.value)) ? null : `${w.reg} is not a register of this core`
     const at = `0x${w.addr.toString(16)}`
     const m = this.memoryAt(w.addr)
     if (!m || m.at + w.bytes.length > m.bytes.length) return `nothing answers at ${at}`
     if (m.bytes !== this.sram) return `${at} is in flash, which only a new build changes`
     m.bytes.set(w.bytes, m.at)
-    for (const c of this.cores) c.invalidate()
+    for (const c of this.sockets) c.invalidate()
     return null
   }
   private settle() {
-    const active = [0, 1].filter((n) => !this.waits(n)).map((n) => this.cores[n].cycles)
+    const active = [0, 1].filter((n) => !this.waits(n)).map((n) => this.sockets[n].cycles)
     if (active.length) this.now = Math.max(this.now, Math.min(...active))
-    else this.now = Math.max(this.now, this.cores[this.running].cycles)
+    else this.now = Math.max(this.now, this.sockets[this.running].cycles)
   }
   private check(n: number) {
+    const arm = this.arm(n)
+    if (arm) {
+      arm.attention = false
+      if (!arm.waiting) arm.rouse(this.now)
+      return
+    }
     const c = this.cores[n]
     const controller = this.controllers[n]
     c.attention = false
@@ -1035,7 +1268,7 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     const v = call(c.x.subarray(10, 18))
     if (v !== undefined) c.x[10] = v
     c.pc = c.x[1] >>> 0
-    c.cycles += 20
+    c.cycles += ROM_CALL_CYCLES
     if (c.single) c.debug!.enter(DEBUG_CAUSE.STEP)
   }
 
@@ -1045,17 +1278,61 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
   private whenDone(n: number, what: () => void) {
     if (!this.executing || n !== this.running) return what()
     this.askedOfItself.push(what)
-    this.cores[n].limit = 0
+    this.sockets[n].limit = 0
   }
   /** The cores that stand in Debug Mode, a bit for each. */
   private get debugging() {
-    return (this.cores[0].parked ? 1 : 0) | (this.cores[1].parked ? 2 : 0)
+    return (this.sockets[0].parked ? 1 : 0) | (this.sockets[1].parked ? 2 : 0)
   }
   private debugChanged(n: number) {
-    if (this.waits(n ^ 1)) this.now = Math.max(this.now, this.cores[n].cycles)
-    for (const p of [this.sio, ...this.timers, this.watchdog]) p.debugging(this.debugging)
-    this.cores[n ^ 1].limit = 0
+    if (this.waits(n ^ 1)) this.now = Math.max(this.now, this.sockets[n].cycles)
+    this.pauseTimers()
+    this.sockets[n ^ 1].limit = 0
     this.reschedule()
+  }
+  private pauseTimers() {
+    for (const p of [this.sio, ...this.timers, this.watchdog]) p.debugging(this.debugging)
+  }
+  private haltArm(n: number, reason: number) {
+    if (!this.arm(n)) return
+    if (n === 0 && this.held[0]) this.bootAt = NEVER
+    this.arms[n].enter(reason, this.now)
+    this.debugChanged(n)
+  }
+  private resumeArm(n: number) {
+    const arm = this.arms[n]
+    arm.leave(this.now)
+    this.debugChanged(n)
+    if (!this.held[n] || arm.pc !== ARM_ENTRY) this.leaveRom(n)
+    else this.stayInRom(n)
+    this.attend(n)
+  }
+  /** The debugger has a core of the boot ROM run code of its own. */
+  private leaveRom(n: number) {
+    if (!this.held[n]) return
+    this.held[n] = this.rescued = false
+    this.problem = null
+    if (n === 0) this.bootloader = false
+  }
+  /** A core let go at the boot ROM's entry goes on there. */
+  private stayInRom(n: number) {
+    if (n === 1) this.onFifo(1)
+    else if (!this.rescued) this.bootAt = this.time + BOOT_SECONDS
+  }
+  /** What an Arm core's access port sees: what the core's loads and stores do, its private peripherals among it (RP2350 datasheet, 3.5.2). */
+  private armSpace(n: number): Downstream {
+    const reach = <T>(access: () => T): T => {
+      try {
+        return this.asCore(n, access)
+      } catch (e) {
+        throw e instanceof RvTrap || e instanceof NoAnswer ? new BusFault() : e
+      }
+    }
+    const isPrivate = (addr: number) => addr >>> 20 === PPB
+    return {
+      read: (addr, size) => reach(() => (isPrivate(addr) ? this.arms[n].look(addr, size) : this.busRead(addr, size))),
+      write: (addr, v, size) => reach(() => (isPrivate(addr) ? this.arms[n].poke(addr, v, size) : this.busWrite(addr, v, size))),
+    }
   }
   private debugModule() {
     const now = () => this.now
@@ -1064,6 +1341,7 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
       get cycle() {
         return now()
       },
+      absent: (n) => this.arm(n) !== null,
       halt: (n) => this.whenDone(n, () => this.halt(n)),
       resume: (n) => this.resume(n),
       hold: (n, on) => this.whenDone(n, () => this.holdCore(n, on)),
@@ -1075,7 +1353,7 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
   private accessPorts() {
     const down = () => this.power.domains
     const clocked = () => !this.dormant && !this.resetHeld
-    return new DebugBus(this.dm, {
+    return new DebugBus(this.dm, { arm: (n) => this.arm(n) !== null, space: (n) => this.armSpace(n) }, {
       get down() {
         return down()
       },
@@ -1127,11 +1405,9 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     if (!this.held[n]) return this.wakeCore(n)
     c.waiting = true
     if (c.pc !== ROM_ENTRY) {
-      this.held[n] = this.rescued = false
-      this.problem = null
+      this.leaveRom(n)
       this.wakeCore(n)
-    } else if (n === 1) this.onFifo(1)
-    else if (!this.rescued) this.bootAt = this.time + BOOT_SECONDS
+    } else this.stayInRom(n)
     this.reschedule()
   }
   /** Holds one core in reset, or lets it start at the boot ROM; nothing else of the chip is reset. */
@@ -1142,6 +1418,9 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     c.invalidate()
     c.waiting = this.held[n] = true
     c.dbg?.onReset()
+    this.arms[n].reset(Math.max(this.now, this.arms[n].cycles))
+    this.arms[n].rcp.seed(this.bootRandom[2 * n], this.bootRandom[2 * n + 1])
+    this.launchable = true
     this.controllers[n].reset()
     this.busyUntil[n] = 0
     this.unblocked[n] = this.blocked[n] = false
@@ -1165,7 +1444,7 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
   /** Code in SRAM was written over: what was decoded of it is stale, whichever core wrote. */
   private rewritten() {
     this.code.fill(0)
-    for (const c of this.cores) c.invalidate()
+    for (const c of this.sockets) c.invalidate()
   }
   private readonly sramWritten = (at: number, size: number) => {
     if (this.code[at >> 1] || (size === 4 && this.code[(at >> 1) + 1])) this.rewritten()
@@ -1174,10 +1453,10 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
     return addr >= SRAM && addr < SRAM + SRAM_SIZE
   }
   flashChanged() {
-    for (const c of this.cores) c.invalidate()
+    for (const c of this.sockets) c.invalidate()
   }
   busy(seconds: number) {
-    this.busyUntil[this.running] = this.cores[this.running].cycles + Math.ceil(seconds * this.hz)
+    this.busyUntil[this.running] = this.sockets[this.running].cycles + Math.ceil(seconds * this.hz)
   }
   reboot(bootloader: boolean, delay: number) {
     this.restartWith(RESET.SOFTWARE, this.time + delay)
@@ -1258,6 +1537,7 @@ export class Rp2350 implements RvBus, RvSystem, Soc, RomHost, DmaBus {
   /** Software's window on the debug address space (RP2350 datasheet, 3.5.6). */
   private selfHosted<T>(cause: number, addr: number, access: () => T): T {
     try {
+      if (this.executing && this.arm(this.running) && this.debugBus.ahbAt(addr & 0xffff) === this.running) throw new BusFault()
       return access()
     } catch (e) {
       throw e instanceof BusFault ? new RvTrap(cause, addr) : e

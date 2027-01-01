@@ -378,9 +378,14 @@ export class CoreDebugger {
     this.refresh()
   }
 
+  /** The core has stopped for good: a step of it ends where it stands. */
+  onStuck(reason: StopReason, extra: Partial<DebugStop>) {
+    this.finish(reason, extra)
+  }
+
   /** The core was reset: whatever it was stopped at is gone, and a step in progress stops at the reset vector. */
   onReset() {
-    const stepping = this.phase.kind !== "none" && !this.stop
+    const stepping = (this.phase.kind !== "none" && !this.stop) || this.pending?.reason === "reset"
     this.stop = null
     this.resumeFrom = -1
     this.pending = stepping ? { reason: "reset", pc: 0 } : null

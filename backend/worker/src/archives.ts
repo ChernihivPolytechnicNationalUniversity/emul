@@ -5,6 +5,7 @@ import path from "node:path"
 import { promisify } from "node:util"
 import { languageOf } from "emul-shared/languages"
 import { includeFolders, isUploaded, type SourceFile, type Target } from "emul-shared/source"
+import { hasPreparedCore } from "./prepared-core.ts"
 
 const ARCHIVES = "/job/archives"
 const UNPACKED = "/job/unpacked"
@@ -56,7 +57,7 @@ export async function withArchives(target: Target, files: SourceFile[], names: s
   if (languageOf(files) !== "arduino" || (!names.length && !uploaded.length)) return files
   const isOwn = uploadedAmong(uploaded)
   const dirs = (await Promise.all(names.map(unpack))).filter((dir) => !isOwn(path.basename(dir)))
-  if (target === "esp8266ex") {
+  if (hasPreparedCore(target)) {
     const own = await Promise.all(
       dirs.map((dir) => {
         const src = path.join(dir, "src")

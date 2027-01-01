@@ -1,5 +1,6 @@
 import { UsbHost, type UsbCommand } from "@/usb/host"
 import type { Firmware } from "../elf"
+import { CpuHalt } from "../faults"
 import type { PadDrive } from "../periph/gpio"
 import { CAUSE, RvCpu, RvTrap, type RvBus, type RvConfig, type RvSystem } from "../riscv/cpu"
 import { type Bytes, RvChip, type Timed } from "../riscv/chip"
@@ -7,6 +8,7 @@ import type { RvMemory } from "../riscv/jit"
 import { E907_TIMING } from "../riscv/timing"
 import { Clic, Coret } from "./clic"
 import { Clocks, flashClockOf } from "./clocks"
+import { ClearFlash } from "./flash-cipher"
 import { bootImage, flashOffset, layOut, parseImage } from "./image"
 import { Nor } from "./nor"
 import { Adc } from "./periph/adc"
@@ -81,6 +83,9 @@ const INFRARED_CLOCK = 0x140
 const INFRARED_CLOCK_RESET = 0x8f0000
 const INFRARED_PIN = 0x144
 const FLASH_CLOCK = 0x170
+/** Two words GLB keeps for software: the crystal and the flash, as the SDK has found them. */
+const CRYSTAL_NOTE = 0x5c0
+const FLASH_NOTE = 0x5c4
 const FLASH_CLOCK_RESET = 0x2b00
 const SPI_PINS = 0x510
 const I2S_REFERENCE = 0x190
@@ -110,6 +115,8 @@ const MARKS: Record<number, readonly [event: number, recorder: number]> = {
   [RESET.BROWN_OUT]: [RESET_EVENT.BROWN_OUT, 1],
   [RESET.SLEEP]: [0, 4],
 }
+/** Interrupts the SDK names and never serves, so that nothing tells when they come (bl616.h, liblmac154_bl616.a). */
+const UNSERVED: Record<number, string> = { 63: "the interrupt for an enhanced 802.15.4 acknowledgement", 65: "the interrupt of the 802.15.4 cipher" }
 export type PowerMode = "run" | "wait" | `pds${number}` | `hbn${number}`
 
 const SEC_DBG = 0x20003000
@@ -167,6 +174,7 @@ export class Bl616 extends RvChip implements RvBus, RvSystem, Soc, RomHost, DmaB
   private heldPads: PadDrive[] | null = null
   private recorded = 0
   private blank: ArrayBuffer | null = null
+  private clear: ClearFlash | null = null
   private bootAt = NEVER
   private held = true
   private readonly flashBytes: number
@@ -197,9 +205,12 @@ export class Bl616 extends RvChip implements RvBus, RvSystem, Soc, RomHost, DmaB
     this.serial = new SerialPins(this.gpio, this.spi, this.i2cs, this.i2s)
     this.uarts = [new Uart(this, 0, () => this.clocks.uartHz), new Uart(this, 1, () => this.clocks.uartHz)]
     this.rom = new Rom(this)
-    this.nor.onChange = () => this.mapFlash()
-    this.flashControl = new FlashControl(this, this.nor, () => this.clocks.flashHz(this.plain.get(GLB + FLASH_CLOCK) ?? FLASH_CLOCK_RESET))
-    this.flashControl.onOffset = () => this.mapFlash()
+    this.nor.onChange = (from, to) => {
+      this.clear?.changed(from, to)
+      this.mapFlash()
+    }
+    this.flashControl = new FlashControl(this, this.nor, () => this.clocks.flashHz(this.plain.get(GLB + FLASH_CLOCK) ?? FLASH_CLOCK_RESET), this.efuse.fuses)
+    this.flashControl.onView = () => this.mapFlash()
     this.flashControl.onUnsupported = (what) => this.unsupported(what)
     const pads = { pad: (pin: number) => this.gpio.padLevel(pin), inputOn: (pin: number) => this.gpio.inputOn(pin), padsChanged: () => this.padsChanged(), unsupported: (what: string) => this.unsupported(what) }
     this.hbn = new Hbn(this, { ...pads, volts: (pin) => this.adc.volts(pin, this.time), hibernate: () => this.hibernate(), brownOut: () => this.restartFor(RESET.BROWN_OUT) })
@@ -219,6 +230,8 @@ export class Bl616 extends RvChip implements RvBus, RvSystem, Soc, RomHost, DmaB
     }
     this.coret.source = () => (this.dormant ? 0 : this.coret.control & (1 << 29) ? this.clocks.cpu : this.clocks.xclk)
     this.clic.onChange = () => this.attend()
+    this.clic.onEnabled = (line) => UNSERVED[line] && this.unsupported(UNSERVED[line])
+    this.pan.onUnsupported = (what) => this.unsupported(what)
     this.clic.read32 = (addr) => this.read(addr >>> 0, 4)
     this.clocks.beforeChange = () => {
       this.enter()
@@ -490,7 +503,8 @@ export class Bl616 extends RvChip implements RvBus, RvSystem, Soc, RomHost, DmaB
       inFlash = true
       length = Math.max(length, at + data.length)
     }
-    layOut(this.flash, length)
+    layOut(this.flash, length, this.efuse.fuses)
+    this.clear = null
     if (!inFlash && fw.entry === null) throw new Error("the image has no entry point")
     this.entry = inFlash ? null : fw.entry
     this.firmware = fw
@@ -623,13 +637,15 @@ export class Bl616 extends RvChip implements RvBus, RvSystem, Soc, RomHost, DmaB
       this.bootloader = true
       return
     }
-    const boot = this.entry === null ? bootImage(this.flash) : { pc: this.entry, offset: 0x1000 }
+    const boot = this.entry === null ? bootImage(this.flash, this.efuse.fuses) : { pc: this.entry, offset: 0x1000 }
     if (typeof boot === "string") {
       this.problem = boot
       this.bootloader = true
       return
     }
     this.flashControl.booted(boot.offset)
+    if (boot.encrypted) this.flashControl.decipher(boot.encrypted)
+    if (boot.signed) this.unsupported("the check of a program's signature")
     const clock = this.entry === null ? flashClockOf(new DataView(this.flash.buffer, boot.offset - 0x1000, 0x1000)) : null
     if (clock !== null) this.plain.set(GLB + FLASH_CLOCK, clock)
     this.mapFlash()
@@ -645,12 +661,14 @@ export class Bl616 extends RvChip implements RvBus, RvSystem, Soc, RomHost, DmaB
     return this.clic.wakes
   }
 
-  /** Puts the flash where the core reads it, from the offset SF_CTRL has; a flash in deep power-down reads as ones. */
+  /** Puts the flash where the core reads it, from the offset SF_CTRL has and through its AES; a flash in deep power-down reads as ones. */
   private mapFlash() {
     const v = this.flashControl.offset
     if (v < 0 || v >= this.flashBytes || v & 3) return this.unsupported(`a flash image offset of 0x${(v >>> 0).toString(16)}`)
     if (this.nor.asleep) this.blank ??= new Uint8Array(this.flashBytes).fill(0xff).buffer
-    const buffer = this.nor.asleep ? this.blank! : this.flash.buffer
+    const regions = this.nor.asleep ? [] : this.flashControl.regions
+    if (regions.length) this.clear ??= new ClearFlash(this.flash)
+    const buffer = this.nor.asleep ? this.blank! : regions.length ? this.clear!.through(regions) : this.flash.buffer
     const at = this.nor.asleep ? 0 : v
     if (this.memory.flash8.buffer !== buffer || this.memory.flash8.byteOffset !== at) {
       this.memory.flash8 = new Uint8Array(buffer, at, this.flashBytes)
@@ -786,7 +804,7 @@ export class Bl616 extends RvChip implements RvBus, RvSystem, Soc, RomHost, DmaB
       }
       case CLOCK_PINS: return this.plain.get(GLB + o) ?? CLOCK_PINS_RESET
       case GATES: case GATES + 4: case GATES + 8: return this.gates((o - GATES) >> 2)
-      case PWM_PINS: case 0x540: case 0x544: case 0x548: return this.plain.get(GLB + o) ?? 0
+      case PWM_PINS: case CRYSTAL_NOTE: case FLASH_NOTE: case 0x540: case 0x544: case 0x548: return this.plain.get(GLB + o) ?? 0
     }
     this.note(GLB + o, "reads")
     return this.plain.get(GLB + o) ?? 0
@@ -820,7 +838,7 @@ export class Bl616 extends RvChip implements RvBus, RvSystem, Soc, RomHost, DmaB
         if (v & 0x140) this.unsupported("the I2S reference clock on a pin")
         return c.change({ i2s: v })
       case SPI_PINS: return this.serial.configure(v)
-      case INFRARED_CLOCK: case FLASH_CLOCK: case RING: return void this.plain.set(GLB + o, v)
+      case INFRARED_CLOCK: case FLASH_CLOCK: case RING: case CRYSTAL_NOTE: case FLASH_NOTE: return void this.plain.set(GLB + o, v)
       case INFRARED_PIN:
         this.plain.set(GLB + o, v)
         return this.infrared.setInput(this.infraredPin >= 0 && this.gpio.input(this.infraredPin))
@@ -983,6 +1001,9 @@ export class Bl616 extends RvChip implements RvBus, RvSystem, Soc, RomHost, DmaB
     if (!this.cpu.waiting) this.clic.take(this.cpu)
     else this.pds.poll()
     this.cpu.attention = false
+  }
+  lacksRoutine(name: string): never {
+    throw new CpuHalt("unimplemented", `boot ROM function ${name}`, this.cpu.pc)
   }
   protected callRom() {
     const { cpu } = this

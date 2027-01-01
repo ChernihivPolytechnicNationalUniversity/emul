@@ -1,6 +1,6 @@
 ---
 title: "RP2350A"
-description: "Wire a bare RP2350A in εmul: its supplies, the coil of its core regulator, a 12 MHz crystal and an external flash, and run a RISC-V program from it."
+description: "Wire a bare RP2350A in εmul: its supplies, the coil of its core regulator, a 12 MHz crystal and an external flash, and run a program from it."
 part: rp2350a
 verified: 2027-01-01
 ---
@@ -11,7 +11,7 @@ import Example from "~/components/Example.astro"
 
 <PartSpecs id="rp2350a" />
 
-The RP2350A is the microcontroller of the [Pico 2](part:pico-2), here without the board. It has two RISC-V cores at 150 MHz, 520 KB of RAM and 30 GPIO pins in a case of 7 by 7 mm. It has **no memory for your program**. The program lives in a second chip, a serial flash.
+The RP2350A is the microcontroller of the [Pico 2](part:pico-2), here without the board. It has 520 KB of RAM and 30 GPIO pins in a case of 7 by 7 mm. A program runs on two Arm Cortex-M33 cores or on two RISC-V ones, at 150 MHz. It has **no memory for your program**. The program lives in a second chip, a serial flash.
 
 ## Pinout
 
@@ -74,13 +74,13 @@ After reset a small program in the chip, the **boot ROM**, looks at the QSPI pin
 
 ## In the simulator
 
-**εmul does not compile code for this chip.** Select it, click *Load…* under *Firmware* and pick a file built for the RISC-V cores. A build for the board `pico2` fits, because the [Pico 2](part:pico-2) carries the same chip.
+Select the chip and open *Code*. **Compile** builds an Arduino sketch for it as for a Pico 2. The list beside it chooses the cores, *Arm* or *RISC-V*. Or click *Load…* under *Firmware* and pick a file built for either kind. A build for the board `pico2` fits, because the [Pico 2](part:pico-2) carries the same chip.
 
 If a part or a wire is missing, the chip does not run, and *Problems* says what it misses. This covers the supplies, the coil, the crystal and the flash.
 
 These things are missing or simplified:
 
-- the Arm cores do not run;
+- the Non-secure state of the Arm cores does not run;
 - the regulator gives a steady 1.1 V without ripple, and the size of the coil does not matter;
 - the flash wires carry no signals: εmul checks where they go;
 - no cable can be plugged into the USB pins;

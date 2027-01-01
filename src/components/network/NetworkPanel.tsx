@@ -1,7 +1,7 @@
 import * as React from "react"
 import type { EspFlash } from "@/mcu/esp8266/chip"
 import { BaseEdge, ConnectionMode, EdgeLabelRenderer, getBezierPath, getStraightPath, Handle, Position, ReactFlow, useViewport, type Edge, type EdgeProps, type FinalConnectionState, type Node, type NodeProps, type ReactFlowInstance } from "@xyflow/react"
-import { CableIcon, ChevronRightIcon, CircleDotIcon, CpuIcon, GlobeIcon, LightbulbIcon, ListIcon, LockIcon, MonitorIcon, NetworkIcon, PauseIcon, PlayIcon, RouterIcon, SmartphoneIcon, SquareTerminalIcon, Trash2Icon, XIcon, type LucideIcon } from "lucide-react"
+import { CableIcon, ChevronRightIcon, CpuIcon, GlobeIcon, ListIcon, LockIcon, MonitorIcon, NetworkIcon, PauseIcon, PlayIcon, RouterIcon, SmartphoneIcon, SquareTerminalIcon, Trash2Icon, XIcon, type LucideIcon } from "lucide-react"
 import { dotGridPosition, dotGridStyle } from "@/components/field/dot-grid"
 import { useThemeName } from "@/components/field/field-palette"
 import { ZoomControls } from "@/components/field/ZoomControls"
@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Splitter } from "@/components/ui/splitter"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
-import { boardEnd, cableAt, changed, CHANNELS, datasetOf, isAppliance, DEFAULT_CHANNEL, distanceBetween, placedApart, securityOf, checkedNetwork, DEVICE_HEIGHT, DEVICE_WIDTH, freeSpot, hostProblem, maskOf, MAX_DEVICES, MAX_POOL, NET_LABELS, newDevice, parseMask, passwordProblem, plugged, poolOf, poolProblem, PORTS, ssidOf, ssidProblem, withDevice, without, type NetDevice, type NetDoc, type NetKind } from "@/net/doc"
+import { boardEnd, cableAt, changed, CHANNELS, DEFAULT_CHANNEL, distanceBetween, placedApart, securityOf, checkedNetwork, DEVICE_HEIGHT, DEVICE_WIDTH, freeSpot, hostProblem, maskOf, MAX_DEVICES, MAX_POOL, NET_LABELS, newDevice, parseMask, passwordProblem, plugged, poolOf, poolProblem, PORTS, ssidOf, ssidProblem, withDevice, without, type NetDevice, type NetDoc, type NetKind } from "@/net/doc"
 import { EVERYONE, hops, phoneId, wirelessId, type Network, type PacketRow } from "@/net/network"
 import { formatIp } from "@/net/packet"
 import { BAND_LABELS, bandOf, DEFAULT_GENERATION, GENERATIONS, generationOf, has24, type Band, type Generation } from "@/net/generations"
@@ -28,8 +28,6 @@ import { Terminal } from "./Terminal"
 import { bluetoothKey, wifiKey, wifiProblem } from "./problems"
 import type { Bluetooth } from "@/net/ble/bluetooth"
 import type { PanView } from "@/net/pan-view"
-import { parseDataset } from "@/net/thread/dataset"
-import type { Appliance, Appliances } from "@/net/thread/appliance"
 import type { RadioKind } from "@/net/radio"
 import { BLUETOOTH_PHONE, BluetoothPhone, bluetoothStatus } from "./BluetoothPhone"
 import { toast } from "sonner"
@@ -37,8 +35,8 @@ import "./network.css"
 import { BoardUpdate, type Update } from "./BoardUpdate"
 import { ServerSettings } from "./ServerSettings"
 
-const ICONS: Record<NetKind, LucideIcon> = { router: RouterIcon, switch: NetworkIcon, computer: MonitorIcon, bulb: LightbulbIcon, button: CircleDotIcon }
-const KINDS: NetKind[] = ["router", "switch", "computer", "bulb", "button"]
+const ICONS: Record<NetKind, LucideIcon> = { router: RouterIcon, switch: NetworkIcon, computer: MonitorIcon }
+const KINDS: NetKind[] = ["router", "switch", "computer"]
 const SNAP: [number, number] = [8, 8]
 const DROP_RADIUS = 12
 const HOP_MS = 500
@@ -92,7 +90,6 @@ type Props = {
   network: Network
   bluetooth: Bluetooth | null
   pan: PanView | null
-  appliances: Appliances | null
   version: number
   boards: NetBoard[]
   onChange: (fn: (net: NetDoc) => NetDoc, merge?: string) => void
@@ -131,16 +128,10 @@ function Ports({ kind, side, taken, name }: { kind: NetKind; side: Position; tak
   )
 }
 
-function NodeCard({ icon: Icon, name, status, tone = "quiet", lit, onPress, selected, dashed, children }: { icon: LucideIcon; lit?: boolean; onPress?: (() => void) | null; name: string; status: string; tone?: Tone; selected?: boolean; dashed?: boolean; children: React.ReactNode }) {
+function NodeCard({ icon: Icon, name, status, tone = "quiet", selected, dashed, children }: { icon: LucideIcon; name: string; status: string; tone?: Tone; selected?: boolean; dashed?: boolean; children: React.ReactNode }) {
   return (
     <div style={{ width: DEVICE_WIDTH, height: DEVICE_HEIGHT }} className={cn("relative flex items-center gap-2 rounded-md border bg-card px-2.5 text-card-foreground", dashed && "border-dashed", selected ? "border-foreground ring-1 ring-foreground" : "hover:border-muted-foreground/60")}>
-      {onPress === undefined ? (
-        <Icon className={cn("size-4 shrink-0", lit ? "fill-amber-300 text-amber-600 dark:text-amber-300" : "text-muted-foreground")} />
-      ) : (
-        <Button size="icon-sm" variant="outline" className="nodrag -ml-1 shrink-0 rounded-full" aria-label={`Press ${name}`} title="Press" disabled={!onPress} onClick={onPress ?? undefined}>
-          <Icon />
-        </Button>
-      )}
+      <Icon className="size-4 shrink-0 text-muted-foreground" />
       <span className="min-w-0 leading-tight">
         <span className="block truncate text-xs font-medium">{name}</span>
         <span className={cn("block truncate text-[0.6875rem] tabular-nums", toneClass(tone))}>{status}</span>
@@ -150,20 +141,7 @@ function NodeCard({ icon: Icon, name, status, tone = "quiet", lit, onPress, sele
   )
 }
 
-function applianceStatus(thing: Appliance | null | undefined, pan: PanView | null, id: string, running: boolean): string {
-  if (!thing) return "no network set"
-  if (!running) return "not running"
-  if (thing.state !== "child") return "looking for a network"
-  return thing.kind === "bulb" ? `${thing.on ? "on" : "off"}, ch. ${pan?.nodes.get(id)?.channel ?? "?"}` : `Thread, ch. ${pan?.nodes.get(id)?.channel ?? "?"}`
-}
-
 function DeviceCard({ data, selected }: NodeProps<DeviceNode>) {
-  if (data.kind === "bulb" || data.kind === "button")
-    return (
-      <NodeCard icon={ICONS[data.kind]} lit={data.lit} name={data.name} status={data.status ?? ""} onPress={data.kind === "button" ? (data.onPress ?? null) : undefined} selected={selected} dashed>
-        <Handle id={AIR} type="source" position={Position.Right} isConnectable={false} className="opacity-0" />
-      </NodeCard>
-    )
   const lost = data.kind !== "switch" && !data.address
   return (
     <NodeCard icon={ICONS[data.kind]} name={data.name} status={data.kind === "switch" ? `${data.taken.length} of ${PORTS.switch} ports` : (data.address ?? "no address")} tone={lost ? "warning" : "quiet"} selected={selected}>
@@ -291,7 +269,7 @@ const EDGE_TYPES = { cable: Cable }
 
 const sound = (net: NetDoc) => checkedNetwork(net) ?? net
 
-export default function NetworkPanel({ doc: saved, network, bluetooth, pan, appliances, version, boards, onChange: save, history, running, onRun, fullScreen, onProblem, onBrowse }: Props) {
+export default function NetworkPanel({ doc: saved, network, bluetooth, pan, version, boards, onChange: save, history, running, onRun, fullScreen, onProblem, onBrowse }: Props) {
   const doc = React.useMemo(() => sound(saved), [saved])
   const onChange = (fn: (net: NetDoc) => NetDoc, merge?: string) => save((net) => fn(sound(net)), merge)
   const [, refresh] = React.useReducer((n: number) => n + 1, 0)
@@ -314,11 +292,6 @@ export default function NetworkPanel({ doc: saved, network, bluetooth, pan, appl
   const [terminal, setTerminal] = React.useState<string | null>(null)
   const added = React.useRef<string | null>(null)
 
-  const applianceData = useEvent((d: NetDevice) => {
-    if (!isAppliance(d)) return {}
-    const thing = appliances?.get(d.id)
-    return { status: applianceStatus(thing, pan, d.id, running), lit: thing?.kind === "bulb" && thing.on, onPress: running && thing?.state === "child" ? () => thing.press() : undefined }
-  })
   React.useLayoutEffect(() => {
     network.apply(doc)
     play()
@@ -333,7 +306,7 @@ export default function NetworkPanel({ doc: saved, network, bluetooth, pan, appl
         id: d.id,
         type: "device",
         position: { x: d.x, y: d.y },
-        data: { kind: d.kind, name: d.name, address: network.addressOf(d.id), taken: portsTaken(doc, d.id), locked: d.wifi !== false && !!d.password, ...applianceData(d) },
+        data: { kind: d.kind, name: d.name, address: network.addressOf(d.id), taken: portsTaken(doc, d.id), locked: d.wifi !== false && !!d.password },
         selected: fresh ? d.id === fresh : !!kept.get(d.id)?.selected,
       }))
       const wireless = boards.map((b, i): AnyNode => {
@@ -373,11 +346,11 @@ export default function NetworkPanel({ doc: saved, network, bluetooth, pan, appl
         return network.hotspotOf(b.id)?.expectsPhone ? [wave(`guest:${b.id}`, phoneId(b.id)), ...members] : members
       })
       const bonds = [...(bluetooth?.phones ?? [])].filter(([, p]) => p.phase !== "closed").map(([id]): CableEdge => ({ id: `ble:${id}`, type: "cable", source: id, sourceHandle: AIR, target: BLUETOOTH_PHONE, targetHandle: WIFI, data: { wireless: true }, selectable: false, deletable: false }))
-      const mesh = (pan?.links ?? []).filter(({ a, b, reached }) => reached && [a, b].every((id) => boards.some((x) => nodeOf(x) === id) || doc.devices.some((d) => d.id === id))).map(({ a, b }): CableEdge => ({ id: `pan:${a}/${b}`, type: "cable", source: a, sourceHandle: AIR, target: b, targetHandle: AIR, data: { wireless: true, between: true }, selectable: false, deletable: false }))
+      const mesh = (pan?.links ?? []).filter(({ a, b, reached }) => reached && [a, b].every((id) => boards.some((x) => nodeOf(x) === id))).map(({ a, b }): CableEdge => ({ id: `pan:${a}/${b}`, type: "cable", source: a, sourceHandle: AIR, target: b, targetHandle: AIR, data: { wireless: true, between: true }, selectable: false, deletable: false }))
       return [...cables, ...waves, ...air, ...bonds, ...mesh]
     })
     refresh()
-  }, [network, bluetooth, pan, appliances, doc, play, version, boards, running])
+  }, [network, bluetooth, pan, doc, play, version, boards, running])
   React.useEffect(() => {
     if (!bluetooth || !running) return
     bluetooth.listen(true)
@@ -623,13 +596,7 @@ export default function NetworkPanel({ doc: saved, network, bluetooth, pan, appl
               </Button>
             </header>
             <div className="flex min-h-0 flex-col gap-2 overflow-x-hidden overflow-y-auto p-2.5">
-              {device && isAppliance(device) ? (
-                <>
-                  <ApplianceSettings key={device.id} device={device} thing={appliances?.get(device.id)} status={applianceStatus(appliances?.get(device.id), pan, device.id, running)} running={running} onPatch={(patch) => onChange((net) => changed(net, device.id, patch), "name" in patch ? `name:${device.id}` : undefined)} />
-                  {pan && <PanInfo pan={pan} id={device.id} nameOf={nameOf} />}
-                  <Distances pan={pan} from={device.id} others={[...boards.filter((b) => b.radios.includes("pan")), ...doc.devices.filter((d) => isAppliance(d) && d.id !== device.id)]} doc={doc} onChange={onChange} />
-                </>
-              ) : device ? (
+              {device ? (
                 <DeviceSettings
                   key={device.id}
                   device={device}
@@ -645,7 +612,7 @@ export default function NetworkPanel({ doc: saved, network, bluetooth, pan, appl
               ) : board ? (
                 <>
                   <BoardInfo pan={pan} board={board} doc={doc} network={network} running={running} onUpdate={viewer ? (image, password, onProgress) => network.updateBoard(viewer.id, board.id, image, password, onProgress) : undefined} bluetooth={bluetooth} onProblem={() => onProblem(wifiKey(board.id))} onOpen={viewer ? (address) => onBrowse(viewer.id, address) : undefined} onPhone={(address) => onBrowse(phoneId(board.id), address)} nameOf={nameOf} />
-                  {!board.wired && <Distances pan={pan} from={board.id} others={[...boards.filter((b) => !b.wired && b.id !== board.id), ...(board.radios.includes("pan") ? doc.devices.filter(isAppliance) : [])]} doc={doc} onChange={onChange} />}
+                  {!board.wired && <Distances pan={pan} from={board.id} others={boards.filter((b) => !b.wired && b.id !== board.id)} doc={doc} onChange={onChange} />}
                 </>
               ) : phone ? (
                 <>
@@ -851,29 +818,6 @@ function DeviceSettings({ device, doc, network, onPatch, onBrowse, onTerminal, b
   )
 }
 
-function ApplianceSettings({ device, thing, status, running, onPatch }: { device: NetDevice; thing: Appliance | null | undefined; status: string; running: boolean; onPatch: (patch: Partial<NetDevice>) => void }) {
-  const id = React.useId()
-  const dataset = datasetOf(device)
-  const found = parseDataset(dataset)
-  return (
-    <>
-      <Row label="Name" htmlFor={`${id}-name`}>
-        <input id={`${id}-name`} className={FIELD} value={device.name} maxLength={32} onChange={(e) => onPatch({ name: e.target.value })} />
-      </Row>
-      <Row label="State">{status}</Row>
-      {thing?.kind === "button" && (
-        <Button size="xs" variant="outline" className={cn(CONTROL, "max-md:h-8")} disabled={!running || thing.state !== "child"} onClick={() => thing.press()}>
-          Press
-        </Button>
-      )}
-      <CheckedField label="Dataset" value={dataset} hint={found ? `Thread network “${found.name || "no name"}”. A board prints its own with dataset active -x.` : undefined} check={(text) => (parseDataset(text) ? null : "Paste what dataset active -x prints: hex digits with the channel, the network and its key.")} onCommit={(text) => onPatch({ dataset: text.replace(/\s/g, "").toLowerCase() })} />
-      {running && thing?.state === "child" && <Row label="Address"><span className="break-all">{ipv6Text(thing.address)}</span></Row>}
-      <p className="text-muted-foreground">{device.kind === "bulb" ? "Its CoAP resource light takes 1 and 0." : "A press writes 1, then 0, to light of every device."}</p>
-    </>
-  )
-}
-const ipv6Text = (address: Uint8Array) => Array.from({ length: 8 }, (_, n) => ((address[2 * n] << 8) | address[2 * n + 1]).toString(16)).join(":")
-
 const formatDbm = (dbm: number) => `${String(dbm).replace("-", "−")} dBm`
 
 function Row({ label, htmlFor, children }: { label: string; htmlFor?: string; children: React.ReactNode }) {
@@ -1009,8 +953,15 @@ function WirelessInfo({ bluetooth, pan, board, doc, network, running, onUpdate, 
   if (!router) return <p className="text-muted-foreground">No router has Wi-Fi on.</p>
   return (
     <p className="text-muted-foreground">
-      {running ? "Not on Wi-Fi. The sketch has to call " : "Not running. To join, its sketch calls "}
-      <code className="font-mono text-foreground">WiFi.begin("{ssidOf(router)}"{router.password && ", password"})</code>.
+      {running ? "Not on Wi-Fi. " : "Not running. "}
+      {board.flash ? (
+        <>
+          {running ? "The sketch has to call " : "To join, its sketch calls "}
+          <code className="font-mono text-foreground">WiFi.begin("{ssidOf(router)}"{router.password && ", password"})</code>.
+        </>
+      ) : (
+        `The program has to join “${ssidOf(router)}”${router.password ? " with its password" : ""}.`
+      )}
     </p>
   )
 }
