@@ -25,7 +25,7 @@ describe("libraries of an Arduino sketch", () => {
   })
 
   it("name an RP2350's cores in sketch.yaml as they are chosen, and leave its other options alone", () => {
-    const fqbn = (was: string, arch: Rp2350Arch) => /fqbn: (.*)/.exec(textOf(withArch([sketch, { path: "sketch.yaml", content: `profiles:\n  main:\n    fqbn: ${was} # mine\n` }], arch), "sketch.yaml"))?.[1]
+    const fqbn = (was: string, arch: Rp2350Arch) => /fqbn: (.*)/.exec(textOf(withArch([sketch, { path: "sketch.yaml", content: `profiles:\n  main:\n    fqbn: ${was} # mine\n` }], arch), "sketch.yaml") ?? "")?.[1]
     expect(fqbn("rp2040:rp2040:rpipico2", "riscv")).toBe("rp2040:rp2040:rpipico2:arch=riscv # mine")
     expect(fqbn("rp2040:rp2040:rpipico2w:arch=riscv,freq=200", "arm")).toBe("rp2040:rp2040:rpipico2w:freq=200 # mine")
     expect(fqbn("arduino:avr:uno", "riscv")).toBe("arduino:avr:uno # mine")
