@@ -2,7 +2,7 @@
 title: "Arduino Uno R3"
 description: "在 εmul 中从 ATmega328P 追踪信号到 Uno 排针，检测圆孔电源插座的供电状态，通过 USB 发送指令，再做一个反应计时器。"
 part: arduino-uno
-verified: 2026-12-30
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -33,7 +33,7 @@ Arduino Uno R3 上，插座里的长芯片 [ATmega328P](part:atmega328p) 负责�
   "12": "D12，SPI 的 MISO，也接到 ICSP 第 1 脚。",
   "13": "D13，SPI 时钟，也接到 L 灯缓冲器的输入端。",
   GND: "所有排针共用的地线。",
-  AREF: "ADC 参考电压端，经 100 nF 电容接地。",
+  AREF: "ADC 参考电压端，经 100 nF 电容接地。对外部基准呈现 32 kΩ 负载。",
   SDA: "I²C 数据线，与 A4 直连。",
   SCL: "I²C 时钟线，与 A5 直连。",
   NC: "空脚，无电气连接。",

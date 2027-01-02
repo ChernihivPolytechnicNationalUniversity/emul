@@ -10,7 +10,7 @@
 import { RM0390_WINDOWS, RM0410_WINDOWS, type BlockWindow } from "./blocks"
 import { F446RE_GPIO_MASKS } from "./pads"
 import type { V8mSupport } from "./v8m/support"
-import { DS8626_SUPPLY, DS10693_SUPPLY, DS11532_SUPPLY, type SupplyTables } from "./supply"
+import { DS8626_SUPPLY, DS9405_VBAT, DS9716_VBAT, DS10198_VBAT, DS10314_VBAT, DS10693_SUPPLY, DS10916_VBAT, DS11532_SUPPLY, type BatteryRows, type SupplyTables } from "./supply"
 
 export type MemoryRegion = {
   name: string
@@ -74,6 +74,10 @@ export type ChipElectrical = {
    */
   idd: { run: [number, number]; sleep: [number, number]; stop: number; stopLp: number; stopUd?: number; standby: number }
   supply?: SupplyTables
+  /** What VBAT feeds with VDD off, on a chip without `supply`. */
+  vbat?: BatteryRows
+  /** What one converting ADC draws from VREF+, A; with `atHz`, at that ADC clock and in proportion below it. */
+  adcReference?: { amps: number; atHz?: number }
   coreRegulator?: { volts: number; inrushAmps: number; byScale?: [number, number, number] }
   bor?: { falling: number[]; rising: number[] }
   /** Wake-up latency, s: leaving Stop on the main regulator, the low-power regulator, under-drive; leaving Standby. */
@@ -95,6 +99,8 @@ export type ChipElectrical = {
   pads?: PadClasses
   pvd?: { rising: readonly number[]; falling: readonly number[] }
 }
+
+export const batteryRows = (chip: { electrical: Pick<ChipElectrical, "supply" | "vbat"> }): BatteryRows | undefined => chip.electrical.supply?.vbat ?? chip.electrical.vbat
 
 export type PadClasses = {
   ft: { aboveVdd: number; voltageMax?: number }
@@ -392,6 +398,9 @@ const DAC_RAILS_OF_A_NUCLEO_F446RE = { floorVolts: 0.03, headroomVolts: 0.0195 }
 const DS10198_TABLE_82_DAC_BUFFER = { gain: 1, offsetCodes: 0, floorVolts: 0.2, headroomVolts: 0.2 }
 
 /** STM32F429ZIT6 (NUCLEO-F429ZI): 2 MB flash, 192 KB SRAM + 64 KB CCM. RM0090 §2.3.1. */
+/** IVREF+ typ, the same figure in DS8626, DS9405, DS9716, DS10086, DS10314, DS10693, DS10916 and DS11532. */
+const ADC_VREF_DC = { amps: 300e-6 }
+
 export const STM32F429ZI: ChipProfile = {
   ethernet: true,
   line: "f42x",
@@ -437,6 +446,9 @@ export const STM32F429ZI: ChipProfile = {
     nrstPullUp: 40e3,
     inputThresholdsOfVdd: { rising: 0.7, falling: 0.3 },
     adcInternal: DATASHEET_ADC_INTERNAL,
+    bootVoltageMax: 9,
+    vbat: DS9405_VBAT,
+    adcReference: ADC_VREF_DC,
     pads: DS8626_DS9405_PADS,
   },
 }
@@ -465,6 +477,8 @@ const DS8626_ELECTRICAL: ChipElectrical = {
   },
   pads: DS8626_DS9405_PADS,
   supply: DS8626_SUPPLY,
+  bootVoltageMax: 5.5,
+  adcReference: ADC_VREF_DC,
   coreRegulator: { volts: 1.26, inrushAmps: 0.16 },
 }
 
@@ -544,6 +558,9 @@ const DS10314_ELECTRICAL: ChipElectrical = {
     rising: [2.14, 2.3, 2.45, 2.6, 2.76, 2.93, 3.03, 3.14],
     falling: [2.04, 2.19, 2.35, 2.51, 2.66, 2.82, 2.93, 3.03],
   },
+  bootVoltageMax: 9,
+  vbat: DS10314_VBAT,
+  adcReference: ADC_VREF_DC,
   pads: {
     // Table 11: FT and TC inputs to VDD + 4.0 V (PA0/PB5 are TC; ES0287 2.2.13/2.2.14 only add a lifetime caveat above VDD).
     ft: { aboveVdd: 4.0 },
@@ -566,6 +583,7 @@ const DS10314_ELECTRICAL: ChipElectrical = {
  */
 const f401Electrical = (run: [number, number], sleep: [number, number]): ChipElectrical => ({
   ...DS10314_ELECTRICAL,
+  vbat: DS9716_VBAT,
   idd: { run, sleep, stop: 111e-6, stopLp: 42e-6, standby: 2.8e-6 },
   wakeup: { stop: 13.5e-6, stopLp: 21e-6, standby: 314e-6 },
   pvd: { rising: [2.14, 2.3, 2.45, 2.6, 2.76, 2.93, 3.03, 3.14], falling: [2.04, 2.19, 2.35, 2.51, 2.66, 2.84, 2.93, 3.03] },
@@ -779,6 +797,8 @@ export const STM32F746IG: ChipProfile = {
     nrstPullUp: 40e3,
     boot0PullDown: 40e3,
     bootVoltageMax: 9.0,
+    vbat: DS10916_VBAT,
+    adcReference: ADC_VREF_DC,
     inputThresholdsOfVdd: { rising: PIN_LAB_2026_10_12.risingMv / PIN_LAB_2026_10_12.vddaMv, falling: PIN_LAB_2026_10_12.fallingMv / PIN_LAB_2026_10_12.vddaMv },
     outputOhms: PIN_LAB_2026_10_12.driverOhms,
     adcInternal: DATASHEET_ADC_INTERNAL,
@@ -886,6 +906,7 @@ export const STM32F767ZI: ChipProfile = {
     idd: { run: [0, 0.880048e-3], sleep: [0, 0.583615e-3], stop: 550e-6, stopLp: 420e-6, standby: 3.5e-6 },
     spi1Pa5MaxHz: 40e6,
     supply: DS11532_SUPPLY,
+    adcReference: ADC_VREF_DC,
     coreRegulator: { volts: 1.14, inrushAmps: 0.16, byScale: [1.32, 1.26, 1.14] },
     bor: { falling: [2.83, 2.50, 2.19, 1.68], rising: [2.92, 2.59, 2.29, 1.72] },
     wakeup: { sleepCycles: 13, stop: 14e-6, stopLp: 21.4e-6, stopFlashDown: 104.1e-6, stopLpFlashDown: 111.5e-6, stopUd: 107.4e-6, stopLpUd: 112.7e-6, standby: 308e-6, standbyFalling: 307e-6 },
@@ -987,6 +1008,8 @@ export const STM32L476RG: ChipProfile = {
     wakeup: { stop: 5e-6, stopLp: 7e-6, standby: 20e-6 },
     nrstPullUp: 40e3,
     nrstVoltageMax: 4,
+    vbat: DS10198_VBAT,
+    adcReference: { amps: 130e-6, atHz: 80e6 },
     bootVoltageMax: 9,
     pads: {
       ft: { aboveVdd: 4 },
@@ -1100,6 +1123,7 @@ export const STM32F446RE: ChipProfile = {
     vdd: 3.3, vddMax: 4, pinVoltageMax: 5.5, pinCurrentMax: 0.025, pinCapacitance: 5e-12,
     idd: { run: [0, 0.394170198e-3], sleep: [0, 0.269277337e-3], stop: 234e-6, stopLp: 150e-6, stopUd: 119e-6, standby: 3.33e-6 },
     supply: DS10693_SUPPLY,
+    adcReference: ADC_VREF_DC,
     nrstPullUp: 40e3,
     nrstVoltageMax: 4,
     bootVoltageMax: 9,

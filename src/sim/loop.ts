@@ -5,7 +5,7 @@ import type { LoadProfile } from "./load-profile"
 import { LOGIC_UNKNOWN } from "./logic-codes"
 import { partKey, pinKey, type ComponentDef, type Damage, type McuSupply, type PadDiode, type PartState, type Schematic, type SwitchContact } from "@/schematic/types"
 import { circuitIn, type Circuit, type FlowGraph } from "@/schematic/circuit"
-import type { ChipElectrical } from "@/mcu/chip"
+import { batteryRows, type ChipElectrical } from "@/mcu/chip"
 import { padName, parsePad, type PadRef } from "@/mcu/stm32f429"
 import { rcFrequency } from "@/mcu/pic/chip"
 import type { ClockSource } from "@/mcu/periph/rcc"
@@ -595,6 +595,14 @@ class McuInstance {
   phyPowered = true
   vddaNet: number | undefined = undefined
   vbatOhms: number | null = null
+  referenceAmps = 0
+  referenceNode: string | undefined = undefined
+  referenceDrive: GpioState = null
+  /** The reference pin carries the converters' draw in the circuit, and the chip's supply tables count it too. */
+  referenceCountedTwice = false
+  get railAmps() {
+    return this.idd - (this.referenceCountedTwice ? this.referenceAmps : 0)
+  }
   vddDown = true
   vddaDown = false
   vrefNet: number | undefined = undefined
@@ -642,7 +650,7 @@ class McuInstance {
 
   batteryPowered(volts: number, sampled = volts) {
     const chip = this.mcu.chip
-    const minimum = "line" in chip ? chip.electrical.supply?.vbat.minVolts : undefined
+    const minimum = "line" in chip ? batteryRows(chip)?.minVolts : undefined
     return minimum === undefined ? sampled > VBAT_MIN : volts >= minimum - SOLVER_ROUNDING_VOLTS
   }
 
@@ -1606,8 +1614,10 @@ export class SimLoop {
       inst.phySupply = phy && { net: netOf(phy.node) ?? GROUND, min: phy.min }
       inst.vddaNet = def?.mcuVdda ? netOf(def.mcuVdda) : undefined
       const vrefPin = def?.mcuVref ? pinKey(inst.object, def.mcuVref) : undefined
+      inst.referenceNode = def?.mcuVref
       inst.vrefNet = vrefPin ? engine.net.pinNet.get(vrefPin) : undefined
-      inst.vrefWired = inst.vrefNet !== undefined && [...engine.net.pinNet].some(([key, net]) => net === inst.vrefNet && key !== vrefPin)
+      inst.referenceCountedTwice = "line" in inst.mcu.chip && !!inst.mcu.chip.electrical.supply?.analog.adcConverting && engine.net.elements.some((el) => el.kind === "R" && el.live === "$vref" && el.object === inst.object)
+      inst.vrefWired = inst.vrefNet !== undefined && [...engine.net.pinNet].some(([key, net]) => net === inst.vrefNet && key !== vrefPin && !this.onlyCapacitor(key))
       if (def) {
         // The oscillator pin pairs: OSC_IN/OSC_OUT and OSC32 on an STM32, XTAL1/XTAL2 (PB6/PB7) on an AVR,
         // OSC1/OSC2 (RA7/RA6) and T1OSI/T1OSO (RB7/RB6) on a PIC.
@@ -3551,12 +3561,14 @@ export class SimLoop {
       return () => (pad && inst!.mcu.loaded ? (inst!.mcu.padStrength?.(pad) ?? null) : null)
     }
     // A board's own chips (not its MCU's pads) answer below, as any digital part does.
-    if (inst?.mcu.loaded && (node === "$idd" || node === "$vbat" || node === "$vcap" || inst.pads.has(node) || !this.digitalParts.has(object))) {
+    if (inst?.mcu.loaded && (node === "$idd" || node === "$vbat" || node === "$vref" || node === "$vcap" || inst.pads.has(node) || !this.digitalParts.has(object))) {
       // The supply load follows the power mode: the resistance that draws the mode's current.
-      if (node === "$idd") return () => (!inst.mcu.loaded ? null : inst.idd > 0 ? inst.mcu.chip.electrical.vdd / inst.idd : UNPOWERED_CHIP_OHMS)
+      if (node === "$idd") return () => (!inst.mcu.loaded ? null : inst.railAmps > 0 ? inst.mcu.chip.electrical.vdd / inst.railAmps : UNPOWERED_CHIP_OHMS)
       if (node === "$core") return () => (!inst.mcu.loaded ? null : inst.idd > 0 ? coreOhms(inst.mcu.chip, inst.idd) : UNPOWERED_CHIP_OHMS)
       if (node === "$vbat") return () => inst.vbatOhms
+      if (node === "$vref") return () => (inst.referenceAmps > 0 ? inst.mcu.chip.electrical.vdd / inst.referenceAmps : null)
       if (node === "$vcap") return () => inst.coreVoltage ?? null
+      if (node === inst.referenceNode) return () => inst.referenceDrive
       const pad = inst.pads.get(node)
       if (!pad) return () => null
       const padKey = pad.port * 16 + pad.pin
@@ -3609,6 +3621,14 @@ export class SimLoop {
       }
     }
     return () => null
+  }
+
+  private onlyCapacitor(pin: string): boolean {
+    const object = pin.slice(0, pin.indexOf(":"))
+    const ref = pin.slice(object.length + 1)
+    const model = getDef(this.doc.objects.find((o) => o.id === object)?.def ?? "")?.model ?? []
+    const on = model.filter((el) => Object.values(el).includes(ref))
+    return on.length > 0 && on.every((el) => el.kind === "C")
   }
 
   private backupDomainOhms(inst: McuInstance): number | null {
@@ -4690,6 +4710,12 @@ export class SimLoop {
         if (vbatOhms !== inst.vbatOhms) refresh = true
         inst.vbatOhms = vbatOhms
       }
+      const referenceAmps = inst.vrefNet === undefined ? 0 : (inst.mcu.referenceCurrent?.() ?? 0)
+      if (referenceAmps !== inst.referenceAmps) refresh = true
+      inst.referenceAmps = referenceAmps
+      const referenceDrive = inst.vrefNet === undefined || inst.burnt || !inst.powered ? null : (inst.mcu.referenceDrive?.() ?? null)
+      if (referenceDrive !== inst.referenceDrive) refresh = true
+      inst.referenceDrive = referenceDrive
       const live = !inst.burnt && inst.powered
       if (live !== inst.padsLive) refresh = true
       inst.padsLive = live

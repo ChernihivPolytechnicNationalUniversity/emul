@@ -85,7 +85,7 @@ export function avrChip(chip: AvrProfile, pkg: Package, description: string, id 
   })
   const { pins } = symbol
   const pads = pins.filter((p) => p.mcu)
-  const model: Element[] = [{ kind: "GND", node: "GND" }, ...avrMcuModel(chip, { vcc: "VCC", avcc: "AVCC", gnd: "GND", pads: pads.map((p) => ({ node: p.id, avcc: /^(PC|ADC)/.test(p.id), reset: p.id === "PC6" })) })]
+  const model: Element[] = [{ kind: "GND", node: "GND" }, ...avrMcuModel(chip, { vcc: "VCC", avcc: "AVCC", aref: "AREF", gnd: "GND", pads: pads.map((p) => ({ node: p.id, avcc: /^(PC|ADC)/.test(p.id), reset: p.id === "PC6" })) })]
   const e = chip.electrical
   const f = chip.factoryFuses
   return {
@@ -147,11 +147,13 @@ export function avrFields(chip: AvrProfile, f: AvrProfile["factoryFuses"] = chip
   ]
 }
 
-export function avrMcuModel(chip: AvrProfile, at: { vcc: string; avcc: string; gnd: string; pads: { node: string; avcc: boolean; reset: boolean }[] }): Element[] {
+export function avrMcuModel(chip: AvrProfile, at: { vcc: string; avcc: string; aref: string; gnd: string; pads: { node: string; avcc: boolean; reset: boolean }[] }): Element[] {
   const e = chip.electrical
   const pin = { current: e.pinCurrentMax, fail: "short" } as const
   return [
     { kind: "R", a: at.vcc, b: at.gnd, value: e.vdd / (e.idd.activePerMHz * 1), live: "$idd", supply: true, limits: { voltage: e.vddMax, fail: "short" } },
+    { kind: "R", a: at.aref, b: at.gnd, value: e.referenceOhms, hidden: true },
+    { kind: "GPIO", node: at.aref, vddNode: at.avcc, drive: { ohms: e.outputOhms } },
     ...at.pads.map(
       (p): Element => ({
         kind: "GPIO",

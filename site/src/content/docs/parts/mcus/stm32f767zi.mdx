@@ -2,7 +2,7 @@
 title: "STM32F767ZI"
 description: "Wire the STM32F767ZIT6 in εmul, compare voltages on two Port G outputs and use an internal pull-up to read a button."
 part: stm32f767zi
-verified: 2027-01-01
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -22,7 +22,7 @@ The LQFP144 package brings out 114 general-purpose input and output pins. Its Co
   "VSS": "Digital ground. One terminal for all nine VSS pins.",
   "VDDA": "Analog supply. Connect to VDD.",
   "VSSA": "Analog ground. Connect to VSS.",
-  "VREF+": "Positive reference for the ADC and DAC. Connect to VDDA here.",
+  "VREF+": "Positive reference for the ADC and DAC. Connect to VDDA here. It draws 0.3 mA during a conversion.",
   "VDDUSB": "Supply for PA11, PA12, PB14 and PB15, even in GPIO mode.",
   "VDDSDMMC": "Supply for PD6, PD7 and PG9 through PG12, even in GPIO mode.",
   "VBAT": "Backup supply. Connect to VDD when there is no battery.",

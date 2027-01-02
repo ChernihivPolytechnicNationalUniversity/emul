@@ -16,10 +16,12 @@ export type PeripheralDraw = {
 export type ByFrequency = { mhz: readonly number[]; milliamps: readonly number[] }
 export type ByVoltage = { volts: readonly number[]; microamps: readonly number[] }
 type ByDrive = ByVoltage | readonly ByVoltage[]
-type BackupRows = { sramAndRtc: ByDrive; rtc: ByDrive; sram: ByVoltage; neither: ByVoltage }
+export type BackupRows = { sramAndRtc: ByDrive; rtc: ByDrive; sram: ByVoltage; neither: ByVoltage }
 
 type StopRows = { flashStopped: number; flashPoweredDown: number; underDrive?: number }
 type RunPaths = { itcmRam: ByFrequency; dualItcm: ByFrequency; axi: ByFrequency; dualAxi: ByFrequency }
+
+export type BatteryRows = BackupRows & { minVolts?: number }
 
 export type SupplyTables = {
   runPaths?: RunPaths
@@ -38,7 +40,7 @@ export type SupplyTables = {
   flashProgramErase: { x8: number; x16: number; x32: number; x64Estimate: string }
   stop: { mainRegulator: StopRows; lowPowerRegulator: StopRows }
   standby: BackupRows
-  vbat: BackupRows & { minVolts?: number }
+  vbat: BatteryRows
 }
 
 export type SupplyState = {
@@ -191,7 +193,7 @@ export function standbyAmps(t: SupplyTables, s: SupplyState, vdd: number): numbe
   return alongVolts(backupRow(t.standby, s.backupRegulator, s.lse, s.lseDrive), vdd) + (s.lsi ? t.analog.lsi : 0)
 }
 
-export function vbatAmps(t: SupplyTables, backupRegulator: boolean, lse: boolean, vbat: number, drive = 0): number {
+export function vbatAmps(t: { vbat: BatteryRows }, backupRegulator: boolean, lse: boolean, vbat: number, drive = 0): number {
   return alongVolts(backupRow(t.vbat, backupRegulator, lse, drive), vbat)
 }
 
@@ -205,8 +207,8 @@ export const BACKUP_REGULATOR = 1
 export const BACKUP_LSE = 2
 export const BACKUP_DRIVE_SHIFT = 2
 
-export function backupDomainAmps(t: SupplyTables, state: number, vbat: number): number {
-  return vbatAmps(t, (state & BACKUP_REGULATOR) !== 0, (state & BACKUP_LSE) !== 0, vbat, state >>> BACKUP_DRIVE_SHIFT)
+export function backupDomainAmps(vbat: BatteryRows, state: number, volts: number): number {
+  return vbatAmps({ vbat }, (state & BACKUP_REGULATOR) !== 0, (state & BACKUP_LSE) !== 0, volts, state >>> BACKUP_DRIVE_SHIFT)
 }
 
 export const PSIZE_X64 = 3
@@ -501,3 +503,26 @@ export const DS11532_SUPPLY: SupplyTables = {
     sramAndRtc: [ds11532Backup(1.35, 1.54, 1.91), ds11532Backup(1.53, 1.73, 2.11), ds11532Backup(1.38, 1.57, 1.93), ds11532Backup(1.67, 1.87, 2.26)],
   },
 }
+
+const withoutBackupRam = (neither: ByVoltage, rtc: ByDrive): BatteryRows => ({ neither, sram: neither, rtc, sramAndRtc: rtc })
+
+/** DS10314 Rev 8 Table 31. */
+export const DS10314_VBAT = withoutBackupRam(backupAt1V7To3V3(0.1, 0.1, 0.1), [backupAt1V7To3V3(0.7, 0.8, 1.0), backupAt1V7To3V3(1.5, 1.6, 1.9)])
+/** DS9716 Rev 11 and DS10086 Rev 5, Table 31 of both. */
+export const DS9716_VBAT = withoutBackupRam(backupAt1V7To3V3(0.1, 0.1, 0.1), backupAt1V7To3V3(0.66, 0.76, 0.97))
+/** DS9405 Rev 13 Table 29. */
+export const DS9405_VBAT: BatteryRows = {
+  neither: backupAt1V7To3V3(0.1, 0.1, 0.1),
+  sram: backupAt1V7To3V3(0.7, 0.72, 0.74),
+  rtc: backupAt1V7To3V3(0.66, 0.76, 0.97),
+  sramAndRtc: backupAt1V7To3V3(1.28, 1.4, 1.62),
+}
+/** DS10916 Rev 5 Table 34, by LSEDRV. */
+export const DS10916_VBAT: BatteryRows = {
+  neither: backupAt1V7To3V3(0.03, 0.03, 0.04),
+  sram: backupAt1V7To3V3(0.74, 0.75, 0.78),
+  rtc: [backupAt1V7To3V3(0.4, 0.52, 0.72), backupAt1V7To3V3(0.4, 0.52, 0.72), backupAt1V7To3V3(0.54, 0.64, 0.85), backupAt1V7To3V3(0.62, 0.73, 0.94)],
+  sramAndRtc: [backupAt1V7To3V3(1.06, 1.18, 1.41), backupAt1V7To3V3(1.16, 1.28, 1.51), backupAt1V7To3V3(1.18, 1.3, 1.54), backupAt1V7To3V3(1.36, 1.48, 1.73)],
+}
+/** DS10198 Rev 11 Table 50, 25 °C, the LSE on a quartz. */
+export const DS10198_VBAT = withoutBackupRam({ volts: [1.8, 2.4, 3, 3.6], microamps: [0.004, 0.00527, 0.006, 0.01] }, { volts: [1.8, 2.4, 3, 3.6], microamps: [0.302, 0.388, 0.494, 0.63] })

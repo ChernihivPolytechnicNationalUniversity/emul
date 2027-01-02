@@ -56,6 +56,8 @@ export function pinFaults(def: ComponentDef, makePart: MakePart): string[] {
 
   const parts = configurations(def).flatMap((props) => makePart(def.id, "part", props) ?? [])
   const heard = new Set([...rolesOf(def), ...parts.flatMap((p) => [...p.pins, ...(p.outputs ?? []), ...(p.senses ?? [])])].map(at))
+  const driven = new Set(parts.flatMap((p) => [...(p.outputs ?? [])]).map(at))
+  const drivers = new Set(model.flatMap((el) => (el.kind === "GPIO" ? [at(el.node)] : el.kind === "R" && el.live ? [at(el.a), at(el.b)] : [])))
 
   const pads = new Map<string, Set<string>>()
   for (const el of model) {
@@ -98,10 +100,13 @@ export function pinFaults(def: ComponentDef, makePart: MakePart): string[] {
 
   return def.pins.flatMap((pin) => {
     const name = `${def.id} ${pin.id}${pin.label && pin.label !== pin.id ? ` (${pin.label})` : ""}`
-    const alive = count.has(at(pin.id)) || heard.has(at(pin.id))
+    const inCircuit = count.has(at(pin.id))
+    const alive = inCircuit || heard.has(at(pin.id))
     if (pin.kind === "nc") return alive ? [`${name} is NC and wired inside`] : pin.soon ? [`${name} is both NC and soon`] : []
     if (pin.soon) return alive ? [`${name} is soon and works`] : []
     if (!alive) return [`${name} does nothing`]
+    if (!inCircuit) return [`${name} is only digital: nothing in the circuit stands behind it`]
+    if (driven.has(at(pin.id)) && !drivers.has(at(pin.id))) return [`${name} is driven by its logic and has no driver in the circuit`]
     return def.chip && pin.mcu && parsePad(pin.mcu) && !reaches(pin) ? [`${name} does not reach ${pin.mcu}`] : []
   })
 }

@@ -282,7 +282,7 @@ function circuit(chip: ChipProfile, pins: BoardPin[]): ModelElement[] {
     { kind: "R", a: "$otgdm", b: GND, value: 15e3, hidden: true, label: "PC's D− pull-down" },
     { kind: "R", a: "$otgdp", b: GND, value: 15e3, hidden: true, label: "PC's D+ pull-down" },
     ...[...byMcu.values()].filter((ids) => ids.length > 1).map((ids): Element => ({ kind: "SHORT", nodes: ids })),
-    ...mcuModel(chip, { vdd: "$3v3", gnd: GND, nrst: NRST, pads: ["$PD8", "$PD9", "$PA1", "$PB7", "$PB14", "$PC13", "$PA9", "$PA10", "$PA11", "$PA12", "$PG6", "$PG7", ...[...byMcu.values()].map((ids) => ids[0])] }),
+    ...mcuModel(chip, { vdd: "$3v3", gnd: GND, nrst: NRST, vref: AVDD, pads: ["$PD8", "$PD9", "$PA1", "$PB7", "$PB14", "$PC13", "$PA9", "$PA10", "$PA11", "$PA12", "$PG6", "$PG7", ...[...byMcu.values()].map((ids) => ids[0])] }),
   ]
 }
 

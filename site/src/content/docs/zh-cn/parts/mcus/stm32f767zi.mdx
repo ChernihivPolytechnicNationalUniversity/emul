@@ -2,7 +2,7 @@
 title: "STM32F767ZI"
 description: "在 εmul 中给 STM32F767ZIT6 接好各路电源，比较 G 端口两个输出的电压，再用内部上拉电阻读取按键状态。"
 part: stm32f767zi
-verified: 2027-01-01
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -22,7 +22,7 @@ STM32F767ZIT6 是 [Nucleo-F767ZI](part:nucleo-f767zi) 开发板的主芯片。�
   "VSS": "数字地。封装的九个 VSS 引脚合并为一个接点。",
   "VDDA": "模拟电源，接 VDD。",
   "VSSA": "模拟地，接 VSS。",
-  "VREF+": "ADC 和 DAC 的正参考电压，本例接 VDDA。",
+  "VREF+": "ADC 和 DAC 的正参考电压，本例接 VDDA。转换期间取用 0.3 mA。",
   "VDDUSB": "为 PA11、PA12、PB14 和 PB15 供电，GPIO 模式下也需要。",
   "VDDSDMMC": "为 PD6、PD7 和 PG9 至 PG12 供电，GPIO 模式下也需要。",
   "VBAT": "备用电源。没有电池时接 VDD。",

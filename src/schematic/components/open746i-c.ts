@@ -626,7 +626,7 @@ const model: Element[] = [
   { kind: "SW", a: "VBAT", b: "$3v3", part: "VBATJ", closed: "on" },
   { kind: "SW", a: "VREF+", b: "$3v3", part: "VREFJ", closed: "on" },
   ...[...byMcu.values()].filter((ids) => ids.length > 1).map((ids): Element => ({ kind: "SHORT", nodes: ids })),
-  ...mcuModel(STM32F746IG, { vdd: "$3v3", gnd: GND, nrst: NRST, boot0: "BOOT0", pads: [...byMcu.values()].map((ids) => ids[0]) }),
+  ...mcuModel(STM32F746IG, { vdd: "$3v3", gnd: GND, nrst: NRST, boot0: "BOOT0", vbat: "VBAT", vref: "VREF+", pads: [...byMcu.values()].map((ids) => ids[0]) }),
 ]
 
 export const open746ic: ComponentDef = boardDef(layout, {

@@ -3,6 +3,7 @@ import { allDefs } from "@/schematic/registry"
 import type { ComponentDef, Element, PinDef } from "@/schematic/types"
 import { createDigitalPart } from "@/sim/digital"
 import { pinFaults } from "../lib/live-pins"
+import { deafPins, stuckPins } from "../lib/pin-crossing"
 
 const pin = (id: string, more: Partial<PinDef> = {}): PinDef => ({ id, label: id, x: 0, y: 0, side: "left", labelAt: "left", kind: "digital", ...more })
 const part = (pins: PinDef[], model: Element[], more: Partial<ComponentDef> = {}) => ({ id: "sample", name: "Sample", category: "ics", width: 1, height: 1, body: [], parts: [], pins, model, ...more }) as unknown as ComponentDef
@@ -19,10 +20,16 @@ describe("part pins", () => {
     expect.soft(faults([...supply, pin("OUT")], [ohms("VCC", "GND")], { clock: { out: "OUT", supply: "VCC", ground: "GND" } }), "an output only named").toEqual(["sample OUT does nothing"])
   })
 
-  it("a pin is found working through a resistor, a joint or a role the part declares", () => {
+  it("a pin is found working through a resistor or a joint", () => {
     expect.soft(faults([pin("1"), pin("2")], [ohms("1", "$a"), ohms("$a", "2")]), "a resistor").toEqual([])
     expect.soft(faults([pin("1"), pin("2"), pin("3")], [ohms("1", "2"), { kind: "SHORT", nodes: ["2", "3"] }]), "a joint").toEqual([])
-    expect.soft(faults([pin("1"), pin("2")], [], { clock: { across: ["1", "2"], startup: () => 0 } }), "a role").toEqual([])
+  })
+
+  it("a pin with a role or logic and no circuit behind it is found only digital", () => {
+    const silent = "is only digital: nothing in the circuit stands behind it"
+    expect.soft(faults([pin("1"), pin("2")], [], { clock: { across: ["1", "2"], startup: () => 0 } }), "a role").toEqual([`sample 1 ${silent}`, `sample 2 ${silent}`])
+    const nand = allDefs().find((d) => d.id === "74ls00")!
+    expect.soft(pinFaults({ ...nand, model: nand.model!.filter((el) => el.kind !== "GPIO") }, createDigitalPart).length, "a gate without its drivers").toBeGreaterThan(0)
   })
 
   it("NC and soon are refused on a pin that works", () => {
@@ -40,6 +47,28 @@ describe("part pins", () => {
     expect.soft(faults([pin("1", { mcu: "PA5" }), ...rails], [pad, load, ohms("1", "$PA5")], chip), "its own").toEqual([])
     expect.soft(faults([pin("1", { mcu: "PA6" }), ...rails], [pad, load, ohms("1", "$PA5")], chip), "a neighbour").toEqual(["sample 1 does not reach PA6"])
     expect.soft(faults([pin("1", { mcu: "PA5" }), ...rails], [pad, load, ohms("1", "VCC"), ohms("VCC", "$PA5")], chip), "through the rail").toEqual(["sample 1 does not reach PA5"])
+  })
+
+  it("a pin that its driver cannot move, or whose logic and circuit disagree, is found", () => {
+    const nand = allDefs().find((d) => d.id === "74ls00")!
+    const output = createDigitalPart("74ls00", "part", nand.defaults ?? {})!.outputs![0]
+    expect.soft(stuckPins(nand, [output]).map((fault) => fault.split(":")[0]), "shorted to ground").toEqual([`74ls00 ${output}`, `74ls00 ${output}`])
+    const inverted: typeof createDigitalPart = (...args) => {
+      const made = createDigitalPart(...args)
+      if (!made) return made
+      const drive = made.drive.bind(made)
+      return Object.assign(made, { drive: (id: string) => (id === output ? !drive(id) : drive(id)) })
+    }
+    expect.soft(deafPins(nand, createDigitalPart), "as it is").toEqual([])
+    expect.soft(deafPins(nand, inverted).map((fault) => fault.split(":")[0]), "logic that says the other level").toEqual([`74ls00 ${output}`])
+  })
+
+  it("every driver in the catalogue moves its pin, and every signal from outside gets in", () => {
+    expect(allDefs().flatMap((def) => stuckPins(def))).toEqual([])
+  })
+
+  it("every pin's logic and circuit agree, both ways", () => {
+    expect(allDefs().flatMap((def) => deafPins(def, createDigitalPart))).toEqual([])
   })
 
   it("every pin in the catalogue works, or says it is NC or soon", () => {

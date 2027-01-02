@@ -315,7 +315,7 @@ function circuit(chip: ChipProfile, pins: BoardPin[], vcapFarads: number | null)
     { kind: "D", anode: "$ld2", cathode: GND, vf: LED_COLORS.green.vf, part: "LD2" },
 
     ...(c26 ? [c26] : []),
-    ...mcuModel(chip, { vdd: VDD, gnd: GND, nrst: NRST, boot0: BOOT0, vbat: VBAT, vcap: c26?.a, pads }),
+    ...mcuModel(chip, { vdd: VDD, gnd: GND, nrst: NRST, boot0: BOOT0, vbat: VBAT, vref: AVDD, vcap: c26?.a, pads }),
   ]
 }
 

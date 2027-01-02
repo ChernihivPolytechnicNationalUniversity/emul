@@ -7,7 +7,7 @@ import { armRegisters, writeArmRegister } from "./arm-registers"
 import { blockName, windowAt } from "./blocks"
 import { Bus, type Peripheral } from "./bus"
 import type { Clocked } from "./periph/clocked"
-import { blocksOf, internalChannelVolts, STM32F429ZI, type ChipProfile, type MemoryRegion } from "./chip"
+import { batteryRows, blocksOf, internalChannelVolts, STM32F429ZI, type ChipProfile, type MemoryRegion } from "./chip"
 import { BACKUP_DRIVE_SHIFT, BACKUP_LSE, BACKUP_REGULATOR, backupDomainAmps, bondedEnables, flashProgramEraseAmps, PSIZE_X64, runAmps, sleepAmps, standbyAmps, stopAmps, type EnableRegisters, type SupplyState, type SupplyTables } from "./supply"
 import { Cpu } from "./cpu"
 import { CoreDebugger } from "./debugger"
@@ -1582,14 +1582,23 @@ export class Stm32 {
   }
 
   backupDomainState(): number {
-    const bdcr = this.rcc.regs[0x70 >>> 2]
+    const bdcr = this.rcc.get("BDCR")
     const lse = (bdcr & 1) && !(bdcr & (1 << 2)) ? BACKUP_LSE | (((bdcr >>> 3) & 3) << BACKUP_DRIVE_SHIFT) : 0
     return (this.pwr.backupRegulatorOn() ? BACKUP_REGULATOR : 0) | lse
   }
 
   backupDomainCurrent(vbat: number): number {
-    const t = this.chip.electrical.supply
-    return t ? backupDomainAmps(t, this.backupDomainState(), vbat) : 0
+    const rows = batteryRows(this.chip)
+    return rows ? backupDomainAmps(rows, this.backupDomainState(), vbat) : 0
+  }
+
+  /** What the converters draw from VREF+ now, A. */
+  referenceCurrent(): number {
+    const draw = this.chip.electrical.adcReference
+    if (!draw) return 0
+    let amps = 0
+    for (const adc of this.adc) if (adc.converting) amps += draw.amps * (draw.atHz && "hz" in adc ? Math.min(1, adc.hz / draw.atHz) : 1)
+    return amps
   }
 
   /** Supply current, A, averaged over the cycles since the previous call (the board's load). */

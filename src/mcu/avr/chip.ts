@@ -38,6 +38,8 @@ export type AvrElectrical = {
   pullUp: number
   /** RESET pin pull-up, Ω (RRST 30–60 kΩ). */
   resetPullUp: number
+  /** RREF, AREF to GND, Ω. */
+  referenceOhms: number
   /** Output driver resistance, Ω, from VOL/VOH at 20 mA, VCC = 5 V. */
   outputOhms: number
   /** Typical supply current, A, from Table 29-8 (VCC = 5 V for run/idle per MHz, 3 V for the sleep modes). */
@@ -141,6 +143,8 @@ export const ATMEGA328P: AvrProfile = {
     inputThresholdsOfVdd: { rising: 0.6, falling: 0.3 },
     pullUp: 35e3,
     resetPullUp: 45e3,
+    // Atmel 7810D Table 28-8: 22.4, 32 and 41.6 kΩ.
+    referenceOhms: 32e3,
     // VOL ≤ 0.9 V at 20 mA sink (VCC 5 V, 85 °C) → 45 Ω; VOH ≥ 4.2 V at 20 mA source → 40 Ω.
     outputOhms: 45,
     // Table 29-8: active 8 MHz, 5 V: 5.2 mA; idle 8 MHz, 5 V: 1.2 mA; power-down 3 V: 4.2 µA (WDT on), 0.1 µA; power-save 32 kHz TOSC 3 V: 0.9 µA.

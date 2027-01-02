@@ -34,3 +34,16 @@ export function registerScript(writes: readonly RegisterWrite[]): Buffer {
   for (const [at, value] of words) header.writeUInt32LE(value, at)
   return Buffer.concat([header, code])
 }
+
+/** An AVR program that writes bytes to data-space addresses and stops in a loop, as Intel HEX. */
+export function avrScript(writes: readonly RegisterWrite[]): Buffer {
+  const ldiR16 = (value: number) => 0xe000 | ((value & 0xf0) << 4) | (value & 0x0f)
+  const words = [...writes.flatMap(([address, value]) => [ldiR16(value), 0x9300, address]), 0xcfff]
+  const bytes = words.flatMap((word) => [word & 0xff, word >>> 8])
+  const record = (address: number, type: number, data: number[]) => {
+    const line = [data.length, address >>> 8, address & 0xff, type, ...data]
+    return `:${Buffer.from([...line, -line.reduce((sum, byte) => sum + byte, 0) & 0xff]).toString("hex").toUpperCase()}`
+  }
+  const rows = Array.from({ length: Math.ceil(bytes.length / 16) }, (_, i) => record(i * 16, 0, bytes.slice(i * 16, i * 16 + 16)))
+  return Buffer.from([...rows, record(0, 1, []), ""].join("\n"))
+}
