@@ -413,6 +413,7 @@
   "tests/parts/keypad.test.ts": ["dc-source","ground","keypad-4x4","resistor"],
   "tests/parts/lcd1602.test.ts": ["lcd-1602"],
   "tests/parts/lcd7-backlight.test.ts": ["ground","lcd7-f","supply"],
+  "tests/parts/lcd7-f-backlight.test.ts": ["ground","lcd7-f","supply"],
   "tests/parts/led-eye.test.ts": ["ac-source","dc-source","ground","led","open746i-c","pulse-source","resistor","rgb-led"],
   "tests/parts/led-reverse.test.ts": ["dc-source","ground","led","resistor"],
   "tests/parts/lis-accel.test.ts": [],
