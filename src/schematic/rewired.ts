@@ -41,7 +41,7 @@ export function netsOfPinToPinWires(doc: LegacySchematic, onTheLattice: boolean)
 
 const joinedOnly = (nets: readonly Net[]) => nets.map(({ pins }): Net => ({ pins, wires: [], openEnds: [] }))
 
-const deadPins = (objects: readonly PlacedObject[]) => pinsOf(objects).filter((p) => !isConnected(p)).map((p) => p.key)
+const deadPins = (objects: readonly PlacedObject[]) => pinsOf(objects).filter((p) => p.kind === "nc").map((p) => p.key)
 
 export function rewiredParts({ nets, retired, drawn }: SavedNets, doc: Schematic, savedObjects: readonly PlacedObject[]): string[] {
   const pins = pinsOf(doc.objects)
