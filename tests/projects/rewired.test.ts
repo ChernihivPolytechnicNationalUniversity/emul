@@ -71,6 +71,13 @@ describe("an upgrade names the parts whose nets are not the saved ones", () => {
     expect(underFormerParts(objects, () => netsOfSegments(saved, false).nets)).toEqual(netsOfSegments(saved, false).nets)
   })
 
+  it("names nobody for pads that touch where one went nowhere when the project was saved and works now", () => {
+    const stacked = [part("U1", "nucleo-f429zi", 0, 0), part("U2", "nucleo-f429zi", 0, 0)]
+    const { doc, rewired } = upgraded({ objects: stacked, wires: [], parts: {}, version: SEGMENTS_VERSION - 1 } as Schematic)
+    expect(netsIn(doc.wires, pinsOf(doc.objects)).map((net) => net.pins)).toContainEqual(["id-U1:CN9-13", "id-U2:CN9-13"])
+    expect(rewired).toEqual([])
+  })
+
   it("names nobody in a document of this version", () => {
     expect(upgraded(stamped(wired([["U1", "IOH-3", "R1", "1"]]))).rewired).toEqual([])
   })
