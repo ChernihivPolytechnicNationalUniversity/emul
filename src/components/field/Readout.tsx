@@ -91,7 +91,7 @@ function pinContent(ref: PinRef, objects: PlacedObject[], sim: SimReadout) {
     if (i !== undefined) rows.push(["I", showReading(Math.abs(i), "A")])
     if (v === undefined) rows.push(["V", "not on a live net"])
   }
-  const note = [pin.mcu !== pin.label ? pin.mcu : undefined, pin.signal && pin.signal !== pin.label ? pin.signal : undefined, pin.fn, pin.connector ? (pin.connectorPin !== undefined ? `${pin.connector} pin ${pin.connectorPin}` : pin.connector) : undefined, pin.note]
+  const note = [pin.soon && "Soon: not simulated yet", pin.mcu !== pin.label ? pin.mcu : undefined, pin.signal && pin.signal !== pin.label ? pin.signal : undefined, pin.fn, pin.connector ? (pin.connectorPin !== undefined ? `${pin.connector} pin ${pin.connectorPin}` : pin.connector) : undefined, pin.note]
     .filter(Boolean)
     .join(" · ")
   const owner = obj.props?.ref || def.name

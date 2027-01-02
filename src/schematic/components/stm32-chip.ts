@@ -31,6 +31,8 @@ const WIDTH = 12
 
 const OPEN_SUPPLY_BLEED_OHMS = 1e6
 
+const UNMODELLED = new Set(["PDR_ON"])
+
 const PIN_NOTES: Record<string, string> = {
   PH0: "OSC_IN",
   PH1: "OSC_OUT",
@@ -46,18 +48,19 @@ type Group = { names: string[]; kind?: PinKind }
 
 // Was one note: `VDD 4 V; FT pins VDD + 4 V, TTa pins (PA4, PA5) 4 V; 25 mA a pin, 3 mA on PC13, PC14, PC15, PI8;
 // injected −5 mA (TTa ±5 mA)` (without pad data: `VDD 4 V, I/O pins 4 V and 25 mA`); now a note each.
-function absoluteMaximum(e: ChipElectrical): Record<string, string> {
+function absoluteMaximum(e: ChipElectrical, has: (name: string) => boolean): Record<string, string> {
   const pads = e.pads
-  if (!pads) return { "Absolute maximum": `VDD ${e.vddMax} V`, "I/O pins": `${e.pinVoltageMax} V, ${e.pinCurrentMax * 1e3} mA` }
+  if (!pads) return { "Absolute maximum": `VDD ${e.vddMax} V`, "FT pins": `${e.pinVoltageMax} V, ${e.pinCurrentMax * 1e3} mA` }
   const mA = (amps: number) => `${amps * 1e3} mA`
   const tta = pads.tta.pads.length > 0
   return {
     "Absolute maximum": `VDD ${e.vddMax} V`,
     "FT pins": pads.ft.voltageMax ? `min(rail+${pads.ft.aboveVdd} V, ${pads.ft.voltageMax} V)` : `VDD+${pads.ft.aboveVdd} V`,
-    ...(tta ? { "TTa pins": `${pads.tta.pads.join("/")} ${pads.tta.voltageMax} V` } : {}),
+    ...(tta ? { [pads.tta.oneWay ? "TT pins" : "TTa pins"]: `${pads.tta.pads.join("/")} ${pads.tta.voltageMax} V` } : {}),
+    ...(pads.vbus ? { "VBUS pins": `${pads.vbus.pads.join("/")} ${pads.vbus.voltageMax} V` } : {}),
     "Pin current": mA(e.pinCurrentMax),
-    "Backup-domain pins": `${pads.backupDomain.pads.join("/")} ${mA(pads.backupDomain.currentMax)}`,
-    "Injected current": `−${mA(pads.injectedCurrentMax)}${tta ? ` (TTa ±${mA(pads.injectedCurrentMax)})` : ""}`,
+    "Backup-domain pins": `${pads.backupDomain.pads.filter(has).join("/")} ${mA(pads.backupDomain.currentMax)}`,
+    "Injected current": `−${mA(pads.injectedCurrentMax)}${tta && !pads.tta.oneWay ? ` (TTa ±${mA(pads.injectedCurrentMax)})` : ""}`,
   }
 }
 
@@ -96,6 +99,7 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
         mcu: isPort ? name : undefined,
         connector: pkg.name,
         connectorPin: nums[0],
+        soon: UNMODELLED.has(name) || undefined,
         note: PIN_NOTES[name] ?? (nums.length > 1 ? `all ${nums.length} ${name} pads: pins ${nums.join(", ")}` : undefined),
       }
     },
@@ -109,7 +113,7 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
     { kind: "GND", node: "VSS" },
     ...(supply("VCAP_2") ? [{ kind: "SHORT" as const, nodes: ["VCAP_1", "VCAP_2"] }] : []),
     ...mcuModel(chip, {
-      vdd: "VDD", gnd: "VSS", vbat: supply("VBAT"), vcap: supply("VCAP_1"), vddusb: has("VDDUSB") ? "VDDUSB" : undefined, vddsdmmc: supply("VDDSDMMC"),
+      vdd: "VDD", gnd: "VSS", vbat: has("VBAT") ? "VBAT" : undefined, vcap: supply("VCAP_1"), vddusb: has("VDDUSB") ? "VDDUSB" : undefined, vddsdmmc: supply("VDDSDMMC"),
       nrst: has("NRST") ? "NRST" : undefined, boot0: has("BOOT0") ? "BOOT0" : undefined,
       pads: pins.filter((p) => p.mcu).map((p) => p.id),
     }),
@@ -135,14 +139,14 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
     mcuPower: "VDD",
     mcuVdda: "VDDA",
     mcuVref: has("VREF+") ? supply("VREF+") : "VDDA",
-    ...(supply("VBAT") ? { mcuVbat: "VBAT" } : {}),
+    mcuVbat: has("VBAT") ? "VBAT" : undefined,
     mcuReset: "NRST",
     mcuBoot0: has("BOOT0") ? "BOOT0" : undefined,
     info: {
       // MCU: `${chip.name}, ${chip.core.name}, ${kb(flash.size)} Flash, ${kb(ram)} SRAM`
       MCU: `${chip.name}, ${kb(flash.size)}/${kb(ram)}`,
       Package: pkg.name,
-      ...absoluteMaximum(e),
+      ...absoluteMaximum(e, has),
       // Source (in the datasheet record): pkg.source
     },
   })
@@ -481,11 +485,11 @@ const MODELLED: Record<string, Claim[]> = {
     claim("LTDC, DMA2D and SDRAM display", "tests/chips/lcd7-f.test.ts"),
     claim("MPU memory protection", "tests/chips/stm32f746-mpu.test.ts"),
     claim("Pads burn past absolute maximum", "tests/chips/stm32f746-pad-ratings.test.ts"),
-    claim("Dies above 4 V supply", T.dies),
+    claim("Backup registers kept on VBAT", T.bare),
   ],
   stm32f767zi: [
     claim("LQFP144 pinout and supply rails", T.bare),
-    claim("Reset thresholds and VCAP", T.bare),
+    claim("Reset thresholds, VCAP, VBAT backup", T.bare),
     claim("Supply and backup currents", "tests/chips/stm32f405-supply.test.ts"),
     claim("Pad ratings and clamps", "tests/chips/stm32f405-pad-ratings.test.ts"),
     claim("ADC source impedance limits", "tests/chips/adc-sample-hold.test.ts"),
@@ -518,15 +522,15 @@ const MODELLED: Record<string, Claim[]> = {
     claim("I²C master transfers", T.f4.i2c),
     claim("12-bit ADC and DAC", T.f4.adc),
     claim("DMA memory and peripheral transfers", T.f4.dma),
-    claim("Sleep and Stop wake-ups", T.f4.lp),
+    claim("Sleep, Stop, Standby and VBAT", T.f4.lp),
     claim("Pads burn past absolute maximum", "tests/chips/stm32f405-pad-ratings.test.ts"),
     claim("Dies above 4 V supply", T.dies),
   ],
 }
 const F40X_MODELLED = [
   claim("Cortex-M4F core with FPU", T.core),
-  claim("Runs unmodified HAL firmware", T.bare),
-  claim("Clock tree, PLL and crystal", T.bare),
+  claim("HAL firmware, PLL and crystal", T.bare),
+  claim("Backup registers kept on VBAT", T.bare),
   claim("Alternate functions per datasheet table", "tests/chips/stm32-pad-tables.test.ts"),
   claim("Timers with PWM and capture", T.f4.tim),
   claim("USART asynchronous serial", T.f4.uart),
@@ -547,6 +551,7 @@ const F4X1_MODELLED = [
   claim("SPI master transfers", T.f4.spi),
   claim("I²C master transfers", T.f4.i2c),
   claim("12-bit ADC", T.f4.adc),
+  claim("Backup registers kept on VBAT", T.bare),
   claim("PC13 burns past 3 mA", "tests/boards/blackpill-blink.test.ts"),
   claim("Dies above 4 V supply", T.dies),
 ]
@@ -557,6 +562,9 @@ MODELLED.stm32l476rg = [
   claim("Timers, ADC, DAC and DMA", "tests/chips/stm32l476-peripherals.test.ts"),
   claim("Flash erase and programming", "tests/chips/stm32l476-peripherals.test.ts"),
   claim("I²C, SPI and serial", "tests/boards/nucleo-l476rg.test.ts"),
+  claim("Pads burn past absolute maximum", "tests/chips/stm32f405-pad-ratings.test.ts"),
+  claim("Backup registers kept on VBAT", T.bare),
+  claim("RTC calendar and alarms", "tests/chips/stm32-rtc.test.ts"),
   claim("Dies above 4 V supply", T.bare),
 ]
 MODELLED.stm32f407vg = F40X_MODELLED
@@ -572,7 +580,7 @@ const gap = (what: string, page: number, at: string): Claim => ({ what, cite: { 
 const NOT_MODELLED: Record<string, Claim[]> = {
   stm32f746ig: [
     gap("USB OTG FS and HS", 43, "§3.33, §3.34"),
-    gap("bxCAN controllers", 43, "§3.32"),
+    gap("CAN frames and filtering", 43, "§3.32"),
     gap("SDMMC card interface", 42, "§3.30"),
     gap("SAI and SPDIFRX audio", 40, "§3.26, §3.27"),
     gap("Quad-SPI memory interface", 23, "§3.9"),
@@ -580,18 +588,19 @@ const NOT_MODELLED: Record<string, Claim[]> = {
     gap("Random number generator", 44, "§3.37"),
     gap("HDMI-CEC", 44, "§3.35"),
     gap("ST system bootloader", 25, "§3.15"),
+    gap("RTC tamper and timestamp", 32, "§3.19"),
   ],
   stm32f767zi: [
     gap("Quad-SPI memory interface", 25, "§3.9"),
-    gap("JPEG codec", 27, "§3.13"),
+    gap("PDR_ON switching off internal reset", 31, "§3.18.2"),
+    gap("JPEG codec, random number generator", 27, "§3.13, §3.39"),
     gap("ST system bootloader", 28, "§3.16"),
-    gap("SAI and SPDIFRX audio", 44, "§3.27, §3.28"),
+    gap("I²S, SAI and SPDIFRX audio", 44, "§3.26, §3.27, §3.28"),
     gap("SDMMC1 and SDMMC2 card interfaces", 46, "§3.31"),
     gap("CAN frames and filtering", 47, "§3.33"),
     gap("USB host and OTG HS", 47, "§3.34, §3.35"),
     gap("HDMI-CEC and camera interface", 48, "§3.36, §3.37"),
     gap("MDIO slave and DFSDM1", 49, "§3.38, §3.42"),
-    gap("Random number generator", 49, "§3.39"),
   ],
   stm32f446re: [
     gap("Quad-SPI memory interface", 21, "§3.10"),
@@ -606,35 +615,40 @@ const NOT_MODELLED: Record<string, Claim[]> = {
   ],
   stm32f429zi: [
     gap("USB OTG FS and HS", 41, "§3.33, §3.34"),
-    gap("bxCAN controllers", 40, "§3.32"),
+    gap("CAN frames and filtering", 40, "§3.32"),
     gap("SDIO card interface", 40, "§3.30"),
     gap("SAI audio interface", 39, "§3.27"),
     gap("Camera interface (DCMI)", 42, "§3.35"),
     gap("Random number generator", 42, "§3.36"),
     gap("RTC tamper and timestamp", 33, "§3.20"),
     gap("ST system bootloader", 26, "§3.15"),
+    gap("Programmable voltage detector", 27, "§3.17.1"),
+    gap("VREF+, VCAP and PDR_ON pins", 47, "Figure 13"),
   ],
   stm32f407vg: [
     gap("USB OTG FS and HS", 39, "§3.30, §3.31"),
-    gap("bxCAN controllers", 39, "§3.29"),
+    gap("CAN frames and filtering", 39, "§3.29"),
     gap("SDIO card interface", 38, "§3.27"),
     gap("Camera interface (DCMI)", 40, "§3.32"),
     gap("Random number generator", 40, "§3.33"),
     gap("RTC tamper and timestamp", 32, "§3.19"),
     gap("ST system bootloader", 25, "§3.13"),
+    gap("Ethernet link and frames", 38, "§3.28"),
   ],
   stm32f407zg: [
     gap("USB OTG FS and HS", 39, "§3.30, §3.31"),
-    gap("bxCAN controllers", 39, "§3.29"),
+    gap("CAN frames and filtering", 39, "§3.29"),
     gap("SDIO card interface", 38, "§3.27"),
     gap("Camera interface (DCMI)", 40, "§3.32"),
     gap("Random number generator", 40, "§3.33"),
     gap("RTC tamper and timestamp", 32, "§3.19"),
     gap("ST system bootloader", 25, "§3.13"),
+    gap("Ethernet link and frames", 38, "§3.28"),
+    gap("FSMC external memory", 24, "§3.9"),
   ],
   stm32f405rg: [
     gap("USB OTG FS and HS", 39, "§3.30, §3.31"),
-    gap("bxCAN controllers", 39, "§3.29"),
+    gap("CAN frames and filtering", 39, "§3.29"),
     gap("SDIO card interface", 38, "§3.27"),
     gap("Random number generator", 40, "§3.33"),
     gap("RTC tamper and timestamp", 32, "§3.19"),
@@ -642,26 +656,29 @@ const NOT_MODELLED: Record<string, Claim[]> = {
   ],
   stm32l476rg: [
     gap("USB OTG full speed", 57, "§3.34"),
-    gap("bxCAN controller", 56, "§3.32"),
+    gap("CAN frames and filtering", 56, "§3.32"),
     gap("SDMMC card interface", 57, "§3.33"),
-    gap("SAI and SWPMI", 56, "§3.30, §3.31"),
+    gap("SAI, SWPMI and DFSDM", 45, "§3.22, §3.30, §3.31"),
     gap("Quad-SPI memory interface", 59, "§3.36"),
     gap("Comparators and op amps", 44, "§3.18, §3.19"),
     gap("LCD and touch controllers", 44, "§3.20, §3.21"),
     gap("Random number generator", 47, "§3.23"),
     gap("ST system bootloader", 20, "§3.7"),
+    gap("RTC tamper and timestamp", 51, "§3.25"),
   ],
   stm32f411ce: [
-    gap("USB OTG full speed", 32, "§3.27"),
+    gap("USB host and PC link", 32, "§3.27"),
     gap("SDIO card interface", 32, "§3.26"),
     gap("RTC tamper and timestamp", 27, "§3.18"),
     gap("ST system bootloader", 21, "§3.13"),
+    gap("VCAP_1 pin and capacitor", 65, "§6.3.2"),
   ],
   stm32f401ce: [
     gap("USB OTG full speed", 31, "§3.26"),
     gap("SDIO card interface", 30, "§3.25"),
     gap("RTC tamper and timestamp", 26, "§3.17"),
     gap("ST system bootloader", 19, "§3.12"),
+    gap("VCAP_1 pin and capacitor", 62, "§6.3.2"),
   ],
   stm32f401cc: [
     gap("USB OTG full speed", 30, "§3.26"),

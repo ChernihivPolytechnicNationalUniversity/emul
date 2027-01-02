@@ -195,6 +195,18 @@ describe("problems on the bench", () => {
     expect(supply.fix).toMatch(/^Wire /)
   })
 
+  it("a clock too fast to draw is named once something other than a chip is wired to it", () => {
+    const about = (hz: string, load: string, pin: string) => {
+      const b = builder(GRID)
+      const g = b.place("oscillator", 0, 0, { value: hz })
+      b.wire(g, "OUT", b.place(load, 20, 0), pin)
+      return staticProblems(b.doc.objects, netsOf(b.doc.objects, b.doc.wires)).filter((p) => p.key === `${g.id}:fast-clock`).map((p) => p.severity)
+    }
+    expect.soft(about("8 MHz", "resistor", "1"), "a resistor at 8 MHz").toEqual(["info"])
+    expect.soft(about("100 kHz", "resistor", "1"), "a resistor at 100 kHz").toEqual([])
+    expect.soft(about("8 MHz", "stm32f411ce", "PH0"), "a chip at 8 MHz").toEqual([])
+  })
+
   it("wiring the supply and ground clears both", () => {
     const b = bench()
     const rail = b.place("supply", 60, -6)

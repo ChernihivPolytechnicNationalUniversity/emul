@@ -2,7 +2,7 @@
 title: "STM32F401CC"
 description: "用 STM32F401CC 的 GPIO 灌电流点亮 LED，启用内部上拉后读取按钮状态，测量按下和松开时的引脚电压。"
 part: stm32f401cc
-verified: 2026-12-27
+verified: 2027-01-01
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -18,7 +18,7 @@ STM32F401CC 是一款采用 Cortex-M4F 内核的单片机，片上有 256 KB 闪
 <Pinout id="stm32f401cc" notes={{
   VDD: "数字电源。符号中的一个引脚代表实物的第 24、36、48 脚。",
   VDDA: "模拟电源。示例中与 VDD 一起接 3.3 V。",
-  VBAT: "后备电源。两个示例中都接 VDD。",
+  VBAT: "实时时钟（RTC）和备份寄存器的后备电源。两个示例中都接 VDD。",
   VSS: "数字地。符号中的一个引脚代表实物的第 23、35、47 脚。",
   VSSA: "模拟地。示例中与 VSS 相连。",
   NRST: "拉低时复位，悬空时由内部上拉保持高电平。",
@@ -82,6 +82,8 @@ STM32F401CC 是一款采用 Cortex-M4F 内核的单片机，片上有 256 KB 闪
 将 VDD、VDDA、VBAT 接到 3.3 V，VSS、VSSA、BOOT0 接地，NRST 悬空。两个程序都使用 16 MHz 内部时钟（HSI）。改变时钟配置后，芯片的主频最高可达 84 MHz。
 
 εmul 将推挽输出驱动器的等效电阻设为 25 Ω。电流流入 PA5 时，即使输出为低电平，探针测得的电压也会略高于 0 V。模型尚未模拟 ST 系统引导程序和 SDIO。裸芯片符号也没有连接电脑的 USB 通路。
+
+VBAT 也可以单独接一节[电池](part:battery)。电压高于 1.65 V 时，VDD 断电后 RTC 和备份寄存器的内容仍会保留。如果 RTC 使用低速外部时钟（LSE），断电期间还会继续计时。VBAT 悬空或与 VDD 相连时，两者的内容会随 VDD 断电而丢失。将 `VBATE` 置 1 后，ADC1 通道 18 读取的是 VBAT 引脚电压的四分之一。
 
 ### 模型与数据手册
 

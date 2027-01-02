@@ -2,7 +2,7 @@
 title: "STM32F405RG"
 description: "Run the STM32F405RG in εmul. Set a voltage on PA4, measure how a load changes it and use a button to trigger a DAC update."
 part: stm32f405rg
-verified: 2026-12-27
+verified: 2027-01-01
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -87,6 +87,8 @@ Each channel has two registers. The **holding register** stores the next code. T
 ## In the simulator
 
 The examples use the bare chip DD1. Connect VDD, VDDA and VBAT to the positive terminal of the 3.3 V [DC source](part:dc-source) G1. Connect VSS, VSSA, BOOT0 and G1's negative terminal to a common [ground](part:ground). The internal pull-up keeps NRST high.
+
+VBAT can also take its own cell. Above 1.65 V, it keeps the real-time clock (RTC) and the backup registers when VDD is lost. With VBAT open, they are lost with VDD.
 
 The pictures show the connected pins. The symbol groups the repeated VDD and VSS pins and omits VCAP_1 and VCAP_2. For the physical package see DS8626, Figure 12. The model omits the ST system bootloader and SDIO, and its CAN controllers cannot send or receive frames. The bare chip symbol has no USB connection to a computer.
 

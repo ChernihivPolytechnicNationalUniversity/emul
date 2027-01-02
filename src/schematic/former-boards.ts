@@ -137,6 +137,7 @@ export const VERSION_5_PARTS: Readonly<Record<string, FormerPart>> = {
     },
   },
   "nucleo-f429zi": {
+    kinds: { "CN9-13": "nc" },
     anchor: "CN8-1",
     size: [29, 55],
     silhouette: [[0.73, 0.51, 27.56, 52.49]],

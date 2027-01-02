@@ -78,11 +78,24 @@ describe("STM32 pads without firmware", () => {
     { pin: "PB6", vdd: 3.3, input: 5.6, expected: { damage: expect.stringContaining("5.50 V rating") }, source: "DS11532 p. 107" },
     { pin: "PB6", vdd: 0, input: 3.7, expected: { damage: expect.stringContaining("3.60 V rating") }, source: "DS11532 p. 107" },
     { pin: "PA4", vdd: 3.3, input: 4.1, expected: { damage: expect.stringContaining("4.00 V rating") }, source: "DS11532 pp. 107–108" },
+    { chip: "stm32l476rg", pin: "PA3", vdd: 3.3, input: 4.1, expected: { damage: expect.stringContaining("4.00 V rating") }, source: "DS10198 pp. 73, 111" },
+    { chip: "stm32l476rg", pin: "PA4", vdd: 3.3, input: 4.1, expected: { damage: expect.stringContaining("4.00 V rating") }, source: "DS10198 pp. 74, 111" },
+    { chip: "stm32l476rg", pin: "PA5", vdd: 3.3, input: 4.1, expected: { damage: expect.stringContaining("4.00 V rating") }, source: "DS10198 pp. 74, 111" },
+    { chip: "stm32l476rg", pin: "PB0", vdd: 3.3, input: 4.1, expected: { damage: expect.stringContaining("4.00 V rating") }, source: "DS10198 pp. 75, 111" },
+    { chip: "stm32l476rg", pin: "PA4", vdd: 3.3, input: 3.6, expected: { damage: undefined, volts: expect.closeTo(3.6, 1) }, source: "DS10198 pp. 74, 111" },
+    { chip: "stm32l476rg", pin: "PB6", vdd: 3.3, input: 5, expected: { damage: undefined, volts: expect.closeTo(5, 1) }, source: "DS10198 p. 111" },
+    { chip: "stm32l476rg", pin: "PB6", vdd: 0, input: 5, expected: { damage: expect.stringContaining("4.00 V rating") }, source: "DS10198 p. 111" },
+    { chip: "stm32l476rg", pin: "NRST", vdd: 3.3, input: 4.1, expected: { damage: expect.stringContaining("4.00 V rating") }, source: "DS10198 p. 111" },
+    { chip: "stm32l476rg", pin: "BOOT0", vdd: 3.3, input: 5, expected: { damage: undefined }, source: "DS10198 p. 111" },
     { pin: "NRST", vdd: 3.3, input: 4.1, expected: { damage: expect.stringContaining("4.00 V rating") }, source: "DS11532 p. 107" },
     { pin: "BOOT0", vdd: 3.3, input: 9.1, expected: { damage: expect.stringContaining("9.00 V rating") }, source: "DS11532 p. 107" },
   ])("checks $pin at $input V against its stress limit ($source)", ({ pin, vdd, input, expected, chip }) => {
     const got = bench(input, pin, 0, { vdd, chip })
     expect.soft(got, pin).toMatchObject(expected)
+  })
+
+  it("burns L476 PA4 from 5 V through 10 kΩ as well: it takes no positive injection (DS10198 p. 111 Table 21)", () => {
+    expect(bench(5, "PA4", 10e3, { vdd: 3.3, chip: "stm32l476rg" }).damage).toContain("4.00 V rating")
   })
 
   it("burns at 5 V on FT PB6 applied before the board's rail is up (DS8626 Table 11 note 2)", () => {

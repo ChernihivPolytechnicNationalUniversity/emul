@@ -53,7 +53,7 @@ export const reasons: Reasons = {
   "control no layout can set": {
     zoom: view, tier: view, viewRotation: view, rotation: view, "PinHeader.mirror": view,
     hold: example, position: example, contact: example, contactPost: example, kind: example, state: example,
-    active: example, current: example, vf: example, "Pin.color": example, "UsbConnector.initial": example, "DcConnector.initial": example, "EthernetConnector.initial": example,
+    active: example, current: example, vf: example, "Pin.color": example, "Pin.soon": example, "UsbConnector.initial": example, "DcConnector.initial": example, "EthernetConnector.initial": example,
     "SolderBridge.initial": circuit, "ZeroOhmLink.initial": circuit, "ZeroOhmSelector.initial": circuit,
     "DisplayPanel.showScreen": example, "DisplayPanel.upper": example, "DisplayPanel.lower": example,
     "AddressableLed.showCorner": "boards always show the corner mark",

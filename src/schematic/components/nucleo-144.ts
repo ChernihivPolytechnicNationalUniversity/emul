@@ -46,7 +46,7 @@ const CN9_OUTER: Row[] = [
   [7, "A3", "PF3", "ADC", "ADC3_IN9"],
   [9, "A4", "PF5", "ADC", "ADC3_IN15", "PB9 (I2C1_SDA) via solder bridge"],
   [11, "A5", "PF10", "ADC", "ADC3_IN8", "PB8 (I2C1_SCL) via solder bridge"],
-  [13, "D72"],
+  [13, "D72", undefined, undefined, undefined, "Open as shipped: SB11 joins it to PA1"],
   [15, "D71", "PA7", "I/O", undefined, "Shared with D11 and Ethernet RMII_DV (JP6)"],
   [17, "D70", "PF2", "I2C_B_SMBA", "I2C2"],
   [19, "D69", "PF1", "I2C_B_SCL", "I2C2"],
@@ -136,11 +136,11 @@ const CN10_OUTER: Row[] = [
   [34, "D35", "PB11", "TIMER_C_PWM3", "TIM2_CH4"],
 ]
 
-function kindOf(label: string, mcu?: string): PinKind {
+function kindOf(label: string): PinKind {
   if (label === "GND" || label === "AGND") return "gnd"
   if (/^(\+3V3|\+5V|VIN|IOREF|AVDD|AREF)$/.test(label)) return "power"
   if (/^A\d+$/.test(label)) return "analog"
-  if (label === "NC" || (label.startsWith("D") && !mcu)) return "nc"
+  if (label === "NC") return "nc"
   return "digital"
 }
 
@@ -150,7 +150,7 @@ function header(connector: string, side: Side, outer: Row[], inner: Row[]): Boar
     label,
     side,
     labelAt,
-    kind: kindOf(label, mcu),
+    kind: kindOf(label),
     mcu,
     signal,
     fn,

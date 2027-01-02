@@ -865,6 +865,7 @@ export const serialTerminal: ComponentDef = {
   name: "Serial terminal",
   description: "UART console",
   virtual: true,
+  terminal: { rx: "RX", tx: "TX" },
   keywords: ["UART", "USART", "console", "serial monitor", "terminal", "COM port"],
   category: "instruments",
   icon: TerminalIcon,

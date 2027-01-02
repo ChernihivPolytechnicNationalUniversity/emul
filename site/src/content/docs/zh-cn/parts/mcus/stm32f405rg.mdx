@@ -2,7 +2,7 @@
 title: "STM32F405RG"
 description: "在 εmul 中运行 STM32F405RG，设置 PA4 的输出电压，测量负载引起的压降，再用按键触发 DAC 更新。"
 part: stm32f405rg
-verified: 2026-12-27
+verified: 2027-01-01
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -87,6 +87,8 @@ DAC 通道 1 使用 PA4，通道 2 使用 PA5。程序先开启 GPIOA 和 DAC �
 ## 在仿真器中
 
 示例使用裸芯片 DD1。将 VDD、VDDA 和 VBAT 接到 3.3 V [直流电源](part:dc-source) G1 的正极。将 VSS、VSSA、BOOT0 和 G1 的负极接到同一个[地](part:ground)节点。NRST 由内部上拉保持高电平。
+
+VBAT 也可以单独接[电池](part:battery)。电池电压高于 1.65 V 时，即使 VDD 断电，实时时钟（RTC）和备份寄存器的内容仍会保留。VBAT 悬空时，这些内容会随 VDD 断电而丢失。
 
 图中展示了接线所用的引脚。仿真符号将多个 VDD 引脚合并为一个端子，VSS 也同样合并，并省略了 VCAP_1 和 VCAP_2。实际封装见 DS8626 图 12。模型还省略了 ST 系统引导程序和 SDIO，CAN 控制器也不能收发报文。裸芯片符号没有连接电脑的 USB 通路。
 

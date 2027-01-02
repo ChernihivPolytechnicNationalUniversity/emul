@@ -261,7 +261,7 @@ export const PinLayer = React.memo(function PinLayer({
                 onPointerUp={(e) => onPinPointerUp(e, object.id, pin.id)}
               >
                 <Pin selected={inspect && inspect.id === pin.id} definition={def} kind={pin.kind} x={point.x} y={point.y} grid={grid} connected={live}
-                  pinId={pin.id} label={label?.text} labelAt={label} labelSize={pinSize} inverted={pin.inverted}
+                  pinId={pin.id} label={label?.text} labelAt={label} labelSize={pinSize} inverted={pin.inverted} soon={pin.soon}
                   touching={contact} junction={junction} color={color} switchContact={underCaps?.has(pin.id)} />
                 {physical && (
                   <text data-pin-number={pin.id} x={physical.x} y={physical.y} fontSize={physical.size} textAnchor="middle" dominantBaseline="middle" className="pointer-events-none fill-muted-foreground stroke-none font-mono">

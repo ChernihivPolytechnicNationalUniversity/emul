@@ -32,9 +32,10 @@ type Controls = {
   named?: boolean
   wired?: boolean
   touching?: boolean
+  soon?: boolean
 }
 
-function Sample({ kind, mount, state, color, zoom, size, label, secondaryLabel, labelAt = "right" }: Controls & { size: number }) {
+function Sample({ kind, mount, state, color, zoom, size, label, secondaryLabel, labelAt = "right", soon }: Controls & { size: number }) {
   const grid = GRID * zoom / 100
   const detail = fieldDetail(GRID, zoom / 100, 1)
   const radius = size / 2
@@ -72,7 +73,7 @@ function Sample({ kind, mount, state, color, zoom, size, label, secondaryLabel, 
       {junction && <circle data-junction="" r={dotRadius(grid, WIRE_PX)} fill={ink} />}
       {detail.pins ? <Pin definition={mounts[mount]} kind={kind} grid={grid} x={0} y={0}
         label={caption} secondaryLabel={second} labelAt={labelAt} labelSize={font}
-        connected={nets.connected(terminal.key)} touching={touching} junction={junction} color={ink} /> :
+        connected={nets.connected(terminal.key)} touching={touching} junction={junction} color={ink} soon={soon} /> :
         detail.pinMarks && <rect x={-mark} y={-mark} width={mark * 2} height={mark * 2} className={PIN_MARK[kind]} />}
     </svg>
   )

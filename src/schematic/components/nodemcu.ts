@@ -10,12 +10,12 @@ import { ESP_RAM_BYTES, espMcuModel, moduleLed } from "./esp-12e"
 import { ncp1117Element } from "./power-ics"
 import { schottky1n5819 } from "./schottky-1n5819"
 
-type Row = { label: string; mcu?: string; fn?: string; note?: string }
+type Row = { label: string; kind?: PinKind; mcu?: string; fn?: string; note?: string }
 
 const J1: Row[] = [
   { label: "A0", note: "0–3.2 V: through 220 kΩ (R13) and 100 kΩ (R14) to the chip's 0–1 V ADC" },
   { label: "RSV", mcu: "ADC0", note: "The ADC pin itself, 0–1 V, behind the A0 divider" },
-  { label: "RSV", note: "Not connected" },
+  { label: "RSV", kind: "nc", note: "Not connected" },
   { label: "SD3", mcu: "GPIO10", fn: "SPIWP", note: "Shared with the module's flash" },
   { label: "SD2", mcu: "GPIO9", fn: "SPIHD", note: "Shared with the module's flash" },
   { label: "SD1", mcu: "GPIO8", fn: "SPIMOSI", note: "The module's flash: leave it alone" },
@@ -47,7 +47,7 @@ const J2: Row[] = [
   { label: "3V3", note: "The NCP1117's 3.3 V output" },
 ]
 
-const kindOf = ({ label, mcu }: Row): PinKind => (label === "GND" ? "gnd" : /^(3V3|Vin)$/.test(label) ? "power" : label === "A0" || mcu === "ADC0" ? "analog" : "digital")
+const kindOf = ({ label, mcu, kind }: Row): PinKind => kind ?? (label === "GND" ? "gnd" : /^(3V3|Vin)$/.test(label) ? "power" : label === "A0" || mcu === "ADC0" ? "analog" : "digital")
 
 const header = (connector: "J1" | "J2", rows: Row[]): BoardPin[] =>
   rows.map((row, i) => ({
@@ -168,11 +168,11 @@ export const defs: ComponentDef[] = [nodemcu]
 const RECORDS: Record<string, Datasheet> = {
   "nodemcu-devkit": {
     maker: "NodeMCU",
-    docs: [DOCS["nodemcu-devkit-manual"], DOCS["nodemcu-devkit-sch"], DOCS["espressif-esp8266ex"], DOCS["silabs-cp2102"], DOCS["arduino-esp8266-ld"]],
+    docs: [DOCS["nodemcu-devkit-manual"], DOCS["nodemcu-devkit-sch"], DOCS["ai-thinker-esp-12e"], DOCS["espressif-esp8266ex"], DOCS["silabs-cp2102"], DOCS["arduino-esp8266-ld"]],
     specs: [],
     characteristics: [
-      { kind: "clock", value: { typ: 80e6 }, cite: { doc: "espressif-esp8266ex", page: 12, at: "§3.1.1" } },
-      { kind: "flash", value: { typ: ESP8266EX.flash.bytes }, cite: { doc: "nodemcu-devkit-sch", page: 2 } },
+      { kind: "clock", value: { typ: 80e6 }, cite: { doc: "ai-thinker-esp-12e", page: 11, at: "§4.1" } },
+      { kind: "flash", value: { typ: ESP8266EX.flash.bytes }, cite: { doc: "ai-thinker-esp-12e", page: 11, at: "§4.2.2" } },
       { kind: "ram", value: { typ: ESP_RAM_BYTES }, cite: { doc: "arduino-esp8266-ld", at: "dram0_0_seg" } },
       { kind: "ioLevel", value: { typ: 3.3 }, limit: { max: 3.6 }, cite: { doc: "espressif-esp8266ex", page: 24, at: "Table 5-1" }, limitCite: { doc: "espressif-esp8266ex", page: 24, at: "Table 5-1" } },
       { kind: "input", value: { typ: 5, max: 5 }, cite: { doc: "nodemcu-devkit-manual", page: 2, at: "Item 8" } },
@@ -181,13 +181,14 @@ const RECORDS: Record<string, Datasheet> = {
     ],
     modelled: [
       { what: "Sketch runs through vendor SDK", test: "tests/chips/esp8266.test.ts" },
+      { what: "Wi-Fi joins the bench router", test: "tests/boards/board-wifi.test.ts" },
       { what: "Boot pins, RST, EN, FLASH", cite: { doc: "nodemcu-devkit-sch", page: 6 }, test: "tests/boards/nodemcu.test.ts" },
       { what: "CP2102 serial, DTR/RTS reset", cite: { doc: "nodemcu-devkit-sch", page: 3 }, test: "tests/boards/nodemcu.test.ts" },
       { what: "Watchdog, restart and deep sleep", test: "tests/chips/esp8266.test.ts" },
       { what: "A0 through its divider", cite: { doc: "nodemcu-devkit-sch", page: 7 }, test: "tests/boards/nodemcu.test.ts" },
       { what: "D1, NCP1117 and both LEDs", cite: { doc: "nodemcu-devkit-sch", page: 4 }, test: "tests/boards/nodemcu.test.ts" },
     ],
-    notModelled: [{ what: "No uploads over USB" }, { what: "No flash bus on GPIO6–GPIO11" }, { what: "Instruction timing is approximate" }, { what: "No current peaks on transmit" }],
+    notModelled: [{ what: "No uploads over USB" }, { what: "No flash bus on GPIO6–GPIO11" }, { what: "Instruction timing is approximate" }, { what: "No current peaks on transmit" }, { what: "No I²S slave mode" }],
   },
 }
 for (const def of defs) def.datasheet ??= RECORDS[def.id]

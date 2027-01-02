@@ -41,10 +41,12 @@ export function netsOfPinToPinWires(doc: LegacySchematic, onTheLattice: boolean)
 
 const joinedOnly = (nets: readonly Net[]) => nets.map(({ pins }): Net => ({ pins, wires: [], openEnds: [] }))
 
+const deadPins = (objects: readonly PlacedObject[]) => pinsOf(objects).filter((p) => p.kind === "nc").map((p) => p.key)
+
 export function rewiredParts({ nets, retired, drawn }: SavedNets, doc: Schematic, savedObjects: readonly PlacedObject[]): string[] {
   const pins = pinsOf(doc.objects)
   const now = netsIn(doc.wires, pins)
-  const ignored = new Set([...retired, ...pins.filter((p) => p.kind === "nc").map((p) => p.key)])
+  const ignored = new Set([...retired, ...deadPins(doc.objects), ...underFormerParts(savedObjects, () => deadPins(savedObjects))])
   const difference = differenceOf(nets, drawn ? now : joinedOnly(now), ignored)
   const byId = new Map([...savedObjects, ...doc.objects].map((o) => [o.id, o]))
   const names = new Set([...difference.pins].flatMap((key) => (byId.has(refOf(key).object) ? [nameOf(byId.get(refOf(key).object)!)] : [])))

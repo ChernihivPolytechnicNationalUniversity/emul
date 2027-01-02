@@ -2,7 +2,7 @@
 title: "STM32F407VG"
 description: "在 εmul 中用 PD12 点亮 LED，一次写入 D 口的七个输出位来显示数字，再用 PD0 读取按钮状态，记录按下次数。"
 part: stm32f407vg
-verified: 2026-12-27
+verified: 2027-01-01
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -127,6 +127,8 @@ PD12 表示 D 口的第 12 位，在这款封装上对应第 59 脚。复位后�
 三个示例都使用内部 16 MHz 振荡器。更改时钟配置后，芯片的主频最高可达 168 MHz。将 VDD、VDDA 和 VBAT 一起接到 [3.3 V 电源轨](part:supply)，将 VSS、VSSA 和 BOOT0 一起[接地](part:ground)。
 
 原理图符号分别合并了各个 VDD 和 VSS 引脚，省略了 VREF+、VCAP_1 和 VCAP_2。εmul 通过 VDD 给内核供电，并在芯片内部将 VSS 和 VSSA 相连。制作实物电路板时，请根据 DS8626 的 [LQFP100 引脚图](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf#page=44)和[图 21 的供电方案](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf#page=79)接线，并按图接好[电容](part:capacitor)。
+
+要在 VDD 断电后保留 RTC 和备份寄存器，请将 VBAT 接到电压高于 1.65 V 的独立[电池](part:battery)，不要接 3.3 V 电源轨。只有使用 32.768 kHz 低速外部振荡器（LSE）作时钟时，RTC 才会继续走时。VBAT 悬空时，时间和备份寄存器的内容都会随 VDD 断电而丢失。将 `ADC_CCR` 的 `VBATE` 位置为 1 后，ADC1 的通道 18 读取 VBAT 电压的一半。
 
 εmul 用 25 Ω 的串联电阻模拟输出级，用 40 kΩ 的电阻模拟内部上拉。实际芯片的输出电压随负载电流变化，DS8626 表 49 列出了相应的保证值。GPIO 寄存器的详细说明见 [RM0090 第 8.4 节](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=283)。
 

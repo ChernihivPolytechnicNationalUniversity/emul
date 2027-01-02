@@ -1,8 +1,9 @@
 /**
  * Clock sources for a bare MCU: a quartz crystal across OSC_IN/OSC_OUT (or OSC32_IN/OUT), and
- * a canned oscillator module that feeds a ready-made clock into OSC_IN for bypass mode. Neither
- * is simulated as a waveform — the analog engine steps at 20 µs and a crystal runs at 8 MHz —
- * so the symbols are markers the simulation loop reads: the emulated RCC reports HSE/LSE ready
+ * a canned oscillator module that feeds a ready-made clock into OSC_IN for bypass mode. The module
+ * drives OUT (`src/sim/clock-oscillator.ts`), as a square up to 100 kHz and as its mean above. The
+ * crystal is no waveform — the analog engine steps at 20 µs and a crystal runs at 8 MHz —
+ * so each part names its pins in `clock` and the simulation loop reads them: the emulated RCC reports HSE/LSE ready
  * (after the crystal's start-up time) only when the right part sits on the right pins, and
  * the clock tree runs at the frequency written on it. The load capacitors a real crystal
  * needs are drawn or not as the student likes; they change nothing here.
@@ -10,6 +11,7 @@
 import { CrystalIcon, OscillatorIcon } from "../icons"
 import { crystalStartup, RESONATOR_STARTUP } from "../clock-startup"
 import type { ComponentDef } from "../types"
+import { CLOCK_OSCILLATOR } from "@/sim/clock-oscillator"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
 
@@ -39,21 +41,23 @@ export const crystal: ComponentDef = {
   ],
   // An open circuit at DC: nothing for the analog engine to solve.
   model: [],
+  clock: { across: ["1", "2"], startup: crystalStartup },
   datasheet: {
     basis: "generic",
     none: "A generic crystal: its frequency is set in the inspector, not taken from one product's datasheet.",
     // Start-up times from the MCU's datasheet (DS9405 Tables 33 and 35), not the crystal's.
     sources: [DOCS["st-ds9405"]],
-    modelled: [{ what: "HSE/LSE ready after start-up time", test: "tests/chips/chip-clock.test.ts" }, { what: "2 ms for MHz crystals", test: "tests/chips/chip-clock.test.ts" }, { what: "2 s for 32.768 kHz", test: "tests/chips/chip-clock.test.ts" }, { what: "Clock runs at marked frequency" }],
-    notModelled: [{ what: "Oscillation waveform" }, { what: "Analog engine steps 20 µs" }, { what: "Load caps, drive level, tolerance" }],
+    modelled: [{ what: "HSE/LSE ready after start-up time", test: "tests/chips/chip-clock.test.ts" }, { what: "2 ms for STM32 HSE", test: "tests/chips/chip-clock.test.ts" }, { what: "2 s for STM32 LSE" }, { what: "Clock runs at marked frequency", test: "tests/chips/chip-clock.test.ts" }],
+    notModelled: [{ what: "Oscillation waveform" }, { what: "Load caps, drive level, tolerance" }],
   },
 }
 
 /**
  * Murata CSTCE16M0V53-R0 (product page): 16.000 MHz, ±0.50 % initial tolerance, ±0.3 % over
- * −20…80 °C, ±0.2 % ageing, ESR 40 Ω, the load capacitors built in (15 pF) on the middle pin.
+ * −20…80 °C, ±0.2 % ageing, ESR 40 Ω. The load capacitors are built in, 15 pF from each outer pin to the middle one (P16E, pages 5 and 26).
  */
 export const RESONATOR_TOLERANCE = { initial: 0.5, temperature: 0.3, ageing: 0.2 }
+const RESONATOR_LOAD_FARADS = 15e-12
 
 
 export const resonator: ComponentDef = {
@@ -83,8 +87,12 @@ export const resonator: ComponentDef = {
     { type: "text", x: 2, y: 0.05, text: "{ref}", size: 0.35 },
     { type: "text", x: 3.1, y: 2.6, text: "{value}", size: 0.3, muted: true, anchor: "start" },
   ],
-  // An open circuit at DC, like the crystal; the built-in 15 pF change nothing at the engine's step.
-  model: [],
+  // An open circuit at DC, like the crystal; the ceramic itself is not here, only its two capacitors.
+  model: [
+    { kind: "C", a: "1", b: "2", value: RESONATOR_LOAD_FARADS, hidden: true },
+    { kind: "C", a: "3", b: "2", value: RESONATOR_LOAD_FARADS, hidden: true },
+  ],
+  clock: { across: ["1", "3"], startup: () => RESONATOR_STARTUP },
   info: {
     // Tolerance: `±${RESONATOR_TOLERANCE.initial} % initial, ±${RESONATOR_TOLERANCE.temperature} % over −20…80 °C, ±${RESONATOR_TOLERANCE.ageing} % ageing`
     Tolerance: `±${RESONATOR_TOLERANCE.initial} % initial`,
@@ -93,7 +101,7 @@ export const resonator: ComponentDef = {
     // Source (in the datasheet record): "Murata CSTCE16M0V53-R0 product data (murata.com)"
     // "Start-up": "0.5 ms: assumed, to be checked (Murata gives no figure)"
     "Start-up": "0.5 ms, assumed (no figure)",
-    // "Not modelled" (in the datasheet record): "the frequency's own drift with temperature and age (set the deviation), the built-in capacitors and ESR"
+    // "Not modelled" (in the datasheet record): "the frequency's own drift with temperature and age (set the deviation), and ESR"
   },
 }
 
@@ -116,7 +124,7 @@ export const oscillator: ComponentDef = {
   pins: [
     { id: "VCC", label: "VCC", x: 2, y: 0, side: "top", labelAt: "right", kind: "power", note: "3.3 V supply" },
     { id: "GND", label: "GND", x: 2, y: 3, side: "bottom", labelAt: "right", kind: "gnd" },
-    { id: "OUT", label: "OUT", x: 4, y: 2, side: "right", labelAt: "top", kind: "digital", note: "Clock output; not drawn as a waveform" },
+    { id: "OUT", label: "OUT", x: 4, y: 2, side: "right", labelAt: "top", kind: "digital", note: "Clock output: a square up to 100 kHz, its mean voltage above" },
   ],
   body: [
     { type: "rect", x: 0.5, y: 0.5, w: 3, h: 2, rx: 0.2, fill: "none" },
@@ -125,15 +133,18 @@ export const oscillator: ComponentDef = {
     { type: "text", x: 2.9, y: 0.35, text: "{ref}", size: 0.3, anchor: "end" },
     { type: "text", x: 2, y: 2.25, text: "{value}", size: 0.28, muted: true },
   ],
-  // The module draws a few milliamps; OUT drives nothing the engine can follow.
   // A few milliamps from VCC; the 3.3 V part is dead past its absolute maximum supply.
-  model: [{ kind: "R", a: "VCC", b: "GND", value: 1e3, limits: { voltage: "{vmax}", fail: "short" } }],
+  model: [
+    { kind: "R", a: "VCC", b: "GND", value: 1e3, limits: { voltage: "{vmax}", fail: "short" } },
+    { kind: "GPIO", node: "OUT", vddNode: "VCC", gndNode: "GND", drive: { ohms: CLOCK_OSCILLATOR.outputOhms } },
+  ],
+  clock: { out: "OUT", supply: "VCC", ground: "GND" },
   datasheet: {
     basis: "generic",
     none: "A generic oscillator module: its frequency and supply rating are set in the inspector, not taken from one product's datasheet.",
     sources: [DOCS["sitime-sit8008b"]],
-    modelled: [{ what: "HSE or LSE bypass clock", test: "tests/chips/chip-clock.test.ts" }, { what: "Runs at marked frequency", test: "tests/chips/chip-clock.test.ts" }, { what: "A few milliamps from VCC" }, { what: "Dead past its supply rating" }],
-    notModelled: [{ what: "OUT waveform invisible to analog" }, { what: "Frequency tolerance and jitter" }],
+    modelled: [{ what: "HSE or LSE bypass clock", test: "tests/chips/chip-clock.test.ts" }, { what: "Clocks AVR, PIC, RP2350 too" }, { what: "Runs at marked frequency", test: "tests/chips/chip-clock.test.ts" }, { what: "Square wave to 100 kHz", test: "tests/parts/clock-oscillator.test.ts" }, { what: "A few milliamps from VCC" }, { what: "Dead past its supply rating" }],
+    notModelled: [{ what: "Edges above 100 kHz" }, { what: "Start-up time after power" }, { what: "Frequency tolerance and jitter" }],
   },
 }
 
@@ -160,12 +171,14 @@ const RECORDS: Record<string, Datasheet> = {
       { what: "Works either way round", test: "tests/looks/resonator.test.ts" },
       { what: "Deviation shifts the clock", cite: { doc: "murata-p16e", page: 26, at: "CSTCE_V specifications" }, test: "tests/looks/resonator.test.ts" },
       { what: "Outer pins on XTAL needed", test: "tests/looks/resonator.test.ts" },
+      { what: "15 pF per outer pin", cite: { doc: "murata-p16e", page: 5, at: "Part numbering, load capacity" }, test: "tests/parts/resonator.test.ts" },
       { what: "Ready after 0.5 ms, assumed" },
     ],
     notModelled: [
       { what: "Drift with temperature and age", cite: { doc: "murata-p16e", page: 26, at: "CSTCE_V specifications" } },
       { what: "Deviation is set by hand" },
-      { what: "Built-in capacitors and ESR", cite: { doc: "murata-p16e", page: 5, at: "Part numbering, load capacity" } },
+      { what: "ESR" },
+      { what: "Oscillation waveform" },
     ],
   },
 }

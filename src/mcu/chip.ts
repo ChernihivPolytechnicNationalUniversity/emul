@@ -100,7 +100,8 @@ export type PadClasses = {
   ft: { aboveVdd: number; voltageMax?: number }
   reverseVolts?: number
   inputLimits?: { lowThroughVolts: number; lowMax: number; aboveVdda: number; ftf: string[] }
-  tta: { pads: string[]; voltageMax: number; clampToVdda?: true }
+  /** `oneWay`: TT_xx pads, which take no positive injection and so have no clamp to the rail. */
+  tta: { pads: string[]; voltageMax: number; clampToVdda?: true; oneWay?: true }
   /** The OTG cores' VBUS inputs, wired to a cable that may be live while the chip is not. */
   vbus?: { pads: string[]; voltageMax: number }
   injectedCurrentMax: number
@@ -979,12 +980,22 @@ export const STM32L476RG: ChipProfile = {
     injectedTriggers: ["TIM1_TRGO", "TIM1_CH4", "TIM2_TRGO", "TIM2_CH1", "TIM3_CH4", "TIM4_TRGO", "EXTI15", "TIM8_CH4", "TIM1_TRGO2", "TIM8_TRGO", "TIM8_TRGO2", "TIM3_CH3", "TIM3_TRGO", "TIM3_CH1", "TIM6_TRGO", "TIM15_TRGO"],
   },
   dac: { buffered: DS10198_TABLE_82_DAC_BUFFER },
-  // DS10198 Tables 20–21. Supply and wake-up figures are estimates for the bench.
+  // DS10198 Rev 11 Tables 16, 20 and 21. Supply and wake-up figures are estimates for the bench.
   electrical: {
     vdd: 3.3, vddMax: 4, pinVoltageMax: 5.5, pinCurrentMax: 0.02, pinCapacitance: 5e-12,
     idd: { run: [0.2e-3, 0.1e-3], sleep: [0.1e-3, 0.04e-3], stop: 100e-6, stopLp: 1.1e-6, standby: 0.3e-6 },
     wakeup: { stop: 5e-6, stopLp: 7e-6, standby: 20e-6 },
     nrstPullUp: 40e3,
+    nrstVoltageMax: 4,
+    bootVoltageMax: 9,
+    pads: {
+      ft: { aboveVdd: 4 },
+      tta: { pads: ["PA3", "PA4", "PA5", "PB0"], voltageMax: 4, oneWay: true },
+      injectedCurrentMax: 5e-3,
+      backupDomain: { pads: ["PC13", "PC14", "PC15"], currentMax: 3e-3 },
+      otgId: { pads: [], pullOhms: 0 },
+      releaseFromHighDrainsAtSpeed: {},
+    },
     inputThresholdsOfVdd: { rising: 0.7, falling: 0.3 },
     adcInternal: DATASHEET_ADC_INTERNAL,
   },

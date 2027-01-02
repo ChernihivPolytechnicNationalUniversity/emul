@@ -335,9 +335,9 @@ export const guides: Record<string, Guide> = {
     purpose: "Choose a contact type, then add wires to compare connection marks.",
     rules: {
       Labels: "The second line describes the actual circuit. Enter it explicitly. Clearing the name hides both lines.",
-      Connections: "A discrete lead loses its circle when wired. A socket keeps the rim. NC marks an unused contact.",
+      Connections: "A discrete lead loses its circle when wired. A socket keeps the rim. NC marks a contact that goes nowhere on the real part. Soon marks one that works there and is not simulated yet.",
     },
-    controls: { Contact: ["Contact type", "Connection", "Mount", "Label", "Secondary label", "Label side", "Wire colour", "Field zoom (%)"] },
+    controls: { Contact: ["Contact type", "Connection", "Soon", "Mount", "Label", "Secondary label", "Label side", "Wire colour", "Field zoom (%)"] },
   },
   PinHeader: {
     purpose: "Choose a pin bank, then select a contact to inspect its signal and number.",

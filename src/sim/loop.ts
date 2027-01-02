@@ -1,3 +1,4 @@
+import { CLOCK_OSCILLATOR } from "./clock-oscillator"
 import { isWithoutDebug } from "emul-shared/elf"
 import { getDef, setLibrary } from "@/schematic/registry"
 import type { LoadProfile } from "./load-profile"
@@ -8,7 +9,6 @@ import type { ChipElectrical } from "@/mcu/chip"
 import { padName, parsePad, type PadRef } from "@/mcu/stm32f429"
 import { rcFrequency } from "@/mcu/pic/chip"
 import type { ClockSource } from "@/mcu/periph/rcc"
-import { crystalStartup, RESONATOR_STARTUP } from "@/schematic/clock-startup"
 import { parseValue } from "./units"
 import { DT } from "./speeds"
 import { DEFAULT_PRECISION, PRECISIONS, precisionAt, type Precision, type TimingMode, type TimingSettings } from "./timing"
@@ -73,9 +73,6 @@ const VBAT_LOAD_RESOLUTION = 0.01
 const SOLVER_ROUNDING_VOLTS = 1e-9
 /** BOOT0 counts as high above this (a TTL-ish threshold on the 3.3 V part). */
 const BOOT_HIGH = 0.5 * 3.3
-/** Below this on its VCC an oscillator module puts out nothing. */
-const OSC_VCC_MIN = 2.0
-
 /** Flow markers: idle below this current; speed in world px per simulated second and its cap. */
 const FLOW_MIN = 1e-5
 const FLOW_SPEED = 40
@@ -439,7 +436,7 @@ export function referenceProblem(volts: number, vdda: number, { grounded, wired 
 const coreOhms = ({ electrical: e }: CoreHost["chip"], amps: number) => ("core" in e && e.core ? (e.core.volts * e.core.volts) / (e.vdd * amps * e.core.efficiency) : e.vdd / amps)
 
 /** A clock source found on an MCU's oscillator pins; an oscillator module only runs while its VCC net is up. */
-type ClockFeed = { source: ClockSource | null; vccNet?: number }
+type ClockFeed = { source: ClockSource | null; supply?: { vcc: number; gnd: number } }
 
 /** An emulated MCU sitting on a board object, with the map from model nodes to its pads. */
 type PadInput = { pad: PadRef; node: number; key: string; digital: boolean; line: number; output: number; gpio: Extract<Resolved, { kind: "GPIO" }> }
@@ -1420,7 +1417,7 @@ export class SimLoop {
   private syncTerminals() {
     const seen = new Set<string>()
     for (const obj of this.doc.objects) {
-      if (obj.def !== "serial-terminal") continue
+      if (!getDef(obj.def)?.terminal) continue
       seen.add(obj.id)
       const format = terminalFormat(obj.props)
       const charset = obj.props?.charset || "utf-8"
@@ -1542,19 +1539,18 @@ export class SimLoop {
     const driven = oscOut === undefined || oscOut === GROUND ? new Set<number>() : crystalSide(this.engine!.net, oscOut)
     const across = (a: number | undefined, b: number | undefined) => a === oscIn && b !== undefined && b !== GROUND && b !== oscIn && driven.has(b)
     for (const obj of this.doc.objects) {
-      if (obj.def !== "crystal" && obj.def !== "resonator" && obj.def !== "oscillator") continue
+      const clock = getDef(obj.def)?.clock
+      if (!clock) continue
       const props = { ...getDef(obj.def)?.defaults, ...obj.props }
-      const deviation = obj.def === "resonator" ? Number.parseFloat(props.deviation ?? "0") : 0
+      const deviation = Number.parseFloat(props.deviation ?? "0")
       const hz = parseValue(props.value ?? "") * (1 + (Number.isFinite(deviation) ? deviation : 0) / 100)
       if (!(hz > 0)) continue
-      if (obj.def === "crystal" || obj.def === "resonator") {
-        // A resonator's outer pins are 1 and 3; its middle pin is the built-in capacitors' ground.
-        const a = pinNet.get(pinKey(obj.id, "1"))
-        const b = pinNet.get(pinKey(obj.id, obj.def === "resonator" ? "3" : "2"))
-        if (across(a, b) || across(b, a))
-          return { source: { hz, kind: "crystal", startup: obj.def === "resonator" ? RESONATOR_STARTUP : crystalStartup(hz) } }
-      } else if (pinNet.get(pinKey(obj.id, "OUT")) === oscIn) {
-        return { source: { hz, kind: "clock", startup: 0 }, vccNet: pinNet.get(pinKey(obj.id, "VCC")) ?? GROUND }
+      const on = (pin: string) => pinNet.get(pinKey(obj.id, pin))
+      if (clock.across) {
+        const [a, b] = clock.across.map(on)
+        if (across(a, b) || across(b, a)) return { source: { hz, kind: "crystal", startup: clock.startup(hz) } }
+      } else if (on(clock.out) === oscIn) {
+        return { source: { hz, kind: "clock", startup: 0 }, supply: { vcc: on(clock.supply) ?? GROUND, gnd: on(clock.ground) ?? GROUND } }
       }
     }
     return { source: null }
@@ -1625,7 +1621,7 @@ export class SimLoop {
         inst.memory = circuit ? flashOf(bench) : null
         inst.bootLowNet = circuit?.bootLow ? netOf(circuit.bootLow) : undefined
         inst.hse = def.mcuClocks
-          ? { source: def.mcuClocks.hse, vccNet: def.mcuClocks.hsePower ? netOf(def.mcuClocks.hsePower) ?? GROUND : undefined }
+          ? { source: def.mcuClocks.hse, supply: def.mcuClocks.hsePower ? { vcc: netOf(def.mcuClocks.hsePower) ?? GROUND, gnd: inst.groundNet } : undefined }
           : circuit?.crystal
             ? this.oscillatorFeed(inst.object, def, circuit.crystal.in, circuit.crystal.out)
             : ownClock(family) ? { source: null } : this.oscillatorFeed(inst.object, def, hseIn, hseOut)
@@ -4639,7 +4635,7 @@ export class SimLoop {
       if (inst.vbatNet !== undefined) inst.mcu.setBattery(inst.volts(engine, inst.vbatNet))
       if (inst.vrefNet !== undefined) inst.setReference(inst.volts(engine, inst.vrefNet))
       // An oscillator module clocks only while its own supply is up.
-      const feed = (f: ClockFeed) => (f.vccNet === undefined || inst.volts(engine, f.vccNet) > OSC_VCC_MIN ? f.source : null)
+      const feed = (f: ClockFeed) => (!f.supply || engine.vol(f.supply.vcc) - engine.vol(f.supply.gnd) >= CLOCK_OSCILLATOR.minVolts ? f.source : null)
       inst.mcu.setClockSources(feed(inst.hse), feed(inst.lse))
       if (inst.mcu.running) active.push(inst)
     }

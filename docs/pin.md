@@ -58,6 +58,7 @@ Storybook shows the approved hollow marker and two-line H405 example. The simula
 | Marking | Interpretation |
 | --- | --- |
 | NC | Check the [manufacturer’s pin table](https://www.analog.com/en/resources/analog-dialogue/raqs/raq-issue-123.html). Leave it open when its purpose is unclear. In εmul, wire ends on the same pad still join each other. |
+| Soon | The pin works on the real part and εmul does not simulate it yet: a clock in the rim. Wires attach to it as to any pin. |
 | DNC | Keep isolated when specified. [TPSM53602 pins 4 and 5](https://www.ti.com/lit/ds/symlink/tpsm53602.pdf#page=3) must even stay separate from each other. |
 | RSV, RSVD | Follow the individual pin instructions. [TMS320C6711D](https://www.ti.com/lit/ds/symlink/tms320c6711d.pdf#page=32) gives different instructions for C12, N2 and B11. |
 | Unused in this circuit | Leave the working pin’s own marker intact. A schematic no-connect flag records the designer’s intent. |

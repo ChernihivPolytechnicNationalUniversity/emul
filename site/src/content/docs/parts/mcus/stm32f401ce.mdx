@@ -2,7 +2,7 @@
 title: "STM32F401CE"
 description: "Read a voltage on PA0 with the STM32F401CE's 12-bit ADC. Try a single LED threshold, then use two thresholds to keep the light steady."
 part: stm32f401ce
-verified: 2026-12-27
+verified: 2027-01-01
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -18,7 +18,7 @@ The STM32F401CE is a Cortex-M4F microcontroller with 512 KB of flash, 96 KB of S
 <Pinout id="stm32f401ce" notes={{
   VDD: "Digital supply. One symbol pin covers package pins 24, 36 and 48.",
   VDDA: "Analog supply and positive ADC reference on the physical chip.",
-  VBAT: "Backup supply. Both examples connect it to VDD.",
+  VBAT: "Backup supply for the real-time clock and backup registers. Both examples connect it to VDD.",
   VSS: "Digital ground. One symbol pin covers package pins 23, 35 and 47.",
   VSSA: "Analog ground and negative ADC reference on the physical chip.",
   NRST: "Pull low to reset. The internal pull-up holds it high when left open.",
@@ -80,6 +80,8 @@ $$
 ### Model and datasheet
 
 The ADC uses VDDA as its reference. On the UFQFPN48 package VDDA and VSSA are also the reference pins, as shown in [DS10086, Table 8](https://www.st.com/resource/en/datasheet/stm32f401re.pdf#page=39). Connect both supplies: with VDDA open the chip stays in reset. The symbol groups the repeated supply pins and omits `VCAP_1` at pin 22. Use the datasheet's power supply circuit for hardware.
+
+VBAT works as a separate supply. With a cell above 1.65 V on it, the real-time clock (RTC) settings and the backup registers survive losing VDD. The RTC keeps counting through the outage if it runs from the low-speed external clock (LSE). With VBAT open, all of this is lost along with VDD. ADC1 channel 18 can measure a quarter of the VBAT voltage once the program sets `VBATE`.
 
 ## Examples
 

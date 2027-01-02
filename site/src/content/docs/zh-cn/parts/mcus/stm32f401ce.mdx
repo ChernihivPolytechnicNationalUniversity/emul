@@ -2,7 +2,7 @@
 title: "STM32F401CE"
 description: "用 STM32F401CE 的 12 位 ADC 测量 PA0 上的电压。先用一个阈值控制 LED，再用两个阈值实现迟滞，观察同一电压下 LED 的两种状态。"
 part: stm32f401ce
-verified: 2026-12-27
+verified: 2027-01-01
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -18,7 +18,7 @@ STM32F401CE 是一款采用 Cortex-M4F 内核的单片机，片上有 512 KB 闪
 <Pinout id="stm32f401ce" notes={{
   VDD: "数字电源。符号中的一个引脚代表实物的第 24、36、48 脚。",
   VDDA: "模拟电源，在实物芯片上也用作 ADC 的正参考端。",
-  VBAT: "后备电源。两个示例中都接 VDD。",
+  VBAT: "实时时钟和备份寄存器的后备电源。两个示例中都接 VDD。",
   VSS: "数字地。符号中的一个引脚代表实物的第 23、35、47 脚。",
   VSSA: "模拟地，在实物芯片上也用作 ADC 的负参考端。",
   NRST: "拉低时复位，悬空时由内部上拉保持高电平。",
@@ -80,6 +80,8 @@ $$
 ### 模型与数据手册
 
 ADC 以 VDDA 为参考。根据 [DS10086 表 8](https://www.st.com/resource/en/datasheet/stm32f401re.pdf#page=39)，UFQFPN48 封装的 VDDA 和 VSSA 同时也是参考端。两个电源端都要接好：VDDA 悬空时，芯片会一直处于复位状态。仿真符号合并了同名电源脚和地脚，还省略了第 22 脚 `VCAP_1`。设计实物电路时请参照数据手册中的供电电路图。
+
+VBAT 可以单独供电。接上电压高于 1.65 V 的[电池](part:battery)后，即使 VDD 掉电，实时时钟（RTC）的设置和备份寄存器的内容也会保留。如果 RTC 使用外部低速时钟（LSE），断电期间还会继续计时。VBAT 悬空时，这些内容会随 VDD 掉电一起丢失。程序置位 `VBATE` 后，可以用 ADC1 通道 18 测量 VBAT 电压的四分之一。
 
 ## 示例
 

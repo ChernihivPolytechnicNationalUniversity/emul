@@ -52,6 +52,8 @@ export type PinDef = {
   inverted?: boolean
   note?: string
   printed?: boolean
+  /** The pin works on the real part and not here yet. One that goes nowhere on the real part is `nc`. */
+  soon?: true
   /**
    * The PC's end of a board's USB-serial bridge (an FT232RL, a CP2102): a terminal wired here is
    * the PC, which reaches the bridge over USB and so loads no line. "out": the bridge's TXD, a
@@ -627,6 +629,10 @@ export type ComponentDef = {
    */
   onboardBuses?: OnboardBus[]
   virtual?: boolean
+  /** What clocks a bare MCU: a crystal `across` its oscillator pins, or a module that feeds its clock from `out`. */
+  clock?: { across: readonly [string, string]; startup: (hz: number) => number; out?: undefined } | { across?: undefined; out: string; supply: string; ground: string }
+  /** A serial terminal's lines: what it hears and what it sends. */
+  terminal?: { rx: string; tx: string }
   /**
    * A USB logic analyser: plugged in (its `usb` part on), each of its `channels` that is wired is a
    * channel of the PC's Logic tab, in its lead's colour — no probe held on the field.

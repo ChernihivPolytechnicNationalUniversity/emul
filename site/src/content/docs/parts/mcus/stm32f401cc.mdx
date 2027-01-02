@@ -2,7 +2,7 @@
 title: "STM32F401CC"
 description: "Use the STM32F401CC to sink current through an LED and read a pushbutton. Measure the voltage at a GPIO pin with its internal pull-up enabled."
 part: stm32f401cc
-verified: 2026-12-27
+verified: 2027-01-01
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -18,7 +18,7 @@ The STM32F401CC is a Cortex-M4F microcontroller with 256 KB of flash and 64 KB o
 <Pinout id="stm32f401cc" notes={{
   VDD: "Digital supply. One symbol pin covers package pins 24, 36 and 48.",
   VDDA: "Analog supply. Connect to the same 3.3 V rail as VDD here.",
-  VBAT: "Backup supply. Both examples connect it to VDD.",
+  VBAT: "Backup supply for the clock (RTC) and backup registers. Both examples connect it to VDD.",
   VSS: "Digital ground. One symbol pin covers package pins 23, 35 and 47.",
   VSSA: "Analog ground. Connect to VSS here.",
   NRST: "Pull low to reset. An internal pull-up holds it high when left open.",
@@ -82,6 +82,8 @@ In input mode the output driver disconnects. A pull-up gives the input a known h
 Connect VDD, VDDA and VBAT to 3.3 V, and VSS, VSSA and BOOT0 to ground. Leave NRST open. Both programs run on the 16 MHz internal clock (HSI). The chip supports up to 84 MHz with a different clock configuration.
 
 εmul models a push-pull driver with 25 Ω of resistance. With current flowing into PA5, a probe will therefore read a small positive voltage even when the output is low. The model leaves out the ST system bootloader and SDIO. The bare chip symbol has no USB connection to a computer.
+
+VBAT can also take its own cell. Above 1.65 V it keeps the RTC and the backup registers when VDD goes away. The RTC counts on through the outage if it runs from the low-speed external clock (LSE). With VBAT open or tied to VDD, both are lost with VDD. ADC1 channel 18 reads a quarter of the VBAT pin voltage when `VBATE` is set.
 
 ### Model and datasheet
 

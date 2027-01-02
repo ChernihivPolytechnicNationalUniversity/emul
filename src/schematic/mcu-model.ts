@@ -54,7 +54,7 @@ type McuDefinition = Pick<ComponentDef, "chip" | "model" | "pins" | "mcuPower" |
 function classify(el: Pad, pad: string, classes: PadClasses, def: McuDefinition, relatedRail?: NodeRef): Pad {
   const fail = el.limits?.fail ?? "short"
   if (classes.tta.pads.includes(pad)) {
-    const rail = classes.tta.clampToVdda ? def.mcuVdda ?? el.vddNode : el.vddNode
+    const rail = classes.tta.oneWay ? undefined : classes.tta.clampToVdda ? def.mcuVdda ?? el.vddNode : el.vddNode
     return { ...el, clamp: { injection: classes.injectedCurrentMax, rail }, limits: { current: el.limits?.current, voltage: classes.tta.voltageMax, fail } }
   }
   const backup = classes.backupDomain.pads.includes(pad)
