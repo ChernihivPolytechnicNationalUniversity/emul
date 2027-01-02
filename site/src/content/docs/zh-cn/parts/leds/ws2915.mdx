@@ -2,7 +2,7 @@
 title: "WS2915"
 description: "在 εmul 中解读 WS2915 的 106 位数据帧，调节增益，让接在不同输出端的两颗 LED 流过相同的电流。"
 part: ws2915
-verified: 2027-01-01
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -17,7 +17,7 @@ WS2915 只用一根数据线就能控制五颗外接 [LED](part:led)。每个通
 
 <Pinout id="ws2915" notes={{
   DIN: "9 脚。串行数据输入，接开发板或上一级驱动器的 DO。",
-  SET: "8 脚。悬空时为五通道模式，实际芯片上接 GND 可选用四通道模式。",
+  SET: "8 脚。悬空时为五通道模式，接 GND 为四通道模式。",
   OUTR: "1 脚。红光通道的恒流输出，接红色 LED 的阴极。",
   OUTG: "2 脚。绿光通道的恒流输出，接绿色 LED 的阴极。",
   OUTB: "3 脚。蓝光通道的恒流输出，接蓝色 LED 的阴极。",
@@ -49,7 +49,7 @@ $$
 I_{\mathrm{on}} = I_{\mathrm{full}} \times \frac{g}{31}
 $$
 
-[Worldsemi 的电气特性表](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=3)在 60 mA 一栏标注了并联，而[第 2 页](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=2)写明四通道模式下两路白光并联可达 120 mA。εmul 只模拟五个独立通道，即使把 SET 接到 GND 也一样。
+[Worldsemi 的电气特性表](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=3)在 60 mA 一栏标注了并联，而[第 2 页](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=2)写明四通道模式下两路白光并联可达 120 mA。SET 接 GND 时，εmul 按 R、G、B、W 的顺序为每颗芯片读取 64 位数据，W1 和 W2 同时按 W 的数值输出。数据手册没有画出这种帧，因此顺序是假定的。
 
 模型接受校验位为零或一的数据帧。它会立即转发帧头，随后在接收自己的数据字时让 DO 保持低电平。每位占 1.25 µs 时，帧头后就多出 100 µs 的间隔，因此仿真中的下一级驱动器可能会报告 *T1L long*。
 

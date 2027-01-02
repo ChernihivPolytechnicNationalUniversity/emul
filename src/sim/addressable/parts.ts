@@ -826,7 +826,8 @@ export const DRIVERS_5CH: ChipSpec[] = [
     clamp: 5.5,
     inputMax: 24,
     source:
-      "Worldsemi WS2915 V1.1 (2024-12-12): 26-bit gain header forwarded by every chip, 80-bit RGBW1W2 words, R/G/B 30 mA, W1/W2 60 mA, 35 V outputs; SET grounded (4-channel mode) is not described and not modelled",
+      "Worldsemi WS2915 V1.1 (2024-12-12): 26-bit gain header forwarded by every chip, 80-bit RGBW1W2 words, R/G/B 30 mA, W1/W2 60 mA, 35 V outputs; SET open 5 channels, grounded 4 with W1 and W2 in parallel (p. 2); the sheet draws no 4-channel word, 64 bits in the order RGBW are assumed, and a 100 kΩ pull-up on SET",
+    strap: { pin: "SET", pullUp: 100e3, low: { kind: "channels", fields: [level("R", 16), level("G", 16), level("B", 16), level("W", 16)], paired: { W2: "W" }, what: "SET grounded: 4 channels, W1 and W2 together" } },
   },
 ]
 

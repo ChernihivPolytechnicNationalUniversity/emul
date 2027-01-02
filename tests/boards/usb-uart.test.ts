@@ -51,6 +51,26 @@ function bench(def: string, parts: Record<string, { on: boolean }> = {}, wired =
   return { doc, loop, run, port, nanoPort, adapter, nano, volts, status: () => loop.snapshot()!.ports[port] }
 }
 
+describe("a CH341A module with its mode jumper", () => {
+  it("is a serial port on UART, both ways, and none on I2C/SPI (H. Paluch, LC CH341A, UART Setup)", () => {
+    const heard = (uart: boolean) => {
+      const b = bench("usb-i2c-spi-ch341a", { MODE: { on: !uart } })
+      b.loop.setPortLines(b.port, { open: true })
+      b.loop.setPortFormat(b.port, 9600, "8N1")
+      b.run(1.5)
+      const printed = b.status().text
+      b.loop.sendSerial(b.port, "hello")
+      b.run(0.5)
+      return { plugged: b.status().plugged, printed, echoed: b.status().text.slice(printed.length) }
+    }
+    const [uart, bus] = [heard(true), heard(false)]
+    expect.soft(uart.plugged).toBe(true)
+    expect.soft(uart.printed).toContain("tick")
+    expect.soft(uart.echoed).toContain("HELLO")
+    expect.soft(bus).toEqual({ plugged: false, printed: "", echoed: "" })
+  })
+})
+
 describe("the ports a run opens by itself", () => {
   const closed = (parts: Record<string, { on: boolean }> = {}) => {
     const b = bench("usb-uart-cp2102", parts)

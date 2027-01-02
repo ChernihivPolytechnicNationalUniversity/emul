@@ -2,7 +2,7 @@
 title: "WS2915"
 description: "Decode a 106-bit WS2915 frame in εmul and use the gain settings to match the currents of two LEDs on different outputs."
 part: ws2915
-verified: 2027-01-01
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -17,7 +17,7 @@ The WS2915 drives five external [LEDs](part:led) over one data line. Each channe
 
 <Pinout id="ws2915" notes={{
   DIN: "Pin 9. Serial data from the board or the previous driver's DO.",
-  SET: "Pin 8. Leave open for five channels. Connecting it to GND selects four channels on the chip.",
+  SET: "Pin 8. Leave open for five channels. Connect it to GND for four channels.",
   OUTR: "Pin 1. Current sink for the red LED's cathode.",
   OUTG: "Pin 2. Current sink for the green LED's cathode.",
   OUTB: "Pin 3. Current sink for the blue LED's cathode.",
@@ -49,7 +49,7 @@ $$
 I_{\mathrm{on}} = I_{\mathrm{full}} \times \frac{g}{31}
 $$
 
-[Worldsemi's electrical table](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=3) labels the 60 mA entry as a parallel connection, while [page 2](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=2) gives 120 mA for the pair in four-channel mode. εmul models only five independent channels, even with SET connected to GND.
+[Worldsemi's electrical table](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=3) labels the 60 mA entry as a parallel connection, while [page 2](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=2) gives 120 mA for the pair in four-channel mode. With SET connected to GND, εmul takes 64 bits per chip in the order R, G, B, W and drives W1 and W2 together from W. The data sheet does not draw that frame, so its order is an assumption.
 
 The model accepts either value of the check bit. It forwards the header immediately, then holds DO low while taking its own word. At 1.25 µs per bit this adds a 100 µs gap after the header, so the next simulated driver can report *T1L long*.
 

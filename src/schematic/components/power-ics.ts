@@ -1,3 +1,4 @@
+import { LP2985_BYPASS, LP2985_SETPOINT } from "@/sim/lp2985"
 import { chipFootprint, icSymbol } from "../ic-symbol"
 import { ChipIcon } from "../icons"
 import { dw03, mt3608, tp4056 } from "../power-model"
@@ -195,14 +196,16 @@ export const lp2985Chip: ComponentDef = {
     ],
     right: [
       { id: "OUT", at: 1, kind: "power", connector: "SOT-23-5", connectorPin: 5, note: "Output, 150 mA (pin 5)" },
-      { id: "BP", at: 4, kind: "analog", connector: "SOT-23-5", connectorPin: 4, note: "Bypass: 10 nF to GND lowers the noise; may be left open (pin 4)", soon: true },
+      { id: "BP", at: 4, kind: "analog", connector: "SOT-23-5", connectorPin: 4, note: "The 1.2 V band gap: 10 nF to GND lowers the noise and slows the start; may be left open (pin 4)" },
     ],
     bottom: [
       { id: "GND", at: 5, connector: "SOT-23-5", connectorPin: 2, note: "Ground (pin 2)" },
     ],
   }),
   model: [
-    lp2985Element({ in: "IN", out: "OUT", gnd: "GND", en: "EN" }, "{vout}", (p) => LP2985.iq / (Number(p.vout ?? "3.3") + 1)),
+    { ...lp2985Element({ in: "IN", out: "OUT", gnd: "GND", en: "EN" }, "{vout}", (p) => LP2985.iq / (Number(p.vout ?? "3.3") + 1)), live: LP2985_SETPOINT } as ModelElement,
+    { kind: "REG", in: "IN", out: "$bandgap", gnd: "GND", en: "EN", value: LP2985_BYPASS.volts, enOn: LP2985.enOn, enOff: LP2985.enOff, imax: 1e-3 },
+    { kind: "R", a: "$bandgap", b: "BP", value: LP2985_BYPASS.ohms, hidden: true },
   ],
   info: {
     // Package: "SOT-23-5 (DBV): 1 IN, 2 GND, 3 ON/OFF, 4 BYPASS, 5 OUT"

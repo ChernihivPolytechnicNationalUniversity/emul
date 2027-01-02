@@ -2,7 +2,7 @@
 title: "LP2985"
 description: "Use the LP2985 in εmul to control a 3.3 V output, measure the regulator’s own current and see why simulated dropout differs from TI’s figures at light loads."
 part: lp2985
-verified: 2027-01-01
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -19,7 +19,7 @@ The LP2985 is a fixed-output linear regulator that can supply up to 150 mA. In �
   IN: "Power input. TI specifies 2.5–16 V for the new chip. Allow for dropout above the desired output.",
   GND: "Common reference for IN, OUT and ON/OFF. The regulator’s own current returns here.",
   "ON/OFF": "High enables the output. Low disables it. Connect to IN for continuous operation.",
-  BP: "BYPASS on the chip. A capacitor here filters the reference voltage. εmul leaves BP disconnected internally.",
+  BP: "BYPASS on the chip. The 1.2 V reference. A capacitor here filters it and slows the start.",
   OUT: "Regulated output. The voltage depends on the fixed version selected in the inspector.",
 }} />
 
@@ -40,7 +40,7 @@ Select U1 and open *Properties*. The *Output* menu offers seven fixed voltages f
 εmul models the version TI calls the **new chip** in [SLVS522S](https://www.ti.com/lit/ds/symlink/lp2985.pdf#page=3). The pin numbers refer to the five-pin DBV package. The drawing groups the pins by function.
 
 - **Enable.** ON/OFF must rise above 0.85 V to start the model. Once on, it stays on until ON/OFF falls to 0.72 V or below. Between those thresholds the previous state matters. These are typical values from section 5.5. The model omits the chip’s input undervoltage lockout and the internal circuit that discharges OUT during shutdown.
-- **Capacitors.** TI shows 1 µF at IN and 2.2 µF at OUT in its electrical tests. The new chip needs at least 1 µF of effective output capacitance for stability. A separate 10 nF [capacitor](part:capacitor) from BP to [ground](part:ground) reduces reference noise. εmul skips the stability check and the BP noise filter.
+- **Capacitors.** TI shows 1 µF at IN and 2.2 µF at OUT in its electrical tests. The new chip needs at least 1 µF of effective output capacitance for stability. A separate 10 nF [capacitor](part:capacitor) from BP to [ground](part:ground) reduces reference noise. It also slows the start. Any other load on BP lowers the output. εmul skips the stability check and does not model noise. It assumes 100 kΩ behind BP, since TI gives no figure.
 - **Current.** At 4.3 V in, the 3.3 V model draws about 69 µA through GND while enabled, regardless of load. TI’s typical figures at 25 °C rise from 69 µA with no load to 175 µA at 10 mA. The model uses 375 mA, TI’s typical short-circuit current, for current limiting. The normal load rating is 150 mA.
 - **Temperature.** The *Tj* reading estimates the junction temperature. εmul assumes a 25 °C ambient temperature and a one-second thermal time constant. It shuts down at 170 °C and restarts at 150 °C. TI’s recommended operating range ends at 125 °C.
 - **Dropout.** Once regulation is lost, εmul estimates the voltage drop as follows. The fixed 92 mV term explains why it overestimates the loss at very low currents.
@@ -54,7 +54,7 @@ $$
 <Example id="lp2985-enable" title="Turn off the output while IN stays at 5 V">
 The [DC source](part:dc-source) G1 powers IN. The [Logic state](part:logic-state) control LS1 drives ON/OFF. With LS1 at **1**, the [voltmeter](part:voltmeter) PV1 reads **3.300 V** across the 3.3 kΩ [resistor](part:resistor) R1. Click the digit to change it to **0**. U1 stops supplying current and C2 discharges through R1 and the meter. PV1 falls close to zero. Check *Pin voltages* on U1 to see that IN still has 5 V.
 
-Click LS1 again to restore the output. The 10 nF capacitor C3 on BP has no effect on this DC reading. The real chip uses it to reduce noise.
+Click LS1 again to restore the output. The 10 nF capacitor C3 on BP delays the start by a few milliseconds and does not change this DC reading. The real chip uses it to reduce noise.
 </Example>
 
 <Example id="lp2985-ground-current" title="Where do the other 69 µA go?">

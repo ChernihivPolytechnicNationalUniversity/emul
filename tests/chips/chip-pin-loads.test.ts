@@ -53,6 +53,22 @@ describe("what a chip's pins draw", () => {
     expect.soft(at([[APB2ENR, 1 << 8], [CR2, 1], [CR2, 3], [CR2, (1 << 30) | 3]]), "converting without a stop").toBeNear((3.3 * 11) / 12, 5e-3)
   })
 
+  it("PDR_ON low leaves the reset to NRST: the F767 runs at 1.5 V, where its own reset holds it (DS11532 §3.18.2)", () => {
+    const state = (pdrOn: "VDD" | "GND", nrst?: "GND") => {
+      const b = boardBench("stm32f767zi", "", registerScript([]))
+      powered(b, "1.5 V", ["VDD", "VDDA", "VBAT", "VDDUSB", "VDDSDMMC", "VREF+"])
+      ground(b, "VSS")
+      if (pdrOn === "VDD") b.wire(b.board, "VDD", b.board, "PDR_ON")
+      else ground(b, "PDR_ON")
+      if (nrst) ground(b, "NRST")
+      ran(b)
+      return b.mcu().powered
+    }
+    expect.soft(state("VDD"), "PDR_ON high").toBe(false)
+    expect.soft(state("GND"), "PDR_ON low").toBe(true)
+    expect.soft(state("GND", "GND"), "PDR_ON low, NRST held low").toBe(false)
+  })
+
   it("a converting F446 draws its 300 µA once, VREF+ being bonded to VDDA (DS10693 Table 74)", () => {
     const [APB2ENR, CR2] = [0x40023844, 0x40012008]
     const drop = (writes: [number, number][]) => {

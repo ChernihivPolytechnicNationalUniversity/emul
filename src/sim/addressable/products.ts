@@ -512,7 +512,6 @@ export const SHEETS: Record<string, SheetNumbers> = {
     quiescent: { typ: 0.3 * mA, page: 3 },
     switching: { page: 3 },
     left: [
-      { what: "Grounded SET 4-channel mode", page: 2 },
       { what: "Delayed output turn-on", page: 1 },
       { what: "Channel current mismatch", page: 3 },
     ],

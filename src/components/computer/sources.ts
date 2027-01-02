@@ -1,5 +1,5 @@
 import { getDef, partInitial } from "@/schematic/registry"
-import { partKey, type PlacedObject, type Schematic } from "@/schematic/types"
+import { partKey, type PinDef, type PlacedObject, type Schematic } from "@/schematic/types"
 import type { PortStatus } from "@/sim/loop"
 import type { UsbStatus } from "@/sim/core-host"
 import type { HidStatus } from "@/sim/hid-log"
@@ -128,9 +128,9 @@ export class PortNamer {
 }
 
 /** The bridge pin behind a board's USB connector, if it has one. */
-export function bridgeOf(obj: PlacedObject): { pin: string; chip: string; baud: number; resets: boolean } | null {
+export function bridgeOf(obj: PlacedObject): { pin: string; chip: string; jumper: PinDef["hostJumper"]; baud: number; resets: boolean } | null {
   const out = getDef(obj.def)?.pins.find((p) => p.hostSerial === "out")
-  return out ? { pin: out.id, chip: out.hostChip ?? "USB-serial", baud: out.hostBaud ?? DEFAULT_PORT_FORMAT.baud, resets: out.hostDtr !== undefined && out.hostDtrResets !== false } : null
+  return out ? { pin: out.id, chip: out.hostChip ?? "USB-serial", jumper: out.hostJumper, baud: out.hostBaud ?? DEFAULT_PORT_FORMAT.baud, resets: out.hostDtr !== undefined && out.hostDtrResets !== false } : null
 }
 
 /** "Arduino Uno · ATmega16U2"; a part named after its bridge (a USB-UART adapter) is not named twice. */
@@ -172,7 +172,7 @@ export function serialSources(
       name: namer.name(id),
       ref: obj.props?.ref ?? "",
       detail: sourceDetail(def.name, bridge.chip),
-      plugged: status ? status.plugged : doc.parts[partKey(obj.id, "USB")]?.on !== false,
+      plugged: status ? status.plugged : doc.parts[partKey(obj.id, "USB")]?.on !== false && (!bridge.jumper || (doc.parts[partKey(obj.id, bridge.jumper.part)]?.on !== false) === bridge.jumper.on),
       open: status?.open ?? false,
       dtr: status?.dtr ?? false,
       rts: status?.rts ?? false,

@@ -86,7 +86,11 @@ describe("part pins", () => {
     expect(withCores.flatMap((def) => deafPads(def))).toEqual([])
  }, 120_000)
 
-  it("every pin in the catalogue works, or says it is NC or soon", () => {
+  it("no pin in the catalogue waits to be simulated", () => {
+    expect(allDefs().flatMap((def) => def.pins.filter((p) => p.soon).map((p) => `${def.id} ${p.id}`))).toEqual([])
+  })
+
+  it("every pin in the catalogue works, or is NC", () => {
     const defs = allDefs()
     expect(defs.flatMap((d) => d.pins).length).toBeGreaterThan(3000)
     expect(defs.flatMap((def) => pinFaults(def, createDigitalPart))).toEqual([])

@@ -2,7 +2,7 @@
 title: "CH341A USB-I²C/SPI adapter"
 description: "Send bytes from the Bus tab in εmul. Try SPI loopback, shift data through a 74HC595 and read an I²C EEPROM with a repeated START."
 part: usb-i2c-spi-ch341a
-verified: 2027-01-01
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -26,8 +26,8 @@ The CH341A lets a PC drive an I²C or SPI bus. In εmul you can send a few bytes
   SCK: "SPI clock from the adapter. Idle low in mode 0.",
   MOSI: "SPI data out. Connect to the target’s serial input.",
   MISO: "SPI data in. Connect to the target’s serial output. The adapter has a weak pull-up here.",
-  TXD: "UART transmit on the physical module. Inactive in εmul.",
-  RXD: "UART receive on the physical module. Inactive in εmul.",
+  TXD: "UART transmit, with the mode jumper on UART.",
+  RXD: "UART receive, with the mode jumper on UART.",
 }} />
 
 ## How it works
@@ -55,7 +55,7 @@ Click *Run*, open *Bus* and choose *Send…*. Select the protocol, then use eith
 
 ### Model and datasheets
 
-The LC Technology module in H. Paluch’s guide has two voltage jumpers and a separate UART mode selector. εmul uses one voltage jumper and models only the two synchronous buses. It simplifies USB packet timing.
+The LC Technology module in H. Paluch’s guide has two voltage jumpers and a separate UART mode selector. εmul has one voltage jumper and the mode jumper. Click the mode jumper to move it to UART: the module then appears in *Computer* as a serial port on TXD and RXD, and the I²C and SPI lines rest. εmul simplifies USB packet timing.
 
 WCH CH341DS1 v3C §2.5 lists four two-wire speeds without giving their values. The frequencies above are the simulator settings. At 5 V, §6.2 gives an SDA and SCL pull-up current of 100–500 µA, typically 200 µA. εmul uses a fixed 25 kΩ on each line, equivalent to that typical current with the line held low.
 

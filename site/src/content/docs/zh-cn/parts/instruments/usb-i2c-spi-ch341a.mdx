@@ -3,7 +3,7 @@ title: "CH341A USB 转 I²C/SPI 模块"
 description: "在 εmul 的 Bus 面板发送字节，做 SPI 回环实验，让数据通过 74HC595 移位寄存器，再用重复起始条件读出 I²C EEPROM 中的数据。"
 part: usb-i2c-spi-ch341a
 notParts: [pushbutton]
-verified: 2027-01-01
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -27,8 +27,8 @@ import Example from "~/components/Example.astro"
   SCK: "模块发出的 SPI 时钟。模式 0 下空闲时为低电平。",
   MOSI: "SPI 数据输出，接外接器件的串行输入端。",
   MISO: "SPI 数据输入，接外接器件的串行输出端。模块内置弱上拉。",
-  TXD: "实物模块的 UART 发送端。εmul 中此引脚无功能。",
-  RXD: "实物模块的 UART 接收端。εmul 中此引脚无功能。",
+  TXD: "UART 发送端，模式跳线置于 UART 时有效。",
+  RXD: "UART 接收端，模式跳线置于 UART 时有效。",
 }} />
 
 ## 工作原理
@@ -56,7 +56,7 @@ import Example from "~/components/Example.astro"
 
 ### 模型与数据手册
 
-H. Paluch 的指南中展示的 LC Technology 模块有两个电压跳线，另有一个跳线用于选择 UART 模式。εmul 用一个跳线选择电压，仅模拟两种同步总线，并简化了 USB 数据包之间的时序。
+H. Paluch 的指南中展示的 LC Technology 模块有两个电压跳线，另有一个跳线用于选择 UART 模式。εmul 保留一个电压跳线和模式跳线。点击模式跳线切换到 UART 后，模块会作为串口出现在 *Computer* 中，使用 TXD 和 RXD，I²C 和 SPI 引脚则不再工作。εmul 简化了 USB 数据包之间的时序。
 
 WCH CH341DS1 第 3C 版第 2.5 节提到双线接口有四档速率，没有列出具体数值。上面的频率是仿真器中的选项。第 6.2 节给出的 SDA 和 SCL 上拉电流在 5 V 时为 100–500 µA，典型值为 200 µA。εmul 给每根线接一个固定的 25 kΩ 上拉电阻，在 5 V 下将线拉低时，电流正好等于这个典型值。
 

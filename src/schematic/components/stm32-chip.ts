@@ -30,10 +30,10 @@ type Package = { name: string; pins: [number, string][]; source: string; leftPor
 const WIDTH = 12
 
 const OPEN_SUPPLY_BLEED_OHMS = 1e6
-
-const UNMODELLED = new Set(["PDR_ON"])
+const OPEN_PDR_ON_OHMS = 1e6
 
 const PIN_NOTES: Record<string, string> = {
+  PDR_ON: "High keeps the internal reset on; low turns it off, and NRST must then hold the chip until VDD is 1.7 V",
   PH0: "OSC_IN",
   PH1: "OSC_OUT",
   PC14: "OSC32_IN",
@@ -99,7 +99,6 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
         mcu: isPort ? name : undefined,
         connector: pkg.name,
         connectorPin: nums[0],
-        soon: UNMODELLED.has(name) || undefined,
         note: PIN_NOTES[name] ?? (nums.length > 1 ? `all ${nums.length} ${name} pads: pins ${nums.join(", ")}` : undefined),
       }
     },
@@ -117,6 +116,7 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
       nrst: has("NRST") ? "NRST" : undefined, boot0: has("BOOT0") ? "BOOT0" : undefined,
       pads: pins.filter((p) => p.mcu).map((p) => p.id),
     }),
+    ...(supply("PDR_ON") ? [{ kind: "R" as const, a: "PDR_ON", b: "VDD", value: OPEN_PDR_ON_OHMS, hidden: true }] : []),
     ...["VDDA", "VDDUSB", "VDDSDMMC"].filter(has).map((rail): Element => ({ kind: "R", a: rail, b: "VSS", value: OPEN_SUPPLY_BLEED_OHMS, hidden: true, limits: e.pads?.reverseVolts ? { voltage: e.vddMax, reverse: e.pads.reverseVolts, fail: "short" } : undefined })),
   ]
 
@@ -141,6 +141,7 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
     mcuVref: has("VREF+") ? supply("VREF+") : "VDDA",
     mcuVbat: has("VBAT") ? "VBAT" : undefined,
     mcuReset: "NRST",
+    mcuPdrOn: supply("PDR_ON"),
     mcuBoot0: has("BOOT0") ? "BOOT0" : undefined,
     info: {
       // MCU: `${chip.name}, ${chip.core.name}, ${kb(flash.size)} Flash, ${kb(ram)} SRAM`
@@ -592,7 +593,7 @@ const NOT_MODELLED: Record<string, Claim[]> = {
   ],
   stm32f767zi: [
     gap("Quad-SPI memory interface", 25, "§3.9"),
-    gap("PDR_ON switching off internal reset", 31, "§3.18.2"),
+    gap("PVD with PDR_ON low", 31, "§3.18.2"),
     gap("JPEG codec, random number generator", 27, "§3.13, §3.39"),
     gap("ST system bootloader", 28, "§3.16"),
     gap("I²S, SAI and SPDIFRX audio", 44, "§3.26, §3.27, §3.28"),

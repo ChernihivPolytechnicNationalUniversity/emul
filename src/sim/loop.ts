@@ -3,7 +3,7 @@ import { isWithoutDebug } from "emul-shared/elf"
 import { getDef, setLibrary } from "@/schematic/registry"
 import type { LoadProfile } from "./load-profile"
 import { LOGIC_UNKNOWN } from "./logic-codes"
-import { partKey, pinKey, type ComponentDef, type Damage, type McuSupply, type PadDiode, type PartState, type Schematic, type SwitchContact } from "@/schematic/types"
+import { partKey, pinKey, type ComponentDef, type Damage, type McuSupply, type PadDiode, type PartState, type PinDef, type Schematic, type SwitchContact } from "@/schematic/types"
 import { circuitIn, type Circuit, type FlowGraph } from "@/schematic/circuit"
 import { batteryRows, type ChipElectrical } from "@/mcu/chip"
 import { padName, parsePad, type PadRef } from "@/mcu/stm32f429"
@@ -70,6 +70,8 @@ const AVR_RESET_FRACTION = 0.5
 /** VBAT keeps the backup domain above this (the datasheet's 1.65 V minimum). */
 const VBAT_MIN = 1.65
 const VBAT_LOAD_RESOLUTION = 0.01
+/** With the internal reset off nothing holds the core, and ST names no voltage at which it stops: its own 1.2 V is assumed. */
+const UNSUPERVISED_CORE_VOLTS = 1.2
 const SOLVER_ROUNDING_VOLTS = 1e-9
 /** BOOT0 counts as high above this (a TTL-ish threshold on the 3.3 V part). */
 const BOOT_HIGH = 0.5 * 3.3
@@ -591,6 +593,7 @@ class McuInstance {
   boot0Net: number | undefined = undefined
   /** Net of VBAT (undefined: unsolved or absent, treated as VDD: nothing survives an outage). */
   vbatNet: number | undefined = undefined
+  pdrNet: number | undefined = undefined
   phySupply?: { net: number; min: number }
   phyPowered = true
   vddaNet: number | undefined = undefined
@@ -1455,7 +1458,7 @@ export class SimLoop {
       if (!this.ports.has(id))
         this.ports.set(
           id,
-          Object.assign(new TerminalInstance(id, uartFormat(out.hostBaud ?? 115200)), { board: obj.id, chip: out.hostChip ?? "USB-serial", usb: partKey(obj.id, "USB"), sending: false, dtrNode: out.hostDtr, rtsNode: out.hostRts, resets: out.hostDtr !== undefined && out.hostDtrResets !== false, open: false, untouched: true, dtr: false, rts: false, pulseUntil: 0, openedAt: 0 }),
+          Object.assign(new TerminalInstance(id, uartFormat(out.hostBaud ?? 115200)), { board: obj.id, chip: out.hostChip ?? "USB-serial", usb: partKey(obj.id, "USB"), jumper: out.hostJumper, sending: false, dtrNode: out.hostDtr, rtsNode: out.hostRts, resets: out.hostDtr !== undefined && out.hostDtrResets !== false, open: false, untouched: true, dtr: false, rts: false, pulseUntil: 0, openedAt: 0 }),
         )
     }
     for (const id of [...this.ports.keys()]) if (!portIds.has(id)) this.ports.delete(id)
@@ -1610,6 +1613,7 @@ export class SimLoop {
       inst.enableNet = def?.mcuEnable ? netOf(def.mcuEnable) : undefined
       inst.boot0Net = def?.mcuBoot0 ? netOf(def.mcuBoot0) : undefined
       inst.vbatNet = def?.mcuVbat ? netOf(def.mcuVbat) : undefined
+      inst.pdrNet = def?.mcuPdrOn ? netOf(def.mcuPdrOn) : undefined
       const phy = def?.ethernet?.phySupply
       inst.phySupply = phy && { net: netOf(phy.node) ?? GROUND, min: phy.min }
       inst.vddaNet = def?.mcuVdda ? netOf(def.mcuVdda) : undefined
@@ -3257,8 +3261,12 @@ export class SimLoop {
     port.decoder = new UartReceiver(format)
   }
 
-  private portPlugged(port: { usb: string }) {
-    return this.readPart(port.usb).on !== false
+  private jumperSet(object: string, jumper: PinDef["hostJumper"]) {
+    return !jumper || (this.readPart(partKey(object, jumper.part)).on !== false) === jumper.on
+  }
+
+  private portPlugged(port: { usb: string; board?: string; jumper?: PinDef["hostJumper"] }) {
+    return this.readPart(port.usb).on !== false && (!port.board || this.jumperSet(port.board, port.jumper))
   }
 
   // --- the boards' own USB ------------------------------------------------------------------
@@ -3549,6 +3557,7 @@ export class SimLoop {
     if (bridge) {
       const key = pinKey(object, bridge.id)
       return () => {
+        if (!this.jumperSet(object, bridge.hostJumper)) return null
         // The bridge idles high; whoever sends — a port, or a terminal wired to the bridge — pulls it low.
         const t = this.bridgeTerminal.get(key)
         const port = this.bridgePort.get(key)
@@ -4596,16 +4605,17 @@ export class SimLoop {
       const enable = inst.enableNet === undefined ? Infinity : inst.volts(engine, inst.enableNet)
       const nrst = Math.min(enable, inst.resetNet === undefined || inst.mcu.resetPin === false ? Infinity : inst.volts(engine, inst.resetNet))
       // The backup domain lives on VBAT: with it up through an outage the RTC keeps counting.
-      const vbatUp = inst.vbatNet !== undefined && inst.batteryPowered(inst.volts(engine, inst.vbatNet))
+      const unsupervised = inst.pdrNet !== undefined && inst.volts(engine, inst.pdrNet) < vdd / 2
+      const vbatUp = !unsupervised && inst.vbatNet !== undefined && inst.batteryPowered(inst.volts(engine, inst.vbatNet))
       // An AVR has its own power-on threshold (VPOT) and brown-out detector, handled in its model.
       const bor = "line" in inst.mcu.chip ? inst.mcu.chip.electrical.bor : undefined
       const threshold = bor && inst.vddDown ? inst.mcu.porRelease ?? inst.mcu.porThreshold : inst.mcu.porThreshold
-      const vddDown = vdd < ("line" in inst.mcu.chip && !bor ? Math.max(VDD_POR, threshold) : threshold)
+      const vddDown = unsupervised ? vdd < UNSUPERVISED_CORE_VOLTS : vdd < ("line" in inst.mcu.chip && !bor ? Math.max(VDD_POR, threshold) : threshold)
       const analogThreshold = bor ? (inst.vddaDown || inst.vddDown ? bor.rising[3] : bor.falling[3]) : VDD_POR
       inst.vdda = inst.vddaNet === undefined ? vdd : inst.volts(engine, inst.vddaNet)
       inst.vddDown = vddDown
       inst.downSince = vddDown ? (inst.downSince ?? engine.time) : null
-      inst.vddaDown = inst.vdda < analogThreshold && inst.vddaNet !== undefined
+      inst.vddaDown = inst.vdda < (unsupervised ? UNSUPERVISED_CORE_VOLTS : analogThreshold) && inst.vddaNet !== undefined
       inst.trouble = this.circuitTrouble(engine, inst, vdd, vddDown)
       const outage = vddDown || inst.vddaDown || inst.trouble !== null
       const backupKept = vbatUp || !vddDown
