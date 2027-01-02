@@ -58,7 +58,7 @@ export const UI = {
     kind: "Type",
     mcuPin: "MCU pin",
     fn: "Function",
-    kinds: { power: "Power", gnd: "Ground", digital: "Digital", analog: "Analog", node: "Node", nc: "Not connected" },
+    kinds: { power: "Power", gnd: "Ground", digital: "Digital", analog: "Analog", node: "Node", nc: "NC" },
     altPart: (name: string, n: number) => `${name} pinout: schematic symbol with ${n} ${n === 1 ? "pin" : "pins"} in the εmul circuit simulator`,
     altPhoto: (name: string) => `${name}: photo of the real board`,
     altVariant: (family: string, variant: string, n: number) => `${variant} (${family}): ${n}-pin schematic symbol in εmul`,
