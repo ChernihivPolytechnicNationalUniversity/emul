@@ -65,6 +65,8 @@ export type PinDef = {
   hostChip?: string
   /** The node of the bridge's TXD driver when it is not the pin itself (behind the bridge's power switch). */
   hostDriver?: string
+  /** On the "out" pin: the jumper with which the chip is a serial port, and the way it then stands. */
+  hostJumper?: { part: string; on: boolean }
   /** On the "out" pin: the board's node the bridge's DTR# drives (a GPIO element the PC's DTR sets), when it is wired to anything. */
   hostDtr?: string
   /** The same for RTS#. */
@@ -669,6 +671,8 @@ export type ComponentDef = {
    * losing VDD is a power-on reset that clears them.
    */
   mcuVbat?: string
+  /** The pin that turns the chip's internal reset off while low. */
+  mcuPdrOn?: string
   mcuVref?: string
   mcuVdda?: string
   /**

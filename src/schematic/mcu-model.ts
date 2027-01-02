@@ -1,4 +1,4 @@
-import { chipById, type ChipProfile, type PadClasses } from "@/mcu/chip"
+import { batteryRows, chipById, type ChipProfile, type PadClasses } from "@/mcu/chip"
 import { isAdcPad } from "@/mcu/periph/adc"
 import { parsePad } from "@/mcu/pads"
 import { resetRunAmps } from "@/mcu/supply"
@@ -15,7 +15,7 @@ import type { ComponentDef, ModelElement, NodeRef } from "./types"
  * maximum blows its protection diode onto the rail, and the die behind it goes with it. The
  * simulation loop then stops the core.
  */
-export function mcuModel(chip: ChipProfile, at: { vdd: NodeRef; gnd: NodeRef; pads: NodeRef[]; nrst?: NodeRef; boot0?: NodeRef; vbat?: NodeRef; vcap?: NodeRef; vddusb?: NodeRef; vddsdmmc?: NodeRef }): ModelElement[] {
+export function mcuModel(chip: ChipProfile, at: { vdd: NodeRef; gnd: NodeRef; pads: NodeRef[]; nrst?: NodeRef; boot0?: NodeRef; vbat?: NodeRef; vref?: NodeRef; vcap?: NodeRef; vddusb?: NodeRef; vddsdmmc?: NodeRef }): ModelElement[] {
   const e = chip.electrical
   const pin = { voltage: e.pinVoltageMax, current: e.pinCurrentMax, fail: "short" } as const
   const out: ModelElement[] = [
@@ -23,7 +23,8 @@ export function mcuModel(chip: ChipProfile, at: { vdd: NodeRef; gnd: NodeRef; pa
     // otherwise); over-voltage destroys the part.
     { kind: "R", a: at.vdd, b: at.gnd, value: e.vdd / (e.supply ? resetRunAmps(e.supply) : e.idd.run[0] + e.idd.run[1] * (chip.resetMHz ?? 16)), live: "$idd", supply: true, limits: { voltage: e.vddMax, reverse: e.pads?.reverseVolts, fail: "short" } },
   ]
-  if (at.vbat && e.supply) out.push({ kind: "R", a: at.vbat, b: at.gnd, value: e.pads?.reverseVolts ? RATED_BACKUP_DOMAIN_IDLE_OHMS : BACKUP_DOMAIN_IDLE_OHMS, live: "$vbat", hidden: true, limits: e.pads?.reverseVolts ? { voltage: e.vddMax, reverse: e.pads.reverseVolts, fail: "short" } : undefined })
+  if (at.vbat && batteryRows(chip)) out.push({ kind: "R", a: at.vbat, b: at.gnd, value: e.pads?.reverseVolts ? RATED_BACKUP_DOMAIN_IDLE_OHMS : BACKUP_DOMAIN_IDLE_OHMS, live: "$vbat", hidden: true, limits: e.pads?.reverseVolts ? { voltage: e.vddMax, reverse: e.pads.reverseVolts, fail: "short" } : undefined })
+  if (at.vref && e.adcReference) out.push({ kind: "R", a: at.vref, b: at.gnd, value: REFERENCE_IDLE_OHMS, live: "$vref", hidden: true })
   if (at.vcap && e.coreRegulator) out.push({ kind: "REG", in: at.vdd, out: at.vcap, gnd: at.gnd, value: e.coreRegulator.volts, imax: e.coreRegulator.inrushAmps, live: e.coreRegulator.byScale ? "$vcap" : undefined, label: "Core regulator (VCAP)" })
   // NRST idles high on the internal pull-up; a button or the supervisor pulls it low.
   if (at.nrst) out.push({ kind: "R", a: at.nrst, b: at.vdd, value: e.nrstPullUp, limits: e.nrstVoltageMax ? undefined : pin })
@@ -43,6 +44,7 @@ export function mcuModel(chip: ChipProfile, at: { vdd: NodeRef; gnd: NodeRef; pa
 const USB_TRANSCEIVER_PADS: ReadonlySet<NodeRef> = new Set(["PA11", "PA12", "PB14", "PB15"])
 const SDMMC2_PADS: ReadonlySet<NodeRef> = new Set(["PD6", "PD7", "PG9", "PG10", "PG11", "PG12"])
 const BACKUP_DOMAIN_IDLE_OHMS = 1e12
+const REFERENCE_IDLE_OHMS = 1e12
 const RATED_BACKUP_DOMAIN_IDLE_OHMS = 1e8
 const BACKUP_DOMAIN_SUPPLY = "$backup-domain"
 const BACKUP_DOMAIN_SWITCH = "$backup-domain-switch"

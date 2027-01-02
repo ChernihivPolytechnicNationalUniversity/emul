@@ -20,7 +20,7 @@
  * side, double-banked by run parity so a bank being read is never the one being written.
  */
 import type { EthCommand, EthEvent } from "@/mcu/periph/eth"
-import { chipById, STM32F429ZI, type ChipProfile, type McuProfile, type MemoryRegion } from "@/mcu/chip"
+import { batteryRows, chipById, STM32F429ZI, type ChipProfile, type McuProfile, type MemoryRegion } from "@/mcu/chip"
 import { avrChipById } from "@/mcu/avr/chip"
 import { AvrCore } from "./avr-core"
 import { picChipById } from "@/mcu/pic/chip"
@@ -272,6 +272,10 @@ export interface CoreHost {
   supplyCurrent(): number
   backupDomainState?(): number
   backupDomainCurrent?(vbat: number): number
+  /** What the core's converters draw from its reference pin now, A. */
+  referenceCurrent?(): number
+  /** What the core itself puts on its reference pin. */
+  referenceDrive?(): PadDrive
   status(): CoreStatus
   /** What a panel wired to this core shows: a fresh frame when the picture changed, and the panel's verdict. */
   capturePanel(panel: PanelWiring, wall: number, powered: boolean): { frame: ArrayBuffer | null; status: string }
@@ -514,6 +518,9 @@ export class LocalCore implements CoreHost {
   backupDomainCurrent(vbat: number) {
     return this.mcu.backupDomainCurrent(vbat)
   }
+  referenceCurrent() {
+    return this.mcu.referenceCurrent()
+  }
   status(): CoreStatus {
     return statusOf(this.mcu, "in-process")
   }
@@ -624,7 +631,7 @@ export const STOP_REASONS: StopReason[] = ["breakpoint", "step", "pause", "bkpt"
 /** Command bank layout (Float64 offsets within the bank). */
 export const CMD = { TARGET: 0, FLAGS: 1, HSE_HZ: 2, HSE_KIND: 3, HSE_START: 4, LSE_HZ: 5, LSE_KIND: 6, LSE_START: 7, LEVELS: 8, ANALOG: 8 + PAD_KEYS, BATTERY: 8 + 2 * PAD_KEYS, BASE: 9 + 2 * PAD_KEYS, STEP: 10 + 2 * PAD_KEYS, STEPS: 11 + 2 * PAD_KEYS, IN_UPTO: 12 + 2 * PAD_KEYS, VDD: 13 + 2 * PAD_KEYS, VBAT: 14 + 2 * PAD_KEYS, READBACK: 15 + 2 * PAD_KEYS, SOURCE_OHMS: 15 + 3 * PAD_KEYS, SOURCE_FARADS: 15 + 4 * PAD_KEYS, VREF: 15 + 5 * PAD_KEYS, VRESET: 16 + 5 * PAD_KEYS, ANALOG_LOW: 17 + 5 * PAD_KEYS, ANALOG_HIGH: 17 + 6 * PAD_KEYS, CLOCK: 17 + 7 * PAD_KEYS, VDDA: 18 + 7 * PAD_KEYS, SIZE: 19 + 7 * PAD_KEYS } as const
 /** Output bank layout. */
-export const OUT = { TIME: 0, FLAGS: 1, IDD: 2, POR: 3, STEPS: 4, STOP_PC: 5, STOP_REASON: 6, BACKUP: 7, DRIVE: 8, DUTY: 8 + PAD_KEYS, DUTY_BASE: 8 + 2 * PAD_KEYS, VIH: 8 + 3 * PAD_KEYS, VIL: 8 + 4 * PAD_KEYS, BAUD: 8 + 5 * PAD_KEYS, STRENGTH: 8 + 6 * PAD_KEYS, POR_RELEASE: 8 + 7 * PAD_KEYS, VCAP: 9 + 7 * PAD_KEYS, SIZE: 10 + 7 * PAD_KEYS } as const
+export const OUT = { TIME: 0, FLAGS: 1, IDD: 2, POR: 3, STEPS: 4, STOP_PC: 5, STOP_REASON: 6, BACKUP: 7, DRIVE: 8, DUTY: 8 + PAD_KEYS, DUTY_BASE: 8 + 2 * PAD_KEYS, VIH: 8 + 3 * PAD_KEYS, VIL: 8 + 4 * PAD_KEYS, BAUD: 8 + 5 * PAD_KEYS, STRENGTH: 8 + 6 * PAD_KEYS, POR_RELEASE: 8 + 7 * PAD_KEYS, VCAP: 9 + 7 * PAD_KEYS, REFERENCE: 10 + 7 * PAD_KEYS, REFERENCE_DRIVE: 11 + 7 * PAD_KEYS, SIZE: 12 + 7 * PAD_KEYS } as const
 /** Edge rings: [time, code] pairs; code = key·4 + level (0 low, 1 high, 2 released). */
 export const OUT_RING = 8192
 export const IN_RING = 2048
@@ -1181,8 +1188,14 @@ export class RemoteCore implements CoreHost {
     return this.backupLost ? 0 : this.outBank[OUT.BACKUP]
   }
   backupDomainCurrent(vbat: number) {
-    const tables = "pads" in this.chip.electrical ? this.chip.electrical.supply : undefined
-    return tables ? backupDomainAmps(tables, this.backupDomainState(), vbat) : 0
+    const rows = "line" in this.chip ? batteryRows(this.chip) : undefined
+    return rows ? backupDomainAmps(rows, this.backupDomainState(), vbat) : 0
+  }
+  referenceCurrent() {
+    return this.outBank[OUT.REFERENCE]
+  }
+  referenceDrive() {
+    return decodeDrive(this.outBank[OUT.REFERENCE_DRIVE])
   }
   private ethEvents: EthEvent[] = []
   ethCommand(cmd: EthCommand) {

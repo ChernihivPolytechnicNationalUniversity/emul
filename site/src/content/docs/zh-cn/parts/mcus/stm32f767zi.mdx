@@ -2,7 +2,7 @@
 title: "STM32F767ZI"
 description: "在 εmul 中给 STM32F767ZIT6 接好各路电源，比较 G 端口两个输出的电压，再用内部上拉电阻读取按键状态。"
 part: stm32f767zi
-verified: 2027-01-01
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -22,7 +22,7 @@ STM32F767ZIT6 是 [Nucleo-F767ZI](part:nucleo-f767zi) 开发板的主芯片。�
   "VSS": "数字地。封装的九个 VSS 引脚合并为一个接点。",
   "VDDA": "模拟电源，接 VDD。",
   "VSSA": "模拟地，接 VSS。",
-  "VREF+": "ADC 和 DAC 的正参考电压，本例接 VDDA。",
+  "VREF+": "ADC 和 DAC 的正参考电压，本例接 VDDA。转换期间取用 0.3 mA。",
   "VDDUSB": "为 PA11、PA12、PB14 和 PB15 供电，GPIO 模式下也需要。",
   "VDDSDMMC": "为 PD6、PD7 和 PG9 至 PG12 供电，GPIO 模式下也需要。",
   "VBAT": "备用电源。没有电池时接 VDD。",
@@ -163,7 +163,7 @@ PG9 表示 G 端口的第 9 位。先在 `RCC_AHB1ENR` 中开启 GPIOG 时钟，
 - 将 VSS、VSSA 和 BOOT0 [接地](part:ground)。采用默认启动配置时，BOOT0 为低电平就从闪存启动。NRST 内部有上拉电阻。
 - 两个 VCAP 引脚各接一颗 2.2 µF 的[电容](part:capacitor)到 VSS。这两个引脚是内核稳压器的输出端，不能接到 3.3 V 电源上。在 εmul 中，两个 VCAP 引脚接在同一个稳压器输出节点上，VSSA 也已与 VSS 相连。设计实物电路时，请按图 25 接齐电源和去耦电容。
 
-电源接线见 [DS11532 第 106 页图 25](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=106) 和[第 112 页表 19](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=112)，启动选择见 [RM0410 第 82 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=82)。εmul 尚未模拟 PDR_ON：无论这个引脚怎么接，芯片都按它为高电平运行。外部电源监测和各路电源的上下电时序也未模拟。图 25 还标出了各路电源分别给哪些引脚供电。独立电源的上下电顺序见 [RM0410 第 119–120 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=119)。
+电源接线见 [DS11532 第 106 页图 25](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=106) 和[第 112 页表 19](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=112)，启动选择见 [RM0410 第 82 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=82)。PDR_ON 接低电平会关闭片内复位，此时须由外部电路拉低 NRST，直到 VDD 达到 1.7 V，VBAT 也不再起作用（DS11532 第 3.18.2 节）。此引脚悬空时，εmul 视为高电平。外部电源监测和各路电源的上下电时序也未模拟。图 25 还标出了各路电源分别给哪些引脚供电。独立电源的上下电顺序见 [RM0410 第 119–120 页](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=119)。
 
 两个程序都沿用复位后的内部 16 MHz 时钟。Nucleo-F767ZI 的闪灯程序在 3.3 V 供电下开启过驱动模式，把闪存等待周期设为 7，主频升至 216 MHz。仿真器按 [RM0410 第 91 页表 7](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=91) 检查等待周期。程序可以读出缓存容量。εmul 未模拟指令缓存和数据缓存，因此无法用它验证写入缓存后 CPU 和 DMA 读到的数据是否一致。
 

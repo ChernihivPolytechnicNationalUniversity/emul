@@ -257,6 +257,7 @@ const model: ModelElement[] = [
   ...avrMcuModel(ATMEGA328P, {
     vcc: V5,
     avcc: "$avcc",
+    aref: AREF,
     gnd: GND,
     pads: [...byMcu.values()].map((ids) => {
       const mcu = pins.find((p) => p.id === ids[0])!.mcu!

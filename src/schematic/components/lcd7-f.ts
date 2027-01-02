@@ -1,14 +1,14 @@
 import { DisplayIcon } from "../icons"
 import { boardDef, count, horizontal, type BoardPin } from "../boards/board-def"
 import { moduleLayouts } from "../boards/module-layouts"
-import type { ComponentDef, Element, PanelSignal } from "../types"
+import type { ComponentDef, ModelElement, PanelSignal } from "../types"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
 
 /** [pin, label, signal on the panel, note] */
 type Row = [number, string, PanelSignal | "5V" | "GND" | "3V3" | "DISP" | "BL" | "SDA" | "SCL" | "RST" | "INT", string?]
 const FFC: Row[] = [
-  [1, "5V", "5V", "Backlight supply once R6 is soldered; unused as shipped, the boost runs from 3.3 V"],
+  [1, "5V", "5V", "Backlight supply with R6 fitted in place of R5; as shipped the boost runs from 3.3 V"],
   [2, "5V", "5V", "Joined to pin 1"],
   [3, "GND", "GND"],
   [4, "3V3", "3V3", "Panel logic, AVDD boost and the GT911"],
@@ -33,7 +33,6 @@ const pins: BoardPin[] = FFC.map(([pin, label, , note]) => ({
   side: "top",
   labelAt: pin <= 20 ? "top" : "bottom",
   kind: label === "GND" ? "gnd" : label === "5V" || label === "3V3" ? "power" : "digital",
-  ...(label === "5V" && { soon: true as const }),
   connector: "FFC",
   connectorPin: pin,
   note,
@@ -44,10 +43,13 @@ for (const [pin, , sig] of FFC) if (/^[RGB]\d$|^(CLK|HS|VS|DE)$/.test(sig)) sign
 
 /** Absolute maximum on the panel's and the GT911's 3.3 V inputs. */
 const INPUT = { voltage: 4, fail: "open" } as const
+/** The string's 0.8 W at 5 V: 0.16 A with 2.5 V left across it. */
+const BACKLIGHT_FROM_5V_OHMS = (5 - 2.5) / 0.16
+const OPEN_PADS_OHMS = 1e9
 const GND = "3"
 const V33 = "4"
 
-const model: Element[] = [
+const model: ModelElement[] = [
   { kind: "SHORT", nodes: ["1", "2"] },
   { kind: "SHORT", nodes: ["3", "29", "36"] },
   // Panel logic plus the AVDD/VGH/VGL boosts: ~100 mA from 3.3 V.
@@ -58,7 +60,8 @@ const model: Element[] = [
   // into the feedback node (full brightness with it low, ~55 % high): left at full here.
   { kind: "R", a: "31", b: GND, value: 100e3 },
   { kind: "R", a: "35", b: GND, value: 10e3 },
-  { kind: "R", a: V33, b: "$bl", value: 2.4, limits: { voltage: 6, fail: "open" } },
+  { kind: "R", a: V33, b: "$bl", value: (p) => (p.backlight === "R6" ? OPEN_PADS_OHMS : 2.4), limits: { voltage: 6, fail: "open" }, label: "Backlight boost through R5" },
+  { kind: "R", a: "1", b: "$bl", value: (p) => (p.backlight === "R6" ? BACKLIGHT_FROM_5V_OHMS : OPEN_PADS_OHMS), limits: { voltage: 6, fail: "open" }, label: "Backlight boost through R6" },
   { kind: "D", anode: "$bl", cathode: "$bld", vf: 2.5, part: "BL", limits: { current: 0.6 } },
   { kind: "M", polarity: "nmos", g: "31", d: "$bld", s: GND, vth: 1.2, k: 1, limits: { voltage: 20, current: 1 } },
   // GT911: its pull-ups, the open-drain bus, INT out and RST in.
@@ -71,7 +74,7 @@ const model: Element[] = [
   { kind: "R", a: "39", b: GND, value: 10e6, hidden: true },
   { kind: "GPIO", node: "40", vdd: 3.3, limits: INPUT },
   // The RGB and sync inputs of the panel, with their input leakage (what makes the nets solvable).
-  ...Object.keys(signals).flatMap((pin): Element[] => [
+  ...Object.keys(signals).flatMap((pin): ModelElement[] => [
     { kind: "GPIO", node: pin, vdd: 3.3, limits: INPUT },
     { kind: "R", a: pin, b: GND, value: 10e6, hidden: true },
   ]),
@@ -85,6 +88,8 @@ export const lcd7f = boardDef(moduleLayouts["lcd7-f"], {
   category: "displays",
   icon: DisplayIcon,
   prefix: "LCD",
+  defaults: { backlight: "R5" },
+  fields: [{ key: "backlight", label: "Backlight supply", type: "select", options: [{ value: "R5", label: "3.3 V through R5, as shipped" }, { value: "R6", label: "5 V through R6" }] }],
   headers: { FFC: horizontal(count(21, 40), count(1, 20)) },
   pins,
   parts: [

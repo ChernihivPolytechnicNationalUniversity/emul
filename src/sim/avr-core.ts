@@ -138,6 +138,9 @@ export class AvrCore implements CoreHost {
     if (volts > this.mcu.vcc + 0.01) return `AREF at ${at(volts)}: above AVCC (${at(this.mcu.vcc)}), which Table 29-15 does not allow`
     return null
   }
+  referenceDrive(): PadDrive {
+    return this.mcu.peripherals.find((p): p is Adc => p instanceof Adc)?.referenceOutput ?? null
+  }
   /** The loop releases reset: a power-on (supply came up) or the RESET pin going high (supply kept). */
   reset(opts: { backup?: boolean; supplyKept?: boolean } = {}) {
     this.mcu.restartClock()

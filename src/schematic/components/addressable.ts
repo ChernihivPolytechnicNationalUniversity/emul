@@ -23,7 +23,7 @@ import type { ComponentDef, Element, PinKind } from "../types"
 import { DOCS } from "../datasheets/docs"
 import type { Cite, Claim, Datasheet, NoDatasheet } from "../types"
 
-type PinSpec = { id: string; label: string; kind?: PinKind; note: string; soon?: true }
+type PinSpec = { id: string; label: string; kind?: PinKind; note: string }
 
 /** Pins of each group: data in (left), data and light out (right), supplies (top), ground (bottom). */
 type Layout = { left: PinSpec[]; right: PinSpec[]; top: PinSpec[]; bottom: PinSpec[] }
@@ -143,7 +143,7 @@ const LAYOUTS: Record<Exclude<LayoutId, "module">, Layout> = {
   "driver-5": {
     left: [
       { id: "DIN", label: "DIN", note: "Data in (pin 9)" },
-      { id: "SET", label: "SET", note: "Pin 8: open for 5 channels; grounded selects a 4-channel mode", soon: true },
+      { id: "SET", label: "SET", note: "Pin 8: open for 5 channels; grounded for 4, W1 and W2 then share one level and carry 120 mA together" },
     ],
     right: [OUT("R", 1), OUT("G", 2), OUT("B", 3), OUT("W1", 4), OUT("W2", 5), { id: "DO", label: "DO", note: "Data out (pin 7)" }],
     top: [{ id: "VDD", label: "VDD", kind: "power", note: "Supply (pin 10): 150 Ω from 5 V, 4.7 kΩ from 12 V, 10 kΩ from 24 V" }],
@@ -528,6 +528,7 @@ function modelledOf(p: Product): Claim[] {
   if (any((s) => s.input.kind === "nrz" && !!s.input.relay)) out.push({ what: "BO repeats the input", test: TESTS.variants })
   if (any((s) => s.input.kind === "nrz" && !!s.input.bidirectional)) out.push({ what: "V6 DIN and DOUT interchangeable", test: TESTS.variants })
   if (any((s) => s.strap?.high?.kind === "timing")) out.push({ what: "SET selects 400 kHz timing", test: TESTS.variants })
+  if (any((s) => s.strap?.low?.kind === "channels")) out.push({ what: "Grounded SET pairs both whites", test: TESTS.variants })
   if (any((s) => s.strap?.low?.kind === "invert")) out.push({ what: "POL low inverts outputs", test: TESTS.variants })
   if (first.light.kind === "sink" && first.light.feedback) out.push({ what: "Feedback resistor sets current", test: TESTS.bench })
   if (first.clamp !== undefined) out.push({ what: "Shunt regulator clamps VDD", test: TESTS.bench })

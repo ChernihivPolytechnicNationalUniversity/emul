@@ -2,7 +2,7 @@
 title: "ATmega328P"
 description: "Read a switch with a pull-up, time an LED with Timer1 and measure how Idle mode changes the current drawn by a bare ATmega328P in εmul."
 part: atmega328p
-verified: 2026-12-30
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -18,7 +18,7 @@ The ATmega328P is an 8-bit AVR microcontroller. This 28-pin package has six anal
 <Pinout id="atmega328p" notes={{
   VCC: "Digital supply for the core and most I/O pins.",
   AVCC: "Supply for the ADC and PC0–PC3. Connect it even when the ADC is off.",
-  AREF: "ADC reference pin. Leave open in these examples.",
+  AREF: "ADC reference pin. Leave open in these examples. It loads an external reference with 32 kΩ.",
   GND: "Common return for pins 8 and 22.",
   "PC6/RESET": "Reset input by default. Pull low to reset the chip.",
   PB0: "Timer1 input capture (ICP1) or clock output.",
@@ -65,7 +65,7 @@ Select DD1 and open *Code* to see the program. During a run, check *SYSCLK* and 
 
 εmul uses a 35 kΩ pull-up on an ordinary input and a 45 Ω output resistance. Expect the high level to fall under load. The model powers all of port C from AVCC. The chip uses VCC for PC4 through PC6 (Microchip DS40002061B, section 1.1.7). Also, when the program selects AVCC as the analog reference, εmul uses VCC. Connecting both supplies together keeps those differences out of the measurements.
 
-For analog measurements, the datasheet allows a [capacitor](part:capacitor) between AREF and GND to reduce noise (section 24.5.2). With AVCC selected, εmul can mistake that capacitor for an external source and warn of a short. Leave AREF open in these simulations.
+For analog measurements, the datasheet allows a [capacitor](part:capacitor) between AREF and GND to reduce noise (section 24.5.2). With AVCC or the 1.1 V reference selected, that voltage comes out on AREF. Do not connect another source there: εmul warns of a short.
 
 ## Examples
 

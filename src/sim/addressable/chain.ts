@@ -15,7 +15,7 @@
 import type { DigitalEdge, DigitalPart } from "../digital"
 import { formatFor, type ChannelDrive, type FrameFormat } from "./format"
 import { PixelLight, SinkLight, type LightStage } from "./light"
-import type { Channel, ChipSpec, ClockedTiming, NrzTiming, StrapEffect } from "./spec"
+import { channelsOf, type Channel, type ChipSpec, type ClockedTiming, type NrzTiming, type StrapEffect } from "./spec"
 
 /** A timing rule broken, how often, and the last offending value against the limit (seconds, or Hz for a clock). */
 export type TimingFault = { rule: string; count: number; last: number; limit: number }
@@ -72,10 +72,10 @@ export abstract class AddressableChain implements DigitalPart {
   readonly out: DigitalEdge[] = []
   readonly spec: ChipSpec
   readonly chips: number
-  protected readonly format: FrameFormat
+  protected format: FrameFormat
   protected readonly light: LightStage
   /** Bits in one chip's word and in the frame header. */
-  protected readonly word: number
+  protected word: number
   protected readonly head: number
 
   /** Words shifting in this frame, per chip; bits taken into them; the header shifting in. */
@@ -186,9 +186,20 @@ export abstract class AddressableChain implements DigitalPart {
     const strap = this.spec.strap
     if (strap) {
       const high = volts(strap.pin) - gnd > this.vih
-      this.strap = (high ? strap.high : strap.low) ?? null
+      const effect = (high ? strap.high : strap.low) ?? null
+      if (this.powered && effect !== this.strap && (effect?.kind === "channels" || this.strap?.kind === "channels")) this.takeWordsOf(effect)
+      this.strap = effect
     }
     this.senseInputs((pin) => volts(pin) - gnd)
+  }
+
+  private takeWordsOf(effect: StrapEffect | null) {
+    this.format = formatFor(effect?.kind === "channels" ? { ...this.spec, fields: effect.fields } : this.spec)
+    this.word = this.format.word.bits
+    this.words = this.words.map(() => this.format.word.blank())
+    this.shown = this.words.map((w) => w.slice())
+    this.taken = 0
+    this.headerBitsIn = 0
   }
 
   /** The data inputs' voltages after a solve (their high level against VIH), feedback pins. */
@@ -251,6 +262,11 @@ export abstract class AddressableChain implements DigitalPart {
   /** A word's output drive, through the strap (an inverting POL). */
   private decode(word: readonly number[], header: readonly number[] | null): ChannelDrive[] {
     const drive = this.format.decode(word, header)
+    if (this.strap?.kind === "channels") {
+      const { paired } = this.strap
+      const own = this.format.channels
+      return channelsOf(this.spec).map((c) => drive[own.indexOf(paired[c] ?? c)])
+    }
     return this.strap?.kind === "invert" ? drive.map((d) => ({ duty: 1 - d.duty, scale: d.scale })) : drive
   }
 
@@ -289,7 +305,7 @@ export abstract class AddressableChain implements DigitalPart {
   }
 
   protected notes(): string[] {
-    if (this.strap?.kind === "unmodelled") return [this.strap.what]
+    if (this.strap?.kind === "unmodelled" || this.strap?.kind === "channels") return [this.strap.what]
     if (this.strap?.kind === "invert") return [`${this.spec.strap?.pin}: outputs inverted`]
     return []
   }

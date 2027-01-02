@@ -76,7 +76,7 @@ export type StrapSpec = {
   high?: StrapEffect
   low?: StrapEffect
 }
-export type StrapEffect = { kind: "timing"; timing: NrzTiming } | { kind: "invert" } | { kind: "unmodelled"; what: string }
+export type StrapEffect = { kind: "timing"; timing: NrzTiming } | { kind: "invert" } | { kind: "channels"; fields: readonly FieldSpec[]; paired: Partial<Record<Channel, Channel>>; what: string } | { kind: "unmodelled"; what: string }
 
 export type ChipSpec = {
   /** Part number as printed ("WS2812B-V5"). */

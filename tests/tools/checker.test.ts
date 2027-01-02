@@ -82,8 +82,8 @@ describe("unconnected pins of parts that have a model", () => {
     ])
   })
 
-  it("a part with no model is not checked: a crystal is drawn, not simulated", () => {
-    expect(of(checked(docOf([part("Y1", "crystal", 0, 0)])), "unconnected-pin")).toEqual([])
+  it("a crystal left off its chip is checked", () => {
+    expect(of(checked(docOf([part("Y1", "crystal", 0, 0)])), "unconnected-pin")).not.toEqual([])
   })
 
   it("a board's sockets are not checked: most of them stay empty", () => {

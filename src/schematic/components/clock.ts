@@ -11,10 +11,16 @@
 import { CrystalIcon, OscillatorIcon } from "../icons"
 import { crystalStartup, RESONATOR_STARTUP } from "../clock-startup"
 import type { ComponentDef } from "../types"
+import { parseValue } from "@/sim/units"
 import { CLOCK_OSCILLATOR } from "@/sim/clock-oscillator"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
 
+
+/** Abracon ABLS (HC-49/US), rev. AD, page 1: C0 7 pF at most. Abracon ABS07 (32.768 kHz), rev. 08-10-22, page 1: 0.9 to 1.2 pF. */
+const ABLS_SHUNT_FARADS = 7e-12
+const ABS07_SHUNT_FARADS = 1.05e-12
+const WATCH_CRYSTAL_BELOW_HZ = 200e3
 
 export const crystal: ComponentDef = {
   id: "crystal",
@@ -39,15 +45,14 @@ export const crystal: ComponentDef = {
     { type: "text", x: 2, y: 0.05, text: "{ref}", size: 0.35 },
     { type: "text", x: 2, y: 2.05, text: "{value}", size: 0.3, muted: true },
   ],
-  // An open circuit at DC: nothing for the analog engine to solve.
-  model: [],
+  model: [{ kind: "C", a: "1", b: "2", value: (p) => (parseValue(p.value) < WATCH_CRYSTAL_BELOW_HZ ? ABS07_SHUNT_FARADS : ABLS_SHUNT_FARADS), hidden: true }],
   clock: { across: ["1", "2"], startup: crystalStartup },
   datasheet: {
     basis: "generic",
     none: "A generic crystal: its frequency is set in the inspector, not taken from one product's datasheet.",
     // Start-up times from the MCU's datasheet (DS9405 Tables 33 and 35), not the crystal's.
     sources: [DOCS["st-ds9405"]],
-    modelled: [{ what: "HSE/LSE ready after start-up time", test: "tests/chips/chip-clock.test.ts" }, { what: "2 ms for STM32 HSE", test: "tests/chips/chip-clock.test.ts" }, { what: "2 s for STM32 LSE" }, { what: "Clock runs at marked frequency", test: "tests/chips/chip-clock.test.ts" }],
+    modelled: [{ what: "HSE/LSE ready after start-up time", test: "tests/chips/chip-clock.test.ts" }, { what: "2 ms for STM32 HSE", test: "tests/chips/chip-clock.test.ts" }, { what: "2 s for STM32 LSE" }, { what: "Clock runs at marked frequency", test: "tests/chips/chip-clock.test.ts" }, { what: "Capacitance between its plates", test: "tests/chips/chip-pin-loads.test.ts" }],
     notModelled: [{ what: "Oscillation waveform" }, { what: "Load caps, drive level, tolerance" }],
   },
 }

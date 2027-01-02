@@ -2,7 +2,7 @@
 title: "ATmega328P TQFP-32"
 description: "在 εmul 中使用 ATmega328P TQFP-32 的 ADC6 测量电压，设定 LED 点亮阈值，再把 ADC7 读数转换成脉冲宽度，观察滤波后的电压。"
 part: atmega328p-au
-verified: 2026-12-30
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -18,7 +18,7 @@ import Example from "~/components/Example.astro"
 <Pinout id="atmega328p-au" notes={{
   VCC: "数字电源。图中一个端子代表第 4、6 脚。",
   AVCC: "为模数转换器、PC0 至 PC3、ADC6 和 ADC7 供电。",
-  AREF: "模数转换器的参考电压引脚。以下示例中悬空。",
+  AREF: "模数转换器的参考电压引脚。以下示例中悬空。对外部基准呈现 32 kΩ 负载。",
   GND: "第 3、5、21 脚共用的接地端。",
   "PC6/RESET": "默认用作复位输入。拉低此脚即可复位。",
   PB0: "定时器 1 的输入捕获端 ICP1，也可输出时钟。",
@@ -65,7 +65,7 @@ import Example from "~/components/Example.astro"
 
 程序选择 AVCC 为参考电压时，真实芯片使用 AVCC 引脚的电压，εmul 使用 VCC 的电压。另外，模型中 PC4 至 PC6 由 AVCC 供电，而真实芯片使用 VCC（第 1.1.7 节和第 24.5.2 节）。若两路电源电压不同，仿真中的判断阈值或引脚电压就可能与实物有差异。
 
-根据第 24.5.2 节，可以在 AREF 与 GND 之间接一个[电容](part:capacitor)来降低噪声。选用 AVCC 作为参考时，即使这里只接了一个 100 nF 的电容，εmul 也可能误报 AREF 由外部电源驱动。以下仿真中将 AREF 悬空。
+根据第 24.5.2 节，可以在 AREF 与 GND 之间接一个[电容](part:capacitor)来降低噪声。选用 AVCC 或 1.1 V 内部基准时，该电压会出现在 AREF 上。再接其他电源会与它短路，εmul 会给出提示。
 
 测量脉冲时，打开仿真速度菜单，在 *Timing* 下选择 *Adaptive*。使用 *Fixed step* 时，第二个实验中 PD6 的波形可能出现多余的跳变，使测得的频率偏高。
 

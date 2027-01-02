@@ -2,7 +2,7 @@
 title: "Arduino Uno R3"
 description: "Trace a sketch from the Uno’s ATmega328P to the headers, sense the jack supply, send USB commands and build a reaction timer in εmul."
 part: arduino-uno
-verified: 2026-12-30
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -33,7 +33,7 @@ The Arduino Uno R3 runs your sketch on the long [ATmega328P](part:atmega328p) in
   "12": "D12, SPI MISO. Also on ICSP pin 1.",
   "13": "D13, SPI clock and the input to the L buffer.",
   GND: "Common return for all headers.",
-  AREF: "ADC reference with 100 nF to ground.",
+  AREF: "ADC reference with 100 nF to ground. It loads an external reference with 32 kΩ.",
   SDA: "I²C data, wired directly to A4.",
   SCL: "I²C clock, wired directly to A5.",
   NC: "Unused socket. No electrical connection.",

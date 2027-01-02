@@ -2,6 +2,7 @@
   "P1": "PinHeader",
   "USB": "UsbConnector",
   "VIO": "Jumper",
+  "MODE": "Jumper",
   "U1": "IcPackage",
   "U3": "IcPackage",
   "Y1": "Crystal",

@@ -2,7 +2,7 @@
 title: "7inch LCD (F)"
 description: "7inch LCD (F) in εmul: a 1024×600 RGB panel that shows the LTDC framebuffer of an STM32, with a GT911 touch controller on I²C. Pins, timing, limits and lessons."
 part: lcd7-f
-verified: 2027-01-01
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -16,7 +16,7 @@ The 7inch LCD (F) is Waveshare's 7-inch colour TFT module: 1024 × 600 pixels on
 ## Pinout
 
 <Pinout id="lcd7-f" notes={{
-  "5V": "Not used as shipped: the backlight boost runs from 3.3 V. In εmul pins 1 and 2 are joined and draw nothing.",
+  "5V": "Feeds the backlight when *Backlight supply* is set to R6. Not used as shipped.",
   "GND": "Ground. Pins 3, 29 and 36 are joined inside the module.",
   "3V3": "The one supply in use: panel logic, the GT911 and the backlight, about 0.34 A in εmul.",
   "R0": "Red, bit 0 (least significant).",

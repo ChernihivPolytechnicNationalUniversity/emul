@@ -2,7 +2,7 @@
 title: "Arduino Nano"
 description: "Measure the Arduino Nano’s USB and VIN rails, compare A6 and A7, test SPI and follow two gallery sketches from a dimmer to a digital thermometer in εmul."
 part: arduino-nano
-verified: 2026-12-30
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -41,7 +41,7 @@ The Arduino Nano fits a 16 MHz ATmega328P, a USB serial bridge and a regulator a
   "A6": "Analog input only. Select ADC channel 6.",
   "A7": "Analog input only. Select ADC channel 7.",
   "3V3": "3.3 V output from the FT232RL. Maximum 50 mA.",
-  "REF": "ADC reference pin AREF. The board connects 100 nF from here to GND.",
+  "REF": "ADC reference pin AREF. The board connects 100 nF from here to GND. It loads an external reference with 32 kΩ.",
   "5V": "Main supply rail. Fed by USB, the VIN regulator or an external regulated 5 V supply.",
   "VIN": "Input to the onboard 5 V regulator. The Nano pinout specifies 7–12 V.",
   "RST": "Shared reset line. Pulling it low has the same effect as pressing RESET.",

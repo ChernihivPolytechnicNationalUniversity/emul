@@ -2,7 +2,7 @@
 title: "Arduino Nano"
 description: "在 εmul 中测量 Arduino Nano 用 USB 和 VIN 供电时的电压，比较 A6 和 A7，测试 SPI 回环，再运行调光和数字测温两个内置示例。"
 part: arduino-nano
-verified: 2026-12-30
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -41,7 +41,7 @@ Arduino Nano 使用 16 MHz 的 ATmega328P，板上还有 USB 串口桥和稳压�
   "A6": "仅作模拟输入，选择 ADC 通道 6。",
   "A7": "仅作模拟输入，选择 ADC 通道 7。",
   "3V3": "FT232RL 提供的 3.3 V 输出，最大电流 50 mA。",
-  "REF": "模数转换器的参考电压引脚 AREF。板上此脚与 GND 之间接有 100 nF 电容。",
+  "REF": "模数转换器的参考电压引脚 AREF。板上此脚与 GND 之间接有 100 nF 电容。对外部基准呈现 32 kΩ 负载。",
   "5V": "主电源线。由 USB、VIN 稳压器或外接的 5 V 稳压电源供电。",
   "VIN": "板载 5 V 稳压器的输入端。引脚图标注的范围为 7 至 12 V。",
   "RST": "各排针共用的复位线。拉低此脚与按下 RESET 按钮的效果相同。",

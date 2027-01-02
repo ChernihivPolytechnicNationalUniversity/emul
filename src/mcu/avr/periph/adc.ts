@@ -14,6 +14,7 @@
  */
 import { Peripheral, type AvrBus } from "../io"
 import type { AvrMcu } from "../mcu"
+import type { PadDrive } from "@/mcu/periph/gpio"
 import type { PadRef } from "../../pads"
 
 const ADEN = 0x80
@@ -193,6 +194,12 @@ export class Adc extends Peripheral {
     const pad = this.spec.channels[mux]
     if (!pad || this.muxOff) return 0
     return this.mcu.analogRead(pad) ?? 0
+  }
+  /** What the part itself puts on AREF (§24.5.2): AVCC or the bandgap as REFS selects it, nothing while the ADC is off or the reference comes from outside. */
+  get referenceOutput(): PadDrive {
+    if (!this.enabled) return null
+    const refs = this.admux >> 6
+    return refs === 1 ? "high" : refs === 3 ? this.mcu.chip.electrical.bandgap : null
   }
   private referenceVolts(refs: number): number {
     if (refs === 1) return this.mcu.vcc

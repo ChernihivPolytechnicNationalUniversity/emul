@@ -3,7 +3,7 @@ title: "7 英寸 LCD (F)"
 description: "εmul 中的 7 英寸 LCD (F)：1024×600 RGB 面板显示 STM32 的 LTDC 帧缓冲，GT911 触摸控制器挂在 I²C 上。引脚、时序、限制与示例。"
 part: lcd7-f
 notParts: [capacitor, diode]
-verified: 2027-01-01
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -17,7 +17,7 @@ import Example from "~/components/Example.astro"
 ## 引脚
 
 <Pinout id="lcd7-f" notes={{
-  "5V": "出厂时不使用：背光升压电路由 3.3 V 供电。εmul 中引脚 1 和 2 相连，不取电流。",
+  "5V": "出厂时不使用：背光经 R5 由 3.3 V 供电。在 *Backlight supply* 中选择 R6，即可改由这两个引脚供电。",
   "GND": "地。引脚 3、29 和 36 在模块内部相连。",
   "3V3": "唯一使用的电源：面板逻辑、GT911 和背光，εmul 中约 0.34 A。",
   "R0": "红色第 0 位（最低位）。",

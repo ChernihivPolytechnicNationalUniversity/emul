@@ -149,6 +149,21 @@ describe("strap pins", () => {
     expect(latch(c, fast).words[0][2].value).not.toBe(0x80)
   })
 
+  it("WS2915: grounded SET makes four channels, W1 and W2 on one level (V1.1, p. 2)", () => {
+    const s = spec("WS2915")
+    const level = [0xffff, 0x0000, 0x8000, 0x4000, 0xc000]
+    const gains = Array.from({ length: 26 }, () => 1)
+    const shown = (strap: number, words: number[]) => {
+      const b = bench(s, { strap })
+      send(b, nrz(s), [...gains, ...words.flatMap((w) => bits(w, 16))])
+      const got = latch(b, nrz(s))
+      return { levels: got.words[0].filter((f) => f.role === "level").map((f) => f.value), frames: got.frames }
+    }
+    expect.soft(shown(5, level), "open").toEqual({ levels: level, frames: 1 })
+    expect.soft(shown(0, level.slice(0, 4)), "grounded: 64 bits are a whole word").toEqual({ levels: level.slice(0, 4), frames: 1 })
+    expect.soft(shown(5, level.slice(0, 4)).levels, "open: 64 bits are not").toEqual([0, 0, 0, 0, 0])
+  })
+
   it("WS2801: POL low inverts the outputs (the 2008 datasheet)", () => {
     const s = spec("WS2801")
     const run = (pol: number) => {

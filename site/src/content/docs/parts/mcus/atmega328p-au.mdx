@@ -2,7 +2,7 @@
 title: "ATmega328P TQFP-32"
 description: "Use the ATmega328P TQFP-32 in εmul to measure a voltage on ADC6, set an LED threshold and turn an ADC7 reading into a pulse width and a filtered voltage."
 part: atmega328p-au
-verified: 2026-12-30
+verified: 2027-01-02
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -18,7 +18,7 @@ The 32-pin ATmega328P adds two analog inputs to the six on the [28-pin ATmega328
 <Pinout id="atmega328p-au" notes={{
   VCC: "Digital supply. Pins 4 and 6 share this terminal.",
   AVCC: "Supply for the ADC, PC0–PC3, ADC6 and ADC7.",
-  AREF: "ADC reference pin. Leave open in these examples.",
+  AREF: "ADC reference pin. Leave open in these examples. It loads an external reference with 32 kΩ.",
   GND: "Common return for pins 3, 5 and 21.",
   "PC6/RESET": "Reset input by default. Pull low to reset the chip.",
   PB0: "Timer1 input capture (ICP1) or clock output.",
@@ -65,7 +65,7 @@ Connect VCC and AVCC to the same 5 V [power rail](part:supply) and GND to [groun
 
 On the chip, selecting AVCC as the reference uses the voltage on AVCC. εmul uses VCC for this setting. The model also powers PC4 through PC6 from AVCC, while the chip uses VCC (sections 1.1.7 and 24.5.2). With separate supplies these differences can move the threshold or change a pin voltage.
 
-Section 24.5.2 allows a [capacitor](part:capacitor) from AREF to GND to reduce noise. With AVCC selected, even a lone 100 nF capacitor here can trigger a false warning that AREF is driven from outside. Leave AREF open in these simulations.
+Section 24.5.2 allows a [capacitor](part:capacitor) from AREF to GND to reduce noise. With AVCC or the 1.1 V reference selected, that voltage comes out on AREF. Any other source there is shorted to it, and εmul warns of that.
 
 For pulse measurements, open the speed menu and choose *Adaptive* under *Timing*. With *Fixed step*, extra transitions can appear in the PD6 trace in the second experiment and make the measured frequency too high.
 

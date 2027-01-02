@@ -89,7 +89,7 @@ export class L4Adc extends RegBlock implements Clocked {
     this.finish()
   }
 
-  private get hz() {
+  get hz() {
     const ccr = this.block.common.ccr
     const mode = (ccr >>> 16) & 3
     return mode ? this.coreHz / (1 << (mode - 1)) : this.asyncHz / (PRESCALER[(ccr >>> 18) & 15] ?? 1)

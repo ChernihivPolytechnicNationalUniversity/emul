@@ -7,7 +7,7 @@
  *
  * Plugged in, the Bus tab's Send… drives it (src/sim/ch341.ts): I²C transfers at 20–750 kHz
  * with the chip's own weak pull-ups on SDA and SCL (100–500 µA, about 25 kΩ: an I²C bus wants
- * its own 4.7 kΩ), SPI in mode 0. The UART pins of its other mode are drawn and not modelled.
+ * its own 4.7 kΩ), SPI in mode 0. With the mode jumper on UART the chip is a serial port of the PC on TXD and RXD, and the bus lines rest.
  */
 import { UsbI2cIcon } from "../icons"
 import { DOCS } from "../datasheets/docs"
@@ -43,8 +43,8 @@ const NOTES: Record<string, string> = {
   SCK: "SPI clock (mode 0: idles low, data read on the rising edge)",
   MOSI: "SPI data out (master out, slave in)",
   MISO: "SPI data in (master in, slave out), pulled up",
-  TXD: "UART transmit, in the jumper's UART mode only",
-  RXD: "UART receive, in the jumper's UART mode only",
+  TXD: "UART transmit, with the mode jumper on UART",
+  RXD: "UART receive, with the mode jumper on UART",
 }
 
 function pins(): BoardPin[] {
@@ -66,7 +66,7 @@ function pins(): BoardPin[] {
         connector: "2×8 header",
         connectorPin: row * 2 + (isOuter ? 2 : 1),
         note: NOTES[base] ?? NOTES[id] ?? "",
-        ...(id === "TXD" || id === "RXD" ? { soon: true as const } : {}),
+        ...(id === "TXD" ? { hostSerial: "out" as const, hostChip: "CH341A", hostDtrResets: false, hostJumper: { part: "MODE", on: false } } : id === "RXD" ? { hostSerial: "in" as const } : {}),
         ...(id === "SDA" ? { bus: { protocol: "i2c" as const, role: "sda" as const } } : id === "SCL" ? { bus: { protocol: "i2c" as const, role: "scl" as const } } : {}),
         ...(id === "SCK" ? { bus: { protocol: "spi" as const, role: "sck" as const } } : id === "MOSI" ? { bus: { protocol: "spi" as const, role: "mosi" as const } } : id === "MISO" ? { bus: { protocol: "spi" as const, role: "miso" as const } } : {}),
       })
@@ -81,6 +81,7 @@ function parts(): BoardPart[] {
     { type: "led", id: "PWR", label: "PWR", color: smdLedColors.blue },
     { type: "led", id: "ACT", label: "ACT", color: smdLedColors.red },
     { type: "switch", id: "VIO", label: "Voltage jumper: 5V (left) or 3V3 (right)", initial: { on: false } },
+    { type: "switch", id: "MODE", label: "Mode jumper: I2C/SPI (left) or UART (right)", initial: { on: true } },
   ]
 }
 
@@ -100,8 +101,9 @@ function model(): ModelElement[] {
     { kind: "R", a: "VCC", b: "SDA", value: PULL_UP, label: "CH341A SDA pull-up" },
     { kind: "R", a: "VCC", b: "SCL", value: PULL_UP, label: "CH341A SCL pull-up" },
     { kind: "R", a: "VCC", b: "MISO", value: PULL_UP, label: "CH341A MISO pull-up" },
+    { kind: "R", a: "VCC", b: "RXD", value: PULL_UP, label: "CH341A RXD pull-up" },
   ]
-  for (const node of ["SDA", "SCL", "SCK", "MOSI", "CS0", "CS1", "CS2"]) els.push({ kind: "GPIO", node, vddNode: "VCC", drive: { ohms: OUT_OHMS }, limits: { voltage: 5.5, fail: "open" }, label: `CH341A ${node}` })
+  for (const node of ["SDA", "SCL", "SCK", "MOSI", "CS0", "CS1", "CS2", "TXD"]) els.push({ kind: "GPIO", node, vddNode: "VCC", drive: { ohms: OUT_OHMS }, limits: { voltage: 5.5, fail: "open" }, label: `CH341A ${node}` })
   return els
 }
 
@@ -116,7 +118,7 @@ export const CH341A: ComponentDef = boardDef(moduleLayouts["usb-i2c-spi-ch341a"]
   icon: UsbI2cIcon,
   prefix: "U",
   headers: { P1: vertical(ROWS.map(([inner]) => inner), ROWS.map(([, outer]) => outer)) },
-  soon: ["UART mode jumper", "Chip supply jumper"],
+  soon: ["Chip supply jumper"],
   pins: pins(),
   parts: parts(),
   model: model(),
@@ -137,8 +139,9 @@ export const CH341A: ComponentDef = boardDef(moduleLayouts["usb-i2c-spi-ch341a"]
       { what: "Clock stretching waited out", test: TEST },
       { what: "SPI bytes out and in", test: TEST }, { what: "SPI mode 0, CS low" },
       { what: "Weak pull-ups, voltage jumper" },
+      { what: "UART mode by its jumper", test: TEST },
     ],
-    notModelled: [{ what: "UART mode not modelled" }, { what: "Activity LED stays dark" }, { what: "No 10-bit addresses" }, { what: "SPI modes 1–3 absent" }, { what: "No gaps between USB packets" }, { what: "VIL and VIH not applied" }, { what: "Chip supply jumper not modelled" }],
+    notModelled: [{ what: "Activity LED stays dark" }, { what: "No 10-bit addresses" }, { what: "SPI modes 1–3 absent" }, { what: "No gaps between USB packets" }, { what: "VIL and VIH not applied" }, { what: "Chip supply jumper not modelled" }],
   },
 })
 

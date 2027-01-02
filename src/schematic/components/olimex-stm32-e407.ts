@@ -221,7 +221,7 @@ const model: ModelElement[] = [
   ...["PA2", "PA7", "PC4", "PC5"].map((pad) => pull("RM2", pad, V33, 4.7e3)), pull("R13", "PA3", V33, 2e3),
   ...[...PULLED_DOWN, "JTAG-19"].map((a): ModelElement => ({ kind: "R", a, b: GND, value: 10e3, label: "RM5" })),
 
-  ...mcuModel(STM32F407ZG, { vdd: V33, gnd: GND, nrst: NRST, boot0: BOOT0, vbat: VBAT, vcap: VCAP, pads: [...INNER.map((pad) => `$${pad}`), ...[...byPad.values()].map(([id]) => id)] }),
+  ...mcuModel(STM32F407ZG, { vdd: V33, gnd: GND, nrst: NRST, boot0: BOOT0, vbat: VBAT, vref: VREF, vcap: VCAP, pads: [...INNER.map((pad) => `$${pad}`), ...[...byPad.values()].map(([id]) => id)] }),
   cap("C1, C15", VCAP, 4.4e-6),
 ]
 

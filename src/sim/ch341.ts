@@ -92,7 +92,18 @@ export class Ch341Master implements DigitalPart {
 
   configure() {}
 
+  /** The mode jumper on UART: the chip came up as a serial port and its bus lines rest. */
+  private serial = false
+  interact(part: string, state: { on?: boolean }, time: number) {
+    if (part !== "MODE" || this.serial === (state.on === false)) return
+    this.serial = state.on === false
+    const before = new Map(OUTPUTS.map((p) => [p, this.level.get(p) ?? null]))
+    this.reset()
+    for (const pin of OUTPUTS) if (this.serial || before.get(pin) !== this.level.get(pin)) this.out.push({ pin, level: this.drive(pin), time })
+  }
+
   drive(pin: string): boolean | null {
+    if (this.serial) return null
     return this.level.get(pin) ?? null
   }
 
@@ -120,6 +131,10 @@ export class Ch341Master implements DigitalPart {
     if (!c.send || typeof c.seq !== "number") return
     if (c.unplugged) {
       this.finish({ seq: c.seq, op: c.send, start: time, end: time, ok: false, read: [], error: "The adapter is unplugged: plug its USB in on the bench." })
+      return
+    }
+    if (this.serial) {
+      this.finish({ seq: c.seq, op: c.send, start: time, end: time, ok: false, read: [], error: "The adapter is a serial port: move its mode jumper to I2C/SPI." })
       return
     }
     this.queue.push({ seq: c.seq, op: c.send })

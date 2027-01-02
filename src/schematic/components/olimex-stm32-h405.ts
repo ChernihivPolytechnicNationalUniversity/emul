@@ -194,7 +194,7 @@ const model: ModelElement[] = [
   { kind: "R", a: "$PB2", b: "$b1", value: 33e3 },
   { kind: "SW", a: "$b1", b: V33, part: "B1", closed: "on" },
   { kind: "SW", a: "$b1", b: GND, part: "B1", closed: "off" },
-  ...mcuModel(STM32F405RG, { vdd: V33, gnd: GND, nrst: NRST, boot0: BOOT0, vbat: "EXT1-23", vcap: VCAP, pads: ["$PB2", ...mcuPads] }),
+  ...mcuModel(STM32F405RG, { vdd: V33, gnd: GND, nrst: NRST, boot0: BOOT0, vbat: "EXT1-23", vref: VDDA, vcap: VCAP, pads: ["$PB2", ...mcuPads] }),
 ]
 
 const solderBridge = (key: string, label: string) => ({ key, label, type: "select" as const, options: [{ value: "closed", label: "Closed" }, { value: "open", label: "Open (cut)" }] })

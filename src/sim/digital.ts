@@ -22,6 +22,7 @@ import { LcdBackpack, LcdParallel } from "./hd44780"
 import { OledI2c, OledSpi } from "./ssd1306"
 import { boardParts } from "./boards"
 import { Ch341Master } from "./ch341"
+import { Lp2985 } from "./lp2985"
 import { Rm2 } from "./rm2"
 import { W25q, w25qOfDef } from "./w25q"
 import { Ds18b20 } from "./ds18b20"
@@ -397,6 +398,8 @@ export function createDigitalPart(def: string, object: string, props: Record<str
       return new Ds18b20(object, props)
     case "usb-i2c-spi-ch341a":
       return new Ch341Master(object)
+    case "lp2985":
+      return new Lp2985(object, props)
     case "oscillator":
       return new ClockOscillator(object, props)
     case "servo-sg90":
