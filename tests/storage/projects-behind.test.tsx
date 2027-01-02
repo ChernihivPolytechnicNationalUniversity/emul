@@ -25,7 +25,7 @@ describe("a project another tab has taken further", () => {
     await storage.writeProject({ ...project.meta, at: 5000 }, currentText("47k"), { over: 1000 })
     page.edit("33k")
     await vi.waitFor(() => expect(saidNow()).toContain("“Lab” was changed in another tab"), 3000)
-    expect(nameOf(page)).toBe("Lab copy")
+    await vi.waitFor(() => expect(nameOf(page)).toBe("Lab copy"), 3000)
     expect(await storedText(idOf(project))).toBe(currentText("47k"))
     expect(await storedText(page.projects.current!.id)).toContain("33k")
     page.edit("68k")

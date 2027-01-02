@@ -2,7 +2,7 @@
 title: "STM32F767ZI"
 description: "Wire the STM32F767ZIT6 in εmul, compare voltages on two Port G outputs and use an internal pull-up to read a button."
 part: stm32f767zi
-verified: 2026-12-31
+verified: 2027-01-01
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -163,7 +163,7 @@ For both examples, start with these connections. The symbol groups all VDD pins 
 - Connect VSS, VSSA and BOOT0 to [ground](part:ground). With the default boot options, BOOT0 low selects flash. NRST has an internal pull-up.
 - Connect a 2.2 µF [capacitor](part:capacitor) from each VCAP pin to VSS. These pins carry the output of the core regulator. Keep them off the 3.3 V rail. In εmul both VCAP pins share one regulator node, and VSSA is already tied to VSS. For a PCB, use the full supply circuit in Fig. 25.
 
-See [DS11532, Fig. 25, p. 106](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=106) and [Table 19, p. 112](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=112) for the supplies, and [RM0410, p. 82](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=82) for boot selection. εmul assumes PDR_ON is high and omits external supervision and supply sequencing. Fig. 25 also shows which pins each supply powers. [RM0410, pp. 119–120](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=119) explains when to apply and remove each one.
+See [DS11532, Fig. 25, p. 106](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=106) and [Table 19, p. 112](https://www.st.com/resource/en/datasheet/stm32f767zi.pdf#page=112) for the supplies, and [RM0410, p. 82](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=82) for boot selection. εmul does not model PDR_ON yet: the chip runs as if the pin were high, however you wire it. External supervision and supply sequencing are also left out. Fig. 25 also shows which pins each supply powers. [RM0410, pp. 119–120](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=119) explains when to apply and remove each one.
 
 Both programs keep the internal 16 MHz reset clock. At 3.3 V, the Nucleo-F767ZI blink program uses overdrive and seven flash wait states to run at 216 MHz. The clock inspector checks this setting against [RM0410, Table 7, p. 91](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf#page=91). Firmware can read the cache sizes. εmul does not model the instruction and data caches, so you cannot use it to check whether the CPU and DMA see the same data after a cached write.
 

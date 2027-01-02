@@ -7,6 +7,8 @@ import { compareRefs } from "./field-index"
 import { DS18B20_FAMILY, ds18b20Serial, parseSerial, type Ds18b20Snapshot } from "@/sim/ds18b20"
 import type { Rm2Snapshot } from "@/sim/rm2"
 import { w25qOfDef, type FlashSnapshot } from "@/sim/w25q"
+import { FASTEST_DRAWN_HZ } from "@/sim/clock-oscillator"
+import { formatSI, parseValue } from "@/sim/units"
 import { romCode } from "@/sim/onewire"
 import { LEVEL_OF, type CheckKind, type Finding } from "@/schematic/checker"
 
@@ -109,6 +111,17 @@ export function staticProblems(objects: readonly PlacedObject[], nets: Pick<NetM
     const ground = def.pins.filter((p) => p.kind === "gnd")
     if (GROUNDED_CATEGORIES.has(def.category) && ground.length && !ground.some((p) => meetsAnotherPart(o, p, nets)) && reachesAnotherGround(o, byId, nets))
       out.push({ key: `${o.id}:no-ground`, severity: "error", object: o.id, pin: ground[0].id, title: `${who} has no ground`, detail: `${listPins(ground)} not wired to the circuit: the current has no way back to its source.`, fix: `Wire ${label(ground[0])} to the ground of the circuit.` })
+    const clock = def.clock?.out
+    const hz = clock ? parseValue(o.props?.value ?? def.defaults?.value ?? "") : 0
+    if (clock && hz > FASTEST_DRAWN_HZ) {
+      const net = nets.netOfPin(pinKey(o.id, clock))
+      const watched = net && nets.pinsOf(net).some((key) => {
+        const other = byId.get(key.slice(0, key.indexOf(":")))
+        return other && other !== o && !getDef(other.def)?.chip
+      })
+      if (watched)
+        out.push({ key: `${o.id}:fast-clock`, severity: "info", object: o.id, pin: clock, title: `${who} is too fast to draw`, detail: `Above ${formatSI(FASTEST_DRAWN_HZ, "Hz")} the circuit gets the mean of ${clock}, half the supply, and no edges. A microcontroller's clock input takes it as it is.`, fix: `Set ${formatSI(FASTEST_DRAWN_HZ, "Hz")} or less to see the square.` })
+    }
     if (def.chip && !o.props?.firmware)
       out.push({ key: `${o.id}:no-firmware`, severity: "info", object: o.id, title: `${who} has no firmware`, detail: "Nothing runs until code is built or loaded.", fix: "Open its code (⌘J) and Compile, or drop an .elf on it." })
   }

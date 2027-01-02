@@ -23,7 +23,7 @@ import type { ComponentDef, Element, PinKind } from "../types"
 import { DOCS } from "../datasheets/docs"
 import type { Cite, Claim, Datasheet, NoDatasheet } from "../types"
 
-type PinSpec = { id: string; label: string; kind?: PinKind; note: string }
+type PinSpec = { id: string; label: string; kind?: PinKind; note: string; soon?: true }
 
 /** Pins of each group: data in (left), data and light out (right), supplies (top), ground (bottom). */
 type Layout = { left: PinSpec[]; right: PinSpec[]; top: PinSpec[]; bottom: PinSpec[] }
@@ -143,7 +143,7 @@ const LAYOUTS: Record<Exclude<LayoutId, "module">, Layout> = {
   "driver-5": {
     left: [
       { id: "DIN", label: "DIN", note: "Data in (pin 9)" },
-      { id: "SET", label: "SET", note: "Pin 8: open for 5 channels; grounded selects a 4-channel mode the model does not have" },
+      { id: "SET", label: "SET", note: "Pin 8: open for 5 channels; grounded selects a 4-channel mode", soon: true },
     ],
     right: [OUT("R", 1), OUT("G", 2), OUT("B", 3), OUT("W1", 4), OUT("W2", 5), { id: "DO", label: "DO", note: "Data out (pin 7)" }],
     top: [{ id: "VDD", label: "VDD", kind: "power", note: "Supply (pin 10): 150 Ω from 5 V, 4.7 kΩ from 12 V, 10 kΩ from 24 V" }],

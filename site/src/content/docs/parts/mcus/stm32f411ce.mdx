@@ -2,7 +2,7 @@
 title: "STM32F411CE"
 description: "Measure TIM3 pulses on PA6 and PA7, vary the brightness of two LEDs and turn an ADC reading into a filtered PWM voltage in εmul."
 part: stm32f411ce
-verified: 2026-12-27
+verified: 2027-01-01
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -89,7 +89,7 @@ The output driver in εmul has 25 Ω of series resistance. With the first LED dr
 
 ### Model and hardware
 
-εmul powers the core from VDD and joins VSSA to VSS. VDDA feeds the reset circuit, the internal oscillators and the ADC, so the chip stays in reset while VDDA is open. The symbol exposes VBAT, but the model does not simulate it as an independent supply. εmul also omits the ST system bootloader and SDIO. The bare chip symbol has no USB connection to a computer.
+εmul powers the core from VDD and joins VSSA to VSS. VDDA feeds the reset circuit, the internal oscillators and the ADC, so the chip stays in reset while VDDA is open. VBAT is a separate backup supply. With a cell above 1.65 V on it, the real-time clock (RTC) and the backup registers survive a loss of VDD. The RTC keeps counting only when the low-speed external clock (LSE) drives it. With VBAT open or tied to VDD, both are lost with VDD. ADC1 channel 18 can measure a quarter of the VBAT voltage. εmul omits the ST system bootloader and SDIO. The bare chip symbol has no USB connection to a computer.
 
 On a physical UFQFPN48 chip, connect all supply pins and fit the bypass [capacitors](part:capacitor) shown in [DS10314, Figure 17](https://www.st.com/resource/en/datasheet/stm32f411ce.pdf#page=60). Pin 22 (`VCAP_1`) needs its own 4.7 µF capacitor to ground to stabilise the internal regulator.
 

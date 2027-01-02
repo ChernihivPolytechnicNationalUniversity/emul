@@ -287,7 +287,7 @@ export class TextRaster {
     }
     for (const { label, pin } of labelled) {
       atLabel(pin, label, () => {
-        context.fillStyle = pin.kind === "nc" ? palette.text.muted : palette.text.plain
+        context.fillStyle = pin.kind === "nc" || pin.soon ? palette.text.muted : palette.text.plain
         context.textAlign = TEXT_ANCHOR[label.anchor]
         context.fillText(label.text, 0, 0)
         if (!pin.inverted) return

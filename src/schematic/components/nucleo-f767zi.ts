@@ -25,7 +25,6 @@ export const nucleoF767zi = nucleo144({
     "CN8-15": { fn: "7–12 V input", note: "Powers the board with JP3 on VIN-5V, the ST-LINK alone otherwise" },
     "CN9-9": { note: "PB9 (D14, AF4 I2C1_SDA) with SB143 closed and SB147 open" },
     "CN9-11": { note: "PB8 (D15, AF4 I2C1_SCL) with SB138 closed and SB157 open" },
-    "CN9-13": { signal: "NC" },
     "CN9-14": { note: "AF6 SAI1_MCLK_A shares PE2 with D31 (AF9 QUADSPI_BK1_IO2)" },
     "CN9-15": { note: "Shared with D11 and AF11 RMII_CRS_DV via JP6" },
     "CN10-30": { fn: "TIM1_BKIN", note: "AF1, called TIM1_BKIN1 in UM1974" },
@@ -65,6 +64,7 @@ export const nucleoF767zi = nucleo144({
       { what: "No analog PHY behaviour" },
       ...ETHERNET.map(what => ({ part: "Ethernet", what })),
       { what: "No Quad-SPI, SDMMC or SAI", cite: { page: 61, at: "Table 19" } },
+      { what: "No I²S or CAN frames", cite: { page: 62, at: "Table 19" } },
     ],
   },
 })

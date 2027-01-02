@@ -11,7 +11,7 @@ import { getDef } from "@/schematic/registry"
 import { SimLoop } from "@/sim/loop"
 import { exampleBase64 } from "../lib/firmware"
 
-function bench(props: Record<string, string> = {}, swapped = false) {
+function bench(props: Record<string, string> = {}, swapped = false, grounded = true) {
   const { doc, place, wire } = builder(GRID)
   const chip = getDef("atmega328p")!
   const y = (pin: string) => chip.pins.find((p) => p.id === pin)!.y
@@ -29,7 +29,7 @@ function bench(props: Record<string, string> = {}, swapped = false) {
   const gx = place("ground", R + 12, y("PB7") + 4)
   wire(dd, "PB6", y2, swapped ? "3" : "1")
   wire(dd, "PB7", y2, swapped ? "1" : "3")
-  wire(y2, "2", gx, "GND")
+  if (grounded) wire(y2, "2", gx, "GND")
   const term = place("serial-terminal", R + 6, y("PD0") - 1, { baud: "9600" })
   wire(dd, "PD1", term, "RX")
   wire(dd, "PD0", term, "TX")
@@ -46,13 +46,15 @@ function run(doc: ReturnType<typeof bench>["doc"], seconds: number) {
 }
 
 describe("CSTCE16M0V53 ceramic resonator", () => {
-  it("clocks the chip at 16 MHz in crystal mode, either way round", () => {
-    for (const swapped of [false, true]) {
-      const b = bench({}, swapped)
-      const st = run(b.doc, 0.1).mcus[b.dd.id]
-      expect.soft(st.sysclk, swapped ? "swapped" : "as drawn").toBe(16e6)
-      expect.soft(st.labels?.clock, `${swapped}`).toBe("crystal")
-    }
+  it("clocks the chip at 16 MHz in crystal mode, either way round, pin 2 grounded or open", () => {
+    for (const swapped of [false, true])
+      for (const grounded of [true, false]) {
+        const b = bench({}, swapped, grounded)
+        const st = run(b.doc, 0.1).mcus[b.dd.id]
+        const name = `${swapped ? "swapped" : "as drawn"}, pin 2 ${grounded ? "grounded" : "open"}`
+        expect.soft(st.sysclk, name).toBe(16e6)
+        expect.soft(st.labels?.clock, name).toBe("crystal")
+      }
   })
 
   it.each([

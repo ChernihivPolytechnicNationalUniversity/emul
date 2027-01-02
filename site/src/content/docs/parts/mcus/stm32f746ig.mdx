@@ -2,7 +2,7 @@
 title: "STM32F746IG"
 description: "Drive an LED from a GPIO pin, count TIM2 interrupts and measure pulse width on PA0 with the STM32F746IG in εmul."
 part: stm32f746ig
-verified: 2026-12-27
+verified: 2027-01-01
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -179,6 +179,8 @@ For **input capture**, an edge on a pin makes the timer save the current count i
 Connect a 3.3 V [DC source](part:dc-source) to VDD, VDDA, VDDUSB and VBAT. Join the negative terminal, VSS, VSSA and BOOT0 to [ground](part:ground). The internal pull-up keeps NRST high when left open. Each circuit runs its own firmware and keeps the internal 16 MHz clock selected at reset. The pictures show the top of DD1, where all the connections fit.
 
 εmul powers the core from VDD and joins VSSA to VSS internally. The symbol groups repeated supply pins and omits pins such as VCAP_1 and VCAP_2. For a physical board, use the full power supply diagram and pin list in ST's DS10916. The model leaves out the system bootloader. The bare chip symbol has no USB connection to a computer.
+
+VBAT can have its own [battery](part:battery). If VDD fails while VBAT stays above 1.65 V, the real-time clock (RTC) registers and the backup registers keep their contents. With VBAT open, both are lost along with VDD. During the outage the RTC keeps counting only if it runs from the 32 kHz [crystal](part:crystal) oscillator (LSE). The ADC's internal VBAT channel measures a quarter of the voltage on this pin.
 
 ## Examples
 

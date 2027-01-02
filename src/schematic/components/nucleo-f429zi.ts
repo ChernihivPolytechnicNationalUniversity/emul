@@ -43,6 +43,7 @@ export const nucleoF429zi = nucleo144({
       { what: "VBUS sensed on PA9", cite: { doc: "st-mb1137-sch", page: 2, at: "R35, SB127" }, test: "tests/boards/nucleo-usb.test.ts" },
       { what: "CN13 cannot power the board", cite: { page: 28, at: "§7.10 Warning" }, test: "tests/boards/nucleo-usb.test.ts" },
       { what: "U12 VBUS switch on PG6", cite: { doc: "st-mb1137-sch", page: 4, at: "U12" }, test: "tests/boards/nucleo-usb.test.ts" },
+      { part: "Ethernet", what: "CN14 link over RMII", cite: { page: 29, at: "Table 11" }, test: "tests/boards/board-ethernet.test.ts" },
     ],
     notModelled: [
       { what: "No ST-LINK SWD protocol" },
@@ -52,6 +53,8 @@ export const nucleoF429zi = nucleo144({
       ...ETHERNET.map((what) => ({ part: "Ethernet", what })),
       { what: "No USB host mode" },
       { what: "No U12 over-current fault (LD7)" },
+      { what: "No CAN frames, SDMMC, SAI", cite: { page: 53, at: "Table 17" } },
+      { what: "No CN11/CN12 morpho contacts" },
     ],
   },
 })

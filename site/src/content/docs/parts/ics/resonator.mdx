@@ -3,7 +3,7 @@ title: "Ceramic resonator"
 description: "Ceramic resonator in εmul: the Murata CSTCE16M0V53 gives a bare MCU a 16 MHz clock with built-in load capacitors and a settable frequency deviation."
 part: resonator
 notParts: [switch]
-verified: 2026-12-24
+verified: 2027-01-01
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -48,12 +48,13 @@ $$
 f = f_{\text{marked}} \cdot \left(1 + \frac{\delta}{100}\right)
 $$
 
-In the analog circuit the resonator is an open circuit, like the crystal; εmul draws no waveform.
+In the analog circuit the resonator is its two built-in capacitors, 15 pF from pin 1 to pin 2 and 15 pF from pin 3 to pin 2. For direct current it is an open circuit, like the crystal. εmul draws no oscillation waveform.
 
-- **Where it counts.** A bare chip takes the resonator as its clock when its outer pins 1 and 3 sit on the chip's two oscillator pins, in either order: PB6 and PB7 on an [ATmega328P](part:atmega328p), PH0 and PH1 on an STM32. If an outer pin goes to ground, the chip sees no clock. εmul reads only the outer pins: the middle pin is not checked, so a missing ground on pin 2 is not reported. Wire it anyway, as on a real board.
+- **Where it counts.** A bare chip takes the resonator as its clock when its outer pins 1 and 3 sit on the chip's two oscillator pins, in either order: PB6 and PB7 on an [ATmega328P](part:atmega328p), PH0 and PH1 on an STM32. If an outer pin goes to ground, the chip sees no clock. For the clock εmul reads only the outer pins: with pin 2 open the chip still runs, and the missing ground is not reported. Wire it anyway, as on a real board.
+- **Built-in capacitors.** With pin 2 on ground each outer pin carries 15 pF to ground. With pin 2 open the two capacitors are left in series, 7.5 pF between pins 1 and 3. They load the circuit but do not shift the clock: only *Deviation* does.
 - **Deviation.** The chip runs at the shifted frequency, and so do its timers and baud-rate generator. The model has the field but never changes it: it does not drift with temperature or age, you set it by hand.
 - **Start-up.** On an STM32 the clock is ready 0.5 ms after the firmware switches the oscillator on. On an AVR the fuses set the delay. This number is an assumption in the model: Murata gives no start-up figure, so treat it as a guess rather than a datasheet value. A [crystal](part:crystal) in the same model takes 2 ms.
-- **Not modelled.** The built-in capacitors, the resonant impedance (40 Ω on the product page) and the oscillation waveform.
+- **Not modelled.** The resonant impedance (40 Ω on the product page) and the oscillation waveform.
 - **Boards.** An Arduino Uno board in εmul carries this resonator on the board. The resonator part is for a bare chip.
 
 Murata no longer makes the CSTCE16M0V53-R0: production ended in March 2020, and the product page names the CSTNE16M0V530000R0 as the replacement.

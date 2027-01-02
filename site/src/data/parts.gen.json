@@ -4369,7 +4369,7 @@
     {
      "id": "CN9-13",
      "label": "D72",
-     "kind": "nc",
+     "kind": "digital",
      "connector": "CN9",
      "connectorPin": 13
     },
@@ -5363,8 +5363,7 @@
     {
      "id": "CN9-13",
      "label": "D72",
-     "kind": "nc",
-     "signal": "NC",
+     "kind": "digital",
      "connector": "CN9",
      "connectorPin": 13
     },
@@ -12941,7 +12940,7 @@
     {
      "id": "J1-3",
      "label": "RSV",
-     "kind": "digital",
+     "kind": "nc",
      "connector": "J1",
      "connectorPin": 3
     },
@@ -13184,6 +13183,14 @@
      "title": "NodeMCU DevKit V1.0 schematic",
      "rev": "V1.0",
      "url": "https://raw.githubusercontent.com/nodemcu/nodemcu-devkit-v1.0/master/NODEMCU_DEVKIT_V1.0.PDF"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Ai-Thinker",
+     "id": "ESP-12E",
+     "title": "ESP-12E Wi-Fi module",
+     "rev": "V1.0",
+     "url": "https://iottalk.vip/static/iottalk/01/ESP-12E-AI-Thinker.pdf"
     },
     {
      "kind": "datasheet",
@@ -13806,7 +13813,7 @@
     {
      "id": "IOH-8",
      "label": "NC",
-     "kind": "analog",
+     "kind": "nc",
      "connector": "IOH",
      "connectorPin": 3
     },
@@ -13902,7 +13909,7 @@
     {
      "id": "POWER-1",
      "label": "NC",
-     "kind": "analog",
+     "kind": "nc",
      "connector": "POWER",
      "connectorPin": 1
     },
@@ -13965,21 +13972,21 @@
     {
      "id": "AD-2",
      "label": "NC",
-     "kind": "analog",
+     "kind": "nc",
      "connector": "AD",
      "connectorPin": 2
     },
     {
      "id": "AD-3",
      "label": "NC",
-     "kind": "analog",
+     "kind": "nc",
      "connector": "AD",
      "connectorPin": 3
     },
     {
      "id": "AD-4",
      "label": "NC",
-     "kind": "analog",
+     "kind": "nc",
      "connector": "AD",
      "connectorPin": 4
     },
@@ -14197,7 +14204,7 @@
     {
      "id": "IOH-8",
      "label": "NC",
-     "kind": "analog",
+     "kind": "nc",
      "connector": "IOH",
      "connectorPin": 3
     },
@@ -14294,7 +14301,7 @@
     {
      "id": "POWER-1",
      "label": "NC",
-     "kind": "analog",
+     "kind": "nc",
      "connector": "POWER",
      "connectorPin": 1
     },
@@ -14357,35 +14364,35 @@
     {
      "id": "AD-2",
      "label": "NC",
-     "kind": "analog",
+     "kind": "nc",
      "connector": "AD",
      "connectorPin": 2
     },
     {
      "id": "AD-3",
      "label": "NC",
-     "kind": "analog",
+     "kind": "nc",
      "connector": "AD",
      "connectorPin": 3
     },
     {
      "id": "AD-4",
      "label": "NC",
-     "kind": "analog",
+     "kind": "nc",
      "connector": "AD",
      "connectorPin": 4
     },
     {
      "id": "AD-5",
      "label": "NC",
-     "kind": "analog",
+     "kind": "nc",
      "connector": "AD",
      "connectorPin": 5
     },
     {
      "id": "AD-6",
      "label": "NC",
-     "kind": "analog",
+     "kind": "nc",
      "connector": "AD",
      "connectorPin": 6
     }

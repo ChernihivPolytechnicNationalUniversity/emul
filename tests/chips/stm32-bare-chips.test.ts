@@ -102,6 +102,41 @@ describe("STM32 bare chips", () => {
   })
 })
 
+describe("STM32 bare chip on a cell", () => {
+  it("keeps a backup register through a loss of VDD while VBAT has a cell, and loses it without (RM0090 §5.1.2, RM0351 §5.1.5)", () => {
+    const PWR_CR = 0x40007000
+    const RTC_BKP0R = 0x40002850
+    const WORD = 0x5a17c0de
+    const left = (id: string, cell: boolean) => {
+      const clock = id.startsWith("stm32l4") ? 0x40021058 : 0x40023840
+      const image = registerScript([[clock, (1 << 28) | (1 << 10)], [PWR_CR, 1 << 8], [RTC_BKP0R, WORD]])
+      const b = builder(GRID)
+      const dd = b.place(id, 0, 0, { firmware: "backup.elf", firmwareData: image.toString("base64") })
+      const gnd = b.place("ground", -20, 20)
+      const v33 = b.place("supply", -30, 0, { value: "+3V3", voltage: "3.3 V" })
+      const mains = b.place("switch", -20, 0)
+      b.wire(v33, "V", mains, "1")
+      b.wire(mains, "2", dd, "VDD")
+      b.wire(mains, "2", dd, "VDDA")
+      b.wire(dd, "VSS", gnd, "GND")
+      if (cell) b.wire(b.place("supply", -30, 10, { value: "+3V", voltage: "3 V" }), "V", dd, "VBAT")
+      const { loop, run } = started(b.doc)
+      const key = partKey(mains.id, "SW")
+      const word = () => coreOn(loop, dd.id).bus.read(RTC_BKP0R, 4) >>> 0
+      loop.setParts({ [key]: { on: true } })
+      run(5)
+      const written = word()
+      loop.setParts({ [key]: { on: false } })
+      run(50)
+      return [written, word()]
+    }
+    for (const { id } of CHIPS) {
+      expect.soft(left(id, true), `${id}: with a cell`).toEqual([WORD, WORD])
+      expect.soft(left(id, false), `${id}: VBAT open`).toEqual([WORD, 0])
+    }
+  })
+})
+
 describe.each(["stm32f401cc", "stm32f401ce", "stm32f405rg", "stm32f407vg", "stm32f407zg", "stm32f411ce", "stm32f429zi", "stm32f446re", "stm32f746ig", "stm32f767zi", "stm32l476rg"])("STM32 bare chip %s with a supply pin missing", (id) => {
   const firmware = "exam-pvd.elf"
   const image = patchWords(readFileSync(join(FIRMWARE, "examples", firmware)), { g_pfnVectors: 0x20010000 })

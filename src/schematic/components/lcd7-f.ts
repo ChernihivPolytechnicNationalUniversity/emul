@@ -8,8 +8,8 @@ import type { Datasheet } from "../types"
 /** [pin, label, signal on the panel, note] */
 type Row = [number, string, PanelSignal | "5V" | "GND" | "3V3" | "DISP" | "BL" | "SDA" | "SCL" | "RST" | "INT", string?]
 const FFC: Row[] = [
-  [1, "5V", "5V", "Unused as shipped (R6 not fitted: the backlight boost runs from 3.3 V)"],
-  [2, "5V", "5V"],
+  [1, "5V", "5V", "Backlight supply once R6 is soldered; unused as shipped, the boost runs from 3.3 V"],
+  [2, "5V", "5V", "Joined to pin 1"],
   [3, "GND", "GND"],
   [4, "3V3", "3V3", "Panel logic, AVDD boost and the GT911"],
   ...(["R", "G", "B"] as const).flatMap((c, ci) => Array.from({ length: 8 }, (_, i): Row => [5 + ci * 8 + i, `${c}${i}`, `${c}${i}` as PanelSignal])),
@@ -19,7 +19,7 @@ const FFC: Row[] = [
   [32, "HS", "HS", "Horizontal sync"],
   [33, "VS", "VS", "Vertical sync"],
   [34, "DE", "DE", "Data enable"],
-  [35, "BL", "BL", "Backlight PWM (10 kΩ pull-down: off when left open)"],
+  [35, "BL", "BL", "Backlight PWM, through 10 kΩ in series on the module; not simulated, full brightness while DISP is high"],
   [36, "GND", "GND"],
   [37, "SDA", "SDA", "GT911 I²C data, 10 kΩ pull-up on the module"],
   [38, "SCL", "SCL", "GT911 I²C clock, 10 kΩ pull-up"],
@@ -33,6 +33,7 @@ const pins: BoardPin[] = FFC.map(([pin, label, , note]) => ({
   side: "top",
   labelAt: pin <= 20 ? "top" : "bottom",
   kind: label === "GND" ? "gnd" : label === "5V" || label === "3V3" ? "power" : "digital",
+  ...(label === "5V" && { soon: true as const }),
   connector: "FFC",
   connectorPin: pin,
   note,
@@ -122,7 +123,6 @@ const RECORDS: Record<string, Datasheet> = {
     specs: [],
     characteristics: [
       { kind: "supply", value: { typ: 3.3 }, cite: { doc: "waveshare-lcd7f-sch", page: 1, at: "JP1 LCD_INF" } },
-      { kind: "input", value: { min: 3.3, max: 5 }, cite: { doc: "waveshare-lcd7f-sch", page: 1, at: "U1 PT4103 Vin" } },
       { kind: "forwardVoltage", value: { typ: 9, approx: true }, cite: { doc: "waveshare-lcd7f-sch", page: 1, at: "VLED+" } },
       { kind: "output", value: { typ: 10.7, approx: true }, cite: { doc: "waveshare-lcd7f-sch", page: 1, at: "U2 MP1541 AVDD_LCD" } },
       { kind: "frequency", value: { min: 45e6, typ: 51.2e6, max: 57e6 }, cite: { doc: "waveshare-fy07024di26a67", page: 7, at: "§7.4.1 Dot Clock" } },
@@ -137,14 +137,16 @@ const RECORDS: Record<string, Datasheet> = {
       { what: "Dark when the supply goes", test: "tests/chips/lcd7-f.test.ts" },
       { what: "DISP enables the backlight", cite: { doc: "waveshare-lcd7f-sch", page: 1, at: "U1 PT4103 EN" } },
       { what: "10 kΩ touch pull-ups", cite: { doc: "waveshare-lcd7f-sch", page: 1, at: "Touch header" } },
-      { what: "Flags out-of-range pixel clock" },
+      { what: "Flags clocks outside 25–75 MHz" },
     ],
     notModelled: [
       { what: "PWM dimming, always full", cite: { doc: "waveshare-lcd7f-sch", page: 1, at: "U1 PT4103 FB" } },
       { what: "Accepts clocks outside 45–57 MHz", cite: { doc: "waveshare-fy07024di26a67", page: 7, at: "§7.4.1 Dot Clock" } },
       { what: "HS, VS, DE polarity unchecked" },
       { what: "AVDD, VGH, VGL lumped together", cite: { doc: "waveshare-lcd7f-sch", page: 1, at: "U2 MP1541" } },
+      { what: "5 V backlight through R6", cite: { doc: "waveshare-lcd7f-sch", page: 1, at: "U1 PT4103 Vin" } },
       { what: "GT911 configuration has no effect" },
+      { what: "Multi-touch, one finger only", cite: { doc: "goodix-gt911", page: 3, at: "§1" } },
       { what: "Older GT811 touch version" },
       { what: "Dithering and scan-direction straps", cite: { doc: "waveshare-lcd7f-sch", page: 1, at: "J1 AT070TN90_V1" } },
     ],

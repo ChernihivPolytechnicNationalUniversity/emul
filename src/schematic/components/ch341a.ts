@@ -43,8 +43,8 @@ const NOTES: Record<string, string> = {
   SCK: "SPI clock (mode 0: idles low, data read on the rising edge)",
   MOSI: "SPI data out (master out, slave in)",
   MISO: "SPI data in (master in, slave out), pulled up",
-  TXD: "UART transmit, in the jumper's UART mode only: not modelled",
-  RXD: "UART receive, in the jumper's UART mode only: not modelled",
+  TXD: "UART transmit, in the jumper's UART mode only",
+  RXD: "UART receive, in the jumper's UART mode only",
 }
 
 function pins(): BoardPin[] {
@@ -66,6 +66,7 @@ function pins(): BoardPin[] {
         connector: "2×8 header",
         connectorPin: row * 2 + (isOuter ? 2 : 1),
         note: NOTES[base] ?? NOTES[id] ?? "",
+        ...(id === "TXD" || id === "RXD" ? { soon: true as const } : {}),
         ...(id === "SDA" ? { bus: { protocol: "i2c" as const, role: "sda" as const } } : id === "SCL" ? { bus: { protocol: "i2c" as const, role: "scl" as const } } : {}),
         ...(id === "SCK" ? { bus: { protocol: "spi" as const, role: "sck" as const } } : id === "MOSI" ? { bus: { protocol: "spi" as const, role: "mosi" as const } } : id === "MISO" ? { bus: { protocol: "spi" as const, role: "miso" as const } } : {}),
       })
@@ -134,10 +135,10 @@ export const CH341A: ComponentDef = boardDef(moduleLayouts["usb-i2c-spi-ch341a"]
       { what: "I²C writes, reads, repeated START", test: TEST },
       { what: "ACK and NACK reported", test: TEST },
       { what: "Clock stretching waited out", test: TEST },
-      { what: "SPI mode 0, CS low", test: TEST },
+      { what: "SPI bytes out and in", test: TEST }, { what: "SPI mode 0, CS low" },
       { what: "Weak pull-ups, voltage jumper" },
     ],
-    notModelled: [{ what: "UART mode not modelled" }, { what: "No 10-bit addresses" }, { what: "SPI modes 1–3 absent" }, { what: "USB packet gaps simplified" }],
+    notModelled: [{ what: "UART mode not modelled" }, { what: "Activity LED stays dark" }, { what: "No 10-bit addresses" }, { what: "SPI modes 1–3 absent" }, { what: "No gaps between USB packets" }, { what: "VIL and VIH not applied" }, { what: "Chip supply jumper not modelled" }],
   },
 })
 

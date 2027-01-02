@@ -503,7 +503,8 @@ export const SHEETS: Record<string, SheetNumbers> = {
   ws2915: {
     supply: { min: 3.5, max: 5.7, page: 3 },
     current: { typ: 30 * mA, page: 3 },
-    rate: { typ: 800e3, page: 3 },
+    currentWhite: { typ: 60 * mA, page: 3 },
+    rate: { typ: 800e3, page: 1 },
     reset: { min: 280 * us, page: 4 },
     vih: { times: 0.55, rail: "VDD", page: 3 },
     temperature: { min: -40, max: 85, page: 3 },
@@ -512,6 +513,7 @@ export const SHEETS: Record<string, SheetNumbers> = {
     switching: { page: 3 },
     left: [
       { what: "Grounded SET 4-channel mode", page: 2 },
+      { what: "Delayed output turn-on", page: 1 },
       { what: "Channel current mismatch", page: 3 },
     ],
   },

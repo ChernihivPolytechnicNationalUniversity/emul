@@ -2,7 +2,7 @@ import { X_CENTRED } from "./text-baseline"
 import { cn } from "@/lib/utils"
 import type { ComponentDef, PinKind, Side } from "@/schematic/types"
 import { firstLabelLine, LABEL_LINE_HEIGHT, labelOrigin, overbar, OVERBAR_WEIGHT_EM, PIN_LABEL_CELLS, pinLabelPlacement, SECONDARY_LABEL_SCALE, type PinLabelPlacement } from "./pin-label"
-import { isWireNode, ncCross, NC_STROKE_PX, pinMarker, PIN_REACH_CELLS, SWITCH_CONTACT_CELLS, SWITCH_CONTACT_REACH_CELLS, WIRE_NODE_REACH_CELLS } from "./pin-marker"
+import { isWireNode, ncCross, NC_STROKE_PX, pinMarker, PIN_REACH_CELLS, SOON_STROKE_PX, soonHands, SWITCH_CONTACT_CELLS, SWITCH_CONTACT_REACH_CELLS, WIRE_NODE_REACH_CELLS } from "./pin-marker"
 import { monoAdvanceEm } from "./printed-names"
 
 export type PinProps = {
@@ -25,13 +25,14 @@ export type PinProps = {
   color?: string
   hitArea?: boolean
   labelOnly?: boolean
+  soon?: boolean
 }
 
 export function Pin({
   definition, kind, x, y, grid, connected = false, touching = false, junction, switchContact, color,
-  label = "", secondaryLabel, labelAt = "right", labelSize = PIN_LABEL_CELLS, inverted, pinId, selected, labelOnly, hitArea = !labelOnly,
+  label = "", secondaryLabel, labelAt = "right", labelSize = PIN_LABEL_CELLS, inverted, pinId, selected, labelOnly, soon, hitArea = !labelOnly,
 }: PinProps) {
-  const marker = labelOnly ? undefined : pinMarker(definition, kind, connected, touching, color)
+  const marker = labelOnly ? undefined : pinMarker(definition, soon ? "digital" : kind, connected, touching, color)
   const wireNode = isWireNode(definition, kind)
   const reach = wireNode ? WIRE_NODE_REACH_CELLS : switchContact ? SWITCH_CONTACT_REACH_CELLS : PIN_REACH_CELLS
   const anchor = label && !touching ? (typeof labelAt === "string" ? pinLabelPlacement(labelAt) : labelAt) : undefined
@@ -44,6 +45,8 @@ export function Pin({
       className={marker.className} strokeWidth={marker.strokeWidth} vectorEffect="non-scaling-stroke" />}
     {kind === "nc" && !labelOnly && <path data-nc="" d={ncCross(x, y, grid)} stroke="var(--pin-nc)" strokeWidth={NC_STROKE_PX}
       strokeLinecap="round" vectorEffect="non-scaling-stroke" fill="none" pointerEvents="none" />}
+    {soon && marker && <path data-soon-pin="" d={soonHands(x, y, grid)} stroke="var(--foreground)" strokeWidth={SOON_STROKE_PX}
+      strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" fill="none" pointerEvents="none" />}
     {marker && !touching && switchContact && <circle data-switch-contact="" cx={x} cy={y} r={grid * SWITCH_CONTACT_CELLS} className="pointer-events-none fill-foreground stroke-none" />}
     {marker && junction && !touching && !switchContact && kind !== "nc" && !wireNode &&
       <circle data-pin-junction="" cx={x} cy={y} r={grid * 0.11} fill={color ?? "var(--foreground)"} stroke="var(--background)"
@@ -51,7 +54,7 @@ export function Pin({
     {origin && <text x={x + origin.x * grid} y={y + origin.y * grid} fontSize={grid * labelSize}
       textAnchor={placement.anchor} dy={X_CENTRED}
       transform={placement.angle ? `rotate(${placement.angle} ${x + origin.x * grid} ${y + origin.y * grid})` : undefined}
-      className={cn("pointer-events-none stroke-none font-mono", kind === "nc" ? "fill-muted-foreground" : "fill-foreground")}>
+      className={cn("pointer-events-none stroke-none font-mono", kind === "nc" || soon ? "fill-muted-foreground" : "fill-foreground")}>
       {label}
       {secondaryLabel && <>
         <tspan fontSize={0}> </tspan>

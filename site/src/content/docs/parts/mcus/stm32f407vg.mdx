@@ -2,7 +2,7 @@
 title: "STM32F407VG"
 description: "Drive an LED from PD12, write a digit to seven Port D pins at once and use the PD0 input to count button presses in εmul."
 part: stm32f407vg
-verified: 2026-12-27
+verified: 2027-01-01
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -127,6 +127,8 @@ The pin table shows hardware functions from DS8626 tables 7 and 9. AF numbers se
 All three programs run from the internal 16 MHz oscillator. The chip can run at up to 168 MHz with a different clock configuration. Connect the [3.3 V rail](part:supply) to VDD, VDDA and VBAT. Connect VSS, VSSA and BOOT0 to [ground](part:ground).
 
 The symbol groups the VDD and VSS pins and omits VREF+, VCAP_1 and VCAP_2. εmul powers the core from VDD and joins VSS to VSSA internally. For a physical board, use the [LQFP100 pinout](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf#page=44) and [power connections in figure 21](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf#page=79) of DS8626, including the [capacitors](part:capacitor).
+
+To keep the RTC and its backup registers when VDD is lost, connect VBAT to a separate cell above 1.65 V instead of the 3.3 V rail. The RTC keeps counting only if it runs from the 32.768 kHz low-speed external oscillator (LSE). With VBAT open, the time and the backup registers are lost with VDD. With `VBATE` set in `ADC_CCR`, ADC1 channel 18 reads half the voltage on VBAT.
 
 εmul models a driven pin with 25 Ω of series resistance and an internal pull-up with 40 kΩ. On hardware the output voltage depends on load current. DS8626 table 49 gives the guaranteed limits. For the GPIO registers see [RM0090 section 8.4](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=283).
 

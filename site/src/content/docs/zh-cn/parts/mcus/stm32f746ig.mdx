@@ -2,7 +2,7 @@
 title: "STM32F746IG"
 description: "在 εmul 中用 STM32F746IG 的 GPIO 驱动发光二极管，通过 TIM2 中断控制闪烁，再用 PA0 测量脉冲宽度。"
 part: stm32f746ig
-verified: 2026-12-27
+verified: 2027-01-01
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -179,6 +179,8 @@ TIM2 有一个 32 位计数器。预分频器的分频比等于寄存器 `PSC` �
 把 3.3 V [直流电源](part:dc-source)的正极接到 VDD、VDDA、VDDUSB 和 VBAT。将电源负极、VSS、VSSA 和 BOOT0 一起[接地](part:ground)。NRST 悬空时，内部上拉会保持高电平。三个实验各用一段不同的程序，都沿用复位时选中的 16 MHz 内部时钟。图中只显示 DD1 的顶部，所有接线都在这里。
 
 εmul 用 VDD 给内核供电，在内部将 VSSA 与 VSS 相连。原理图符号把同名电源引脚合并显示，还省略了 VCAP_1、VCAP_2 等引脚。设计实际电路板时，请查阅 ST 数据手册 DS10916 中的完整供电图和引脚表。εmul 没有模拟系统引导程序。裸芯片符号也没有连接电脑的 USB 通路。
+
+VBAT 可以单独接[电池](part:battery)。VDD 断电后，只要 VBAT 高于 1.65 V，实时时钟（RTC）的寄存器和备份寄存器就会保留内容。VBAT 悬空时，这些内容会随 VDD 断电而丢失。断电期间，只有使用 32 kHz 晶体振荡器（LSE）时，RTC 才会继续走时。ADC 的内部 VBAT 通道测得的是该引脚电压的四分之一。
 
 ## 示例
 

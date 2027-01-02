@@ -109,7 +109,7 @@ describe("clock sources", () => {
   })
 
   describe("bare STM32F429 on an oscillator module, Nucleo blink firmware (HSE bypass)", () => {
-    const build = (vccWired: boolean) => {
+    const build = (vccWired: boolean, gndWired = true) => {
       const { doc, place, wire } = builder(GRID)
       const dd = place("stm32f429zi", 0, 0, { firmware: "nucleo-blink.elf", firmwareData: exampleBase64("nucleo-blink.elf") })
       const v33 = place("supply", -6, 0, { value: "+3V3", voltage: "3.3 V" })
@@ -119,7 +119,7 @@ describe("clock sources", () => {
       wire(dd, "VSS", gnd, "GND")
       const g = place("oscillator", 20, 0, { value: "8 MHz" })
       wire(g, "OUT", dd, "PH0")
-      wire(g, "GND", gnd, "GND")
+      if (gndWired) wire(g, "GND", gnd, "GND")
       if (vccWired) wire(v33, "V", g, "VCC")
       const r = place("resistor", 20, 20, { value: "510 Ω" })
       const led = place("led", 26, 20, { value: "green" })
@@ -140,6 +140,13 @@ describe("clock sources", () => {
         lit ||= a.loop.snapshot()!.parts[partKey(powered.led.id, "LED")]?.on ?? false
       })
       expect.soft(lit, "LD1 blinks").toBe(true)
+    })
+
+    it("has no clock from the module without its ground", () => {
+      const floating = build(true, false)
+      const b = start(floating.doc, floating.dd.id)
+      b.run(0.05)
+      expect(problems(b.status())).toBe("HSE bypass on: no external clock on OSC_IN")
     })
 
     it("has no clock from the module without VCC", () => {

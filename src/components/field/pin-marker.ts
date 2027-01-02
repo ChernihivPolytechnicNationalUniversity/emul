@@ -37,6 +37,12 @@ export function ncCross(x: number, y: number, grid: number) {
   return `M${x-d} ${y-d}L${x+d} ${y+d}M${x-d} ${y+d}L${x+d} ${y-d}`
 }
 
+export const SOON_STROKE_PX = 1.25
+
+export function soonHands(x: number, y: number, grid: number) {
+  return `M${x} ${y - grid * 0.12}V${y}L${x + grid * 0.09} ${y + grid * 0.05}`
+}
+
 const hasPhysicalContacts = (def: ComponentDef | undefined) => !!(def?.pinsAreSockets || def?.ic || def?.assembly)
 
 export const isWireNode = (def: ComponentDef | undefined, kind: PinKind) => kind === "node" && def?.id === "junction"

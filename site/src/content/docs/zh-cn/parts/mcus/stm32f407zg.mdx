@@ -2,7 +2,7 @@
 title: "STM32F407ZG"
 description: "在 εmul 中用 144 脚 STM32F407ZG 的 PG13 点亮 LED，测量带负载时的输出电压，再用 PF0 上经过消抖的按钮切换灯的亮灭。"
 part: stm32f407zg
-verified: 2026-12-28
+verified: 2027-01-01
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -153,6 +153,8 @@ F 口和 G 口不只是多出来的引脚。PF3 到 PF10 连接第三个模数�
 ## 在仿真器中
 
 符号合并了各个电源引脚，省略了 VREF+、VCAP_1、VCAP_2 和 PDR_ON。将 [3.3 V 电源](part:supply)接到 VDD、VDDA 和 VBAT，将 VSS、VSSA 和 BOOT0 [接地](part:ground)。制作实物电路板时，请按照 [DS8626 的 LQFP144 引脚图](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf#page=45)接线，并装上手册要求的[电容](part:capacitor)。
+
+如果要在 VDD 断电时保留 RTC 和备份寄存器，就不要把 VBAT 接到电源轨，而是单独接一节高于 1.65 V 的[电池](part:battery)。VBAT 悬空时，它们会随 VDD 断电一起丢失。ADC1 的通道 18 读取该引脚电压的一半。
 
 两个程序都使用内部 16 MHz 振荡器。εmul 用 25 Ω 的串联电阻模拟输出引脚，用 40 kΩ 的电阻模拟内部上拉。
 

@@ -6,6 +6,7 @@
  * the other drivers on the net (open-drain wired-AND, push-pull, pull-ups).
  */
 
+import { ClockOscillator } from "./clock-oscillator"
 import type { PartState } from "@/schematic/types"
 import { I2cSlave, type DigitalPart } from "./digital-part"
 import { hdlModule } from "@/schematic/registry"
@@ -396,6 +397,8 @@ export function createDigitalPart(def: string, object: string, props: Record<str
       return new Ds18b20(object, props)
     case "usb-i2c-spi-ch341a":
       return new Ch341Master(object)
+    case "oscillator":
+      return new ClockOscillator(object, props)
     case "servo-sg90":
       return new Servo(object)
     case "lcd-1602":

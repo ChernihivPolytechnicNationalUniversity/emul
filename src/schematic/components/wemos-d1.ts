@@ -57,7 +57,7 @@ const power = (second: Row, reset: string, v33: string): Row[] => [
 ]
 const A0: Row = { label: "A0", note: "The only analog input, 0–3.2 V: through 220 kΩ and 100 kΩ to the chip's 0–1 V ADC" }
 
-const kindOf = ({ label, mcu }: Row): PinKind => (label === "GND" ? "gnd" : /^(5V|VIN|3\.3V|3V3|IOREF)$/.test(label) ? "power" : mcu || /^(RESET|RST)$/.test(label) ? "digital" : "analog")
+const kindOf = ({ label, mcu }: Row): PinKind => (label === "NC" ? "nc" : label === "GND" ? "gnd" : /^(5V|VIN|3\.3V|3V3|IOREF)$/.test(label) ? "power" : mcu || /^(RESET|RST)$/.test(label) ? "digital" : "analog")
 const SS24_VF = 0.4
 const CJ2301 = { vth: 0.7, k: 1.5, vsd: 0.8 }
 
@@ -170,10 +170,11 @@ function board(r: Revision): ComponentDef {
       ],
       modelled: [
         ...espClaims(r.sch, TEST),
-        { what: "VIN disconnects the USB supply", cite: { doc: r.sch, page: 1 }, test: TEST },
-        { what: "DC jack, LEDs, SCK buffer", cite: { doc: r.sch, page: 1 }, test: TEST },
+        { what: "Wi-Fi joins the bench router", test: "tests/boards/board-wifi.test.ts" },
+        { what: "VIN disconnects the USB supply", cite: { doc: r.sch, page: 1 } },
+        { what: "DC jack, LEDs, SCK buffer", cite: { doc: r.sch, page: 1 } },
       ],
-      notModelled: [...ESP_NOT_MODELLED, { what: "Converter draws like a linear" }, { what: "No 0.5 A USB fuse" }, { what: "LED colours, Q3, U2 assumed" }, ...r.notModelled.map((what) => ({ what }))],
+      notModelled: [...ESP_NOT_MODELLED, { what: "No current peaks on transmit" }, { what: "Converter draws like a linear" }, { what: "No 0.5 A USB fuse" }, { what: "LED colours, Q3, U2 assumed" }, ...r.notModelled.map((what) => ({ what }))],
     },
   })
 }
