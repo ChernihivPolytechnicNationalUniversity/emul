@@ -61,13 +61,14 @@ describe("a CH341A module with its mode jumper", () => {
       const printed = b.status().text
       b.loop.sendSerial(b.port, "hello")
       b.run(0.5)
-      return { plugged: b.status().plugged, printed, echoed: b.status().text.slice(printed.length) }
+      const listed = serialSources(b.doc, b.loop.snapshot()!.ports, new Map(), new PortNamer()).some((s) => s.id === b.port)
+      return { listed, printed, echoed: b.status().text.slice(printed.length) }
     }
     const [uart, bus] = [heard(true), heard(false)]
-    expect.soft(uart.plugged).toBe(true)
+    expect.soft(uart.listed).toBe(true)
     expect.soft(uart.printed).toContain("tick")
     expect.soft(uart.echoed).toContain("HELLO")
-    expect.soft(bus).toEqual({ plugged: false, printed: "", echoed: "" })
+    expect.soft(bus).toEqual({ listed: false, printed: "", echoed: "" })
   })
 })
 

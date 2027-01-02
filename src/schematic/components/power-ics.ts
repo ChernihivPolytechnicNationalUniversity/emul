@@ -1,4 +1,4 @@
-import { LP2985_BYPASS, LP2985_SETPOINT } from "@/sim/lp2985"
+import { LP2985_BANDGAP, LP2985_BYPASS, LP2985_SETPOINT } from "@/sim/lp2985"
 import { chipFootprint, icSymbol } from "../ic-symbol"
 import { ChipIcon } from "../icons"
 import { dw03, mt3608, tp4056 } from "../power-model"
@@ -204,8 +204,8 @@ export const lp2985Chip: ComponentDef = {
   }),
   model: [
     { ...lp2985Element({ in: "IN", out: "OUT", gnd: "GND", en: "EN" }, "{vout}", (p) => LP2985.iq / (Number(p.vout ?? "3.3") + 1)), live: LP2985_SETPOINT } as ModelElement,
-    { kind: "REG", in: "IN", out: "$bandgap", gnd: "GND", en: "EN", value: LP2985_BYPASS.volts, enOn: LP2985.enOn, enOff: LP2985.enOff, imax: 1e-3 },
-    { kind: "R", a: "$bandgap", b: "BP", value: LP2985_BYPASS.ohms, hidden: true },
+    { kind: "GPIO", node: LP2985_BANDGAP, vdd: LP2985_BYPASS.volts, gndNode: "GND" },
+    { kind: "R", a: LP2985_BANDGAP, b: "BP", value: LP2985_BYPASS.ohms, hidden: true },
   ],
   info: {
     // Package: "SOT-23-5 (DBV): 1 IN, 2 GND, 3 ON/OFF, 4 BYPASS, 5 OUT"

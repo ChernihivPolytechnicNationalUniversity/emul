@@ -594,6 +594,8 @@ class McuInstance {
   /** Net of VBAT (undefined: unsolved or absent, treated as VDD: nothing survives an outage). */
   vbatNet: number | undefined = undefined
   pdrNet: number | undefined = undefined
+  /** PDR_ON as last read with the core's supply there: low, and the chip's own reset is off. */
+  unsupervised = false
   phySupply?: { net: number; min: number }
   phyPowered = true
   vddaNet: number | undefined = undefined
@@ -4605,7 +4607,8 @@ export class SimLoop {
       const enable = inst.enableNet === undefined ? Infinity : inst.volts(engine, inst.enableNet)
       const nrst = Math.min(enable, inst.resetNet === undefined || inst.mcu.resetPin === false ? Infinity : inst.volts(engine, inst.resetNet))
       // The backup domain lives on VBAT: with it up through an outage the RTC keeps counting.
-      const unsupervised = inst.pdrNet !== undefined && inst.volts(engine, inst.pdrNet) < vdd / 2
+      if (inst.pdrNet !== undefined && vdd >= UNSUPERVISED_CORE_VOLTS) inst.unsupervised = inst.volts(engine, inst.pdrNet) < vdd / 2
+      const { unsupervised } = inst
       const vbatUp = !unsupervised && inst.vbatNet !== undefined && inst.batteryPowered(inst.volts(engine, inst.vbatNet))
       // An AVR has its own power-on threshold (VPOT) and brown-out detector, handled in its model.
       const bor = "line" in inst.mcu.chip ? inst.mcu.chip.electrical.bor : undefined

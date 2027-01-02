@@ -5,7 +5,7 @@ export default readLayout({
   frame: { x: -14.85, y: 1.4, width: 66.04, height: 25.4 },
   print: [
     { kind: "BoardText", text: "UART", x: 9.6, y: 1.3, size: 1.2 },
-    { kind: "BoardText", text: "I2C/SPI", x: 2.75, y: 3.7, size: 1.1 },
+    { kind: "BoardText", text: "I2C/SPI", x: 2.95, y: 4.8, size: 1.1 },
     { kind: "BoardText", text: "3V3", x: 8.9, y: 24.1, size: 1.2 },
     { kind: "BoardLine", x: 23.9, y: 2.67, length: 25.6, stroke: 0.15 },
     { kind: "BoardLine", x: 23.9, y: 23, length: 25.6, stroke: 0.15 },

@@ -160,7 +160,7 @@ export function serialSources(
     const native = getDef(obj.def)?.nativeUsb
     if (native) out.push(...nativeSources(doc, obj, native.part, ports, formats, namer, usbOf(obj.id), hids))
     const bridge = bridgeOf(obj)
-    if (!bridge) continue
+    if (!bridge || (bridge.jumper && (doc.parts[partKey(obj.id, bridge.jumper.part)]?.on !== false) !== bridge.jumper.on)) continue
     const def = getDef(obj.def)!
     const id = portId(obj.id, bridge.pin)
     const status = ports[id]
@@ -172,7 +172,7 @@ export function serialSources(
       name: namer.name(id),
       ref: obj.props?.ref ?? "",
       detail: sourceDetail(def.name, bridge.chip),
-      plugged: status ? status.plugged : doc.parts[partKey(obj.id, "USB")]?.on !== false && (!bridge.jumper || (doc.parts[partKey(obj.id, bridge.jumper.part)]?.on !== false) === bridge.jumper.on),
+      plugged: status ? status.plugged : doc.parts[partKey(obj.id, "USB")]?.on !== false,
       open: status?.open ?? false,
       dtr: status?.dtr ?? false,
       rts: status?.rts ?? false,
