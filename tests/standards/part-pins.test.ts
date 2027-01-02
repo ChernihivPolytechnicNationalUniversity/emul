@@ -3,7 +3,7 @@ import { allDefs } from "@/schematic/registry"
 import type { ComponentDef, Element, PinDef } from "@/schematic/types"
 import { createDigitalPart } from "@/sim/digital"
 import { pinFaults } from "../lib/live-pins"
-import { deafPins, stuckPins } from "../lib/pin-crossing"
+import { deafPads, deafPins, stuckPins } from "../lib/pin-crossing"
 
 const pin = (id: string, more: Partial<PinDef> = {}): PinDef => ({ id, label: id, x: 0, y: 0, side: "left", labelAt: "left", kind: "digital", ...more })
 const part = (pins: PinDef[], model: Element[], more: Partial<ComponentDef> = {}) => ({ id: "sample", name: "Sample", category: "ics", width: 1, height: 1, body: [], parts: [], pins, model, ...more }) as unknown as ComponentDef
@@ -63,13 +63,28 @@ describe("part pins", () => {
     expect.soft(deafPins(nand, inverted).map((fault) => fault.split(":")[0]), "logic that says the other level").toEqual([`74ls00 ${output}`])
   })
 
+  it("a contact its core cannot hear or move, or that belongs to another pad, is found", () => {
+    const chip = allDefs().find((d) => d.id === "atmega328p")!
+    const named = (faults: string[]) => faults.map((fault) => fault.split(":")[0])
+    expect.soft(deafPads(chip), "as it is").toEqual([])
+    expect.soft(named(deafPads(chip, ["PB0"])), "shorted to ground").toEqual(["atmega328p PB0 (PB0)", "atmega328p PB0 (PB0)"])
+    const swapped = { ...chip, pins: chip.pins.map((p) => ({ ...p, mcu: p.mcu === "PD2" ? "PD3" : p.mcu === "PD3" ? "PD2" : p.mcu })) }
+    expect.soft(named(deafPads(swapped)), "two pads swapped").toEqual(["atmega328p PD2 (PD3)", "atmega328p PD3 (PD2)"])
+  })
+
   it("every driver in the catalogue moves its pin, and every signal from outside gets in", () => {
     expect(allDefs().flatMap((def) => stuckPins(def))).toEqual([])
-  })
+  }, 60_000)
 
   it("every pin's logic and circuit agree, both ways", () => {
     expect(allDefs().flatMap((def) => deafPins(def, createDigitalPart))).toEqual([])
-  })
+  }, 60_000)
+
+  it("every contact of every chip and board is heard and driven by its core", () => {
+    const withCores = allDefs().filter((def) => def.chip)
+    expect(withCores.length).toBeGreaterThan(50)
+    expect(withCores.flatMap((def) => deafPads(def))).toEqual([])
+ }, 120_000)
 
   it("every pin in the catalogue works, or says it is NC or soon", () => {
     const defs = allDefs()

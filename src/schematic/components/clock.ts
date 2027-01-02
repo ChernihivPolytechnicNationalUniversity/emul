@@ -52,7 +52,7 @@ export const crystal: ComponentDef = {
     none: "A generic crystal: its frequency is set in the inspector, not taken from one product's datasheet.",
     // Start-up times from the MCU's datasheet (DS9405 Tables 33 and 35), not the crystal's.
     sources: [DOCS["st-ds9405"]],
-    modelled: [{ what: "HSE/LSE ready after start-up time", test: "tests/chips/chip-clock.test.ts" }, { what: "2 ms for STM32 HSE", test: "tests/chips/chip-clock.test.ts" }, { what: "2 s for STM32 LSE" }, { what: "Clock runs at marked frequency", test: "tests/chips/chip-clock.test.ts" }, { what: "Plate capacitance, 7 pF or 1 pF", test: "tests/chips/chip-pin-loads.test.ts" }],
+    modelled: [{ what: "HSE/LSE ready after start-up time", test: "tests/chips/chip-clock.test.ts" }, { what: "2 ms for STM32 HSE", test: "tests/chips/chip-clock.test.ts" }, { what: "2 s for STM32 LSE" }, { what: "Clock runs at marked frequency", test: "tests/chips/chip-clock.test.ts" }, { what: "Capacitance between its plates", test: "tests/chips/chip-pin-loads.test.ts" }],
     notModelled: [{ what: "Oscillation waveform" }, { what: "Load caps, drive level, tolerance" }],
   },
 }
